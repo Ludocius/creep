@@ -3,10 +3,12 @@ package calibrate
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sneakercreepers/creep/internal/gateway"
 	"github.com/sneakercreepers/creep/internal/models"
@@ -272,6 +274,9 @@ func TestContextProbeRefusals(t *testing.T) {
 		{"budget at 128 KiB", failContextCall(o, 2, 0, &gateway.BudgetError{}), stop(32, 128, ContextStopBudget, 0), TierM, nil},
 		{"wrong answer at 32 KiB", contextReply(o, 1, `{"value":"wrong-value-0000"}`), stop(8, 32, ContextStopWrongAnswer, 0), TierS, nil},
 		{"invalid output at 8 KiB", contextReply(o, 0, "not json"), stop(0, 8, ContextStopInvalidOutput, 0), TierS, nil},
+		{"timeout at 32 KiB", failContextCall(o, 1, 0, errSlow), stop(8, 32, ContextStopTimeout, 0), TierS, nil},
+		{"timeout at 128 KiB", failContextCall(o, 2, 0, errSlow), stop(32, 128, ContextStopTimeout, 0), TierM, nil},
+		{"timeout at 8 KiB ends the run", failContextCall(o, 0, 0, errSlow), ContextCheck{}, "", errSlow},
 		{"503 at 128 KiB", failContextCall(o, 2, 503, nil), ContextCheck{}, "", models.ErrStatus},
 		{"not allowed at 128 KiB", failContextCall(o, 2, 0, gateway.ErrNotAllowed), ContextCheck{}, "", gateway.ErrNotAllowed},
 		{"no consent at 128 KiB", failContextCall(o, 2, 0, gateway.ErrNoConsent), ContextCheck{}, "", gateway.ErrNoConsent},
@@ -296,6 +301,46 @@ func TestContextProbeRefusals(t *testing.T) {
 				t.Errorf("context %+v is not consistent", r.Context)
 			}
 		})
+	}
+}
+
+// errSlow is a transport timeout, as the gateway returns when no reply
+// headers arrive in time (#355).
+var errSlow = slowError{}
+
+type slowError struct{}
+
+func (slowError) Error() string { return "timeout awaiting response headers" }
+func (slowError) Timeout() bool { return true }
+
+// Only a transport timeout after a smaller probe was answered measures the
+// context. The run's own deadline (or cancellation), the smallest probe
+// timing out, and an error that is no timeout all end the run.
+func TestSlowRefusal(t *testing.T) {
+	live := context.Background()
+	ended, cancel := context.WithCancel(live)
+	cancel()
+	expired, stop := context.WithDeadline(live, time.Unix(0, 0))
+	defer stop()
+	tests := []struct {
+		name     string
+		ctx      context.Context
+		err      error
+		answered int
+		want     bool
+	}{
+		{"timeout after 8 KiB", live, errSlow, 8 << 10, true},
+		{"wrapped timeout", live, fmt.Errorf("gateway call X: %w", errSlow), 32 << 10, true},
+		{"timeout on the smallest probe", live, errSlow, 0, false},
+		{"run ended", ended, errSlow, 8 << 10, false},
+		{"run deadline passed", expired, context.DeadlineExceeded, 8 << 10, false},
+		{"not a timeout", live, gateway.ErrNotAllowed, 8 << 10, false},
+		{"no error", live, nil, 8 << 10, false},
+	}
+	for _, tt := range tests {
+		if got := slowRefusal(tt.ctx, tt.err, tt.answered); got != tt.want {
+			t.Errorf("%s: slowRefusal = %t, want %t", tt.name, got, tt.want)
+		}
 	}
 }
 
