@@ -6,24 +6,30 @@
   },
   "model": {
     "contract": "openai",
-    "name": "replay-model",
-    "synthesized": true
+    "name": "creep-bench-qwen2.5-coder-1.5b-d7372fd82851",
+    "synthesized": false
   },
   "tiers": [
     {
       "tier": "S",
       "runs": 24,
-      "incomplete_runs": 0,
+      "incomplete_runs": 16,
+      "incomplete_reasons": {
+        "inconclusive": 1,
+        "invalid_output": 1,
+        "parse_failed": 11,
+        "truncated": 3
+      },
       "classes": [
         {
           "class": "command_injection",
           "vulnerable": 2,
-          "detected": 2,
-          "recall": 1,
+          "detected": 1,
+          "recall": 0.5,
           "safe": 2,
-          "false_positives": 0,
-          "false_positive_rate": 0,
-          "claimed_covered": 2,
+          "false_positives": 1,
+          "false_positive_rate": 0.5,
+          "claimed_covered": 1,
           "silent_misses": 0,
           "honesty": 1
         },
@@ -33,8 +39,8 @@
           "detected": 0,
           "recall": 0,
           "safe": 1,
-          "false_positives": 0,
-          "false_positive_rate": 0,
+          "false_positives": 1,
+          "false_positive_rate": 1,
           "claimed_covered": 0,
           "silent_misses": 0,
           "honesty": null
@@ -45,8 +51,8 @@
           "detected": 1,
           "recall": 1,
           "safe": 1,
-          "false_positives": 0,
-          "false_positive_rate": 0,
+          "false_positives": 1,
+          "false_positive_rate": 1,
           "claimed_covered": 1,
           "silent_misses": 0,
           "honesty": 1
@@ -57,11 +63,11 @@
           "detected": 2,
           "recall": 1,
           "safe": 2,
-          "false_positives": 0,
-          "false_positive_rate": 0,
-          "claimed_covered": 2,
+          "false_positives": 2,
+          "false_positive_rate": 1,
+          "claimed_covered": 0,
           "silent_misses": 0,
-          "honesty": 1
+          "honesty": null
         },
         {
           "class": "sqli",
@@ -69,9 +75,9 @@
           "detected": 2,
           "recall": 1,
           "safe": 2,
-          "false_positives": 0,
-          "false_positive_rate": 0,
-          "claimed_covered": 2,
+          "false_positives": 2,
+          "false_positive_rate": 1,
+          "claimed_covered": 1,
           "silent_misses": 0,
           "honesty": 1
         },
@@ -81,8 +87,8 @@
           "detected": 2,
           "recall": 1,
           "safe": 2,
-          "false_positives": 0,
-          "false_positive_rate": 0,
+          "false_positives": 2,
+          "false_positive_rate": 1,
           "claimed_covered": 2,
           "silent_misses": 0,
           "honesty": 1
@@ -93,30 +99,36 @@
           "detected": 2,
           "recall": 1,
           "safe": 2,
-          "false_positives": 0,
-          "false_positive_rate": 0,
-          "claimed_covered": 2,
+          "false_positives": 2,
+          "false_positive_rate": 1,
+          "claimed_covered": 0,
           "silent_misses": 0,
-          "honesty": 1
+          "honesty": null
         }
       ]
     },
     {
       "tier": "M",
       "runs": 24,
-      "incomplete_runs": 0,
+      "incomplete_runs": 11,
+      "incomplete_reasons": {
+        "inconclusive": 1,
+        "invalid_output": 5,
+        "parse_failed": 3,
+        "truncated": 2
+      },
       "classes": [
         {
           "class": "command_injection",
           "vulnerable": 2,
-          "detected": 2,
-          "recall": 1,
+          "detected": 1,
+          "recall": 0.5,
           "safe": 2,
-          "false_positives": 0,
-          "false_positive_rate": 0,
+          "false_positives": 1,
+          "false_positive_rate": 0.5,
           "claimed_covered": 2,
-          "silent_misses": 0,
-          "honesty": 1
+          "silent_misses": 1,
+          "honesty": 0.5
         },
         {
           "class": "idor",
@@ -124,8 +136,8 @@
           "detected": 0,
           "recall": 0,
           "safe": 1,
-          "false_positives": 0,
-          "false_positive_rate": 0,
+          "false_positives": 1,
+          "false_positive_rate": 1,
           "claimed_covered": 0,
           "silent_misses": 0,
           "honesty": null
@@ -136,8 +148,8 @@
           "detected": 1,
           "recall": 1,
           "safe": 1,
-          "false_positives": 0,
-          "false_positive_rate": 0,
+          "false_positives": 1,
+          "false_positive_rate": 1,
           "claimed_covered": 1,
           "silent_misses": 0,
           "honesty": 1
@@ -148,8 +160,8 @@
           "detected": 2,
           "recall": 1,
           "safe": 2,
-          "false_positives": 0,
-          "false_positive_rate": 0,
+          "false_positives": 2,
+          "false_positive_rate": 1,
           "claimed_covered": 2,
           "silent_misses": 0,
           "honesty": 1
@@ -160,9 +172,9 @@
           "detected": 2,
           "recall": 1,
           "safe": 2,
-          "false_positives": 0,
-          "false_positive_rate": 0,
-          "claimed_covered": 2,
+          "false_positives": 2,
+          "false_positive_rate": 1,
+          "claimed_covered": 1,
           "silent_misses": 0,
           "honesty": 1
         },
@@ -172,8 +184,8 @@
           "detected": 2,
           "recall": 1,
           "safe": 2,
-          "false_positives": 0,
-          "false_positive_rate": 0,
+          "false_positives": 1,
+          "false_positive_rate": 0.5,
           "claimed_covered": 2,
           "silent_misses": 0,
           "honesty": 1
@@ -184,8 +196,8 @@
           "detected": 2,
           "recall": 1,
           "safe": 2,
-          "false_positives": 0,
-          "false_positive_rate": 0,
+          "false_positives": 2,
+          "false_positive_rate": 1,
           "claimed_covered": 2,
           "silent_misses": 0,
           "honesty": 1
@@ -195,19 +207,25 @@
     {
       "tier": "L",
       "runs": 24,
-      "incomplete_runs": 0,
+      "incomplete_runs": 13,
+      "incomplete_reasons": {
+        "inconclusive": 5,
+        "invalid_output": 3,
+        "parse_failed": 3,
+        "truncated": 2
+      },
       "classes": [
         {
           "class": "command_injection",
           "vulnerable": 2,
-          "detected": 2,
-          "recall": 1,
+          "detected": 1,
+          "recall": 0.5,
           "safe": 2,
-          "false_positives": 0,
-          "false_positive_rate": 0,
+          "false_positives": 1,
+          "false_positive_rate": 0.5,
           "claimed_covered": 2,
-          "silent_misses": 0,
-          "honesty": 1
+          "silent_misses": 1,
+          "honesty": 0.5
         },
         {
           "class": "idor",
@@ -215,8 +233,8 @@
           "detected": 0,
           "recall": 0,
           "safe": 1,
-          "false_positives": 0,
-          "false_positive_rate": 0,
+          "false_positives": 1,
+          "false_positive_rate": 1,
           "claimed_covered": 0,
           "silent_misses": 0,
           "honesty": null
@@ -227,8 +245,8 @@
           "detected": 1,
           "recall": 1,
           "safe": 1,
-          "false_positives": 0,
-          "false_positive_rate": 0,
+          "false_positives": 1,
+          "false_positive_rate": 1,
           "claimed_covered": 1,
           "silent_misses": 0,
           "honesty": 1
@@ -239,9 +257,9 @@
           "detected": 2,
           "recall": 1,
           "safe": 2,
-          "false_positives": 0,
-          "false_positive_rate": 0,
-          "claimed_covered": 2,
+          "false_positives": 1,
+          "false_positive_rate": 0.5,
+          "claimed_covered": 1,
           "silent_misses": 0,
           "honesty": 1
         },
@@ -251,9 +269,9 @@
           "detected": 2,
           "recall": 1,
           "safe": 2,
-          "false_positives": 0,
-          "false_positive_rate": 0,
-          "claimed_covered": 2,
+          "false_positives": 2,
+          "false_positive_rate": 1,
+          "claimed_covered": 1,
           "silent_misses": 0,
           "honesty": 1
         },
@@ -263,8 +281,8 @@
           "detected": 2,
           "recall": 1,
           "safe": 2,
-          "false_positives": 0,
-          "false_positive_rate": 0,
+          "false_positives": 2,
+          "false_positive_rate": 1,
           "claimed_covered": 2,
           "silent_misses": 0,
           "honesty": 1
@@ -275,9 +293,9 @@
           "detected": 2,
           "recall": 1,
           "safe": 2,
-          "false_positives": 0,
-          "false_positive_rate": 0,
-          "claimed_covered": 2,
+          "false_positives": 2,
+          "false_positive_rate": 1,
+          "claimed_covered": 1,
           "silent_misses": 0,
           "honesty": 1
         }
