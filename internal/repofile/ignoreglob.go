@@ -1,49 +1,53 @@
 package repofile
 
-import (
-	"path"
-	"strings"
-)
+import "strings"
 
-// gitGlob turns one pattern name from git's wildmatch syntax into
-// path.Match's, or reports false when path.Match would not read it as git
-// does (v0.6 tester review): git takes "]" first in a class, "-" first or
-// last, POSIX classes such as [:lower:] and "[!" for negation, where
-// path.Match refuses or reads them otherwise. Such a pattern is not
-// matched at all, and the caller proves nothing from the file that holds
-// it, so a git negation creep cannot read never turns into vendor.
+// gitGlob checks one pattern name against the small grammar creep can
+// match exactly as git does, and returns its path.Match form. Anything
+// else is unsupported (v0.6 tester reviews: git and path.Match differ on
+// "]" first in a class, "-" at its edges, reversed ranges, POSIX classes,
+// escapes, and "**" beside other characters, which crosses directories
+// in git): the caller then proves nothing from the file that holds it,
+// so a git negation creep cannot read never turns into vendor. The
+// grammar:
+//
+//   - "**" as a whole name (at the start, the end or between "/");
+//   - otherwise printable ASCII (any byte but "\" in a name with no "*",
+//     "?" or "["), where "*" and "?" match within the name and no "\",
+//     "]" or "**" appears outside a class;
+//   - classes "[...]", negated by a leading "!" or "^", of ASCII letters,
+//     digits, "." and "_" and ascending ranges between letters or digits.
 func gitGlob(name string) (string, bool) {
+	if name == "**" {
+		return name, true
+	}
+	if name == "" || strings.Contains(name, "**") {
+		return "", false
+	}
 	var b strings.Builder
 	for i := 0; i < len(name); i++ {
-		switch name[i] {
-		case '\\':
-			if i+1 == len(name) {
-				return "", false // git: a trailing backslash never matches
-			}
-			b.WriteString(name[i : i+2])
-			i++
-		case '[':
+		c := name[i]
+		switch {
+		case c == '[':
 			end, class, ok := gitClass(name, i)
 			if !ok {
 				return "", false
 			}
 			b.WriteString(class)
 			i = end
+		case c > 0x7e && !strings.ContainsAny(name, "*?["):
+			b.WriteByte(c) // a wholly literal name compares bytes in both
+		case c == '\\' || c == ']' || c < 0x20 || c > 0x7e:
+			return "", false
 		default:
-			b.WriteByte(name[i])
+			b.WriteByte(c)
 		}
 	}
-	glob := b.String()
-	if _, err := path.Match(glob, ""); err != nil {
-		return "", false
-	}
-	return glob, true
+	return b.String(), true
 }
 
-// gitClass reads the bracket class opening at name[i] and returns where it
-// closes and its path.Match form. Only the forms both read alike pass: no
-// "]" or "-" first or last, no "[" (POSIX classes) or backslash inside, no
-// byte outside ASCII (git matches bytes, path.Match runes), a closing "]".
+// gitClass reads the class opening at name[i] and returns where it closes
+// and its path.Match form; ok is false outside the grammar.
 func gitClass(name string, i int) (end int, class string, ok bool) {
 	j, negate := i+1, ""
 	if j < len(name) && (name[j] == '!' || name[j] == '^') {
@@ -54,19 +58,39 @@ func gitClass(name string, i int) (end int, class string, ok bool) {
 		return 0, "", false
 	}
 	body := name[j : j+k]
-	if strings.ContainsAny(body, `[\`) || body[0] == '-' || body[len(body)-1] == '-' || !isASCIIText(body) {
-		return 0, "", false
+	for p := 0; p < len(body); p++ {
+		switch {
+		case p+2 < len(body) && body[p+1] == '-':
+			if !isRangeEnd(body[p]) || !isRangeEnd(body[p+2]) || body[p] > body[p+2] || !sameKind(body[p], body[p+2]) {
+				return 0, "", false
+			}
+			p += 2
+		case !isClassChar(body[p]):
+			return 0, "", false
+		}
 	}
 	return j + k, "[" + negate + body + "]", true
 }
 
-func isASCIIText(s string) bool {
-	for i := 0; i < len(s); i++ {
-		if s[i] >= 0x80 {
-			return false
+func isClassChar(c byte) bool { return isRangeEnd(c) || c == '.' || c == '_' }
+
+func isRangeEnd(c byte) bool {
+	return 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || '0' <= c && c <= '9'
+}
+
+// sameKind keeps a range inside one of lower case, upper case or digits,
+// so it never spans the punctuation between them.
+func sameKind(a, b byte) bool {
+	kind := func(c byte) int {
+		switch {
+		case 'a' <= c && c <= 'z':
+			return 0
+		case 'A' <= c && c <= 'Z':
+			return 1
 		}
+		return 2
 	}
-	return true
+	return kind(a) == kind(b)
 }
 
 // trimUnescapedSpaces drops trailing spaces unless a backslash quotes one,

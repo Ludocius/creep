@@ -16,7 +16,7 @@ func TestGitIgnoreSize(t *testing.T) {
 		{"deps/\n", IgnoreSize{Rules: 1, Names: 1, Bytes: 4, LongestName: 4}},
 		{"/a/**/**/b\n*.gen\n", IgnoreSize{Rules: 2, Names: 4, Bytes: 9, WildcardBytes: 5, LongestName: 5}},
 		{"[Bb]in\nf?o\nlong-literal-name\n", IgnoreSize{Rules: 3, Names: 3, Bytes: 26, WildcardBytes: 9, LongestName: 17}},
-		{"[bad\n[]a]\n!x/[[:lower:]]*\nok\\\n", IgnoreSize{Unsupported: 4}},
+		{"[bad\n[]a]\n!x/[[:lower:]]*\nok\\\n/lib**\n[g-a]\n", IgnoreSize{Unsupported: 6}},
 	}
 	for _, tt := range tests {
 		if got := ParseGitIgnore(".", []byte(tt.data)).Size(); got != tt.want {

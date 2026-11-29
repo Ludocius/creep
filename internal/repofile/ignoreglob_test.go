@@ -2,10 +2,11 @@ package repofile
 
 import "testing"
 
-// TestGitGlob (v0.6 tester review): a name path.Match reads as git does
-// converts, "[!" only when the bracket opens a class; any other class
-// git accepts but path.Match refuses or reads otherwise, and a trailing
-// backslash, is unsupported, never matched as something else.
+// TestGitGlob (v0.6 tester reviews): only the allowlisted grammar
+// converts; every form git and path.Match may read apart (escapes,
+// "]" outside or first in a class, "-" at a class edge, reversed or
+// mixed ranges, POSIX classes, "**" beside other characters, non-ASCII)
+// is unsupported, never matched as something else.
 func TestGitGlob(t *testing.T) {
 	tests := []struct {
 		name, want string
@@ -16,9 +17,22 @@ func TestGitGlob(t *testing.T) {
 		{"[!x]y", "[^x]y", true},
 		{"[^x]y", "[^x]y", true},
 		{"[a-c]", "[a-c]", true},
-		{`x\[!`, `x\[!`, true}, // escaped: a literal "[!", not a class
-		{`\*`, `\*`, true},
-		{"a]b", "a]b", true},
+		{"**", "**", true},
+		{"a?c", "a?c", true},
+		{"[a-z0-9_.]x", "[a-z0-9_.]x", true},
+		{`x\[!`, "", false},
+		{`\*`, "", false},
+		{"a]b", "", false},
+		{"[g-a]en", "", false},
+		{"[Z-a]", "", false},
+		{"[a-c-e]", "", false},
+		{"lib**", "", false},
+		{"**lib", "", false},
+		{"a**b", "", false},
+		{"[*]", "", false},
+		{"", "", false},
+		{"é", "é", true},
+		{"é*", "", false},
 		{"[]a]", "", false},
 		{"[!]a]", "", false},
 		{"[a-]", "", false},
@@ -37,28 +51,21 @@ func TestGitGlob(t *testing.T) {
 	}
 }
 
-// TestGitIgnoreParsesLikeGit holds the tester's three repros: a negation
-// git honors is never lost (the pattern is unsupported, so the caller
-// proves nothing), an escaped "[!" stays literal, and `\\ ` is a quoted
-// backslash followed by a trailing space git drops.
+// TestGitIgnoreParsesLikeGit holds the testers' repros: each pattern git
+// and path.Match read apart is unsupported, so the caller proves nothing
+// and a git negation is never lost; trailing spaces trim as in git.
 func TestGitIgnoreParsesLikeGit(t *testing.T) {
-	g := ParseGitIgnore(".", []byte("gen/*\n!gen/[[:lower:]]*.c\n"))
-	if g.Size().Unsupported != 1 {
-		t.Errorf("POSIX class: Unsupported = %d, want 1", g.Size().Unsupported)
+	for _, data := range []string{
+		"gen/*\n!gen/[[:lower:]]*.c\n", `x\[!` + "\n", `a\\ ` + "\n",
+		"gen/\n!/[g-a]en/\n", "vendor/\n!/lib**\n",
+	} {
+		if n := ParseGitIgnore(".", []byte(data)).Size().Unsupported; n != 1 {
+			t.Errorf("%q: Unsupported = %d, want 1", data, n)
+		}
 	}
-	tests := []struct {
-		data, rel string
-		dir, want bool
-	}{
-		{`x\[!` + "\n", "x[!", true, true},
-		{`x\[!` + "\n", "x[^", true, false},
-		{`a\\ ` + "\n", `a\`, false, true},
-		{`a\\ ` + "\n", `a\ `, false, false},
-		{`a\ ` + "\n", "a ", false, true},
-	}
-	for _, tt := range tests {
-		if _, got := ParseGitIgnore(".", []byte(tt.data)).Match(tt.rel, tt.dir); got != tt.want {
-			t.Errorf("%q against %q: ignored = %v, want %v", tt.data, tt.rel, got, tt.want)
+	for line, want := range map[string]string{"a  ": "a", `a\ `: `a\ `, `a\\ `: `a\\`, `a\`: `a\`} {
+		if got := trimUnescapedSpaces(line); got != want {
+			t.Errorf("trim %q = %q, want %q", line, got, want)
 		}
 	}
 }
