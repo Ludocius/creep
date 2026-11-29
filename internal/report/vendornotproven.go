@@ -3,10 +3,12 @@ package report
 import "fmt"
 
 // VendorNotProven names the cap on the repository's ignore patterns a walk
-// went past, or a pattern creep cannot match exactly as git does, so no tree was proven vendor and every file was read,
-// installs included (ADR 0039). Every format states it, so the operator
-// knows why installed trees cost tokens; a v1 report written before it,
-// or a run under every cap, has none.
+// went past, a pattern creep cannot match exactly as git does, or an
+// ignore file creep cannot read whole without following a link, so no
+// tree was proven vendor and every file was read, installs included (ADR
+// 0039). Every format states it, so the operator knows why installed
+// trees cost tokens; a v1 report written before it, or a run under every
+// cap, has none.
 type VendorNotProven string
 
 // The caps, as vendortree names them.
@@ -17,15 +19,17 @@ const (
 	VendorCapWildcardBytes VendorNotProven = "ignore_wildcard_bytes"
 	VendorCapNameBytes     VendorNotProven = "ignore_name_bytes"
 	VendorCapUnsupported   VendorNotProven = "ignore_unsupported_pattern"
+	VendorCapUnreadable    VendorNotProven = "ignore_file_unreadable"
 )
 
 var vendorCapText = map[VendorNotProven]string{
-	VendorCapRules:         "too many patterns",
-	VendorCapNames:         "too many pattern names",
-	VendorCapBytes:         "too many pattern bytes",
-	VendorCapWildcardBytes: "too many wildcard pattern bytes",
-	VendorCapNameBytes:     "a pattern name too long",
-	VendorCapUnsupported:   "a pattern creep cannot match exactly as git does",
+	VendorCapRules:         "the .gitignore patterns hold too many patterns",
+	VendorCapNames:         "the .gitignore patterns hold too many pattern names",
+	VendorCapBytes:         "the .gitignore patterns hold too many pattern bytes",
+	VendorCapWildcardBytes: "the .gitignore patterns hold too many wildcard pattern bytes",
+	VendorCapNameBytes:     "the .gitignore patterns hold a pattern name too long",
+	VendorCapUnsupported:   "the .gitignore patterns hold a pattern creep cannot match exactly as git does",
+	VendorCapUnreadable:    "an ignore file is too large, a link or not a regular file",
 }
 
 // checkVendorNotProven refuses a cap this build does not name.
@@ -42,5 +46,5 @@ func (v VendorNotProven) Text() string {
 	if v == "" {
 		return ""
 	}
-	return fmt.Sprintf("warning: no tree proven vendor, every file read: the .gitignore patterns hold %s (%s)", vendorCapText[v], v)
+	return fmt.Sprintf("warning: no tree proven vendor, every file read: %s (%s)", vendorCapText[v], v)
 }

@@ -21,14 +21,19 @@ type ignoreRule struct {
 	anchored bool // matched from base; otherwise against the last name only
 }
 
+// utf8BOM is the UTF-8 byte order mark, written as escapes since Go
+// refuses it inside a source file.
+const utf8BOM = "\xef\xbb\xbf"
+
 // ParseGitIgnore parses data, the patterns of a file in the repo-relative
 // directory base. A pattern creep cannot match exactly as git does (a
 // class path.Match refuses or reads otherwise, a trailing backslash)
 // matches nothing and is counted in IgnoreSize.Unsupported, so the caller
-// can prove nothing rather than lose a git negation.
+// can prove nothing rather than lose a git negation. A leading UTF-8 byte
+// order mark is skipped, as git skips it (v0.6 release pentest).
 func ParseGitIgnore(base string, data []byte) GitIgnore {
 	g := GitIgnore{base: base}
-	for _, line := range strings.Split(string(data), "\n") {
+	for _, line := range strings.Split(strings.TrimPrefix(string(data), utf8BOM), "\n") {
 		r, ok, unsupported := parseIgnoreLine(strings.TrimSuffix(line, "\r"))
 		if unsupported {
 			g.unsupported++

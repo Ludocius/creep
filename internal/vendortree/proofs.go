@@ -2,6 +2,8 @@ package vendortree
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"path"
 	"strings"
 
@@ -16,7 +18,8 @@ const (
 	// .gitignore files.
 	ExcludePath = ".git/info/exclude"
 	// MaxIgnoreBytes bounds one ignore file. A larger one is not read, so
-	// it ignores nothing and its files are read (fail closed).
+	// nothing is proven (CapIgnoreUnreadable): read as empty it could drop
+	// a git negation (v0.6 release pentest).
 	MaxIgnoreBytes = 256 << 10
 	// The Max* caps below bound the ignore patterns one walk loads, over
 	// every .gitignore and info/exclude together (v0.6 architecture,
@@ -117,6 +120,12 @@ const (
 	// lose a git negation and prove vendor git does not ignore, so nothing
 	// is proven (v0.6 tester review).
 	CapIgnoreUnsupported = "ignore_unsupported_pattern"
+	// CapIgnoreUnreadable: an ignore file that exists but cannot be read
+	// whole without following a link (over MaxIgnoreBytes, a link, a
+	// junction, not a regular file or unreadable). Its patterns are
+	// unknown, and git reads a large file whole and refuses a linked
+	// .gitignore, so nothing is proven (v0.6 release pentest).
+	CapIgnoreUnreadable = "ignore_file_unreadable"
 )
 
 // None proves nothing, so every file is read.
@@ -142,7 +151,8 @@ func (p *Proofs) Trusted() bool { return p.trusted }
 // CapExceeded names the cap the walk's ignore patterns went past
 // (MaxIgnoreRules, MaxIgnoreSegments, MaxIgnorePatternBytes,
 // MaxIgnoreWildcardBytes or MaxIgnoreNameBytes, as CapIgnoreRules and the
-// others), or "" for none. Files answered before it may have been proven,
+// others), an unsupported pattern or an ignore file it could not read
+// (CapIgnoreUnreadable), or "" for none. Files answered before it may have been proven,
 // so the caller walks again with None and tells the operator why.
 func (p *Proofs) CapExceeded() string { return p.exceeded }
 
@@ -177,6 +187,11 @@ func (p *Proofs) load() {
 	}
 	p.loaded = true
 	p.tracked, p.indexOK, p.trusted = readTracked(p.ctx, p.tree)
+	if !p.indexOK {
+		// Nothing is proven without an index, so no ignore file is read
+		// (a .git file of a worktree is not a cap passed).
+		return
+	}
 	p.exclude = p.readIgnore(".", ExcludePath)
 	root := frame{dir: ".", exclude: p.exclude.Cursor()}
 	if g := p.rulesIn("."); !g.Empty() {
@@ -283,23 +298,30 @@ func (p *Proofs) rulesIn(dir string) repofile.GitIgnore {
 }
 
 // readIgnore parses the ignore file at name for patterns under base; a
-// missing, irregular or oversized file has none. Past any cap on the
-// patterns in all, nothing more is read and nothing is proven.
+// missing file has none. One that exists but cannot be read whole without
+// following a link, or patterns past any cap in all, prove nothing, and
+// nothing more is read.
 func (p *Proofs) readIgnore(base, name string) repofile.GitIgnore {
 	if p.exceeded != "" {
 		return repofile.GitIgnore{}
 	}
-	data, err := p.tree.ReadFile(name, MaxIgnoreBytes)
-	if err != nil {
-		data = nil
+	data, err := p.tree.ReadFileNoFollow(name, MaxIgnoreBytes)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		p.stop(CapIgnoreUnreadable)
+		return repofile.GitIgnore{}
 	}
 	g := repofile.ParseGitIgnore(base, data)
 	p.loadedIgnore.Add(g.Size())
-	if p.exceeded = exceededCap(p.loadedIgnore); p.exceeded != "" {
-		p.off = true
+	if capped := exceededCap(p.loadedIgnore); capped != "" {
+		p.stop(capped)
 		return repofile.GitIgnore{}
 	}
 	return g
+}
+
+// stop proves nothing more and names why.
+func (p *Proofs) stop(capped string) {
+	p.exceeded, p.off = capped, true
 }
 
 // installed reports whether git provably tracks nothing in tree. A tree

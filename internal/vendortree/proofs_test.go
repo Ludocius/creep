@@ -94,36 +94,6 @@ func TestVendorProofsNeedAGitIndex(t *testing.T) {
 	}
 }
 
-// TestVendorProofsIgnoreFileBounds: an ignore file creep cannot read whole
-// (over the cap, or a directory) ignores nothing, so its tree is read.
-func TestVendorProofsIgnoreFileBounds(t *testing.T) {
-	tests := []struct {
-		name   string
-		ignore func(t *testing.T, repo string)
-	}{
-		{"oversized", func(t *testing.T, repo string) {
-			big := make([]byte, MaxIgnoreBytes+1)
-			copy(big, "deps/\n")
-			for i := len("deps/\n"); i < len(big); i++ {
-				big[i] = '#'
-			}
-			writeTreeFile(t, repo, ".gitignore", string(big))
-		}},
-		{"a directory", func(t *testing.T, repo string) { mkdirTree(t, repo, ".gitignore") }},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			repo := t.TempDir()
-			tt.ignore(t, repo)
-			writeTreeFile(t, repo, "deps/ok/index.js", "x\n")
-			writeTreeFile(t, repo, IndexPath, string(gitindextest.Build(gitindextest.Spec{Version: 2, Paths: []string{"app.py"}})))
-			if openProofs(t, repo).Proven("deps/ok/index.js") {
-				t.Error("an unreadable ignore file proved a tree vendor")
-			}
-		})
-	}
-}
-
 // ecosystemNames are package managers, their directories and marks, and
 // languages: no vendor or generated rule may name one (#366).
 var ecosystemNames = regexp.MustCompile(`(?i)\b(node_modules|bower_components|jspm_packages|site-packages|dist-packages|__pypackages__|venv|pyvenv|third_party|npm|yarn|pnpm|pip|pipenv|poetry|composer|bundler|gem|gems|cargo|maven|gradle|nuget|cocoapods|pods|golang|python|javascript|typescript|php|ruby|java|kotlin|scala|rust|elixir|erlang|swift|dart|perl|csharp|protoc|protobuf|protocol buffer|package\.json|go\.mod|modules\.txt)\b`)

@@ -18,6 +18,10 @@ func (s scanTree) ReadFile(name string, limit int64) ([]byte, error) {
 	return readInRoot(s.root, name, limit)
 }
 
+func (s scanTree) ReadFileNoFollow(name string, limit int64) ([]byte, error) {
+	return readInRootNoFollow(s.root, name, limit)
+}
+
 func (s scanTree) ReadHead(name string, n int64) ([]byte, error) {
 	return readHeadInRoot(s.root, name, n)
 }
