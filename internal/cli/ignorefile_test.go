@@ -85,3 +85,35 @@ func TestReadInRootNoFollow(t *testing.T) {
 		t.Errorf("link = %v, want errNotRegular", err)
 	}
 }
+
+// TestIgnoreFileSwapRefused (v0.6 release pentest tester review): a
+// .gitignore swapped for another file between the Lstat and the open is
+// refused, not read, so the swap cannot drop git's negation of
+// src/app.js; the walk proves nothing and names why. Renaming a regular
+// file over it needs no symlink privilege, so this runs everywhere.
+func TestIgnoreFileSwapRefused(t *testing.T) {
+	repo := t.TempDir()
+	writeTreeFile(t, repo, ".gitignore", "*.js\n")
+	writeTreeFile(t, repo, "main.zig", "pub fn main() void {}\n")
+	writeTreeFile(t, repo, "src/app.js", "let a = 1;\n")
+	writeTreeFile(t, repo, "src/.gitignore", "!app.js\n")
+	writeTreeFile(t, repo, "swap.txt", "\n")
+	writeTreeFile(t, repo, gitIndexPath, string(gitindextest.Build(gitindextest.Spec{Version: 2, Paths: []string{".gitignore", "main.zig"}})))
+	open := openNoFollowed
+	t.Cleanup(func() { openNoFollowed = open })
+	openNoFollowed = func(root *os.Root, name string) (*os.File, os.FileInfo, error) {
+		if name == "src/.gitignore" {
+			if err := os.Rename(filepath.Join(repo, "swap.txt"), filepath.Join(repo, "src", ".gitignore")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return open(root, name)
+	}
+	got := walkTree(t, repo)
+	if hasVendor(got.gaps) || !slices.Contains(got.paths, "src/app.js") {
+		t.Errorf("paths %v gaps %+v: the swapped file must not prove vendor", got.paths, got.gaps)
+	}
+	if got.vendorCap != string(report.VendorCapUnreadable) {
+		t.Errorf("vendorCap = %q, want %q", got.vendorCap, report.VendorCapUnreadable)
+	}
+}

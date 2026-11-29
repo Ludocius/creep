@@ -40,7 +40,7 @@ func readInRootNoFollow(root *os.Root, name string, limit int64) ([]byte, error)
 	if !link.Mode().IsRegular() {
 		return nil, errNotRegular
 	}
-	f, info, err := openRegularInRoot(root, name)
+	f, info, err := openNoFollowed(root, name)
 	if err != nil {
 		return nil, err
 	}
@@ -50,6 +50,10 @@ func readInRootNoFollow(root *os.Root, name string, limit int64) ([]byte, error)
 	}
 	return readLimited(f, info, limit)
 }
+
+// openNoFollowed is the open after the Lstat of readInRootNoFollow; a
+// test swaps the file in between through it.
+var openNoFollowed = openRegularInRoot
 
 // readLimited reads f whole, refusing more than limit bytes.
 func readLimited(f *os.File, info os.FileInfo, limit int64) ([]byte, error) {
