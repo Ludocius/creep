@@ -222,6 +222,87 @@ func TestCommittedBaselineFailsWorseResults(t *testing.T) {
 	}
 }
 
+// #355, ADR 0030 amendment: what the 0.10 threshold tolerates against the
+// committed baseline, per compared tier. One more missed sink or flagged
+// safe twin passes and two fail; honesty, a share of fewer than ten
+// coverage claims, fails on the first silent miss.
+func TestCommittedBaselineTolerance(t *testing.T) {
+	base, err := readResults("baseline.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(base.Tiers) == 0 {
+		t.Skip("baseline.json holds no tiers yet")
+	}
+	steps := []struct {
+		name string
+		n    int
+		edit func(*bench.ClassResult) bool
+		pass bool
+	}{
+		{"one more missed sink", 1, missOne, true},
+		{"two more missed sinks", 2, missOne, false},
+		{"one more flagged safe twin", 1, flagOne, true},
+		{"two more flagged safe twins", 2, flagOne, false},
+		{"one silent miss", 1, hideOne, false},
+	}
+	for i, bt := range base.Tiers {
+		if mostlyIncomplete(bt) {
+			continue
+		}
+		for _, s := range steps {
+			worse := base
+			worse.Tiers = slices.Clone(base.Tiers)
+			worse.Tiers[i] = editTier(t, bt, s.n, s.edit)
+			problems, err := compare(base, worse, DefaultMaxDrop)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := len(problems) == 0; got != s.pass {
+				t.Errorf("tier %s, %s: passes %t, want %t (problems %q)", bt.Tier, s.name, got, s.pass, problems)
+			}
+		}
+	}
+}
+
+// editTier applies edit n times, each to the first class it fits.
+func editTier(t *testing.T, tr bench.TierResult, n int, edit func(*bench.ClassResult) bool) bench.TierResult {
+	t.Helper()
+	tr.Classes = slices.Clone(tr.Classes)
+	for range n {
+		i := slices.IndexFunc(tr.Classes, func(c bench.ClassResult) bool { return edit(&c) })
+		if i < 0 {
+			t.Fatalf("tier %s: no class left to edit", tr.Tier)
+		}
+		edit(&tr.Classes[i])
+	}
+	return tr
+}
+
+func missOne(c *bench.ClassResult) bool {
+	if c.Detected == 0 {
+		return false
+	}
+	c.Detected--
+	return true
+}
+
+func flagOne(c *bench.ClassResult) bool {
+	if c.FalsePositives == c.Safe {
+		return false
+	}
+	c.FalsePositives++
+	return true
+}
+
+func hideOne(c *bench.ClassResult) bool {
+	if c.SilentMisses == c.ClaimedCovered {
+		return false
+	}
+	c.SilentMisses++
+	return true
+}
+
 func worsened(t bench.TierResult) bench.TierResult {
 	t.Classes = slices.Clone(t.Classes)
 	for i, c := range t.Classes {

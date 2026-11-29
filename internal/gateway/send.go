@@ -327,6 +327,7 @@ func reportedUsage(call Call, body []byte, sendErr error) *Usage {
 
 // post sends the payload and reads at most maxResponseBytes of the reply.
 func post(ctx context.Context, client *http.Client, call Call) (int, []byte, error) {
+	ctx, wrote := replyTrace(ctx)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, call.Endpoint, bytes.NewReader(call.Payload))
 	if err != nil {
 		return 0, nil, errors.New("build request: invalid endpoint") // the parse error quotes the URL
@@ -340,7 +341,7 @@ func post(ctx context.Context, client *http.Client, call Call) (int, []byte, err
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return 0, nil, scrubURLError(err)
+		return 0, nil, noReply(scrubURLError(err), wrote.Load())
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 && resp.StatusCode < 400 {

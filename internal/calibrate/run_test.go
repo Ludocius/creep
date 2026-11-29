@@ -278,6 +278,8 @@ func TestContextProbeRefusals(t *testing.T) {
 		{"timeout at 128 KiB", failContextCall(o, 2, 0, errSlow), stop(32, 128, ContextStopTimeout, 0), TierM, nil},
 		{"timeout at 8 KiB ends the run", failContextCall(o, 0, 0, errSlow), ContextCheck{}, "", errSlow},
 		{"non-timeout transport error at 32 KiB ends the run", failContextCall(o, 1, 0, errReset), ContextCheck{}, "", errReset},
+		{"dial or TLS timeout at 32 KiB ends the run", failContextCall(o, 1, 0, errDial), ContextCheck{}, "", errDial},
+		{"stalled body at 32 KiB", failContextCall(o, 1, 0, gateway.ErrResponseStalled), stop(8, 32, ContextStopTimeout, 0), TierS, nil},
 		{"503 at 128 KiB", failContextCall(o, 2, 503, nil), ContextCheck{}, "", models.ErrStatus},
 		{"not allowed at 128 KiB", failContextCall(o, 2, 0, gateway.ErrNotAllowed), ContextCheck{}, "", gateway.ErrNotAllowed},
 		{"no consent at 128 KiB", failContextCall(o, 2, 0, gateway.ErrNoConsent), ContextCheck{}, "", gateway.ErrNoConsent},
@@ -305,11 +307,13 @@ func TestContextProbeRefusals(t *testing.T) {
 	}
 }
 
-// errSlow is a transport timeout, as the gateway returns when no reply
-// headers arrive in time (#355); errReset is a transport error of the same
-// shape that is not one (Timeout false), such as a dropped connection.
+// errSlow is what the gateway returns when the request was written and no
+// reply headers came in time (#355). errDial is a timeout before anything
+// was sent (DNS, dial, TLS), and errReset a transport error that is no
+// timeout at all, such as a dropped connection.
 var (
-	errSlow  = transportError{timeout: true}
+	errSlow  = fmt.Errorf("%w: %w", gateway.ErrNoReply, transportError{timeout: true})
+	errDial  = transportError{timeout: true}
 	errReset = transportError{timeout: false}
 )
 
@@ -318,9 +322,11 @@ type transportError struct{ timeout bool }
 func (e transportError) Error() string { return fmt.Sprintf("transport error (timeout %t)", e.timeout) }
 func (e transportError) Timeout() bool { return e.timeout }
 
-// Only a transport timeout after a smaller probe was answered measures the
-// context. The run's own deadline (or cancellation), the smallest probe
-// timing out, and an error that is no timeout all end the run.
+// Only a reply that did not come in time after the request was sent
+// (gateway.ErrNoReply, or a stalled body), once a smaller probe was
+// answered, measures the context. The run's own deadline or cancellation,
+// the smallest probe, a dial or TLS timeout, and an error that is no
+// timeout all end the run.
 func TestSlowRefusal(t *testing.T) {
 	live := context.Background()
 	ended, cancel := context.WithCancel(live)
@@ -341,6 +347,8 @@ func TestSlowRefusal(t *testing.T) {
 		{"run deadline passed", expired, context.DeadlineExceeded, 8 << 10, false},
 		{"not a timeout", live, gateway.ErrNotAllowed, 8 << 10, false},
 		{"transport error with Timeout false", live, errReset, 8 << 10, false},
+		{"dial or TLS timeout, nothing sent", live, errDial, 8 << 10, false},
+		{"stalled body", live, fmt.Errorf("read response: %w", gateway.ErrResponseStalled), 8 << 10, true},
 		{"no error", live, nil, 8 << 10, false},
 	}
 	for _, tt := range tests {
