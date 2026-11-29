@@ -54,18 +54,23 @@ func TestWalkPastIgnoreCapReadsEverything(t *testing.T) {
 }
 
 // BenchmarkWalkMaxIgnore is the worst case of the vendor proof's pattern
-// matching (vendortree.MaxIgnoreRules): a full walk of 2,000 files three
-// directories deep, each matched against every pattern. "at the cap"
-// holds MaxIgnoreRules patterns that match nothing but force the matcher
-// through "**"; "max-size file" is one .gitignore of
-// vendortree.MaxIgnoreBytes, past the cap, so the walk proves nothing and
+// matching (vendortree.MaxIgnoreRules, MaxIgnoreSegments,
+// MaxIgnorePatternBytes): a full walk of 2,000 files three directories
+// deep, each matched against every pattern. "at the pattern cap" holds
+// MaxIgnoreRules patterns that match nothing but force the matcher through
+// "**"; the segment and byte cases hold one pattern of MaxIgnoreSegments
+// names ("x" and "**" in turn) or of MaxIgnorePatternBytes ("*a"
+// repeated); "max-size file" is one .gitignore of
+// vendortree.MaxIgnoreBytes, past the caps, so the walk proves nothing and
 // runs again.
 func BenchmarkWalkMaxIgnore(b *testing.B) {
 	cases := []struct {
 		name   string
 		ignore string
 	}{
-		{"at the cap", "deps/\n" + ignoreFiller(vendortree.MaxIgnoreRules-1)},
+		{"at the pattern cap", "deps/\n" + ignoreFiller(vendortree.MaxIgnoreRules-1)},
+		{"one pattern at the segment cap", "deps/\n" + segmentPattern(vendortree.MaxIgnoreSegments-1) + "\n"},
+		{"one pattern at the byte cap", "deps/\n" + strings.Repeat("*a", vendortree.MaxIgnorePatternBytes/2)[:vendortree.MaxIgnorePatternBytes-len("deps")] + "\n"},
 		{"max-size file", maxSizeIgnore()},
 	}
 	for _, c := range cases {
@@ -98,6 +103,19 @@ func ignoreFiller(n int) string {
 		fmt.Fprintf(&s, "**/d%d/**/*.no\n", i)
 	}
 	return s.String()
+}
+
+// segmentPattern is one anchored pattern of n names, "x" and "**" in
+// turn, so no run of "**" folds into one.
+func segmentPattern(n int) string {
+	parts := make([]string, n)
+	for i := range parts {
+		parts[i] = "x"
+		if i%2 == 1 {
+			parts[i] = "**"
+		}
+	}
+	return "/" + strings.Join(parts, "/")
 }
 
 // maxSizeIgnore is an ignore file of exactly vendortree.MaxIgnoreBytes,

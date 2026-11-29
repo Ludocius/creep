@@ -8,7 +8,7 @@
 // not names, and bounds what it believes:
 //
 //   - Proofs answers per file (#366, #213). No name is believed, a
-//     catch-all pattern proves nothing (#376), past MaxIgnoreRules patterns
+//     catch-all pattern proves nothing (#376), past the caps on ignore patterns
 //     nothing is proven, and past the scan deadline nothing is proven.
 //   - An index that disagrees with the working tree (#380) still proves
 //     vendor, but Weight bounds it: vendor that hides more code bytes than

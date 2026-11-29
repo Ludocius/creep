@@ -18,18 +18,26 @@ const (
 	// MaxIgnoreBytes bounds one ignore file. A larger one is not read, so
 	// it ignores nothing and its files are read (fail closed).
 	MaxIgnoreBytes = 256 << 10
-	// MaxIgnoreRules bounds the ignore patterns one walk loads, over every
-	// .gitignore and info/exclude together (v0.6 architecture review). A
-	// file's check matches it against the patterns of each directory above
-	// it, so the cap bounds that check at MaxIgnoreRules pattern matches,
-	// each bounded by the path's depth: the worst case of a walk is
-	// (files + directories) x MaxIgnoreRules matches, about 1 ms per file
-	// at the cap with patterns built to be slow (cli
-	// BenchmarkWalkMaxIgnore, 2,000 files in 1.9 s on an i7-10510U); the
-	// scan deadline still ends the walk. Real ignore files hold tens to a
-	// few hundred patterns. A repository past the cap proves nothing
-	// (Overflowed), so every file is read (fail safe).
-	MaxIgnoreRules = 2048
+	// MaxIgnoreRules, MaxIgnoreSegments and MaxIgnorePatternBytes bound
+	// the ignore patterns one walk loads, over every .gitignore and
+	// info/exclude together (v0.6 architecture review and tester review):
+	// the patterns, their names ("/"-separated parts, a run of "**" counting
+	// once) and those names' bytes. A file's check matches it against the
+	// patterns of each directory above it, and one pattern costs its names
+	// times the path's depth + 1 name matches, each bounded by the two
+	// names' bytes, so the caps bound one check at MaxIgnoreRules patterns
+	// and MaxIgnoreSegments x (depth + 1) name matches over at most
+	// MaxIgnorePatternBytes of pattern text. The worst cases measured are
+	// about 1 ms per file at the caps with patterns built to be slow (cli
+	// BenchmarkWalkMaxIgnore on an i7-10510U, 2,000 files: 1.9 s at the
+	// pattern cap, 0.8 s for one pattern at the segment cap, 0.7 s for one
+	// at the byte cap); the scan deadline still ends the walk. Real
+	// ignore files hold tens to a few hundred short patterns. A repository
+	// past any cap proves nothing (Overflowed), so every file is read (fail
+	// safe).
+	MaxIgnoreRules        = 2048
+	MaxIgnoreSegments     = 8192
+	MaxIgnorePatternBytes = 64 << 10
 )
 
 // Proofs answers whether a file belongs to a tree the repository ignores
@@ -53,19 +61,19 @@ const (
 // read whole, nothing is proven, so every file is read like first-party
 // code. Patterns are read once per directory and answers kept per tree.
 type Proofs struct {
-	ctx      context.Context // the scan deadline (#260)
-	tree     Tree
-	tracked  *trackedIndex
-	loaded   bool
-	indexOK  bool
-	trusted  bool // the index agrees with the working tree (indexMatchesTree), so vendor is not bounded
-	off      bool // nothing is proven: a catch-all pattern, too many patterns or a fail-closed rewalk
-	overflow bool // the walk loaded more than MaxIgnoreRules patterns
-	nrules   int
-	exclude  repofile.GitIgnore
-	rules    map[string]repofile.GitIgnore // by directory, "." is the root
-	dirs     map[string]bool               // directory: ignored by its own patterns
-	trees    map[string]bool               // topmost ignored entry: proven
+	ctx          context.Context // the scan deadline (#260)
+	tree         Tree
+	tracked      *trackedIndex
+	loaded       bool
+	indexOK      bool
+	trusted      bool // the index agrees with the working tree (indexMatchesTree), so vendor is not bounded
+	off          bool // nothing is proven: a catch-all pattern, too many patterns or a fail-closed rewalk
+	overflow     bool // the walk loaded more patterns than the caps allow
+	loadedIgnore ignoreSize
+	exclude      repofile.GitIgnore
+	rules        map[string]repofile.GitIgnore // by directory, "." is the root
+	dirs         map[string]bool               // directory: ignored by its own patterns
+	trees        map[string]bool               // topmost ignored entry: proven
 }
 
 // catchAllProbe is a name no real ignore pattern targets: patterns at the
@@ -93,8 +101,8 @@ func New(ctx context.Context, tree Tree) *Proofs {
 // bounded by the caller (Weight).
 func (p *Proofs) Trusted() bool { return p.trusted }
 
-// Overflowed reports whether the walk loaded more than MaxIgnoreRules
-// patterns. Files answered before the cap was reached may have been proven,
+// Overflowed reports whether the walk loaded more patterns than
+// MaxIgnoreRules, MaxIgnoreSegments or MaxIgnorePatternBytes allow. Files answered before the cap was reached may have been proven,
 // so the caller walks again with None.
 func (p *Proofs) Overflowed() bool { return p.overflow }
 
@@ -182,8 +190,8 @@ func (p *Proofs) rulesIn(dir string) repofile.GitIgnore {
 }
 
 // readIgnore parses the ignore file at name for patterns under base; a
-// missing, irregular or oversized file has none. Past MaxIgnoreRules
-// patterns in all, nothing is read and nothing is proven.
+// missing, irregular or oversized file has none. Past any cap on the
+// patterns in all, nothing more is read and nothing is proven.
 func (p *Proofs) readIgnore(base, name string) repofile.GitIgnore {
 	if p.overflow {
 		return repofile.GitIgnore{}
@@ -193,8 +201,7 @@ func (p *Proofs) readIgnore(base, name string) repofile.GitIgnore {
 		data = nil
 	}
 	g := repofile.ParseGitIgnore(base, data)
-	p.nrules += g.Rules()
-	if p.nrules > MaxIgnoreRules {
+	if !p.loadedIgnore.add(g) {
 		p.overflow, p.off = true, true
 		return repofile.GitIgnore{}
 	}
@@ -232,4 +239,16 @@ func readTracked(ctx context.Context, tree Tree) (tracked *trackedIndex, ok, tru
 
 func isASCII(s string) bool {
 	return !strings.ContainsFunc(s, func(r rune) bool { return r >= 0x80 })
+}
+
+// ignoreSize is what a walk has loaded, against the caps.
+type ignoreSize struct{ rules, segs, bytes int }
+
+// add counts g and reports whether the walk is still within every cap.
+func (n *ignoreSize) add(g repofile.GitIgnore) bool {
+	segs, bytes := g.Size()
+	n.rules += g.Rules()
+	n.segs += segs
+	n.bytes += bytes
+	return n.rules <= MaxIgnoreRules && n.segs <= MaxIgnoreSegments && n.bytes <= MaxIgnorePatternBytes
 }

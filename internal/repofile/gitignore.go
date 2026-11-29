@@ -40,6 +40,20 @@ func ParseGitIgnore(base string, data []byte) GitIgnore {
 // it matches against.
 func (g GitIgnore) Rules() int { return len(g.rules) }
 
+// Size is the pattern names g holds and their bytes: one match of a path
+// costs at most segs x (the path's depth + 1) name matches, each bounded
+// by the name's bytes times the pattern name's, so a caller bounds the
+// cost of matching by both.
+func (g GitIgnore) Size() (segs, bytes int) {
+	for _, r := range g.rules {
+		segs += len(r.segs)
+		for _, s := range r.segs {
+			bytes += len(s)
+		}
+	}
+	return segs, bytes
+}
+
 func parseIgnoreLine(line string) (ignoreRule, bool) {
 	line = trimUnescapedSpaces(line)
 	if line == "" || strings.HasPrefix(line, "#") {

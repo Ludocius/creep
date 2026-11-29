@@ -77,6 +77,50 @@ func TestProofsCapIgnoreRules(t *testing.T) {
 	}
 }
 
+// TestProofsCapIgnoreSegmentsAndBytes (v0.6 tester review): one pattern
+// can cost as much as thousands, so the pattern names and their bytes are
+// capped too. "deps/" is one name of 4 bytes; the second pattern fills the
+// rest of the cap or goes one past it.
+func TestProofsCapIgnoreSegmentsAndBytes(t *testing.T) {
+	tests := []struct {
+		name     string
+		pattern  string
+		want     bool
+		overflow bool
+	}{
+		{"at the segment cap", segmentPattern(MaxIgnoreSegments - 1), true, false},
+		{"past the segment cap", segmentPattern(MaxIgnoreSegments), false, true},
+		{"at the byte cap", starPattern(MaxIgnorePatternBytes - len("deps")), true, false},
+		{"past the byte cap", starPattern(MaxIgnorePatternBytes - len("deps") + 1), false, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			proofs := openProofs(t, installRepo(t, "deps/\n"+tt.pattern+"\n"))
+			if got := proofs.Proven("deps/ok/addon.c"); got != tt.want || proofs.Overflowed() != tt.overflow {
+				t.Errorf("Proven = %v, Overflowed = %v; want %v, %v", got, proofs.Overflowed(), tt.want, tt.overflow)
+			}
+		})
+	}
+}
+
+// segmentPattern is one anchored pattern of n names, "x" and "**" in
+// turn, so no run of "**" folds into one.
+func segmentPattern(n int) string {
+	parts := make([]string, n)
+	for i := range parts {
+		parts[i] = "x"
+		if i%2 == 1 {
+			parts[i] = "**"
+		}
+	}
+	return "/" + strings.Join(parts, "/")
+}
+
+// starPattern is one unanchored pattern name of n bytes, "*a" repeated.
+func starPattern(n int) string {
+	return strings.Repeat("*a", n/2+1)[:n]
+}
+
 // installRepo is a repository with an ignored, untracked install at
 // deps/ok and one tracked file.
 func installRepo(t *testing.T, ignore string) string {
