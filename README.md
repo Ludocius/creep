@@ -6,7 +6,7 @@
 `creep` measures what your model can actually do, plans around it, sends it only redacted code, and tells you plainly what it did *not* check.
 
 [![Release](https://img.shields.io/github/v/release/sneakercreepers/creep?include_prereleases&sort=semver)](https://github.com/sneakercreepers/creep/releases)
-[![v0.5 progress](https://img.shields.io/github/milestones/progress-percent/sneakercreepers/creep/7?label=v0.5)](https://github.com/sneakercreepers/creep/milestone/7)
+[![v0.6 progress](https://img.shields.io/github/milestones/progress-percent/sneakercreepers/creep/8?label=v0.6)](https://github.com/sneakercreepers/creep/milestone/8)
 [![Open issues](https://img.shields.io/github/issues/sneakercreepers/creep)](https://github.com/sneakercreepers/creep/issues)
 [![CI](https://github.com/sneakercreepers/creep/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sneakercreepers/creep/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/sneakercreepers/creep/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/sneakercreepers/creep/actions/workflows/codeql.yml)
@@ -14,17 +14,20 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/sneakercreepers/creep.svg)](https://pkg.go.dev/github.com/sneakercreepers/creep)
 [![Go version](https://img.shields.io/github/go-mod/go-version/sneakercreepers/creep)](go.mod)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-![Status](https://img.shields.io/badge/status-v0.5.1%20released-green)
+![Status](https://img.shields.io/badge/status-v0.6.0%20ready%20to%20tag-yellow)
 
 </div>
 
 > [!NOTE]
-> **[`v0.5.1`](https://github.com/sneakercreepers/creep/releases/tag/v0.5.1) is the current release** (2026-11-26): every [v0.5 milestone](https://github.com/sneakercreepers/creep/milestone/7) issue is closed and its release pentest and architecture review are fixed (#349). v0.5.1 fixes the first Homebrew and Scoop publish, which failed for v0.5.0 (#352); use v0.5.1, as `v0.5.0` has no tap or bucket entry. The previous release, [`v0.4.0`](https://github.com/sneakercreepers/creep/releases/tag/v0.4.0), brought `creep init`, `creep resume` and the verified `gemini` preset.
+> **v0.6 is ready to tag, not tagged yet**: every [v0.6 milestone](https://github.com/sneakercreepers/creep/milestone/8) issue is closed and its release pentest and architecture review are fixed (#386, #389; no Critical or High). Until the tag, the current release is [`v0.5.1`](https://github.com/sneakercreepers/creep/releases/tag/v0.5.1) (2026-11-26), which brought Homebrew and Scoop.
 >
-> New in v0.5:
+> New in v0.6:
 >
-> - **Homebrew and Scoop**: `brew install sneakercreepers/tap/creep` (macOS and Linux) and `scoop install creep` from the `sneakercreepers` bucket (Windows). The release workflow pins each archive's SHA-256 after verifying the signature and provenance, from a separate job that alone holds the push token and refuses a downgrade ([ADR 0033](docs/adr/0033-package-managers.md)).
-> - **`go install` first** in [Install](#install).
+> - **Unfit models refused**: a model calibration finds unfit exits `3`; `--allow-unfit-model` scans anyway and labels every model finding `unreliable_model`. Calibration is language-neutral ([Unfit models](#unfit-models), [ADR 0036](docs/adr/0036-model-fitness-floor.md), [ADR 0037](docs/adr/0037-language-neutral-calibration.md)).
+> - **`creep doctor` probes the model** with two synthetic calls, a canary-only discovery batch and a context probe the size of the tier's discovery call ([ADR 0035](docs/adr/0035-doctor-model-probes.md)).
+> - **Honest scope**: every report lists the classes no scan looks for (`coverage.not_looked_for`); code eval and deserialization are their own classes, `code_injection` and `insecure_deserialization` ([ADR 0034](docs/adr/0034-classes-not-looked-for.md)).
+> - **Any text file is read**; a tree is `vendor` only when the repository's gitignore ignores it, git tracks nothing in it and the index agrees with the files on disk, with ignore files bounded; reports count `coverage.vendor_skipped` and `vendor_not_proven` ([ADR 0039](docs/adr/0039-vendor-totals-and-vendortree.md)).
+> - **Live model in CI**: a Flask and PostgreSQL app (`flaskpg`, empty database, its own migrate step, env file mounted) is verified end to end; an Ollama job runs the user path on a pinned `qwen2.5-coder:1.5b`, which also recorded the tier-S reader fixtures (M and L in #385); the nightly bench runs a pinned `qwen2.5-coder:7b` against its first baseline, which gates releases ([ADR 0038](docs/adr/0038-live-replay-fixtures.md)); the Homebrew cask and Scoop manifest are installed in CI.
 
 ---
 
@@ -454,8 +457,9 @@ Scanner findings are `probable`. A scanner that fails or times out makes the run
 | **v0.3** ✅ | Read-only MCP mode `creep mcp` (#32, [ADR 0027](docs/adr/0027-mcp-server.md)), recipes: format, `creep recipe` and pinned installs with `creep.lock` (#33, #34, [ADR 0025](docs/adr/0025-recipes.md), [ADR 0028](docs/adr/0028-recipe-install-and-lock.md)), public `creep bench` with safe twins and an honesty metric (#35, [ADR 0030](docs/adr/0030-creep-bench.md); published numbers synthesized at v0.3, live since #356), nightly bench CI with a release gate (regression check active once a baseline is committed) and docs-only CI fast path (#36), registry mirror for the app build (#277, [ADR 0029](docs/adr/0029-build-mirror.md)), wiki guides Writing recipes, Using creep from an agent (MCP) and Sharing model results (#38); release pentest and architecture review fixed (#330); released as [`v0.3.0`](https://github.com/sneakercreepers/creep/releases/tag/v0.3.0) (2026-11-24) |
 | **v0.4** ✅ | `creep init` project template (#334, [ADR 0031](docs/adr/0031-creep-init.md)), `creep resume` continuation (#335, [ADR 0032](docs/adr/0032-resume.md)), codex checked with a ChatGPT login and `gemini` verified with an AI Studio key and `verified_env` (#333, #338); release pentest and architecture review fixed (#342); released as [`v0.4.0`](https://github.com/sneakercreepers/creep/releases/tag/v0.4.0) (2026-11-24) |
 | **v0.5** ✅ | Homebrew tap and Scoop bucket published by the release workflow (#344, #346, [ADR 0033](docs/adr/0033-package-managers.md)), `go install` first in Install (#345); release pentest and architecture review fixed (#349); released as [`v0.5.0`](https://github.com/sneakercreepers/creep/releases/tag/v0.5.0) (2026-11-25) and [`v0.5.1`](https://github.com/sneakercreepers/creep/releases/tag/v0.5.1) (2026-11-26, first tap and bucket publish fixed, #352) |
+| **v0.6** (ready to tag) | Unfit-model floor and `--allow-unfit-model` (#363, [ADR 0036](docs/adr/0036-model-fitness-floor.md)), language-neutral calibration (#358, [ADR 0037](docs/adr/0037-language-neutral-calibration.md)), `creep doctor` model probes and discovery small models can pass (#362, [ADR 0035](docs/adr/0035-doctor-model-probes.md)), classes not looked for, `code_injection` and `insecure_deserialization` (#365, #371, [ADR 0034](docs/adr/0034-classes-not-looked-for.md)), any text file read and a proven vendor (#366, #380, [ADR 0039](docs/adr/0039-vendor-totals-and-vendortree.md)), `flaskpg` verified end to end (#364), synthetic env off the command line (#374), Ollama end-to-end job, live tier-S fixtures and a pinned 7B bench with its first baseline (#367, #356, #355, [ADR 0038](docs/adr/0038-live-replay-fixtures.md)), Homebrew and Scoop installs checked in CI (#357); release pentest and architecture review fixed (#386, #389); ready to tag |
 
-Full list: the [v0.5 milestone](https://github.com/sneakercreepers/creep/milestone/7), the [wiki roadmap](https://github.com/sneakercreepers/creep/wiki#roadmap) and the [Roadmap project](https://github.com/orgs/sneakercreepers/projects/1).
+Full list: the [v0.6 milestone](https://github.com/sneakercreepers/creep/milestone/8), the [wiki roadmap](https://github.com/sneakercreepers/creep/wiki#roadmap) and the [Roadmap project](https://github.com/orgs/sneakercreepers/projects/1).
 
 ## Scope and responsible use
 
