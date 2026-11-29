@@ -3,7 +3,7 @@ package report
 import "fmt"
 
 // VendorNotProven names the cap on the repository's ignore patterns a walk
-// went past, so no tree was proven vendor and every file was read,
+// went past, or a pattern creep cannot match exactly as git does, so no tree was proven vendor and every file was read,
 // installs included (ADR 0039). Every format states it, so the operator
 // knows why installed trees cost tokens; a v1 report written before it,
 // or a run under every cap, has none.
@@ -16,6 +16,7 @@ const (
 	VendorCapBytes         VendorNotProven = "ignore_bytes"
 	VendorCapWildcardBytes VendorNotProven = "ignore_wildcard_bytes"
 	VendorCapNameBytes     VendorNotProven = "ignore_name_bytes"
+	VendorCapUnsupported   VendorNotProven = "ignore_unsupported_pattern"
 )
 
 var vendorCapText = map[VendorNotProven]string{
@@ -24,6 +25,7 @@ var vendorCapText = map[VendorNotProven]string{
 	VendorCapBytes:         "too many pattern bytes",
 	VendorCapWildcardBytes: "too many wildcard pattern bytes",
 	VendorCapNameBytes:     "a pattern name too long",
+	VendorCapUnsupported:   "a pattern creep cannot match exactly as git does",
 }
 
 // checkVendorNotProven refuses a cap this build does not name.

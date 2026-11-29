@@ -101,6 +101,8 @@ func TestProofsCapIgnoreSegmentsAndBytes(t *testing.T) {
 		{"past the wildcard cap", wildcardNames(MaxIgnoreWildcardBytes + 1), CapIgnoreWildcardBytes},
 		{"longest name at the cap", "/" + strings.Repeat("l", MaxIgnoreNameBytes), ""},
 		{"one name past the cap", "/" + strings.Repeat("l", MaxIgnoreNameBytes+1), CapIgnoreNameBytes},
+		{"a negation creep cannot read", "!deps/ok/[[:lower:]]*.c", CapIgnoreUnsupported}, // git keeps addon.c
+		{"a class git reads otherwise", "[]a]", CapIgnoreUnsupported},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

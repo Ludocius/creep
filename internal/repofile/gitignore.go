@@ -1,9 +1,6 @@
 package repofile
 
-import (
-	"path"
-	"strings"
-)
+import "strings"
 
 // GitIgnore holds the patterns of one .gitignore or info/exclude file, in
 // git's gitignore syntax: "#" comments, "!" negation, a trailing "/" for
@@ -12,8 +9,9 @@ import (
 // "**" across directories. It names no tool, language or directory: the
 // repository's own patterns decide (#366).
 type GitIgnore struct {
-	base  string // repo-relative directory the patterns apply under; "." is the root
-	rules []ignoreRule
+	base        string // repo-relative directory the patterns apply under; "." is the root
+	rules       []ignoreRule
+	unsupported int // patterns creep cannot match exactly as git does (gitGlob)
 }
 
 type ignoreRule struct {
@@ -24,12 +22,18 @@ type ignoreRule struct {
 }
 
 // ParseGitIgnore parses data, the patterns of a file in the repo-relative
-// directory base. A pattern git would refuse (a bad character class)
-// matches nothing.
+// directory base. A pattern creep cannot match exactly as git does (a
+// class path.Match refuses or reads otherwise, a trailing backslash)
+// matches nothing and is counted in IgnoreSize.Unsupported, so the caller
+// can prove nothing rather than lose a git negation.
 func ParseGitIgnore(base string, data []byte) GitIgnore {
 	g := GitIgnore{base: base}
 	for _, line := range strings.Split(string(data), "\n") {
-		if r, ok := parseIgnoreLine(strings.TrimSuffix(line, "\r")); ok {
+		r, ok, unsupported := parseIgnoreLine(strings.TrimSuffix(line, "\r"))
+		if unsupported {
+			g.unsupported++
+		}
+		if ok {
 			g.rules = append(g.rules, r)
 		}
 	}
@@ -48,6 +52,7 @@ type IgnoreSize struct {
 	Bytes         int // bytes of every pattern name
 	WildcardBytes int // bytes of the names holding *, ? or [ ("**" is matched by the walk, not rescanned)
 	LongestName   int // bytes of the longest pattern name
+	Unsupported   int // patterns creep cannot match exactly as git does, matched as nothing
 }
 
 // Add sums o into s, keeping the longest name.
@@ -57,6 +62,7 @@ func (s *IgnoreSize) Add(o IgnoreSize) {
 	s.Bytes += o.Bytes
 	s.WildcardBytes += o.WildcardBytes
 	s.LongestName = max(s.LongestName, o.LongestName)
+	s.Unsupported += o.Unsupported
 }
 
 // Empty reports whether g holds no pattern.
@@ -64,7 +70,7 @@ func (g GitIgnore) Empty() bool { return len(g.rules) == 0 }
 
 // Size is what matching against g can cost (IgnoreSize).
 func (g GitIgnore) Size() IgnoreSize {
-	s := IgnoreSize{Rules: len(g.rules)}
+	s := IgnoreSize{Rules: len(g.rules), Unsupported: g.unsupported}
 	for _, r := range g.rules {
 		s.Names += len(r.segs)
 		for _, name := range r.segs {
@@ -78,12 +84,13 @@ func (g GitIgnore) Size() IgnoreSize {
 	return s
 }
 
-func parseIgnoreLine(line string) (ignoreRule, bool) {
+// parseIgnoreLine parses one line; unsupported says it holds a pattern
+// creep cannot match exactly as git does.
+func parseIgnoreLine(line string) (r ignoreRule, ok, unsupported bool) {
 	line = trimUnescapedSpaces(line)
 	if line == "" || strings.HasPrefix(line, "#") {
-		return ignoreRule{}, false
+		return ignoreRule{}, false, false
 	}
-	var r ignoreRule
 	if strings.HasPrefix(line, "!") {
 		r.negate, line = true, line[1:]
 	} else if strings.HasPrefix(line, `\!`) || strings.HasPrefix(line, `\#`) {
@@ -95,27 +102,19 @@ func parseIgnoreLine(line string) (ignoreRule, bool) {
 	r.anchored = strings.Contains(line, "/")
 	line = strings.TrimPrefix(line, "/")
 	if line == "" {
-		return ignoreRule{}, false
+		return ignoreRule{}, false, false
 	}
 	for _, s := range strings.Split(line, "/") {
 		if s == "**" && len(r.segs) > 0 && r.segs[len(r.segs)-1] == "**" {
 			continue
 		}
-		s = strings.ReplaceAll(s, "[!", "[^")
-		if _, err := path.Match(s, ""); err != nil {
-			return ignoreRule{}, false
+		glob, exact := gitGlob(s)
+		if !exact {
+			return ignoreRule{}, false, true
 		}
-		r.segs = append(r.segs, s)
+		r.segs = append(r.segs, glob)
 	}
-	return r, true
-}
-
-// trimUnescapedSpaces drops trailing spaces unless a backslash quotes one.
-func trimUnescapedSpaces(line string) string {
-	for strings.HasSuffix(line, " ") && !strings.HasSuffix(line, `\ `) {
-		line = line[:len(line)-1]
-	}
-	return line
+	return r, true, false
 }
 
 // Match reports whether a pattern matches the repo-relative slash path

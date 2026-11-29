@@ -112,6 +112,11 @@ const (
 	CapIgnoreBytes         = "ignore_bytes"
 	CapIgnoreWildcardBytes = "ignore_wildcard_bytes"
 	CapIgnoreNameBytes     = "ignore_name_bytes"
+	// CapIgnoreUnsupported: a pattern creep cannot match exactly as git
+	// does (repofile.IgnoreSize.Unsupported). Matching it as nothing could
+	// lose a git negation and prove vendor git does not ignore, so nothing
+	// is proven (v0.6 tester review).
+	CapIgnoreUnsupported = "ignore_unsupported_pattern"
 )
 
 // None proves nothing, so every file is read.
@@ -343,6 +348,8 @@ func exceededCap(n repofile.IgnoreSize) string {
 		return CapIgnoreWildcardBytes
 	case n.LongestName > MaxIgnoreNameBytes:
 		return CapIgnoreNameBytes
+	case n.Unsupported > 0:
+		return CapIgnoreUnsupported
 	}
 	return ""
 }
