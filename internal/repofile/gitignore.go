@@ -36,22 +36,43 @@ func ParseGitIgnore(base string, data []byte) GitIgnore {
 	return g
 }
 
-// Rules is how many patterns g holds, so a caller can bound the patterns
-// it matches against.
-func (g GitIgnore) Rules() int { return len(g.rules) }
+// IgnoreSize is what matching against a GitIgnore can cost. One match of
+// a path costs at most Names x (the path's depth + 1) name matches. A
+// literal name stops at its first differing byte, but a wildcard name
+// (holding *, ? or [) is rescanned at every position of the path name, a
+// bracket class whole each time, so it costs its bytes times the path
+// name's: a caller bounds the cost by every field, not by Rules alone.
+type IgnoreSize struct {
+	Rules         int // patterns
+	Names         int // pattern names, a run of "**" counting once
+	Bytes         int // bytes of every pattern name
+	WildcardBytes int // bytes of the names holding *, ? or [ ("**" is matched by the walk, not rescanned)
+	LongestName   int // bytes of the longest pattern name
+}
 
-// Size is the pattern names g holds and their bytes: one match of a path
-// costs at most segs x (the path's depth + 1) name matches, each bounded
-// by the name's bytes times the pattern name's, so a caller bounds the
-// cost of matching by both.
-func (g GitIgnore) Size() (segs, bytes int) {
+// Add sums o into s, keeping the longest name.
+func (s *IgnoreSize) Add(o IgnoreSize) {
+	s.Rules += o.Rules
+	s.Names += o.Names
+	s.Bytes += o.Bytes
+	s.WildcardBytes += o.WildcardBytes
+	s.LongestName = max(s.LongestName, o.LongestName)
+}
+
+// Size is what matching against g can cost (IgnoreSize).
+func (g GitIgnore) Size() IgnoreSize {
+	s := IgnoreSize{Rules: len(g.rules)}
 	for _, r := range g.rules {
-		segs += len(r.segs)
-		for _, s := range r.segs {
-			bytes += len(s)
+		s.Names += len(r.segs)
+		for _, name := range r.segs {
+			s.Bytes += len(name)
+			s.LongestName = max(s.LongestName, len(name))
+			if name != "**" && strings.ContainsAny(name, "*?[") {
+				s.WildcardBytes += len(name)
+			}
 		}
 	}
-	return segs, bytes
+	return s
 }
 
 func parseIgnoreLine(line string) (ignoreRule, bool) {

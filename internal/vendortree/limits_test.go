@@ -77,10 +77,11 @@ func TestProofsCapIgnoreRules(t *testing.T) {
 	}
 }
 
-// TestProofsCapIgnoreSegmentsAndBytes (v0.6 tester review): one pattern
-// can cost as much as thousands, so the pattern names and their bytes are
-// capped too. "deps/" is one name of 4 bytes; the second pattern fills the
-// rest of the cap or goes one past it.
+// TestProofsCapIgnoreSegmentsAndBytes (v0.6 tester and auditor reviews):
+// one pattern can cost as much as thousands, so the pattern names, their
+// bytes, the bytes of wildcard names and the longest name are capped too.
+// "deps/" is one literal name of 4 bytes; the other patterns fill the rest
+// of a cap or go one past it.
 func TestProofsCapIgnoreSegmentsAndBytes(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -90,8 +91,12 @@ func TestProofsCapIgnoreSegmentsAndBytes(t *testing.T) {
 	}{
 		{"at the segment cap", segmentPattern(MaxIgnoreSegments - 1), true, false},
 		{"past the segment cap", segmentPattern(MaxIgnoreSegments), false, true},
-		{"at the byte cap", starPattern(MaxIgnorePatternBytes - len("deps")), true, false},
-		{"past the byte cap", starPattern(MaxIgnorePatternBytes - len("deps") + 1), false, true},
+		{"at the byte cap", literalNames(MaxIgnorePatternBytes - len("deps")), true, false},
+		{"past the byte cap", literalNames(MaxIgnorePatternBytes - len("deps") + 1), false, true},
+		{"at the wildcard cap", wildcardNames(MaxIgnoreWildcardBytes), true, false},
+		{"past the wildcard cap", wildcardNames(MaxIgnoreWildcardBytes + 1), false, true},
+		{"longest name at the cap", "/" + strings.Repeat("l", MaxIgnoreNameBytes), true, false},
+		{"one name past the cap", "/" + strings.Repeat("l", MaxIgnoreNameBytes+1), false, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -116,9 +121,24 @@ func segmentPattern(n int) string {
 	return "/" + strings.Join(parts, "/")
 }
 
-// starPattern is one unanchored pattern name of n bytes, "*a" repeated.
-func starPattern(n int) string {
-	return strings.Repeat("*a", n/2+1)[:n]
+// literalNames is anchored one-name patterns of MaxIgnoreNameBytes or
+// fewer bytes, n name bytes in all.
+func literalNames(n int) string {
+	return namesOf(n, func(k int) string { return "/" + strings.Repeat("l", k) })
+}
+
+// wildcardNames is unanchored one-name patterns, a star then letters, n
+// name bytes in all.
+func wildcardNames(n int) string {
+	return namesOf(n, func(k int) string { return "*" + strings.Repeat("a", k-1) })
+}
+
+func namesOf(n int, name func(k int) string) string {
+	var lines []string
+	for ; n > 0; n -= MaxIgnoreNameBytes {
+		lines = append(lines, name(min(n, MaxIgnoreNameBytes)))
+	}
+	return strings.Join(lines, "\n")
 }
 
 // installRepo is a repository with an ignored, untracked install at
@@ -134,12 +154,13 @@ func installRepo(t *testing.T, ignore string) string {
 }
 
 // fillerPatterns are n patterns that match no walked file but cost a full
-// match each: "**" runs and wildcards force the matcher through every
-// split of the path.
+// match each: "**" runs force the matcher through every split of the
+// path. The last name is literal, so the fillers stay under the wildcard
+// cap.
 func fillerPatterns(n int) string {
 	var b strings.Builder
 	for i := range n {
-		fmt.Fprintf(&b, "**/d%d/**/*.no\n", i)
+		fmt.Fprintf(&b, "**/d%d/**/n%d.no\n", i, i)
 	}
 	return b.String()
 }

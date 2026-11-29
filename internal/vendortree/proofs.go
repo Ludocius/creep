@@ -18,26 +18,33 @@ const (
 	// MaxIgnoreBytes bounds one ignore file. A larger one is not read, so
 	// it ignores nothing and its files are read (fail closed).
 	MaxIgnoreBytes = 256 << 10
-	// MaxIgnoreRules, MaxIgnoreSegments and MaxIgnorePatternBytes bound
-	// the ignore patterns one walk loads, over every .gitignore and
-	// info/exclude together (v0.6 architecture review and tester review):
-	// the patterns, their names ("/"-separated parts, a run of "**" counting
-	// once) and those names' bytes. A file's check matches it against the
-	// patterns of each directory above it, and one pattern costs its names
-	// times the path's depth + 1 name matches, each bounded by the two
-	// names' bytes, so the caps bound one check at MaxIgnoreRules patterns
-	// and MaxIgnoreSegments x (depth + 1) name matches over at most
-	// MaxIgnorePatternBytes of pattern text. The worst cases measured are
-	// about 1 ms per file at the caps with patterns built to be slow (cli
-	// BenchmarkWalkMaxIgnore on an i7-10510U, 2,000 files: 1.9 s at the
-	// pattern cap, 0.8 s for one pattern at the segment cap, 0.7 s for one
-	// at the byte cap); the scan deadline still ends the walk. Real
-	// ignore files hold tens to a few hundred short patterns. A repository
-	// past any cap proves nothing (Overflowed), so every file is read (fail
-	// safe).
-	MaxIgnoreRules        = 2048
-	MaxIgnoreSegments     = 8192
-	MaxIgnorePatternBytes = 64 << 10
+	// The Max* caps below bound the ignore patterns one walk loads, over
+	// every .gitignore and info/exclude together (v0.6 architecture,
+	// tester and auditor reviews), by what matching costs
+	// (repofile.IgnoreSize). A file's check matches it against the
+	// patterns of each directory above it. A pattern costs its names x the
+	// path's depth + 1 name matches; a literal name stops at its first
+	// differing byte, but a wildcard name is rescanned at every position
+	// of the path name, a bracket class whole each time, so it costs its
+	// bytes x the path name's bytes. One check is thus bounded by
+	// MaxIgnoreRules patterns, MaxIgnoreSegments x (depth + 1) name
+	// matches, MaxIgnorePatternBytes of names compared byte by byte, and
+	// MaxIgnoreWildcardBytes x the path's bytes of wildcard rescans, no
+	// name longer than MaxIgnoreNameBytes. Measured with patterns built to
+	// be slow (cli BenchmarkWalkMaxIgnore and BenchmarkWalkLongNames, an
+	// i7-10510U), per file: 0.74 ms at the pattern cap, 0.40 ms at the
+	// segment cap, 0.89 ms at the byte cap, 0.05 ms at the wildcard cap with
+	// short names, and 0.79 ms with a 255-byte file name against bracket
+	// classes at the wildcard cap, anchored or not. Wildcard cost grows with
+	// the path's bytes, about 0.8 ms per 255-byte name in the path; the scan
+	// deadline still ends the walk. Real ignore files hold tens to a few
+	// hundred short patterns. A repository past any cap proves nothing
+	// (Overflowed), so every file is read (fail safe).
+	MaxIgnoreRules         = 2048
+	MaxIgnoreSegments      = 8192
+	MaxIgnorePatternBytes  = 64 << 10
+	MaxIgnoreWildcardBytes = 1 << 10
+	MaxIgnoreNameBytes     = 256
 )
 
 // Proofs answers whether a file belongs to a tree the repository ignores
@@ -69,7 +76,7 @@ type Proofs struct {
 	trusted      bool // the index agrees with the working tree (indexMatchesTree), so vendor is not bounded
 	off          bool // nothing is proven: a catch-all pattern, too many patterns or a fail-closed rewalk
 	overflow     bool // the walk loaded more patterns than the caps allow
-	loadedIgnore ignoreSize
+	loadedIgnore repofile.IgnoreSize
 	exclude      repofile.GitIgnore
 	rules        map[string]repofile.GitIgnore // by directory, "." is the root
 	dirs         map[string]bool               // directory: ignored by its own patterns
@@ -201,7 +208,8 @@ func (p *Proofs) readIgnore(base, name string) repofile.GitIgnore {
 		data = nil
 	}
 	g := repofile.ParseGitIgnore(base, data)
-	if !p.loadedIgnore.add(g) {
+	p.loadedIgnore.Add(g.Size())
+	if !withinCaps(p.loadedIgnore) {
 		p.overflow, p.off = true, true
 		return repofile.GitIgnore{}
 	}
@@ -241,14 +249,9 @@ func isASCII(s string) bool {
 	return !strings.ContainsFunc(s, func(r rune) bool { return r >= 0x80 })
 }
 
-// ignoreSize is what a walk has loaded, against the caps.
-type ignoreSize struct{ rules, segs, bytes int }
-
-// add counts g and reports whether the walk is still within every cap.
-func (n *ignoreSize) add(g repofile.GitIgnore) bool {
-	segs, bytes := g.Size()
-	n.rules += g.Rules()
-	n.segs += segs
-	n.bytes += bytes
-	return n.rules <= MaxIgnoreRules && n.segs <= MaxIgnoreSegments && n.bytes <= MaxIgnorePatternBytes
+// withinCaps reports whether what a walk has loaded stays within every
+// cap on ignore patterns.
+func withinCaps(n repofile.IgnoreSize) bool {
+	return n.Rules <= MaxIgnoreRules && n.Names <= MaxIgnoreSegments && n.Bytes <= MaxIgnorePatternBytes &&
+		n.WildcardBytes <= MaxIgnoreWildcardBytes && n.LongestName <= MaxIgnoreNameBytes
 }
