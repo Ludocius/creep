@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -30,14 +31,15 @@ func TestProofsAgreeWithGit(t *testing.T) {
 		t.Skip("git not on PATH")
 	}
 	cases := []gitCase{
-		{"gen/*\n!gen/[[:lower:]]*.c\n", []string{"gen/main.c", "gen/x.o"}},
-		{"gen/*\n!gen/[]a]*\n", []string{"gen/a.c", "gen/]x"}},
-		{"gen/*\n!gen/[a-]*\n", []string{"gen/a.c", "gen/-x"}},
-		{`x\[!` + "\n", []string{"x[!/a.c", "x[^/a.c", "xa/b.c"}},
-		{"gen/\n!/[g-a]en/\n", []string{"gen/x.c"}},
-		{"vendor/\n!/lib**\n", []string{"lib/vendor/x.c", "lib/a.c"}},
-		{"x/\n!x/keep.c\n", []string{"x/keep.c", "x/y.c"}},
+		{ignore: "gen/*\n!gen/[[:lower:]]*.c\n", files: []string{"gen/main.c", "gen/x.o"}},
+		{ignore: "gen/*\n!gen/[]a]*\n", files: []string{"gen/a.c", "gen/]x"}},
+		{ignore: "gen/*\n!gen/[a-]*\n", files: []string{"gen/a.c", "gen/-x"}},
+		{ignore: `x\[!` + "\n", files: []string{"x[!/a.c", "x[^/a.c", "xa/b.c"}},
+		{ignore: "gen/\n!/[g-a]en/\n", files: []string{"gen/x.c"}},
+		{ignore: "vendor/\n!/lib**\n", files: []string{"lib/vendor/x.c", "lib/a.c"}},
+		{ignore: "x/\n!x/keep.c\n", files: []string{"x/keep.c", "x/y.c"}},
 	}
+	cases = append(cases, nestedGitCases()...)
 	rng := rand.New(rand.NewPCG(366, 386))
 	for len(cases) < gitTrees() {
 		cases = append(cases, randomGitCase(rng))
@@ -56,10 +58,54 @@ func gitTrees() int {
 	return 3000
 }
 
-// gitCase is one tree: the patterns of its .gitignore and its files.
+// gitCase is one tree: the patterns of its .gitignore, its files, more
+// ignore files under it (nested, by name) and links (by name, to their
+// target).
 type gitCase struct {
 	ignore string
 	files  []string
+	nested map[string]string
+	links  map[string]string
+}
+
+// nestedGitCases are the v0.6 release pentest repros: a nested .gitignore
+// that takes a file back, git skipping a leading byte order mark, and a
+// nested file creep cannot read whole (over MaxIgnoreBytes, or a link,
+// which git 2.32 and later refuses to read from the working tree).
+func nestedGitCases() []gitCase {
+	files := []string{"src/app.js", "src/b.js", "src/lib/app.js", "a.js"}
+	neg := "!app.js\n"
+	return []gitCase{
+		{ignore: "*.js\n", files: files, nested: map[string]string{"src/.gitignore": neg, "src/lib/.gitignore": "app.js\n"}},
+		{ignore: "*.js\n", files: files, nested: map[string]string{"src/.gitignore": "\xef\xbb\xbf" + neg}},
+		{ignore: "\xef\xbb\xbfsrc/\n", files: files},
+		{ignore: "*.js\n", files: files, nested: map[string]string{"src/.gitignore": padIgnore(neg, MaxIgnoreBytes)}},
+		{ignore: "*.js\n", files: files, nested: map[string]string{"src/.gitignore": padIgnore(neg, MaxIgnoreBytes+44_000)}},
+		{ignore: "*.js\n", files: files, nested: map[string]string{"neg.txt": neg}, links: map[string]string{"src/.gitignore": "../neg.txt"}},
+		{ignore: "", files: files, nested: map[string]string{"all.txt": "*.js\n"}, links: map[string]string{"src/.gitignore": "../all.txt"}},
+	}
+}
+
+// writeGitCase lays c out under dir; false when the platform cannot make
+// its links (Windows without Developer Mode), so it is not checked.
+func writeGitCase(t *testing.T, repo, dir string, c gitCase) bool {
+	t.Helper()
+	writeTreeFile(t, repo, dir+"/.gitignore", c.ignore)
+	for _, f := range c.files {
+		writeTreeFile(t, repo, dir+"/"+f, "x\n")
+	}
+	for name, content := range c.nested {
+		writeTreeFile(t, repo, dir+"/"+name, content)
+	}
+	for name, target := range c.links {
+		link := filepath.Join(repo, filepath.FromSlash(dir+"/"+name))
+		mkdirTree(t, repo, path.Dir(dir+"/"+name))
+		if err := os.Symlink(target, link); err != nil {
+			t.Logf("%s not checked, no symlinks here: %v", dir, err)
+			return false
+		}
+	}
+	return true
 }
 
 // checkAgainstGit lays each case out in its own directory of one
@@ -70,15 +116,16 @@ func checkAgainstGit(t *testing.T, gitPath string, batch []gitCase) {
 	t.Helper()
 	repo := t.TempDir()
 	runGit(t, gitPath, repo, "init", "-q")
+	written := make([]bool, len(batch))
 	for i, c := range batch {
-		writeTreeFile(t, repo, fmt.Sprintf("c%d/.gitignore", i), c.ignore)
-		for _, f := range c.files {
-			writeTreeFile(t, repo, fmt.Sprintf("c%d/%s", i, f), "x\n")
-		}
+		written[i] = writeGitCase(t, repo, fmt.Sprintf("c%d", i), c)
 	}
-	runGit(t, gitPath, repo, "add", "-f", "--", ":(glob)c*/.gitignore")
+	runGit(t, gitPath, repo, "add", "-f", "--", ":(glob)c*/**/.gitignore")
 	ignored := strings.Split(runGit(t, gitPath, repo, "ls-files", "-z", "-o", "-i", "--exclude-standard"), "\x00")
 	for i, c := range batch {
+		if !written[i] {
+			continue
+		}
 		proofs := openProofs(t, repo)
 		for _, f := range c.files {
 			rel := fmt.Sprintf("c%d/%s", i, f)

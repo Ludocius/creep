@@ -9,7 +9,10 @@ import (
 	"testing"
 )
 
-var errTooLarge = errors.New("file too large")
+var (
+	errTooLarge   = errors.New("file too large")
+	errNotRegular = errors.New("not a regular file")
+)
 
 // rootTree is a plain Tree over an os.Root for tests; the scan's own one
 // (cli) also refuses FIFOs and recovers os.Root panics.
@@ -21,6 +24,17 @@ func (r rootTree) ReadFile(name string, limit int64) ([]byte, error) {
 		return nil, errTooLarge
 	}
 	return data, err
+}
+
+func (r rootTree) ReadFileNoFollow(name string, limit int64) ([]byte, error) {
+	info, err := r.Lstat(name)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, errNotRegular
+	}
+	return r.ReadFile(name, limit)
 }
 
 func (r rootTree) ReadHead(name string, n int64) ([]byte, error) {

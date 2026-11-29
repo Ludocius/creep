@@ -75,9 +75,9 @@
           }
         },
         "vendor_not_proven": {
-          "description": "The cap on the repository's ignore patterns the walk went past (too many patterns, pattern names, pattern bytes, wildcard pattern bytes, or one pattern name too long), or a pattern creep cannot match exactly as git does (ignore_unsupported_pattern), so no tree was proven vendor and every file was read, installs included. Written only when a cap was passed or a pattern was unsupported, since ADR 0039.",
+          "description": "The cap on the repository's ignore patterns the walk went past (too many patterns, pattern names, pattern bytes, wildcard pattern bytes, or one pattern name too long), a pattern creep cannot match exactly as git does (ignore_unsupported_pattern), or an ignore file that exists but cannot be read whole without following a link: over 256 KiB, a link, a junction or not a regular file (ignore_file_unreadable), so no tree was proven vendor and every file was read, installs included. Written only when a cap was passed, a pattern was unsupported or an ignore file was unreadable, since ADR 0039.",
           "type": "string",
-          "enum": ["ignore_rules", "ignore_names", "ignore_bytes", "ignore_wildcard_bytes", "ignore_name_bytes", "ignore_unsupported_pattern"]
+          "enum": ["ignore_rules", "ignore_names", "ignore_bytes", "ignore_wildcard_bytes", "ignore_name_bytes", "ignore_unsupported_pattern", "ignore_file_unreadable"]
         }
       }
     },

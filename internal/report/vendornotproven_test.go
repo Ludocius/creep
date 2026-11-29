@@ -32,6 +32,10 @@ func TestVendorNotProvenInEveryFormat(t *testing.T) {
 	if err != nil || back.Coverage.VendorNotProven != VendorCapWildcardBytes {
 		t.Fatalf("ReadJSON = %v, %+v", err, back)
 	}
+	for v := range vendorCapText {
+		in.VendorNotProven = v
+		assertValid(t, loadJSON(t, filepath.Join("..", "..", "docs", "schemas", "report-v1.json")), render(t, newTestReport(t, in))["json"])
+	}
 	for ext, out := range render(t, newTestReport(t, sampleInput(t, false))) {
 		if bytes.Contains(out, []byte("vendor-not-proven")) || bytes.Contains(out, []byte("no tree proven vendor")) {
 			t.Errorf("%s warns with no cap passed", ext)
