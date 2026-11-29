@@ -1,8 +1,8 @@
 name: Live record
 
 # Live replay fixtures from the pinned local model (#356). On demand, and on
-# a pull request that changes this workflow: the same pinned Ollama model as
-# the nightly bench (bench.yml) answers, on the GitHub-hosted runner, so no
+# a pull request that changes this workflow: the pinned Ollama model of the
+# e2e path check (ollama-e2e.yml) answers, on the GitHub-hosted runner, so no
 # cloud model, key or secret is involved. It records, through the gateway
 # (egress.log, redaction):
 #   - the reader replies at tier S, the tier this unfit 1.5B model lands at
@@ -42,7 +42,8 @@ jobs:
           - 127.0.0.1:11434:11434
     env:
       OLLAMA_URL: http://127.0.0.1:11434
-      # The same pin as bench.yml: a re-pin there is a re-pin here.
+      # The same pin as ollama-e2e.yml, not bench.yml's 7B (#355, ADR 0038
+      # amendment): a re-pin there is a re-pin here.
       BASE_MODEL: qwen2.5-coder:1.5b
       BASE_MODEL_DIGEST: d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668
       BENCH_MODEL: creep-bench-qwen2.5-coder-1.5b-d7372fd82851

@@ -30,8 +30,9 @@
 //     body to the reply the published run got, with the client settings the
 //     bodies were built with. creep bench --replay serves only them, with no
 //     network and no key. The published set is a live recording
-//     (Fixture.Synthesized false, #356, ADR 0038) of the nightly bench's
-//     digest-pinned qwen2.5-coder:1.5b, an unfit model (ADR 0036), with
+//     (Fixture.Synthesized false, #356, ADR 0038) of the digest-pinned
+//     qwen2.5-coder:1.5b, an unfit model (ADR 0036; the nightly bench runs
+//     the 7B since #355), with
 //     its endpoint replaced by a placeholder and each reply reduced to the
 //     model's message and token counts.
 package bench

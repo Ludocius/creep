@@ -3,10 +3,12 @@ package calibrate
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sneakercreepers/creep/internal/gateway"
 	"github.com/sneakercreepers/creep/internal/models"
@@ -272,6 +274,12 @@ func TestContextProbeRefusals(t *testing.T) {
 		{"budget at 128 KiB", failContextCall(o, 2, 0, &gateway.BudgetError{}), stop(32, 128, ContextStopBudget, 0), TierM, nil},
 		{"wrong answer at 32 KiB", contextReply(o, 1, `{"value":"wrong-value-0000"}`), stop(8, 32, ContextStopWrongAnswer, 0), TierS, nil},
 		{"invalid output at 8 KiB", contextReply(o, 0, "not json"), stop(0, 8, ContextStopInvalidOutput, 0), TierS, nil},
+		{"timeout at 32 KiB", failContextCall(o, 1, 0, errSlow), stop(8, 32, ContextStopTimeout, 0), TierS, nil},
+		{"timeout at 128 KiB", failContextCall(o, 2, 0, errSlow), stop(32, 128, ContextStopTimeout, 0), TierM, nil},
+		{"timeout at 8 KiB ends the run", failContextCall(o, 0, 0, errSlow), ContextCheck{}, "", errSlow},
+		{"non-timeout transport error at 32 KiB ends the run", failContextCall(o, 1, 0, errReset), ContextCheck{}, "", errReset},
+		{"dial or TLS timeout at 32 KiB ends the run", failContextCall(o, 1, 0, errDial), ContextCheck{}, "", errDial},
+		{"stalled body at 32 KiB", failContextCall(o, 1, 0, gateway.ErrResponseStalled), stop(8, 32, ContextStopTimeout, 0), TierS, nil},
 		{"503 at 128 KiB", failContextCall(o, 2, 503, nil), ContextCheck{}, "", models.ErrStatus},
 		{"not allowed at 128 KiB", failContextCall(o, 2, 0, gateway.ErrNotAllowed), ContextCheck{}, "", gateway.ErrNotAllowed},
 		{"no consent at 128 KiB", failContextCall(o, 2, 0, gateway.ErrNoConsent), ContextCheck{}, "", gateway.ErrNoConsent},
@@ -296,6 +304,57 @@ func TestContextProbeRefusals(t *testing.T) {
 				t.Errorf("context %+v is not consistent", r.Context)
 			}
 		})
+	}
+}
+
+// errSlow is what the gateway returns when the request was written and no
+// reply headers came in time (#355). errDial is a timeout before anything
+// was sent (DNS, dial, TLS), and errReset a transport error that is no
+// timeout at all, such as a dropped connection.
+var (
+	errSlow  = fmt.Errorf("%w: %w", gateway.ErrNoReply, transportError{timeout: true})
+	errDial  = transportError{timeout: true}
+	errReset = transportError{timeout: false}
+)
+
+type transportError struct{ timeout bool }
+
+func (e transportError) Error() string { return fmt.Sprintf("transport error (timeout %t)", e.timeout) }
+func (e transportError) Timeout() bool { return e.timeout }
+
+// Only a reply that did not come in time after the request was sent
+// (gateway.ErrNoReply, or a stalled body), once a smaller probe was
+// answered, measures the context. The run's own deadline or cancellation,
+// the smallest probe, a dial or TLS timeout, and an error that is no
+// timeout all end the run.
+func TestSlowRefusal(t *testing.T) {
+	live := context.Background()
+	ended, cancel := context.WithCancel(live)
+	cancel()
+	expired, stop := context.WithDeadline(live, time.Unix(0, 0))
+	defer stop()
+	tests := []struct {
+		name     string
+		ctx      context.Context
+		err      error
+		answered int
+		want     bool
+	}{
+		{"timeout after 8 KiB", live, errSlow, 8 << 10, true},
+		{"wrapped timeout", live, fmt.Errorf("gateway call X: %w", errSlow), 32 << 10, true},
+		{"timeout on the smallest probe", live, errSlow, 0, false},
+		{"run ended", ended, errSlow, 8 << 10, false},
+		{"run deadline passed", expired, context.DeadlineExceeded, 8 << 10, false},
+		{"not a timeout", live, gateway.ErrNotAllowed, 8 << 10, false},
+		{"transport error with Timeout false", live, errReset, 8 << 10, false},
+		{"dial or TLS timeout, nothing sent", live, errDial, 8 << 10, false},
+		{"stalled body", live, fmt.Errorf("read response: %w", gateway.ErrResponseStalled), 8 << 10, true},
+		{"no error", live, nil, 8 << 10, false},
+	}
+	for _, tt := range tests {
+		if got := slowRefusal(tt.ctx, tt.err, tt.answered); got != tt.want {
+			t.Errorf("%s: slowRefusal = %t, want %t", tt.name, got, tt.want)
+		}
 	}
 }
 

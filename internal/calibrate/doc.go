@@ -71,9 +71,17 @@
 //     tool, copy the argument exactly) and effective context (find one
 //     assignment in 8, 32, then 128 KiB of similar ones, stopping at the
 //     first miss). A probe refused for its size (HTTP 400 or 413, or the
-//     token budget) is a miss, not a failed run. ContextCheck records the
-//     size that missed and why (wrong answer, invalid output, the status,
-//     the budget), and Header shows it: a 400 for another reason, such as
+//     token budget) is a miss, not a failed run, and so is a reply that
+//     did not come in time after the request was sent (gateway.ErrNoReply
+//     or a stalled body) once a smaller probe was answered (a CPU-served
+//     model, #355; a DNS, dial or TLS timeout, the smallest probe or the
+//     run's own deadline still ends the run).
+//     Like any stop it is cached with the calibration for
+//     calibration.cache_days (30), so a slow night caps the tier until
+//     the cache expires or --recalibrate measures again.
+//     ContextCheck records the size that missed and why (wrong answer,
+//     invalid output, the status, the budget, the timeout), and Header
+//     shows it: a 400 for another reason, such as
 //     a bad parameter, holds the model at tier S, and the report says so.
 //   - The tier rules and the fitness floor (fitness.go, ADR 0036) read only
 //     PlannedClasses, the classes a scan can plan. The floor refuses a

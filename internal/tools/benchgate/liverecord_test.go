@@ -72,19 +72,22 @@ func checkPinned(t *testing.T, wf string) {
 	}
 }
 
-// The recordings and the nightly bench run the same pinned model, so a
-// re-pin of one is a re-pin of the other (ADR 0038).
-func TestLiveRecordPinsTheBenchModel(t *testing.T) {
+// The recordings run the cheap pinned model of the Ollama e2e path check,
+// not the nightly bench's 7B (#355, ADR 0038 amendment): a re-pin of one
+// is a re-pin of the other, and the recordings' names and headers carry
+// that digest.
+func TestLiveRecordPinsTheE2EModel(t *testing.T) {
 	live := readRepo(t, ".github", "workflows", "live-record.yml")
-	bench := readRepo(t, ".github", "workflows", "bench.yml")
-	for _, re := range []*regexp.Regexp{digestLine, modelLine} {
-		l, b := re.FindStringSubmatch(live), re.FindStringSubmatch(bench)
-		if l == nil || b == nil || l[1] != b[1] {
-			t.Errorf("%s: live-record.yml %v, bench.yml %v", re, l, b)
-		}
+	e2e := readRepo(t, ".github", "workflows", "ollama-e2e.yml")
+	l, e := digestLine.FindStringSubmatch(live), digestLine.FindStringSubmatch(e2e)
+	if l == nil || e == nil || l[1] != e[1] {
+		t.Fatalf("BASE_MODEL_DIGEST: live-record.yml %v, ollama-e2e.yml %v", l, e)
 	}
-	digest := digestLine.FindStringSubmatch(live)
-	if digest != nil && !strings.Contains(live, "CREEP_LIVE_BASE_DIGEST: "+digest[1]+"\n") {
+	model := modelLine.FindStringSubmatch(live)
+	if model == nil || !strings.HasSuffix(model[1], "-"+l[1][:12]) {
+		t.Errorf("live-record.yml BENCH_MODEL %v must end with the digest prefix", model)
+	}
+	if !strings.Contains(live, "CREEP_LIVE_BASE_DIGEST: "+l[1]+"\n") {
 		t.Error("the recordings' header digest is not the pinned digest")
 	}
 }

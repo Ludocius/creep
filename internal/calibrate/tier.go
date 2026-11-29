@@ -96,6 +96,9 @@ const (
 	ContextStopInvalidOutput ContextStop = "invalid_output"
 	ContextStopStatus        ContextStop = "status" // HTTP 400 or 413
 	ContextStopBudget        ContextStop = "budget" // the token budget refused the call
+	// ContextStopTimeout: no reply in the gateway's time after a smaller
+	// probe was answered (#355).
+	ContextStopTimeout ContextStop = "timeout"
 )
 
 // consistent reports whether c could have come from runContextProbes: a
@@ -117,6 +120,8 @@ func (c ContextCheck) consistent() bool {
 		return c.Status == 400 || c.Status == 413
 	case ContextStopWrongAnswer, ContextStopInvalidOutput, ContextStopBudget:
 		return c.Status == 0
+	case ContextStopTimeout:
+		return c.Status == 0 && c.EffectiveBytes > 0
 	}
 	return false
 }

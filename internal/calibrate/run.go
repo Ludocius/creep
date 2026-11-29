@@ -188,6 +188,9 @@ func runContextProbes(ctx context.Context, opts Options, src rand.Source) (Conte
 		req.Schema, req.Grammar = contextSchema(), contextGrammar()
 		a, err := models.Complete[contextAnswer](ctx, opts.Model, req)
 		stop, status, sized := sizeRefusal(err)
+		if !sized && slowRefusal(ctx, err, check.EffectiveBytes) {
+			stop, sized = ContextStopTimeout, true
+		}
 		if err != nil && !sized {
 			return ContextCheck{}, fmt.Errorf("calibrate context probe: %w", err)
 		}
@@ -224,6 +227,17 @@ func sizeRefusal(err error) (ContextStop, int, bool) {
 		return ContextStopStatus, status.Status, true
 	}
 	return "", 0, false
+}
+
+// slowRefusal reports a probe the endpoint took in full and did not answer
+// in time, after a smaller one was answered: a model served from a CPU
+// takes longer the larger its input, so its context is the last size it
+// answered (#355). A timeout before the request was sent (DNS, dial, TLS),
+// on the smallest probe, or from the run's own deadline is not about the
+// size and still ends the run.
+func slowRefusal(ctx context.Context, err error, answered int) bool {
+	slow := errors.Is(err, gateway.ErrNoReply) || errors.Is(err, gateway.ErrResponseStalled)
+	return slow && answered > 0 && ctx.Err() == nil
 }
 
 // newRequest redacts the whole prompt with File, as the gateway does with a

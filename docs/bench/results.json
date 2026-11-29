@@ -14,6 +14,12 @@
       "tier": "S",
       "runs": 24,
       "incomplete_runs": 16,
+      "incomplete_reasons": {
+        "inconclusive": 1,
+        "invalid_output": 1,
+        "parse_failed": 11,
+        "truncated": 3
+      },
       "classes": [
         {
           "class": "command_injection",
@@ -105,6 +111,12 @@
       "tier": "M",
       "runs": 24,
       "incomplete_runs": 11,
+      "incomplete_reasons": {
+        "inconclusive": 1,
+        "invalid_output": 5,
+        "parse_failed": 3,
+        "truncated": 2
+      },
       "classes": [
         {
           "class": "command_injection",
@@ -196,6 +208,12 @@
       "tier": "L",
       "runs": 24,
       "incomplete_runs": 13,
+      "incomplete_reasons": {
+        "inconclusive": 5,
+        "invalid_output": 3,
+        "parse_failed": 3,
+        "truncated": 2
+      },
       "classes": [
         {
           "class": "command_injection",
