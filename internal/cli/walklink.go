@@ -10,6 +10,7 @@ import (
 
 	"github.com/sneakercreepers/creep/internal/discover"
 	"github.com/sneakercreepers/creep/internal/report"
+	"github.com/sneakercreepers/creep/internal/vendortree"
 )
 
 // maxLinkSteps bounds the names of a link's target that are followed; a
@@ -127,7 +128,7 @@ type pendingLink struct {
 
 // resolveLinks fills each pending gap (linkGap) and drops those not
 // listed, keeping the walk's order.
-func resolveLinks(ctx context.Context, root *os.Root, files *repoFiles, links []pendingLink, tree *walkedTree, proofs *vendorProofs) {
+func resolveLinks(ctx context.Context, root *os.Root, files *repoFiles, links []pendingLink, tree *walkedTree, proofs *vendortree.Proofs) {
 	if len(links) == 0 {
 		return
 	}
@@ -152,11 +153,11 @@ func resolveLinks(ctx context.Context, root *os.Root, files *repoFiles, links []
 // #214). One in an ignored, untracked tree is vendor, like the tree's
 // files; any other is not_regular, which makes the run incomplete (ADR
 // 0009).
-func linkGap(ctx context.Context, root *os.Root, l pendingLink, tree *walkedTree, proofs *vendorProofs) report.SkipReason {
+func linkGap(ctx context.Context, root *os.Root, l pendingLink, tree *walkedTree, proofs *vendortree.Proofs) report.SkipReason {
 	if coveredLink(ctx, root, l, tree) || (!discover.MaybeSource(l.rel) && !unreached(ctx, root, l, tree)) {
 		return ""
 	}
-	if report.ValidPath(l.rel) && proofs.proven(l.rel) {
+	if report.ValidPath(l.rel) && proofs.Proven(l.rel) {
 		return report.SkipVendor
 	}
 	return report.SkipNotRegular

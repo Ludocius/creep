@@ -45,8 +45,9 @@ var execAllowedExact = []string{
 
 // execAllowedInTests lists packages whose tests may run programs.
 var execAllowedInTests = []string{
-	"cmd/creep",      // end-to-end tests build and run the creep binary
-	"internal/state", // the lock tests re-run the test binary as a second creep process
+	"cmd/creep",           // end-to-end tests build and run the creep binary
+	"internal/state",      // the lock tests re-run the test binary as a second creep process
+	"internal/vendortree", // the differential test runs git ls-files on temporary repositories (v0.6 tester review)
 }
 
 // syscallAllowed lists module-relative files that may import syscall, each

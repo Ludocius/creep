@@ -46,6 +46,8 @@ creep does not look for these classes in any language, so this report says nothi
 
 **No class covers the 3 files left out by design (vendor 2, generated 1)**, listed under Not evaluated.
 
+vendor: 2 files, 48213 bytes listed without being read (ignored, untracked trees); each is listed under Not evaluated.
+
 ## Not evaluated
 
 12 files were not evaluated in full; do not read this report as covering them.

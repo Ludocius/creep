@@ -1,4 +1,4 @@
-package cli
+package vendortree
 
 import (
 	"errors"
@@ -70,14 +70,14 @@ func newTrackedIndex(paths []string) *trackedIndex {
 // above it (a submodule, whose own commits may hold dir). Anything it
 // cannot resolve counts as tracked; a tracked path that does not exist on
 // disk holds no file, so it does not count.
-func (t *trackedIndex) tracks(root *os.Root, dir string) bool {
-	if t.folded.touches(dir) || t.resolvesTo(root, dir, t.children) {
+func (t *trackedIndex) tracks(tree Tree, dir string) bool {
+	if t.folded.touches(dir) || t.resolvesTo(tree, dir, t.children) {
 		return true
 	}
 	for a := parentDir(dir); a != "."; a = parentDir(a) {
 		hit, done := t.submodule[a]
 		if !done {
-			hit = t.resolvesTo(root, a, t.entries)
+			hit = t.resolvesTo(tree, a, t.entries)
 			t.submodule[a] = hit
 		}
 		if hit {
@@ -89,18 +89,18 @@ func (t *trackedIndex) tracks(root *os.Root, dir string) bool {
 
 // resolvesTo reports whether a tracked name in byParent, under an alias of
 // dir's parent, resolves to dir, or whether that cannot be told.
-func (t *trackedIndex) resolvesTo(root *os.Root, dir string, byParent map[string][]string) bool {
-	target, err := recoverStat(root.Lstat)(dir)
+func (t *trackedIndex) resolvesTo(tree Tree, dir string, byParent map[string][]string) bool {
+	target, err := tree.Lstat(dir)
 	if err != nil {
 		return true
 	}
-	parents, ok := t.aliasesOf(root, parentDir(dir))
+	parents, ok := t.aliasesOf(tree, parentDir(dir))
 	names := namesUnder(parents, byParent)
 	if !ok || len(names) > maxTrackedSiblings {
 		return true
 	}
 	for _, n := range names {
-		r := cachedStat(t.lstats, recoverStat(root.Lstat), n)
+		r := cachedStat(t.lstats, tree.Lstat, n)
 		switch {
 		case errors.Is(r.err, fs.ErrNotExist):
 		case r.err != nil, os.SameFile(r.info, target):
@@ -112,31 +112,31 @@ func (t *trackedIndex) resolvesTo(root *os.Root, dir string, byParent map[string
 
 // aliasesOf returns the tracked directory names that resolve to dir,
 // following links as a path component does; "." is the root itself.
-func (t *trackedIndex) aliasesOf(root *os.Root, dir string) ([]string, bool) {
+func (t *trackedIndex) aliasesOf(tree Tree, dir string) ([]string, bool) {
 	if dir == "." {
 		return []string{"."}, true
 	}
 	r, done := t.aliases[dir]
 	if !done {
-		r = t.findAliases(root, dir)
+		r = t.findAliases(tree, dir)
 		t.aliases[dir] = r
 	}
 	return r.names, r.ok
 }
 
-func (t *trackedIndex) findAliases(root *os.Root, dir string) aliasResult {
-	target, err := recoverStat(root.Stat)(dir)
+func (t *trackedIndex) findAliases(tree Tree, dir string) aliasResult {
+	target, err := tree.Stat(dir)
 	if err != nil {
 		return aliasResult{}
 	}
-	parents, ok := t.aliasesOf(root, parentDir(dir))
+	parents, ok := t.aliasesOf(tree, parentDir(dir))
 	names := namesUnder(parents, t.children)
 	if !ok || len(names) > maxTrackedSiblings {
 		return aliasResult{}
 	}
 	out := []string{}
 	for _, n := range names {
-		r := cachedStat(t.stats, recoverStat(root.Stat), n)
+		r := cachedStat(t.stats, tree.Stat, n)
 		switch {
 		case errors.Is(r.err, fs.ErrNotExist):
 		case r.err != nil:

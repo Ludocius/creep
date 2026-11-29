@@ -1,7 +1,6 @@
-package cli
+package vendortree
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -22,7 +21,7 @@ func TestVendorProofs(t *testing.T) {
 	writeTreeFile(t, repo, "web/.gitignore", "cache/\n")
 	writeTreeFile(t, repo, ".git/info/exclude", "local/\n")
 	tracked := []string{".gitignore", "web/.gitignore", "app.zig", "mixed/kept.zig", "forced.gen", "vendor/x/y.go"}
-	writeTreeFile(t, repo, gitIndexPath, string(gitindextest.Build(gitindextest.Spec{Version: 2, Paths: tracked})))
+	writeTreeFile(t, repo, IndexPath, string(gitindextest.Build(gitindextest.Spec{Version: 2, Paths: tracked})))
 	tests := []struct {
 		file string
 		want bool
@@ -52,7 +51,7 @@ func TestVendorProofs(t *testing.T) {
 	proofs := openProofs(t, repo)
 	for _, tt := range tests {
 		for range 2 { // the second answer comes from the cache
-			if got := proofs.proven(tt.file); got != tt.want {
+			if got := proofs.Proven(tt.file); got != tt.want {
 				t.Errorf("proven(%q) = %v, want %v", tt.file, got, tt.want)
 			}
 		}
@@ -69,17 +68,17 @@ func TestVendorProofsNeedAGitIndex(t *testing.T) {
 	}{
 		{"no .git", func(*testing.T, string) {}},
 		{"no index", func(t *testing.T, repo string) { mkdirTree(t, repo, ".git") }},
-		{"index is a directory", func(t *testing.T, repo string) { mkdirTree(t, repo, gitIndexPath) }},
+		{"index is a directory", func(t *testing.T, repo string) { mkdirTree(t, repo, IndexPath) }},
 		{"bad checksum", func(t *testing.T, repo string) {
 			data := gitindextest.Build(gitindextest.Spec{Version: 2, Paths: []string{"app.py"}})
 			data[len(data)-1] ^= 1
-			writeTreeFile(t, repo, gitIndexPath, string(data))
+			writeTreeFile(t, repo, IndexPath, string(data))
 		}},
 		{"split index", func(t *testing.T, repo string) {
-			writeTreeFile(t, repo, gitIndexPath, string(gitindextest.Build(gitindextest.Spec{Version: 2, Ext: gitindextest.Extension("link", make([]byte, 20))})))
+			writeTreeFile(t, repo, IndexPath, string(gitindextest.Build(gitindextest.Spec{Version: 2, Ext: gitindextest.Extension("link", make([]byte, 20))})))
 		}},
 		{"unsigned", func(t *testing.T, repo string) {
-			writeTreeFile(t, repo, gitIndexPath, string(gitindextest.Build(gitindextest.Spec{Version: 2, NoSign: true})))
+			writeTreeFile(t, repo, IndexPath, string(gitindextest.Build(gitindextest.Spec{Version: 2, NoSign: true})))
 		}},
 	}
 	for _, tt := range tests {
@@ -88,7 +87,7 @@ func TestVendorProofsNeedAGitIndex(t *testing.T) {
 			writeTreeFile(t, repo, ".gitignore", "deps/\n")
 			writeTreeFile(t, repo, "deps/ok/index.js", "x\n")
 			tt.index(t, repo)
-			if openProofs(t, repo).proven("deps/ok/index.js") {
+			if openProofs(t, repo).Proven("deps/ok/index.js") {
 				t.Error("a tree is proven vendor without a readable git index")
 			}
 		})
@@ -103,7 +102,7 @@ func TestVendorProofsIgnoreFileBounds(t *testing.T) {
 		ignore func(t *testing.T, repo string)
 	}{
 		{"oversized", func(t *testing.T, repo string) {
-			big := make([]byte, maxGitIgnoreBytes+1)
+			big := make([]byte, MaxIgnoreBytes+1)
 			copy(big, "deps/\n")
 			for i := len("deps/\n"); i < len(big); i++ {
 				big[i] = '#'
@@ -117,8 +116,8 @@ func TestVendorProofsIgnoreFileBounds(t *testing.T) {
 			repo := t.TempDir()
 			tt.ignore(t, repo)
 			writeTreeFile(t, repo, "deps/ok/index.js", "x\n")
-			writeTreeFile(t, repo, gitIndexPath, string(gitindextest.Build(gitindextest.Spec{Version: 2, Paths: []string{"app.py"}})))
-			if openProofs(t, repo).proven("deps/ok/index.js") {
+			writeTreeFile(t, repo, IndexPath, string(gitindextest.Build(gitindextest.Spec{Version: 2, Paths: []string{"app.py"}})))
+			if openProofs(t, repo).Proven("deps/ok/index.js") {
 				t.Error("an unreadable ignore file proved a tree vendor")
 			}
 		})
@@ -134,7 +133,7 @@ var ecosystemNames = regexp.MustCompile(`(?i)\b(node_modules|bower_components|js
 // so creep needs no per-ecosystem data to tell vendor or generated code.
 func TestRulesNameNoEcosystem(t *testing.T) {
 	files := []string{
-		"vendorproof.go", "trackedtree.go",
+		"proofs.go", "trackedtree.go", "weight.go",
 		filepath.Join("..", "repofile", "ignore.go"), filepath.Join("..", "repofile", "gitignore.go"),
 		filepath.Join("..", "discover", "formats.txt"), // the non-code list names formats only
 	}
@@ -156,33 +155,5 @@ func TestEcosystemDenyListCatches(t *testing.T) {
 		if !ecosystemNames.MatchString(s) {
 			t.Errorf("deny list misses %q", s)
 		}
-	}
-}
-
-func openProofs(t *testing.T, repo string) *vendorProofs {
-	t.Helper()
-	root, err := os.OpenRoot(repo)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { root.Close() })
-	return newVendorProofs(context.Background(), root)
-}
-
-func mkdirTree(t *testing.T, repo, name string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Join(repo, filepath.FromSlash(name)), 0o700); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func writeTreeFile(t *testing.T, repo, name, content string) {
-	t.Helper()
-	path := filepath.Join(repo, filepath.FromSlash(name))
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
 	}
 }

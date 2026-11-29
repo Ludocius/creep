@@ -63,6 +63,21 @@
           "description": "What the calibration behind the tier and each class's detected / tasks measured: one language-neutral pseudocode task set, so it rates following data from an input to a sink, not knowledge of the repository's languages. Always written since #358; a report written before it has none (ADR 0037).",
           "type": "string",
           "enum": ["language_neutral"]
+        },
+        "vendor_skipped": {
+          "description": "Totals of the files listed in not_evaluated with reason vendor or vendor_exceeds_read: files in a tree the repository ignores and git does not track, left unread. files counts them, bytes sums the regular files' sizes (a link counts no bytes). A handed-over archive sets its own .git/index and ignore files, so this states how much the vendor rule left unread (threat model R9). Written whenever a file is listed vendor since ADR 0039; a report written before it has none.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["files", "bytes"],
+          "properties": {
+            "files": { "type": "integer", "minimum": 1 },
+            "bytes": { "$ref": "#/definitions/count" }
+          }
+        },
+        "vendor_not_proven": {
+          "description": "The cap on the repository's ignore patterns the walk went past (too many patterns, pattern names, pattern bytes, wildcard pattern bytes, or one pattern name too long), or a pattern creep cannot match exactly as git does (ignore_unsupported_pattern), so no tree was proven vendor and every file was read, installs included. Written only when a cap was passed or a pattern was unsupported, since ADR 0039.",
+          "type": "string",
+          "enum": ["ignore_rules", "ignore_names", "ignore_bytes", "ignore_wildcard_bytes", "ignore_name_bytes", "ignore_unsupported_pattern"]
         }
       }
     },

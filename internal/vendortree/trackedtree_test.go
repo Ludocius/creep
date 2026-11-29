@@ -1,4 +1,4 @@
-package cli
+package vendortree
 
 import (
 	"fmt"
@@ -71,11 +71,12 @@ func TestTrackedIndexComparesIdentity(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	root, err := os.OpenRoot(repo)
+	osRoot, err := os.OpenRoot(repo)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer root.Close()
+	defer osRoot.Close()
+	root := rootTree{osRoot}
 	// The alias must resolve, or the rows below would pass by failing closed.
 	if _, err := root.Lstat("alias/evil"); err != nil {
 		t.Fatalf("alias does not resolve inside the root: %v", err)
@@ -110,11 +111,12 @@ func TestTrackedIndexComparesIdentity(t *testing.T) {
 func TestTrackedIndexCapsSiblings(t *testing.T) {
 	repo := t.TempDir()
 	mkdirTree(t, repo, "node_modules/ok")
-	root, err := os.OpenRoot(repo)
+	osRoot, err := os.OpenRoot(repo)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer root.Close()
+	defer osRoot.Close()
+	root := rootTree{osRoot}
 	many := func(prefix string, n int) []string {
 		out := make([]string, n)
 		for i := range out {
@@ -163,11 +165,12 @@ func BenchmarkTrackedIndexTracks(b *testing.B) {
 			b.Fatal(err)
 		}
 	}
-	root, err := os.OpenRoot(repo)
+	osRoot, err := os.OpenRoot(repo)
 	if err != nil {
 		b.Fatal(err)
 	}
-	defer root.Close()
+	defer osRoot.Close()
+	root := rootTree{osRoot}
 	for b.Loop() {
 		index := newTrackedIndex(tracked)
 		for _, tree := range trees {

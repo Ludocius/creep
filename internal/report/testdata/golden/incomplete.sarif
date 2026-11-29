@@ -90,6 +90,15 @@
             },
             {
               "descriptor": {
+                "id": "creep/vendor-skipped"
+              },
+              "level": "note",
+              "message": {
+                "text": "vendor: 2 files, 48213 bytes listed without being read (ignored, untracked trees)"
+              }
+            },
+            {
+              "descriptor": {
                 "id": "creep/not-evaluated/too_large"
               },
               "level": "warning",
@@ -591,7 +600,11 @@
               "cwe": "CWE-840"
             }
           ],
-          "calibration_scope": "language_neutral"
+          "calibration_scope": "language_neutral",
+          "vendor_skipped": {
+            "files": 2,
+            "bytes": 48213
+          }
         },
         "data_handling": {
           "requests": 3,

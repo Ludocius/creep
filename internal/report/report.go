@@ -201,12 +201,17 @@ type NotEvaluated struct {
 // sets it, and a v1 report written before #365 has none.
 // CalibrationScope is what the calibration measured (ADR 0037); New always
 // sets it, and a v1 report written before #358 has none.
+// VendorSkipped totals the files listed vendor (ADR 0039); nil when none.
+// VendorNotProven names the ignore-pattern cap that left no tree proven
+// vendor (ADR 0039); "" when none.
 type Coverage struct {
 	Classes          []ClassCoverage   `json:"classes"`
 	NotEvaluated     []NotEvaluated    `json:"not_evaluated"`
 	Scanners         []ScannerCoverage `json:"scanners,omitempty"`
 	NotLookedFor     []NotLookedFor    `json:"not_looked_for,omitempty"`
 	CalibrationScope string            `json:"calibration_scope,omitempty"`
+	VendorSkipped    *VendorSkipped    `json:"vendor_skipped,omitempty"`
+	VendorNotProven  VendorNotProven   `json:"vendor_not_proven,omitempty"`
 }
 
 // Report is the JSON contract (schema_version 1) and the input of every
@@ -237,17 +242,19 @@ type Report struct {
 // NotEvaluated in scan order. Only Detected and Tasks of each class are
 // read; the interval is computed here.
 type Input struct {
-	Run            state.Summary
-	ScanIncomplete bool // gateway.ScanReport.Incomplete
-	Findings       []Finding
-	Classes        []ClassCoverage
-	NotEvaluated   []NotEvaluated
-	Scanners       []ScannerCoverage // in the caller's fixed order
-	DataHandling   DataHandling
-	Discovery      Discovery
-	Verification   Verification
-	Incremental    Incremental
-	Baseline       BaselineUse
+	Run             state.Summary
+	ScanIncomplete  bool // gateway.ScanReport.Incomplete
+	Findings        []Finding
+	Classes         []ClassCoverage
+	NotEvaluated    []NotEvaluated
+	VendorBytes     int64             // bytes of the regular files listed vendor (VendorSkipped)
+	VendorNotProven VendorNotProven   // the ignore-pattern cap the walk went past, "" for none
+	Scanners        []ScannerCoverage // in the caller's fixed order
+	DataHandling    DataHandling
+	Discovery       Discovery
+	Verification    Verification
+	Incremental     Incremental
+	Baseline        BaselineUse
 	// UnreliableModel is RunInfo.UnreliableModel (--allow-unfit-model).
 	UnreliableModel bool
 }
@@ -302,9 +309,17 @@ func checkCoverage(in Input, incomplete bool) (Coverage, error) {
 	if err != nil {
 		return Coverage{}, err
 	}
+	vendor, err := vendorSkipped(skipped, in.VendorBytes)
+	if err != nil {
+		return Coverage{}, err
+	}
+	if err := checkVendorNotProven(in.VendorNotProven); err != nil {
+		return Coverage{}, err
+	}
 	return Coverage{
 		Classes: classes, NotEvaluated: skipped, Scanners: scanners,
-		NotLookedFor: NotLookedForClasses(), CalibrationScope: CalibrationScope,
+		NotLookedFor: NotLookedForClasses(), CalibrationScope: CalibrationScope, VendorSkipped: vendor,
+		VendorNotProven: in.VendorNotProven,
 	}, nil
 }
 

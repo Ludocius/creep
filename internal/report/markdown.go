@@ -22,6 +22,10 @@ func WriteMarkdown(w io.Writer, r *Report) error {
 	writeClasses(bw, r.Coverage.Classes)
 	writeNotLookedFor(bw)
 	writeByDesign(bw, ByDesignSummary(r.Coverage.NotEvaluated))
+	writeVendorSkipped(bw, r.Coverage.VendorSkipped)
+	if v := r.Coverage.VendorNotProven.Text(); v != "" {
+		fmt.Fprintf(bw, "**%s**\n\n", v)
+	}
 	writeNotEvaluated(bw, r.Coverage.NotEvaluated)
 	writeDiscovery(bw, r.Discovery)
 	writeScanners(bw, r.Coverage.Scanners)
@@ -95,6 +99,14 @@ func writeByDesign(w io.Writer, summary string) {
 		return
 	}
 	fmt.Fprintf(w, "**No class covers the %s**, listed under Not evaluated.\n\n", summary)
+}
+
+// writeVendorSkipped states how much the vendor rule left unread (R9).
+func writeVendorSkipped(w io.Writer, v *VendorSkipped) {
+	if v == nil {
+		return
+	}
+	fmt.Fprintf(w, "%s; each is listed under Not evaluated.\n\n", v.Text())
 }
 
 // writeNotEvaluated lists the files not evaluated in full.

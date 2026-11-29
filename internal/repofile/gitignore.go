@@ -1,9 +1,6 @@
 package repofile
 
-import (
-	"path"
-	"strings"
-)
+import "strings"
 
 // GitIgnore holds the patterns of one .gitignore or info/exclude file, in
 // git's gitignore syntax: "#" comments, "!" negation, a trailing "/" for
@@ -12,8 +9,9 @@ import (
 // "**" across directories. It names no tool, language or directory: the
 // repository's own patterns decide (#366).
 type GitIgnore struct {
-	base  string // repo-relative directory the patterns apply under; "." is the root
-	rules []ignoreRule
+	base        string // repo-relative directory the patterns apply under; "." is the root
+	rules       []ignoreRule
+	unsupported int // patterns creep cannot match exactly as git does (gitGlob)
 }
 
 type ignoreRule struct {
@@ -24,24 +22,75 @@ type ignoreRule struct {
 }
 
 // ParseGitIgnore parses data, the patterns of a file in the repo-relative
-// directory base. A pattern git would refuse (a bad character class)
-// matches nothing.
+// directory base. A pattern creep cannot match exactly as git does (a
+// class path.Match refuses or reads otherwise, a trailing backslash)
+// matches nothing and is counted in IgnoreSize.Unsupported, so the caller
+// can prove nothing rather than lose a git negation.
 func ParseGitIgnore(base string, data []byte) GitIgnore {
 	g := GitIgnore{base: base}
 	for _, line := range strings.Split(string(data), "\n") {
-		if r, ok := parseIgnoreLine(strings.TrimSuffix(line, "\r")); ok {
+		r, ok, unsupported := parseIgnoreLine(strings.TrimSuffix(line, "\r"))
+		if unsupported {
+			g.unsupported++
+		}
+		if ok {
 			g.rules = append(g.rules, r)
 		}
 	}
 	return g
 }
 
-func parseIgnoreLine(line string) (ignoreRule, bool) {
+// IgnoreSize is what matching against a GitIgnore can cost. One match of
+// a path costs at most Names x (the path's depth + 1) name matches. A
+// literal name stops at its first differing byte, but a wildcard name
+// (holding *, ? or [) is rescanned at every position of the path name, a
+// bracket class whole each time, so it costs its bytes times the path
+// name's: a caller bounds the cost by every field, not by Rules alone.
+type IgnoreSize struct {
+	Rules         int // patterns
+	Names         int // pattern names, a run of "**" counting once
+	Bytes         int // bytes of every pattern name
+	WildcardBytes int // bytes of the names holding *, ? or [ ("**" is matched by the walk, not rescanned)
+	LongestName   int // bytes of the longest pattern name
+	Unsupported   int // patterns creep cannot match exactly as git does, matched as nothing
+}
+
+// Add sums o into s, keeping the longest name.
+func (s *IgnoreSize) Add(o IgnoreSize) {
+	s.Rules += o.Rules
+	s.Names += o.Names
+	s.Bytes += o.Bytes
+	s.WildcardBytes += o.WildcardBytes
+	s.LongestName = max(s.LongestName, o.LongestName)
+	s.Unsupported += o.Unsupported
+}
+
+// Empty reports whether g holds no pattern.
+func (g GitIgnore) Empty() bool { return len(g.rules) == 0 }
+
+// Size is what matching against g can cost (IgnoreSize).
+func (g GitIgnore) Size() IgnoreSize {
+	s := IgnoreSize{Rules: len(g.rules), Unsupported: g.unsupported}
+	for _, r := range g.rules {
+		s.Names += len(r.segs)
+		for _, name := range r.segs {
+			s.Bytes += len(name)
+			s.LongestName = max(s.LongestName, len(name))
+			if name != "**" && strings.ContainsAny(name, "*?[") {
+				s.WildcardBytes += len(name)
+			}
+		}
+	}
+	return s
+}
+
+// parseIgnoreLine parses one line; unsupported says it holds a pattern
+// creep cannot match exactly as git does.
+func parseIgnoreLine(line string) (r ignoreRule, ok, unsupported bool) {
 	line = trimUnescapedSpaces(line)
 	if line == "" || strings.HasPrefix(line, "#") {
-		return ignoreRule{}, false
+		return ignoreRule{}, false, false
 	}
-	var r ignoreRule
 	if strings.HasPrefix(line, "!") {
 		r.negate, line = true, line[1:]
 	} else if strings.HasPrefix(line, `\!`) || strings.HasPrefix(line, `\#`) {
@@ -53,27 +102,19 @@ func parseIgnoreLine(line string) (ignoreRule, bool) {
 	r.anchored = strings.Contains(line, "/")
 	line = strings.TrimPrefix(line, "/")
 	if line == "" {
-		return ignoreRule{}, false
+		return ignoreRule{}, false, false
 	}
 	for _, s := range strings.Split(line, "/") {
 		if s == "**" && len(r.segs) > 0 && r.segs[len(r.segs)-1] == "**" {
 			continue
 		}
-		s = strings.ReplaceAll(s, "[!", "[^")
-		if _, err := path.Match(s, ""); err != nil {
-			return ignoreRule{}, false
+		glob, exact := gitGlob(s)
+		if !exact {
+			return ignoreRule{}, false, true
 		}
-		r.segs = append(r.segs, s)
+		r.segs = append(r.segs, glob)
 	}
-	return r, true
-}
-
-// trimUnescapedSpaces drops trailing spaces unless a backslash quotes one.
-func trimUnescapedSpaces(line string) string {
-	for strings.HasSuffix(line, " ") && !strings.HasSuffix(line, `\ `) {
-		line = line[:len(line)-1]
-	}
-	return line
+	return r, true, false
 }
 
 // Match reports whether a pattern matches the repo-relative slash path
@@ -89,53 +130,9 @@ func (g GitIgnore) Match(rel string, dir bool) (matched, ignored bool) {
 		}
 	}
 	names := strings.Split(sub, "/")
-	for i := len(g.rules) - 1; i >= 0; i-- {
-		r := g.rules[i]
-		if r.dirOnly && !dir {
-			continue
-		}
-		if r.matches(names) {
-			return true, !r.negate
-		}
+	c := g.Cursor()
+	for _, n := range names[:len(names)-1] {
+		c = c.Step(n)
 	}
-	return false, false
-}
-
-func (r ignoreRule) matches(names []string) bool {
-	if !r.anchored {
-		ok, _ := path.Match(r.segs[0], names[len(names)-1])
-		return ok
-	}
-	return matchNames(r.segs, names)
-}
-
-// matchNames matches pattern names against path names by dynamic
-// programming, so a pattern of many "**" costs len(segs)*len(names), never
-// an exponential search. A "**" in the middle or at the start matches zero
-// or more names; a trailing one matches one or more (everything inside).
-func matchNames(segs, names []string) bool {
-	next := make([]bool, len(names)+1) // row i+1: segs[i+1:] against names[j:]
-	next[len(names)] = true
-	cur := make([]bool, len(names)+1)
-	for i := len(segs) - 1; i >= 0; i-- {
-		for j := len(names); j >= 0; j-- {
-			cur[j] = matchAt(segs, names, i, j, cur, next)
-		}
-		next, cur = cur, next
-	}
-	return next[0]
-}
-
-func matchAt(segs, names []string, i, j int, cur, next []bool) bool {
-	rest := j < len(names)
-	switch {
-	case segs[i] == "**" && i == len(segs)-1:
-		return rest
-	case segs[i] == "**":
-		return next[j] || rest && cur[j+1]
-	case !rest:
-		return false
-	}
-	ok, _ := path.Match(segs[i], names[j])
-	return ok && next[j+1]
+	return c.Match(names[len(names)-1], dir)
 }
