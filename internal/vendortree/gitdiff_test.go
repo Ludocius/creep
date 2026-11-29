@@ -13,8 +13,8 @@ import (
 )
 
 // TestProofsAgreeWithGit (v0.6 tester reviews) is a differential test
-// against git itself, skipped when git is not on PATH (CI's ubuntu job
-// has it): 3,000 trees from a fixed seed (gitTrees), each a directory with its own
+// against git itself, skipped when git is not on PATH outside CI (in CI
+// it fails instead): 3,000 trees from a fixed seed (gitTrees), each a directory with its own
 // tracked .gitignore of patterns from creep's grammar and a stream of
 // patterns outside it, plus the testers' repros. creep never proves a
 // file git does not ignore, and where it proves anything at all (every
@@ -22,6 +22,11 @@ import (
 func TestProofsAgreeWithGit(t *testing.T) {
 	gitPath, err := exec.LookPath("git")
 	if err != nil {
+		// In CI a missing git would silently drop the only check against
+		// git's own matcher, so there it fails instead of skipping.
+		if os.Getenv("CI") != "" {
+			t.Fatal("git not on PATH in CI")
+		}
 		t.Skip("git not on PATH")
 	}
 	cases := []gitCase{
