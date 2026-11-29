@@ -277,6 +277,7 @@ func TestContextProbeRefusals(t *testing.T) {
 		{"timeout at 32 KiB", failContextCall(o, 1, 0, errSlow), stop(8, 32, ContextStopTimeout, 0), TierS, nil},
 		{"timeout at 128 KiB", failContextCall(o, 2, 0, errSlow), stop(32, 128, ContextStopTimeout, 0), TierM, nil},
 		{"timeout at 8 KiB ends the run", failContextCall(o, 0, 0, errSlow), ContextCheck{}, "", errSlow},
+		{"non-timeout transport error at 32 KiB ends the run", failContextCall(o, 1, 0, errReset), ContextCheck{}, "", errReset},
 		{"503 at 128 KiB", failContextCall(o, 2, 503, nil), ContextCheck{}, "", models.ErrStatus},
 		{"not allowed at 128 KiB", failContextCall(o, 2, 0, gateway.ErrNotAllowed), ContextCheck{}, "", gateway.ErrNotAllowed},
 		{"no consent at 128 KiB", failContextCall(o, 2, 0, gateway.ErrNoConsent), ContextCheck{}, "", gateway.ErrNoConsent},
@@ -305,13 +306,17 @@ func TestContextProbeRefusals(t *testing.T) {
 }
 
 // errSlow is a transport timeout, as the gateway returns when no reply
-// headers arrive in time (#355).
-var errSlow = slowError{}
+// headers arrive in time (#355); errReset is a transport error of the same
+// shape that is not one (Timeout false), such as a dropped connection.
+var (
+	errSlow  = transportError{timeout: true}
+	errReset = transportError{timeout: false}
+)
 
-type slowError struct{}
+type transportError struct{ timeout bool }
 
-func (slowError) Error() string { return "timeout awaiting response headers" }
-func (slowError) Timeout() bool { return true }
+func (e transportError) Error() string { return fmt.Sprintf("transport error (timeout %t)", e.timeout) }
+func (e transportError) Timeout() bool { return e.timeout }
 
 // Only a transport timeout after a smaller probe was answered measures the
 // context. The run's own deadline (or cancellation), the smallest probe
@@ -335,6 +340,7 @@ func TestSlowRefusal(t *testing.T) {
 		{"run ended", ended, errSlow, 8 << 10, false},
 		{"run deadline passed", expired, context.DeadlineExceeded, 8 << 10, false},
 		{"not a timeout", live, gateway.ErrNotAllowed, 8 << 10, false},
+		{"transport error with Timeout false", live, errReset, 8 << 10, false},
 		{"no error", live, nil, 8 << 10, false},
 	}
 	for _, tt := range tests {

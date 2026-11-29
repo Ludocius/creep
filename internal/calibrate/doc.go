@@ -74,6 +74,9 @@
 //     token budget) is a miss, not a failed run, and so is a transport
 //     timeout once a smaller probe was answered (a CPU-served model, #355;
 //     the smallest probe or the run's own deadline still ends the run).
+//     Like any stop it is cached with the calibration for
+//     calibration.cache_days (30), so a slow night caps the tier until
+//     the cache expires or --recalibrate measures again.
 //     ContextCheck records the size that missed and why (wrong answer,
 //     invalid output, the status, the budget, the timeout), and Header
 //     shows it: a 400 for another reason, such as

@@ -36,10 +36,11 @@ jobs:
   local:
     if: github.event_name != 'workflow_dispatch' || inputs.model == 'local'
     runs-on: ubuntu-latest
-    # A real calibration (16 minutes for the 7B on the 4-core runner), then
-    # 72 case runs (47 minutes; #355). budget.max_seconds (7200) bounds
-    # each case run, and this leaves the job about three times that slack.
-    timeout-minutes: 180
+    # A real calibration (16 to 21 minutes for the 7B on the 4-core runner),
+    # then 72 case runs: the bench step took 60 to 125 minutes over six
+    # runs (#355; the slowest job 127). 300 keeps about 58% headroom on the
+    # slowest, under GitHub's 360-minute cap for a hosted job.
+    timeout-minutes: 300
     permissions:
       contents: read
     services:
