@@ -256,6 +256,13 @@ func sarifInvocationOf(r *Report) sarifInvocation {
 			Message:    sarifMessage{Text: "no class covers the " + summary},
 		})
 	}
+	if v := r.Coverage.VendorSkipped; v != nil {
+		inv.Notifications = append(inv.Notifications, sarifNotification{
+			Descriptor: sarifDescriptor{ID: "creep/vendor-skipped"},
+			Level:      "note",
+			Message:    sarifMessage{Text: v.Text()},
+		})
+	}
 	for _, n := range r.Coverage.NotEvaluated {
 		inv.Notifications = append(inv.Notifications, sarifNotification{
 			Descriptor: sarifDescriptor{ID: "creep/not-evaluated/" + string(n.Reason)},

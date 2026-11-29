@@ -63,6 +63,16 @@
           "description": "What the calibration behind the tier and each class's detected / tasks measured: one language-neutral pseudocode task set, so it rates following data from an input to a sink, not knowledge of the repository's languages. Always written since #358; a report written before it has none (ADR 0037).",
           "type": "string",
           "enum": ["language_neutral"]
+        },
+        "vendor_skipped": {
+          "description": "Totals of the files listed in not_evaluated with reason vendor or vendor_exceeds_read: files in a tree the repository ignores and git does not track, left unread. files counts them, bytes sums the regular files' sizes (a link counts no bytes). A handed-over archive sets its own .git/index and ignore files, so this states how much the vendor rule left unread (threat model R9). Written whenever a file is listed vendor since ADR 0039; a report written before it has none.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["files", "bytes"],
+          "properties": {
+            "files": { "type": "integer", "minimum": 1 },
+            "bytes": { "$ref": "#/definitions/count" }
+          }
         }
       }
     },

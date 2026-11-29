@@ -62,7 +62,7 @@ func TestByDesignInEveryFormat(t *testing.T) {
 		}
 	}
 	in := sampleInput(t, false)
-	in.NotEvaluated = in.NotEvaluated[:1]
+	in.NotEvaluated, in.VendorBytes = in.NotEvaluated[:1], 0
 	without := render(t, newTestReport(t, in))
 	for ext, out := range without {
 		if bytes.Contains(out, []byte("left out by design")) {

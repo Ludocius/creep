@@ -67,6 +67,7 @@ func sampleInput(t *testing.T, incomplete bool) Input {
 			{Path: "node_modules/pkg/lib.js", Reason: SkipVendor},
 			{Path: "api_pb2.py", Reason: SkipGenerated},
 		},
+		VendorBytes:  48213,
 		DataHandling: dh,
 	}
 	if incomplete {

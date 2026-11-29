@@ -16,7 +16,8 @@ var (
 // Protection (#356, ADR 0038, threat model B8): the live-record workflow
 // records fixtures from the runner's own pinned model and only uploads them
 // for review. It holds no secret, pushes nothing, runs with a read-only
-// token, never on pull_request_target, and pins every action and image.
+// token, never on pull_request_target or a fork's pull request (v0.6
+// release pentest), and pins every action and image.
 func TestLiveRecordWorkflowIsReadOnly(t *testing.T) {
 	wf := readRepo(t, ".github", "workflows", "live-record.yml")
 	tests := []struct {
@@ -28,6 +29,7 @@ func TestLiveRecordWorkflowIsReadOnly(t *testing.T) {
 		{"dispatch trigger", "\n  workflow_dispatch:\n", true},
 		{"pull requests that touch it", "\n  pull_request:\n    paths:\n      - .github/workflows/live-record.yml\n", true},
 		{"no pull_request_target", "pull_request_target:", false},
+		{"no fork pull request", "    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository\n", true},
 		{"no schedule", "schedule:", false},
 		{"no push trigger", "\n  push:", false},
 		{"no secret", "secrets.", false},

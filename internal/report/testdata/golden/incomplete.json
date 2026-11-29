@@ -220,7 +220,11 @@
         "cwe": "CWE-840"
       }
     ],
-    "calibration_scope": "language_neutral"
+    "calibration_scope": "language_neutral",
+    "vendor_skipped": {
+      "files": 2,
+      "bytes": 48213
+    }
   },
   "data_handling": {
     "requests": 3,

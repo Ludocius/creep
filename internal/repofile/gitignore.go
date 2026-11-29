@@ -36,6 +36,10 @@ func ParseGitIgnore(base string, data []byte) GitIgnore {
 	return g
 }
 
+// Rules is how many patterns g holds, so a caller can bound the patterns
+// it matches against.
+func (g GitIgnore) Rules() int { return len(g.rules) }
+
 func parseIgnoreLine(line string) (ignoreRule, bool) {
 	line = trimUnescapedSpaces(line)
 	if line == "" || strings.HasPrefix(line, "#") {

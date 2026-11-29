@@ -1,10 +1,9 @@
-package cli
+package vendortree
 
 import (
 	"context"
 	"errors"
 	"io/fs"
-	"os"
 	"runtime"
 
 	"github.com/sneakercreepers/creep/internal/gitindex"
@@ -53,7 +52,7 @@ const (
 // and the recorded size or a later mtime (an edit since git recorded it);
 // at most one, or one in missingShare, is missing from disk; and at least
 // one is on disk with the recorded size. Only an agreeing index proves
-// vendor without bound; any other is bounded (boundVendor). An archive can
+// vendor without bound; any other is bounded (Weight). An archive can
 // still ship an index that agrees with its own tree, since it sets both
 // sides. Past the scan deadline the index does not agree.
 //
@@ -64,13 +63,13 @@ const (
 // (core.fileMode false on Unix); a file replaced by a directory; an index
 // whose every tracked file was edited since it was written. Cost:
 // one Lstat per entry (BenchmarkIndexMatchesTree).
-func indexMatchesTree(ctx context.Context, root *os.Root, entries []gitindex.Entry) bool {
+func indexMatchesTree(ctx context.Context, tree Tree, entries []gitindex.Entry) bool {
 	var exact, missing, regular int
 	for i, e := range entries {
 		if i%indexCheckEvery == 0 && ctx.Err() != nil {
 			return false
 		}
-		switch entryMatches(root, e) {
+		switch entryMatches(tree, e) {
 		case entryDisagrees:
 			return false
 		case entryExact:
@@ -87,7 +86,7 @@ func indexMatchesTree(ctx context.Context, root *os.Root, entries []gitindex.Ent
 
 // entryMatches compares one entry with the tree. A stat error other than
 // a missing file disagrees (fail closed).
-func entryMatches(root *os.Root, e gitindex.Entry) entryState {
+func entryMatches(tree Tree, e gitindex.Entry) entryState {
 	switch e.Mode {
 	case gitModeLink, gitModeGitlink:
 		// Windows checks links out as plain files (core.symlinks) and an
@@ -100,7 +99,7 @@ func entryMatches(root *os.Root, e gitindex.Entry) entryState {
 	if e.MtimeSec < mtimeFloor {
 		return entryDisagrees
 	}
-	info, err := recoverStat(root.Lstat)(e.Path)
+	info, err := tree.Lstat(e.Path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return entryMissing

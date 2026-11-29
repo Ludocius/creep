@@ -1,4 +1,4 @@
-package cli
+package vendortree
 
 import (
 	"context"
@@ -57,11 +57,12 @@ func TestIndexMatchesTree(t *testing.T) {
 		{"absolute path", []gitindex.Entry{a, file("/etc/passwd", 1, past)}, false, false},
 		{"past the deadline", []gitindex.Entry{a}, true, false},
 	}
-	root, err := os.OpenRoot(repo)
+	osRoot, err := os.OpenRoot(repo)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer root.Close()
+	defer osRoot.Close()
+	root := rootTree{osRoot}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
@@ -100,11 +101,12 @@ func BenchmarkIndexMatchesTree(b *testing.B) {
 		}
 		entries = append(entries, gitindex.Entry{Path: name, Mode: gitModeFile, Size: 6, MtimeSec: mtimeFloor + 1})
 	}
-	root, err := os.OpenRoot(repo)
+	osRoot, err := os.OpenRoot(repo)
 	if err != nil {
 		b.Fatal(err)
 	}
-	defer root.Close()
+	defer osRoot.Close()
+	root := rootTree{osRoot}
 	for b.Loop() {
 		if !indexMatchesTree(context.Background(), root, entries) {
 			b.Fatal("index disagrees")

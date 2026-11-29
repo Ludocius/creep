@@ -46,6 +46,8 @@ type session struct {
 	// the scope the walk applied it with (#26).
 	changed     *changedList
 	incremental report.Incremental
+	// vendorBytes is the walk's bytes listed vendor (report.VendorSkipped).
+	vendorBytes int64
 	// baseline is --baseline, read before the run opened anything (#27).
 	baseline *scanBaseline
 	// installed are the recipes creep.lock verified before the run opened

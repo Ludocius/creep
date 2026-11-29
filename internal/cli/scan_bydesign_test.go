@@ -19,7 +19,7 @@ const helloRoute = "from flask import Flask\n\napp = Flask(__name__)\n\n@app.rou
 const recordedAt = 1_700_000_000
 
 // gitStats is what git records for each tracked file in files: its size,
-// at recordedAt, so the index agrees with the tree (indexMatchesTree).
+// at recordedAt, so the index agrees with the tree (vendortree.indexMatchesTree).
 func gitStats(files map[string]string, tracked []string) map[string]gitindextest.Stat {
 	stats := map[string]gitindextest.Stat{}
 	for _, p := range tracked {
@@ -154,7 +154,8 @@ func TestScanDoesNotTrustForgedMarks(t *testing.T) {
 func TestScanInstalledTreesStayByDesign(t *testing.T) {
 	runBydesignCases(t, []bydesignCase{
 		{"tree with a C extension", withGitIndex(map[string]string{"main.py": helloRoute, ".gitignore": ".venv/\n", ".venv/lib/m/_speedups.c": "int x;\n", ".venv/lib/m/__init__.py": "x = 1\n"}, []string{".venv"}),
-			exitcode.OK, "", []string{".venv/lib/m/_speedups.c  vendor", "coverage excludes 2 files left out by design (vendor 2), listed above"}},
+			exitcode.OK, "", []string{".venv/lib/m/_speedups.c  vendor", "coverage excludes 2 files left out by design (vendor 2), listed above",
+				"vendor: 2 files, 13 bytes listed without being read (ignored, untracked trees)"}},
 		{"tree in many languages", withGitIndex(map[string]string{"main.py": helloRoute, ".gitignore": "deps/\n", "deps/gyp/Find.cs": "class X {}\n", "deps/b/src/b.cc": "int x;\n", "deps/z/main.zig": "pub fn main() void {}\n"}, []string{"deps"}),
 			exitcode.OK, "", []string{"deps/gyp/Find.cs  vendor", "deps/b/src/b.cc  vendor", "deps/z/main.zig  vendor"}},
 		{"sha-256 version 4 index", map[string]string{"main.py": helloRoute, ".gitignore": "node_modules/\n", "node_modules/app/app.js": "@express",
