@@ -59,6 +59,9 @@ func (s *IgnoreSize) Add(o IgnoreSize) {
 	s.LongestName = max(s.LongestName, o.LongestName)
 }
 
+// Empty reports whether g holds no pattern.
+func (g GitIgnore) Empty() bool { return len(g.rules) == 0 }
+
 // Size is what matching against g can cost (IgnoreSize).
 func (g GitIgnore) Size() IgnoreSize {
 	s := IgnoreSize{Rules: len(g.rules)}
@@ -128,53 +131,9 @@ func (g GitIgnore) Match(rel string, dir bool) (matched, ignored bool) {
 		}
 	}
 	names := strings.Split(sub, "/")
-	for i := len(g.rules) - 1; i >= 0; i-- {
-		r := g.rules[i]
-		if r.dirOnly && !dir {
-			continue
-		}
-		if r.matches(names) {
-			return true, !r.negate
-		}
+	c := g.Cursor()
+	for _, n := range names[:len(names)-1] {
+		c = c.Step(n)
 	}
-	return false, false
-}
-
-func (r ignoreRule) matches(names []string) bool {
-	if !r.anchored {
-		ok, _ := path.Match(r.segs[0], names[len(names)-1])
-		return ok
-	}
-	return matchNames(r.segs, names)
-}
-
-// matchNames matches pattern names against path names by dynamic
-// programming, so a pattern of many "**" costs len(segs)*len(names), never
-// an exponential search. A "**" in the middle or at the start matches zero
-// or more names; a trailing one matches one or more (everything inside).
-func matchNames(segs, names []string) bool {
-	next := make([]bool, len(names)+1) // row i+1: segs[i+1:] against names[j:]
-	next[len(names)] = true
-	cur := make([]bool, len(names)+1)
-	for i := len(segs) - 1; i >= 0; i-- {
-		for j := len(names); j >= 0; j-- {
-			cur[j] = matchAt(segs, names, i, j, cur, next)
-		}
-		next, cur = cur, next
-	}
-	return next[0]
-}
-
-func matchAt(segs, names []string, i, j int, cur, next []bool) bool {
-	rest := j < len(names)
-	switch {
-	case segs[i] == "**" && i == len(segs)-1:
-		return rest
-	case segs[i] == "**":
-		return next[j] || rest && cur[j+1]
-	case !rest:
-		return false
-	}
-	ok, _ := path.Match(segs[i], names[j])
-	return ok && next[j+1]
+	return c.Match(names[len(names)-1], dir)
 }

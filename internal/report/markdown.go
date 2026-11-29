@@ -23,6 +23,9 @@ func WriteMarkdown(w io.Writer, r *Report) error {
 	writeNotLookedFor(bw)
 	writeByDesign(bw, ByDesignSummary(r.Coverage.NotEvaluated))
 	writeVendorSkipped(bw, r.Coverage.VendorSkipped)
+	if v := r.Coverage.VendorNotProven.Text(); v != "" {
+		fmt.Fprintf(bw, "**%s**\n\n", v)
+	}
 	writeNotEvaluated(bw, r.Coverage.NotEvaluated)
 	writeDiscovery(bw, r.Discovery)
 	writeScanners(bw, r.Coverage.Scanners)

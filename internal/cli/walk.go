@@ -25,7 +25,8 @@ var skipDirs = map[string]bool{".git": true, stateDir: true}
 type repoFiles struct {
 	paths       []string // repo-relative, slash-separated, lexical
 	gaps        []report.NotEvaluated
-	vendorBytes int64 // of the regular files listed vendor (report.VendorSkipped)
+	vendorBytes int64  // of the regular files listed vendor (report.VendorSkipped)
+	vendorCap   string // the ignore-pattern cap that left no vendor proven (vendortree.Proofs.CapExceeded)
 }
 
 // sources is how many of the files could be source: at most this many go
@@ -52,10 +53,13 @@ func (f repoFiles) sources() int {
 // archive can carry its own .git/index and an ignore file that would list
 // the whole repository vendor (#376 auditor M2), so the walk runs again
 // with no vendor proven and every file is read like first-party code, as
-// it does when the repository holds more ignore patterns than
-// vendortree.MaxIgnoreRules (vendortree.Proofs.Overflowed). When the index disagrees with the working tree (a planted one), vendor
-// that hides more code bytes than discovery reads stays unread but is
-// listed vendor_exceeds_read, so the run is incomplete (boundVendor,
+// it does when the ignore patterns go past any of vendortree's caps
+// (MaxIgnoreRules, MaxIgnoreSegments, MaxIgnorePatternBytes,
+// MaxIgnoreWildcardBytes, MaxIgnoreNameBytes): then vendorCap names the
+// cap, which every report states, so the operator knows why installs
+// were read. When the index disagrees with the working tree (a planted
+// one), vendor that hides more code bytes than discovery reads stays
+// unread but is listed vendor_exceeds_read, so the run is incomplete (boundVendor,
 // #380): one decoy file cannot make a planted index pass. An index that
 // agrees with the tree, as git writes it, is not bounded.
 func walkRepo(ctx context.Context, root *os.Root) (repoFiles, error) {
@@ -64,8 +68,10 @@ func walkRepo(ctx context.Context, root *os.Root) (repoFiles, error) {
 	if err != nil {
 		return repoFiles{}, err
 	}
-	if proofs.Overflowed() || !readsCode(files.paths) && hasVendor(files.gaps) {
-		return withoutWeight(walkOnce(ctx, root, vendortree.None(ctx, scanTree{root})))
+	if capped := proofs.CapExceeded(); capped != "" || !readsCode(files.paths) && hasVendor(files.gaps) {
+		reread, err := withoutWeight(walkOnce(ctx, root, vendortree.None(ctx, scanTree{root})))
+		reread.vendorCap = capped
+		return reread, err
 	}
 	files.vendorBytes = weight.VendorBytes()
 	if proofs.Trusted() {

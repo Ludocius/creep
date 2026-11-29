@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -43,7 +44,7 @@ func TestProofsStopAtDeadline(t *testing.T) {
 
 // TestProofsCapIgnoreRules (v0.6 architecture review): past MaxIgnoreRules
 // patterns over every ignore file the walk loads, nothing is proven and
-// Overflowed says so, so the caller reads every file (fail safe). At the
+// CapExceeded names the cap, so the caller reads every file (fail safe). At the
 // cap the install is still proven. The patterns past the cap may sit in a
 // nested .gitignore read late in the walk.
 func TestProofsCapIgnoreRules(t *testing.T) {
@@ -70,8 +71,12 @@ func TestProofsCapIgnoreRules(t *testing.T) {
 			if tt.nested > 0 {
 				proofs.Proven("web/x.py")
 			}
-			if got := proofs.Proven("deps/ok/addon.c"); got != tt.want || proofs.Overflowed() != tt.overflow {
-				t.Errorf("Proven = %v, Overflowed = %v; want %v, %v", got, proofs.Overflowed(), tt.want, tt.overflow)
+			want := ""
+			if tt.overflow {
+				want = CapIgnoreRules
+			}
+			if got := proofs.Proven("deps/ok/addon.c"); got != tt.want || proofs.CapExceeded() != want {
+				t.Errorf("Proven = %v, CapExceeded = %q; want %v, %q", got, proofs.CapExceeded(), tt.want, want)
 			}
 		})
 	}
@@ -84,27 +89,61 @@ func TestProofsCapIgnoreRules(t *testing.T) {
 // of a cap or go one past it.
 func TestProofsCapIgnoreSegmentsAndBytes(t *testing.T) {
 	tests := []struct {
-		name     string
-		pattern  string
-		want     bool
-		overflow bool
+		name    string
+		pattern string
+		cap     string // the cap passed, "" when the install is proven
 	}{
-		{"at the segment cap", segmentPattern(MaxIgnoreSegments - 1), true, false},
-		{"past the segment cap", segmentPattern(MaxIgnoreSegments), false, true},
-		{"at the byte cap", literalNames(MaxIgnorePatternBytes - len("deps")), true, false},
-		{"past the byte cap", literalNames(MaxIgnorePatternBytes - len("deps") + 1), false, true},
-		{"at the wildcard cap", wildcardNames(MaxIgnoreWildcardBytes), true, false},
-		{"past the wildcard cap", wildcardNames(MaxIgnoreWildcardBytes + 1), false, true},
-		{"longest name at the cap", "/" + strings.Repeat("l", MaxIgnoreNameBytes), true, false},
-		{"one name past the cap", "/" + strings.Repeat("l", MaxIgnoreNameBytes+1), false, true},
+		{"at the segment cap", segmentPattern(MaxIgnoreSegments - 1), ""},
+		{"past the segment cap", segmentPattern(MaxIgnoreSegments), CapIgnoreNames},
+		{"at the byte cap", literalNames(MaxIgnorePatternBytes - len("deps")), ""},
+		{"past the byte cap", literalNames(MaxIgnorePatternBytes - len("deps") + 1), CapIgnoreBytes},
+		{"at the wildcard cap", wildcardNames(MaxIgnoreWildcardBytes), ""},
+		{"past the wildcard cap", wildcardNames(MaxIgnoreWildcardBytes + 1), CapIgnoreWildcardBytes},
+		{"longest name at the cap", "/" + strings.Repeat("l", MaxIgnoreNameBytes), ""},
+		{"one name past the cap", "/" + strings.Repeat("l", MaxIgnoreNameBytes+1), CapIgnoreNameBytes},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			proofs := openProofs(t, installRepo(t, "deps/\n"+tt.pattern+"\n"))
-			if got := proofs.Proven("deps/ok/addon.c"); got != tt.want || proofs.Overflowed() != tt.overflow {
-				t.Errorf("Proven = %v, Overflowed = %v; want %v, %v", got, proofs.Overflowed(), tt.want, tt.overflow)
+			if got := proofs.Proven("deps/ok/addon.c"); got != (tt.cap == "") || proofs.CapExceeded() != tt.cap {
+				t.Errorf("Proven = %v, CapExceeded = %q; want %v, %q", got, proofs.CapExceeded(), tt.cap == "", tt.cap)
 			}
 		})
+	}
+}
+
+// TestProofsDeepChain (v0.6 auditor review): each directory is matched
+// once and its children inherit the state, so a chain hundreds of levels
+// deep gives the answers the whole-path match gave: a nested .gitignore
+// applies below its directory only, an anchored "**" pattern from the root
+// reaches the bottom, and answers asked out of walk order agree.
+func TestProofsDeepChain(t *testing.T) {
+	mid := strings.Repeat("a/", 150)
+	deep := mid + strings.Repeat("b/", 150)
+	repo := installRepo(t, "/a/**/b/**/gen/\n")
+	writeTreeFile(t, repo, mid+".gitignore", "deps/\n")
+	tests := []struct {
+		file string
+		want bool
+	}{
+		{deep + "deps/x.c", true},
+		{deep + "gen/x.c", true},
+		{deep + "src/x.c", false},
+		{"a/deps/x.c", false}, // above the nested .gitignore
+		{mid + "deps/x.c", true},
+		{"a/gen/x.c", false}, // "/a/**/b/**/gen" needs a b
+	}
+	for _, tt := range tests {
+		writeTreeFile(t, repo, tt.file, "x\n")
+	}
+	proofs := openProofs(t, repo)
+	for range 2 {
+		for _, tt := range tests {
+			if got := proofs.Proven(tt.file); got != tt.want {
+				t.Errorf("Proven(%q...) = %v, want %v", tt.file[:20], got, tt.want)
+			}
+		}
+		slices.Reverse(tests)
 	}
 }
 

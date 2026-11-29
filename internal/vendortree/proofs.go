@@ -21,29 +21,34 @@ const (
 	// The Max* caps below bound the ignore patterns one walk loads, over
 	// every .gitignore and info/exclude together (v0.6 architecture,
 	// tester and auditor reviews), by what matching costs
-	// (repofile.IgnoreSize). A file's check matches it against the
-	// patterns of each directory above it. A pattern costs its names x the
-	// path's depth + 1 name matches; a literal name stops at its first
-	// differing byte, but a wildcard name is rescanned at every position
-	// of the path name, a bracket class whole each time, so it costs its
-	// bytes x the path name's bytes. One check is thus bounded by
-	// MaxIgnoreRules patterns, MaxIgnoreSegments x (depth + 1) name
-	// matches, MaxIgnorePatternBytes of names compared byte by byte, and
-	// MaxIgnoreWildcardBytes x the path's bytes of wildcard rescans, no
-	// name longer than MaxIgnoreNameBytes. Measured with patterns built to
-	// be slow (cli BenchmarkWalkMaxIgnore and BenchmarkWalkLongNames, an
-	// i7-10510U), per file: 0.74 ms at the pattern cap, 0.40 ms at the
-	// segment cap, 0.89 ms at the byte cap, 0.05 ms at the wildcard cap with
-	// short names, and 0.79 ms with a 255-byte file name against bracket
-	// classes at the wildcard cap, anchored or not. Wildcard cost grows with
-	// the path's bytes, about 0.8 ms per 255-byte name in the path; the scan
-	// deadline still ends the walk. Real ignore files hold tens to a few
-	// hundred short patterns. A repository past any cap proves nothing
-	// (Overflowed), so every file is read (fail safe).
+	// (repofile.IgnoreSize). Ignore is decided per directory, as in git:
+	// each directory is matched once against the cursors its parent
+	// stepped (repofile.IgnoreCursor), an ignored one decides everything
+	// under it, and an entry costs one name match per live pattern
+	// position and per unanchored pattern, whatever its depth (v0.6
+	// auditor review). A literal name stops at its first differing byte;
+	// a wildcard name is rescanned at every position of the entry name, a
+	// bracket class whole each time, so it costs its bytes x the name's
+	// bytes. One entry is thus bounded by MaxIgnoreRules patterns,
+	// MaxIgnoreSegments live positions, MaxIgnorePatternBytes of names
+	// compared byte by byte and MaxIgnoreWildcardBytes x the name's bytes
+	// of wildcard rescans, no name longer than MaxIgnoreNameBytes.
+	// Measured with patterns built to be slow (cli BenchmarkWalkMaxIgnore,
+	// BenchmarkWalkLongNames and BenchmarkWalkDeepChain, an i7-10510U),
+	// per entry: 0.08 ms at the pattern cap, 0.03 ms at the segment and
+	// byte caps, 0.13 ms at the wildcard cap with short names, none
+	// measurable down a chain 1,000 directories deep, and 2.9 ms (4 ms 15
+	// directories deep) for 255-byte names against bracket classes at the
+	// wildcard cap, where the walk alone costs 0.3 ms. The scan deadline
+	// still ends the walk. Real ignore files hold tens to a
+	// few hundred short patterns; 4 KiB of wildcard names fits GitHub's
+	// VisualStudio template beside several per-package ones. A repository
+	// past any cap proves nothing (CapExceeded), so every file is read
+	// (fail safe) and every report names the cap.
 	MaxIgnoreRules         = 2048
 	MaxIgnoreSegments      = 8192
 	MaxIgnorePatternBytes  = 64 << 10
-	MaxIgnoreWildcardBytes = 1 << 10
+	MaxIgnoreWildcardBytes = 4 << 10
 	MaxIgnoreNameBytes     = 256
 )
 
@@ -73,20 +78,41 @@ type Proofs struct {
 	tracked      *trackedIndex
 	loaded       bool
 	indexOK      bool
-	trusted      bool // the index agrees with the working tree (indexMatchesTree), so vendor is not bounded
-	off          bool // nothing is proven: a catch-all pattern, too many patterns or a fail-closed rewalk
-	overflow     bool // the walk loaded more patterns than the caps allow
+	trusted      bool   // the index agrees with the working tree (indexMatchesTree), so vendor is not bounded
+	off          bool   // nothing is proven: a catch-all pattern, a cap exceeded or a fail-closed rewalk
+	exceeded     string // the cap on ignore patterns the walk went past, "" for none
 	loadedIgnore repofile.IgnoreSize
 	exclude      repofile.GitIgnore
 	rules        map[string]repofile.GitIgnore // by directory, "." is the root
-	dirs         map[string]bool               // directory: ignored by its own patterns
+	stack        []frame                       // the directories of the last answer, the root first
+	dirs         map[string]string             // directory: the topmost ignored directory at or above it, "" for none
 	trees        map[string]bool               // topmost ignored entry: proven
+}
+
+// frame is the ignore state at one directory no pattern ignores: a cursor
+// for each .gitignore with patterns at or above it, the nearest last, and
+// one for info/exclude. A child's frame steps each cursor by one name, so
+// a directory is matched once, whatever its depth (v0.6 auditor review).
+type frame struct {
+	dir     string
+	cursors []repofile.IgnoreCursor
+	exclude repofile.IgnoreCursor
 }
 
 // catchAllProbe is a name no real ignore pattern targets: patterns at the
 // root that ignore it (such as *, /* or **) ignore the whole repository,
 // so they prove nothing (#376 auditor M2).
 const catchAllProbe = "creep-catch-all-probe-7f3a"
+
+// The caps on ignore patterns a walk can go past, as CapExceeded names
+// them.
+const (
+	CapIgnoreRules         = "ignore_rules"
+	CapIgnoreNames         = "ignore_names"
+	CapIgnoreBytes         = "ignore_bytes"
+	CapIgnoreWildcardBytes = "ignore_wildcard_bytes"
+	CapIgnoreNameBytes     = "ignore_name_bytes"
+)
 
 // None proves nothing, so every file is read.
 func None(ctx context.Context, tree Tree) *Proofs {
@@ -99,7 +125,7 @@ func None(ctx context.Context, tree Tree) *Proofs {
 func New(ctx context.Context, tree Tree) *Proofs {
 	return &Proofs{
 		ctx: ctx, tree: tree,
-		rules: map[string]repofile.GitIgnore{}, dirs: map[string]bool{}, trees: map[string]bool{},
+		rules: map[string]repofile.GitIgnore{}, dirs: map[string]string{}, trees: map[string]bool{},
 	}
 }
 
@@ -108,10 +134,12 @@ func New(ctx context.Context, tree Tree) *Proofs {
 // bounded by the caller (Weight).
 func (p *Proofs) Trusted() bool { return p.trusted }
 
-// Overflowed reports whether the walk loaded more patterns than
-// MaxIgnoreRules, MaxIgnoreSegments or MaxIgnorePatternBytes allow. Files answered before the cap was reached may have been proven,
-// so the caller walks again with None.
-func (p *Proofs) Overflowed() bool { return p.overflow }
+// CapExceeded names the cap the walk's ignore patterns went past
+// (MaxIgnoreRules, MaxIgnoreSegments, MaxIgnorePatternBytes,
+// MaxIgnoreWildcardBytes or MaxIgnoreNameBytes, as CapIgnoreRules and the
+// others), or "" for none. Files answered before it may have been proven,
+// so the caller walks again with None and tells the operator why.
+func (p *Proofs) CapExceeded() string { return p.exceeded }
 
 // Proven reports whether rel is in an ignored, untracked tree. Past the
 // scan deadline nothing is proven: reading the index and the ignore files
@@ -145,45 +173,98 @@ func (p *Proofs) load() {
 	p.loaded = true
 	p.tracked, p.indexOK, p.trusted = readTracked(p.ctx, p.tree)
 	p.exclude = p.readIgnore(".", ExcludePath)
+	root := frame{dir: ".", exclude: p.exclude.Cursor()}
+	if g := p.rulesIn("."); !g.Empty() {
+		root.cursors = []repofile.IgnoreCursor{g.Cursor()}
+	}
+	p.stack = []frame{root}
 	if p.ignores(catchAllProbe, true) || p.ignores(catchAllProbe, false) {
 		p.off = true
 	}
 }
 
 // ignoredTree returns the topmost directory above rel that the patterns
-// ignore, or rel itself when only a pattern for the file does.
+// ignore, or rel itself when only a pattern for the file does. As in git,
+// nothing under an ignored directory is matched again.
 func (p *Proofs) ignoredTree(rel string) (string, bool) {
-	for i := 0; i < len(rel); i++ {
-		if rel[i] != '/' {
-			continue
-		}
-		dir := rel[:i]
-		ignored, done := p.dirs[dir]
-		if !done {
-			ignored = p.ignores(dir, true)
-			p.dirs[dir] = ignored
-		}
-		if ignored {
-			return dir, true
-		}
+	if top := p.topIgnored(parentDir(rel)); top != "" {
+		return top, true
 	}
 	return rel, p.ignores(rel, false)
+}
+
+// topIgnored is the topmost ignored directory at or above dir, "" for
+// none; each directory is decided once.
+func (p *Proofs) topIgnored(dir string) string {
+	if dir == "." {
+		return ""
+	}
+	if top, done := p.dirs[dir]; done {
+		return top
+	}
+	top := p.topIgnored(parentDir(dir))
+	if top == "" && p.ignores(dir, true) {
+		top = dir
+	}
+	p.dirs[dir] = top
+	return top
 }
 
 // ignores applies git's precedence to rel, whose directories above are not
 // ignored: the nearest .gitignore with a matching pattern decides, then
 // info/exclude.
 func (p *Proofs) ignores(rel string, dir bool) bool {
-	for d := parentDir(rel); ; d = parentDir(d) {
-		if matched, ignored := p.rulesIn(d).Match(rel, dir); matched {
+	f := p.frameAt(parentDir(rel))
+	name := path.Base(rel)
+	for i := len(f.cursors) - 1; i >= 0; i-- {
+		if matched, ignored := f.cursors[i].Match(name, dir); matched {
 			return ignored
 		}
-		if d == "." {
-			break
-		}
 	}
-	matched, ignored := p.exclude.Match(rel, dir)
+	matched, ignored := f.exclude.Match(name, dir)
 	return matched && ignored
+}
+
+// frameAt returns the frame of dir, which no pattern ignores, from the
+// stack of the last answer: the walk goes depth first, so each directory
+// is stepped into once, and a later answer elsewhere (a link) steps again
+// from the nearest directory they share.
+func (p *Proofs) frameAt(dir string) frame {
+	for len(p.stack) > 1 && !under(dir, p.stack[len(p.stack)-1].dir) {
+		p.stack = p.stack[:len(p.stack)-1]
+	}
+	top := p.stack[len(p.stack)-1]
+	for top.dir != dir {
+		rest := strings.TrimPrefix(dir, top.dir+"/")
+		if top.dir == "." {
+			rest = dir
+		}
+		name, _, _ := strings.Cut(rest, "/")
+		top = p.child(top, name)
+		p.stack = append(p.stack, top)
+	}
+	return top
+}
+
+// child is the frame of the directory name in parent.
+func (p *Proofs) child(parent frame, name string) frame {
+	dir := name
+	if parent.dir != "." {
+		dir = parent.dir + "/" + name
+	}
+	f := frame{dir: dir, exclude: parent.exclude.Step(name), cursors: make([]repofile.IgnoreCursor, 0, len(parent.cursors)+1)}
+	for _, c := range parent.cursors {
+		f.cursors = append(f.cursors, c.Step(name))
+	}
+	if g := p.rulesIn(dir); !g.Empty() {
+		f.cursors = append(f.cursors, g.Cursor())
+	}
+	return f
+}
+
+// under reports whether dir is d or lies below it.
+func under(dir, d string) bool {
+	return d == "." || dir == d || strings.HasPrefix(dir, d+"/")
 }
 
 // rulesIn returns the patterns of dir's .gitignore, read once.
@@ -200,7 +281,7 @@ func (p *Proofs) rulesIn(dir string) repofile.GitIgnore {
 // missing, irregular or oversized file has none. Past any cap on the
 // patterns in all, nothing more is read and nothing is proven.
 func (p *Proofs) readIgnore(base, name string) repofile.GitIgnore {
-	if p.overflow {
+	if p.exceeded != "" {
 		return repofile.GitIgnore{}
 	}
 	data, err := p.tree.ReadFile(name, MaxIgnoreBytes)
@@ -209,8 +290,8 @@ func (p *Proofs) readIgnore(base, name string) repofile.GitIgnore {
 	}
 	g := repofile.ParseGitIgnore(base, data)
 	p.loadedIgnore.Add(g.Size())
-	if !withinCaps(p.loadedIgnore) {
-		p.overflow, p.off = true, true
+	if p.exceeded = exceededCap(p.loadedIgnore); p.exceeded != "" {
+		p.off = true
 		return repofile.GitIgnore{}
 	}
 	return g
@@ -249,9 +330,19 @@ func isASCII(s string) bool {
 	return !strings.ContainsFunc(s, func(r rune) bool { return r >= 0x80 })
 }
 
-// withinCaps reports whether what a walk has loaded stays within every
-// cap on ignore patterns.
-func withinCaps(n repofile.IgnoreSize) bool {
-	return n.Rules <= MaxIgnoreRules && n.Names <= MaxIgnoreSegments && n.Bytes <= MaxIgnorePatternBytes &&
-		n.WildcardBytes <= MaxIgnoreWildcardBytes && n.LongestName <= MaxIgnoreNameBytes
+// exceededCap names the first cap n goes past, "" for none.
+func exceededCap(n repofile.IgnoreSize) string {
+	switch {
+	case n.Rules > MaxIgnoreRules:
+		return CapIgnoreRules
+	case n.Names > MaxIgnoreSegments:
+		return CapIgnoreNames
+	case n.Bytes > MaxIgnorePatternBytes:
+		return CapIgnoreBytes
+	case n.WildcardBytes > MaxIgnoreWildcardBytes:
+		return CapIgnoreWildcardBytes
+	case n.LongestName > MaxIgnoreNameBytes:
+		return CapIgnoreNameBytes
+	}
+	return ""
 }

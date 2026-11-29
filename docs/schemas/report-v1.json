@@ -73,6 +73,11 @@
             "files": { "type": "integer", "minimum": 1 },
             "bytes": { "$ref": "#/definitions/count" }
           }
+        },
+        "vendor_not_proven": {
+          "description": "The cap on the repository's ignore patterns the walk went past (too many patterns, pattern names, pattern bytes, wildcard pattern bytes, or one pattern name too long), so no tree was proven vendor and every file was read, installs included. Written only when a cap was passed, since ADR 0039.",
+          "type": "string",
+          "enum": ["ignore_rules", "ignore_names", "ignore_bytes", "ignore_wildcard_bytes", "ignore_name_bytes"]
         }
       }
     },

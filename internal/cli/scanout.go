@@ -83,7 +83,7 @@ func (s *session) buildReport(cal calibrate.Calibration, res scanResult) (*repor
 			cal: cal.Result, findings: res.findings, planned: res.planned,
 			gapped: res.stop != "" || fileGapped(res.gaps),
 		}),
-		NotEvaluated: res.gaps, VendorBytes: s.vendorBytes, Scanners: res.scanners.coverage, DataHandling: data,
+		NotEvaluated: res.gaps, VendorBytes: s.vendorBytes, VendorNotProven: report.VendorNotProven(s.vendorCap), Scanners: res.scanners.coverage, DataHandling: data,
 		UnreliableModel: !cal.Fitness.Fit,
 		Discovery:       res.disc, Verification: res.verify, Incremental: s.incremental,
 	})
@@ -197,6 +197,9 @@ func printScanText(w io.Writer, cal calibrate.Calibration, rep *report.Report, w
 		fmt.Fprintf(w, "coverage excludes %s, listed above\n", summary)
 	}
 	if v := rep.Coverage.VendorSkipped.Text(); v != "" {
+		fmt.Fprintln(w, v)
+	}
+	if v := rep.Coverage.VendorNotProven.Text(); v != "" {
 		fmt.Fprintln(w, v)
 	}
 	printIncremental(w, rep)

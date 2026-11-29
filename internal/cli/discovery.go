@@ -131,7 +131,7 @@ func (s *session) walk(ctx context.Context, stderr io.Writer) (all, scanned repo
 		return repoFiles{}, repoFiles{}, err
 	}
 	scanned, s.incremental = s.changed.scope(all)
-	s.vendorBytes = all.vendorBytes
+	s.vendorBytes, s.vendorCap = all.vendorBytes, all.vendorCap
 	if s.mode() != state.ModeReplay {
 		noteWholeFiles(stderr, wholeFileTarget(s.cfg.Model, s.link.command), scanned.sources(), s.opts.stability)
 	}

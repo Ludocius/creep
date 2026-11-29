@@ -41,7 +41,13 @@ func TestWalkPastIgnoreCapReadsEverything(t *testing.T) {
 				if hasVendor(got.gaps) || !slices.Contains(got.paths, "deps/lib/x.zig") || got.vendorBytes != 0 {
 					t.Errorf("paths %v gaps %+v vendorBytes %d: want every file read", got.paths, got.gaps, got.vendorBytes)
 				}
+				if got.vendorCap != string(report.VendorCapRules) {
+					t.Errorf("vendorCap = %q, want %q for the report", got.vendorCap, vendortree.CapIgnoreRules)
+				}
 				return
+			}
+			if got.vendorCap != "" {
+				t.Errorf("vendorCap = %q under the cap", got.vendorCap)
 			}
 			if !slices.ContainsFunc(got.gaps, func(g report.NotEvaluated) bool { return g.Path == "deps/lib/x.zig" }) {
 				t.Errorf("gaps %+v: the install must stay listed", got.gaps)
@@ -76,21 +82,65 @@ func BenchmarkWalkMaxIgnore(b *testing.B) {
 	}
 }
 
-// BenchmarkWalkLongNames (v0.6 auditor review) is the wildcard cap's worst
-// case: 200 files whose names are 255 bytes, the most a file system
+// BenchmarkWalkLongNames (v0.6 auditor review) is the worst case of long
+// names: file and directory names of 255 bytes, the most a file system
 // allows, against MaxIgnoreWildcardBytes of bracket classes that never
-// match, unanchored (matched against the file name) and anchored behind
-// "**" (matched against every name of the path).
+// match (rescanned at every position of a name), unanchored or behind
+// "**", or literal names of MaxIgnorePatternBytes; 200 files in one
+// directory, or 50 files 15 directories deep. "no patterns" is the
+// walk's own cost.
 func BenchmarkWalkLongNames(b *testing.B) {
+	long := func(i int) string {
+		name := fmt.Sprintf("%04d", i)
+		return strings.Repeat("a", 255-len(name)) + name
+	}
 	files := make([]string, 200)
 	for i := range files {
-		name := fmt.Sprintf("%04d.py", i)
-		files[i] = "d/" + strings.Repeat("a", 255-len(name)) + name
+		files[i] = "d/" + long(i)
 	}
-	for _, c := range []struct{ name, prefix string }{{"unanchored", ""}, {"anchored", "/**/"}} {
-		b.Run(c.name, func(b *testing.B) {
-			benchWalk(b, "deps/\n"+bracketNames(c.prefix, vendortree.MaxIgnoreWildcardBytes), files)
-		})
+	var dir string
+	for i := range 15 {
+		dir += long(i) + "/"
+	}
+	deepFiles := make([]string, 50)
+	for i := range deepFiles {
+		deepFiles[i] = dir + long(i)
+	}
+	cases := []struct {
+		name, ignore string
+		files        []string
+	}{
+		{"wildcard cap, unanchored", "deps/\n" + bracketNames("", vendortree.MaxIgnoreWildcardBytes), files},
+		{"star chunks at the wildcard cap", "deps/\n" + starChunks(vendortree.MaxIgnoreWildcardBytes), files},
+		{"wildcard cap, anchored", "deps/\n" + bracketNames("/**/", vendortree.MaxIgnoreWildcardBytes), files},
+		{"wildcard cap, 15 levels", "deps/\n" + bracketNames("/**/", vendortree.MaxIgnoreWildcardBytes), deepFiles},
+		{"byte cap, 15 levels", "deps/\n" + literalNames(vendortree.MaxIgnorePatternBytes-len("deps")), deepFiles},
+		{"no patterns, 15 levels", "", deepFiles},
+	}
+	for _, c := range cases {
+		b.Run(c.name, func(b *testing.B) { benchWalk(b, c.ignore, c.files) })
+	}
+}
+
+// BenchmarkWalkDeepChain (v0.6 auditor review): a chain of one-byte
+// directories, each holding one file, against one pattern at the segment
+// cap. Each directory is matched once, so the pattern's cost per entry does
+// not grow with the depth; "no patterns" is the walk's own cost, which
+// does (os.Root resolves each path name by name).
+func BenchmarkWalkDeepChain(b *testing.B) {
+	for _, depth := range []int{200, 1000} {
+		files := make([]string, depth)
+		dir := ""
+		for i := range files {
+			dir += "a/"
+			files[i] = dir + "f"
+		}
+		for _, c := range []struct{ name, ignore string }{
+			{"no patterns", ""},
+			{"segment cap", "deps/\n" + segmentPattern(vendortree.MaxIgnoreSegments-1) + "\n"},
+		} {
+			b.Run(fmt.Sprintf("%s, depth %d", c.name, depth), func(b *testing.B) { benchWalk(b, c.ignore, files) })
+		}
 	}
 }
 
@@ -170,6 +220,18 @@ func bracketNames(prefix string, n int) string {
 		name := "*[" + ranges + "]"
 		name += strings.Repeat("z", k-len(name))
 		fmt.Fprintf(&s, "%s%s\n", prefix, name)
+	}
+	return s.String()
+}
+
+// starChunks is unanchored names of a star then a run of the letter the
+// long file names repeat, ending in one they lack: each position of a
+// name compares the run almost whole before it fails.
+func starChunks(n int) string {
+	var s strings.Builder
+	for ; n > 0; n -= vendortree.MaxIgnoreNameBytes {
+		k := min(n, vendortree.MaxIgnoreNameBytes)
+		fmt.Fprintf(&s, "*%sz\n", strings.Repeat("a", max(k-2, 0)))
 	}
 	return s.String()
 }

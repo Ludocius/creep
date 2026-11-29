@@ -1,6 +1,7 @@
 package repofile
 
 import (
+	"path"
 	"strings"
 	"testing"
 )
@@ -116,4 +117,78 @@ func FuzzGitIgnore(f *testing.F) {
 		g.Match(rel, false)
 		g.Match(rel, true)
 	})
+}
+
+// FuzzCursorMatchesWholePath: the cursor, stepped name by name, decides
+// every path as the whole-path dynamic program it replaced (v0.6 auditor
+// review), so the per-directory walk changes cost, not answers.
+func FuzzCursorMatchesWholePath(f *testing.F) {
+	for _, s := range [][2]string{
+		{"build/\n!x\n**/a/**/b", "a/x/b"}, {"out/**\n/top\n*.gen", "out/a/b.gen"},
+		{"a/**/z\n**/cache/\n!**/keep", "a/b/c/z"}, {"**\n!a/**", "a/b"}, {"x/**/**/y/", "x/y"},
+	} {
+		f.Add(s[0], s[1])
+	}
+	f.Fuzz(func(t *testing.T, patterns, rel string) {
+		if rel == "" || strings.Count(rel, "/") > 64 {
+			return
+		}
+		g := ParseGitIgnore(".", []byte(patterns))
+		for _, dir := range []bool{false, true} {
+			gm, gi := g.Match(rel, dir)
+			wm, wi := wholePathMatch(g, rel, dir)
+			if gm != wm || gi != wi {
+				t.Fatalf("%q %q dir=%v: cursor %v %v, whole path %v %v", patterns, rel, dir, gm, gi, wm, wi)
+			}
+		}
+	})
+}
+
+// wholePathMatch is the matcher before the cursor: every pattern against
+// the whole path by dynamic programming.
+func wholePathMatch(g GitIgnore, rel string, dir bool) (matched, ignored bool) {
+	names := strings.Split(rel, "/")
+	for i := len(g.rules) - 1; i >= 0; i-- {
+		r := g.rules[i]
+		if r.dirOnly && !dir {
+			continue
+		}
+		hit := false
+		if r.anchored {
+			hit = matchNames(r.segs, names)
+		} else {
+			hit, _ = path.Match(r.segs[0], names[len(names)-1])
+		}
+		if hit {
+			return true, !r.negate
+		}
+	}
+	return false, false
+}
+
+func matchNames(segs, names []string) bool {
+	next := make([]bool, len(names)+1) // row i+1: segs[i+1:] against names[j:]
+	next[len(names)] = true
+	cur := make([]bool, len(names)+1)
+	for i := len(segs) - 1; i >= 0; i-- {
+		for j := len(names); j >= 0; j-- {
+			cur[j] = matchAt(segs, names, i, j, cur, next)
+		}
+		next, cur = cur, next
+	}
+	return next[0]
+}
+
+func matchAt(segs, names []string, i, j int, cur, next []bool) bool {
+	rest := j < len(names)
+	switch {
+	case segs[i] == "**" && i == len(segs)-1:
+		return rest
+	case segs[i] == "**":
+		return next[j] || rest && cur[j+1]
+	case !rest:
+		return false
+	}
+	ok, _ := path.Match(segs[i], names[j])
+	return ok && next[j+1]
 }

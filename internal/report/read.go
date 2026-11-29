@@ -42,6 +42,9 @@ func ReadJSON(r io.Reader) (*Report, error) {
 	if err := checkVendorSkipped(rep.Coverage); err != nil {
 		return nil, err
 	}
+	if err := checkVendorNotProven(rep.Coverage.VendorNotProven); err != nil {
+		return nil, err
+	}
 	return &rep, nil
 }
 
