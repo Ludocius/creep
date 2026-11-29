@@ -1,6 +1,6 @@
 # ADR 0039: Vendor totals in every report, and the vendor proof in its own package
 
-- **Status:** Proposed
+- **Status:** Accepted (maintainer, 2026-11-29)
 - **Date:** 2026-11-29
 - **Deciders:** @Ludocius
 - **Amends:** [ADR 0009](0009-scan-and-why-contract.md) (JSON v1 gains `coverage.vendor_skipped`, SARIF a `creep/vendor-skipped` note, additive), [ADR 0017](0017-language-agnostic-analysis.md) (step C kept `vendorproof.go` and `trackedtree.go` in `cli`; they move out).
