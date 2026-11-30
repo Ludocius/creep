@@ -6,7 +6,7 @@
 `creep` measures what your model can actually do, plans around it, sends it only redacted code, and tells you plainly what it did *not* check.
 
 [![Release](https://img.shields.io/github/v/release/sneakercreepers/creep?include_prereleases&sort=semver)](https://github.com/sneakercreepers/creep/releases)
-[![v0.6 progress](https://img.shields.io/github/milestones/progress-percent/sneakercreepers/creep/8?label=v0.6)](https://github.com/sneakercreepers/creep/milestone/8)
+[![v0.7 progress](https://img.shields.io/github/milestones/progress-percent/sneakercreepers/creep/9?label=v0.7)](https://github.com/sneakercreepers/creep/milestone/9)
 [![Open issues](https://img.shields.io/github/issues/sneakercreepers/creep)](https://github.com/sneakercreepers/creep/issues)
 [![CI](https://github.com/sneakercreepers/creep/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sneakercreepers/creep/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/sneakercreepers/creep/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/sneakercreepers/creep/actions/workflows/codeql.yml)
@@ -14,12 +14,12 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/sneakercreepers/creep.svg)](https://pkg.go.dev/github.com/sneakercreepers/creep)
 [![Go version](https://img.shields.io/github/go-mod/go-version/sneakercreepers/creep)](go.mod)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-![Status](https://img.shields.io/badge/status-v0.6.0%20ready%20to%20tag-yellow)
+![Status](https://img.shields.io/badge/status-v0.6.0%20released-green)
 
 </div>
 
 > [!NOTE]
-> **v0.6 is ready to tag, not tagged yet**: every [v0.6 milestone](https://github.com/sneakercreepers/creep/milestone/8) issue is closed and its release pentest and architecture review are fixed (#386, #389; no Critical or High). Until the tag, the current release is [`v0.5.1`](https://github.com/sneakercreepers/creep/releases/tag/v0.5.1) (2026-11-26), which brought Homebrew and Scoop.
+> **[`v0.6.0`](https://github.com/sneakercreepers/creep/releases/tag/v0.6.0) is released** (2026-11-29): every [v0.6 milestone](https://github.com/sneakercreepers/creep/milestone/8) issue is closed and its release pentest and architecture review are fixed (#386, #389; no Critical or High). Next: the [v0.7 milestone](https://github.com/sneakercreepers/creep/milestone/9).
 >
 > New in v0.6:
 >
@@ -108,17 +108,17 @@ This builds from source through the Go module proxy and checksum database, so th
 
 ### From the GitHub release
 
-Download your archive (linux, darwin, windows · amd64, arm64), `checksums.txt` and `checksums.txt.sigstore.json` from [Releases](https://github.com/sneakercreepers/creep/releases). The current one is [`v0.5.1`](https://github.com/sneakercreepers/creep/releases/tag/v0.5.1).
+Download your archive (linux, darwin, windows · amd64, arm64), `checksums.txt` and `checksums.txt.sigstore.json` from [Releases](https://github.com/sneakercreepers/creep/releases). The current one is [`v0.6.0`](https://github.com/sneakercreepers/creep/releases/tag/v0.6.0).
 
-Verify before running it, with cosign v3+ and the GitHub CLI ([SECURITY.md](SECURITY.md#verifying-a-release)). For `v0.5.1` on linux/amd64:
+Verify before running it, with cosign v3+ and the GitHub CLI ([SECURITY.md](SECURITY.md#verifying-a-release)). For `v0.6.0` on linux/amd64:
 
 ```sh
 cosign verify-blob \
-  --certificate-identity 'https://github.com/sneakercreepers/creep/.github/workflows/release.yml@refs/tags/v0.5.1' \
+  --certificate-identity 'https://github.com/sneakercreepers/creep/.github/workflows/release.yml@refs/tags/v0.6.0' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --bundle checksums.txt.sigstore.json checksums.txt
 sha256sum --check --ignore-missing checksums.txt   # macOS: shasum -a 256 --check --ignore-missing checksums.txt
-gh attestation verify creep_0.5.1_linux_amd64.tar.gz \
+gh attestation verify creep_0.6.0_linux_amd64.tar.gz \
   --repo sneakercreepers/creep \
   --signer-workflow sneakercreepers/creep/.github/workflows/release.yml
 ```
@@ -457,7 +457,7 @@ Scanner findings are `probable`. A scanner that fails or times out makes the run
 | **v0.3** ✅ | Read-only MCP mode `creep mcp` (#32, [ADR 0027](docs/adr/0027-mcp-server.md)), recipes: format, `creep recipe` and pinned installs with `creep.lock` (#33, #34, [ADR 0025](docs/adr/0025-recipes.md), [ADR 0028](docs/adr/0028-recipe-install-and-lock.md)), public `creep bench` with safe twins and an honesty metric (#35, [ADR 0030](docs/adr/0030-creep-bench.md); published numbers synthesized at v0.3, live since #356), nightly bench CI with a release gate (regression check active once a baseline is committed) and docs-only CI fast path (#36), registry mirror for the app build (#277, [ADR 0029](docs/adr/0029-build-mirror.md)), wiki guides Writing recipes, Using creep from an agent (MCP) and Sharing model results (#38); release pentest and architecture review fixed (#330); released as [`v0.3.0`](https://github.com/sneakercreepers/creep/releases/tag/v0.3.0) (2026-11-24) |
 | **v0.4** ✅ | `creep init` project template (#334, [ADR 0031](docs/adr/0031-creep-init.md)), `creep resume` continuation (#335, [ADR 0032](docs/adr/0032-resume.md)), codex checked with a ChatGPT login and `gemini` verified with an AI Studio key and `verified_env` (#333, #338); release pentest and architecture review fixed (#342); released as [`v0.4.0`](https://github.com/sneakercreepers/creep/releases/tag/v0.4.0) (2026-11-24) |
 | **v0.5** ✅ | Homebrew tap and Scoop bucket published by the release workflow (#344, #346, [ADR 0033](docs/adr/0033-package-managers.md)), `go install` first in Install (#345); release pentest and architecture review fixed (#349); released as [`v0.5.0`](https://github.com/sneakercreepers/creep/releases/tag/v0.5.0) (2026-11-25) and [`v0.5.1`](https://github.com/sneakercreepers/creep/releases/tag/v0.5.1) (2026-11-26, first tap and bucket publish fixed, #352) |
-| **v0.6** (ready to tag) | Unfit-model floor and `--allow-unfit-model` (#363, [ADR 0036](docs/adr/0036-model-fitness-floor.md)), language-neutral calibration (#358, [ADR 0037](docs/adr/0037-language-neutral-calibration.md)), `creep doctor` model probes and discovery small models can pass (#362, [ADR 0035](docs/adr/0035-doctor-model-probes.md)), classes not looked for, `code_injection` and `insecure_deserialization` (#365, #371, [ADR 0034](docs/adr/0034-classes-not-looked-for.md)), any text file read and a proven vendor (#366, #380, [ADR 0039](docs/adr/0039-vendor-totals-and-vendortree.md)), `flaskpg` verified end to end (#364), synthetic env off the command line (#374), Ollama end-to-end job, live tier-S fixtures and a pinned 7B bench with its first baseline (#367, #356, #355, [ADR 0038](docs/adr/0038-live-replay-fixtures.md)), Homebrew and Scoop installs checked in CI (#357); release pentest and architecture review fixed (#386, #389); ready to tag |
+| **v0.6** ✅ | Unfit-model floor and `--allow-unfit-model` (#363, [ADR 0036](docs/adr/0036-model-fitness-floor.md)), language-neutral calibration (#358, [ADR 0037](docs/adr/0037-language-neutral-calibration.md)), `creep doctor` model probes and discovery small models can pass (#362, [ADR 0035](docs/adr/0035-doctor-model-probes.md)), classes not looked for, `code_injection` and `insecure_deserialization` (#365, #371, [ADR 0034](docs/adr/0034-classes-not-looked-for.md)), any text file read and a proven vendor (#366, #380, [ADR 0039](docs/adr/0039-vendor-totals-and-vendortree.md)), `flaskpg` verified end to end (#364), synthetic env off the command line (#374), Ollama end-to-end job, live tier-S fixtures and a pinned 7B bench with its first baseline (#367, #356, #355, [ADR 0038](docs/adr/0038-live-replay-fixtures.md)), Homebrew and Scoop installs checked in CI (#357); release pentest and architecture review fixed (#386, #389); released as [`v0.6.0`](https://github.com/sneakercreepers/creep/releases/tag/v0.6.0) (2026-11-29) |
 
 Full list: the [v0.6 milestone](https://github.com/sneakercreepers/creep/milestone/8), the [wiki roadmap](https://github.com/sneakercreepers/creep/wiki#roadmap) and the [Roadmap project](https://github.com/orgs/sneakercreepers/projects/1).
 
