@@ -167,6 +167,9 @@ func TestCheckCommandReplyHygiene(t *testing.T) {
 		{"key", fakeSecret("sk-", "abcdefghijklmnop"), false},
 		{"provider field", `{"verdict":"x","request_id":"r"}`, false},
 		{"provider id", `{"id":"msg_01ABC"}`, false},
+		{"email", `{"c":"ask jane.doe@corp.io"}`, false},
+		{"email, prose", `mail someone+x@mail.example.co.uk`, false},
+		{"email at a reserved domain", `{"c":"admin@example.com, a@notes.invalid, b@x.test"}`, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if err := CheckCommandReplyHygiene([]byte(tt.body)); (err == nil) != tt.ok {
@@ -197,6 +200,12 @@ func TestCommandProvenanceChecks(t *testing.T) {
 		{"unknown contract", func(p *Provenance) { p.Contract = "anthropic" }},
 		{"http without digest", func(p *Provenance) { p.Contract = "" }},
 		{"no base model", func(p *Provenance) { p.BaseModel = "" }},
+		{"client with a path", func(p *Provenance) { p.Client = `claude-code preset, C:\Users\someone\claude.exe` }},
+		{"client with a unix path", func(p *Provenance) { p.Client = "claude-code preset, /home/someone/bin/claude" }},
+		{"client with an email", func(p *Provenance) { p.Client = "claude-code preset, jane@corp.io" }},
+		{"client with a URL", func(p *Provenance) { p.Client = "https://example.invalid" }},
+		{"client with a newline", func(p *Provenance) { p.Client = "claude-code\npreset" }},
+		{"client too long", func(p *Provenance) { p.Client = strings.Repeat("a", 129) }},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			p := live

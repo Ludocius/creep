@@ -48,6 +48,11 @@ const ContractCommand = "command"
 
 var datePattern = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 
+// clientPattern is a CREEP_LIVE_CLIENT header text, such as "claude-code
+// preset, Claude Code 2.1.327": letters, digits, spaces and plain
+// punctuation, no path separator, "@" or ":" (so no path, email or URL).
+var clientPattern = regexp.MustCompile(`^[A-Za-z0-9 ._,()+-]{1,128}$`)
+
 // LiveProvenance is the header of a fixture recorded now from s at tier.
 func LiveProvenance(s LiveSettings, tier, note string, outcomes map[string]string) Provenance {
 	p := Provenance{
@@ -96,6 +101,8 @@ func (p Provenance) check() error {
 		return errors.New("provenance: a live fixture names its base model and outcomes")
 	case p.Contract == ContractCommand && p.Client == "":
 		return errors.New("provenance: a live command fixture names its client (preset and CLI version)")
+	case !clientPattern.MatchString(p.Client) && p.Client != "":
+		return errors.New("provenance: client must be at most 128 printable characters with no path, email or URL")
 	case p.Contract == "" && p.BaseDigest == "":
 		return errors.New("provenance: a live HTTP fixture names its base model's digest")
 	}
@@ -159,9 +166,38 @@ func CheckReplyHygiene(body []byte) error {
 	return checkID(top["id"])
 }
 
-// checkEndpoints refuses every URL outside .invalid and every host:port
-// that is not a source file and line or under .invalid.
+// emailPattern finds an email address, which names a person or an account.
+var emailPattern = regexp.MustCompile(`(?i)\b[a-z0-9._%+-]+@([a-z0-9-]+(\.[a-z0-9-]+)+)\b`)
+
+// reservedDomain is a domain no one can own (RFC 2606, RFC 6761): an
+// address there names no account.
+func reservedDomain(host string) bool {
+	host = strings.ToLower(host)
+	for _, d := range []string{"invalid", "example", "test", "example.com", "example.net", "example.org"} {
+		if host == d || strings.HasSuffix(host, "."+d) {
+			return true
+		}
+	}
+	return false
+}
+
+// checkEmails refuses an email address outside a reserved domain.
+func checkEmails(body string) error {
+	for _, m := range emailPattern.FindAllStringSubmatch(body, -1) {
+		if !reservedDomain(m[1]) {
+			return fmt.Errorf("reply holds an email address: %q", m[0])
+		}
+	}
+	return nil
+}
+
+// checkEndpoints refuses every URL outside .invalid, every host:port that
+// is not a source file and line or under .invalid, and every email address
+// outside a reserved domain.
 func checkEndpoints(body string) error {
+	if err := checkEmails(body); err != nil {
+		return err
+	}
 	for _, u := range urlPattern.FindAllString(body, -1) {
 		host := u[strings.Index(u, "://")+3:]
 		if !strings.HasSuffix(strings.ToLower(host), ".invalid") {
