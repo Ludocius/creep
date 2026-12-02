@@ -86,9 +86,29 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+          fetch-depth: 2
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: v3.1.4
+      # The pin check runs the base branch's package script, never this pull
+      # request's, so a pull request cannot weaken the check and move the
+      # URLs together (the same reason ci.yml takes its classifier from main).
+      # Bootstrap (ADR 0040): until main holds the in-repo script, recognised
+      # by its repo=Ludocius/creep line, the pull request's copy runs, with a
+      # warning on the run.
+      - name: Take the package script from the base branch
+        run: |
+          base=HEAD
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            base=HEAD^1
+          fi
+          script="$RUNNER_TEMP/package-repos.sh"
+          git show "$base:.github/scripts/package-repos.sh" > "$script" || true
+          if ! grep -qx 'repo=Ludocius/creep' "$script"; then
+            echo "::warning::the base branch has no in-repo package script yet (ADR 0040 bootstrap); this pull request's copy checks the pins"
+            script=.github/scripts/package-repos.sh
+          fi
+          echo "PACKAGE_SCRIPT=$script" >> "$GITHUB_ENV"
       # Exactly the tags signed while the repository belonged to the
       # sneakercreepers organization (ADR 0040, as in action/install.sh): a
       # list, not a version comparison, so a new tag can never claim it.
@@ -109,7 +129,7 @@ jobs:
           fi
           cp Casks/creep.rb dist/homebrew/Casks/creep.rb
           cp bucket/creep.json dist/scoop/creep.json
-          if ! bash .github/scripts/package-repos.sh --check-pins "$TAG" "${TAG#v}" dist; then
+          if ! bash "$PACKAGE_SCRIPT" --check-pins "$TAG" "${TAG#v}" dist; then
             echo "::error::the cask or the manifest pins something that is not an archive of $TAG"
             exit 1
           fi

@@ -15,8 +15,12 @@ const (
 	// The pin check: the exact release identity per owner, then the script's
 	// URL and sha256 binding against the verified checksums.txt.
 	checkIdentity = "            --certificate-identity \"https://github.com/$owner/creep/.github/workflows/release.yml@refs/tags/$TAG\" \\\n            --certificate-oidc-issuer https://token.actions.githubusercontent.com \\\n"
-	checkPins     = "bash .github/scripts/package-repos.sh --check-pins \"$TAG\" \"${TAG#v}\" dist"
-	checkGate     = "    needs: [changed, tag, pins, homebrew, scoop]\n    if: always()\n"
+	checkPins     = "bash \"$PACKAGE_SCRIPT\" --check-pins \"$TAG\" \"${TAG#v}\" dist"
+	// The pin check runs the base branch's script (a merge commit's first
+	// parent), falling back to the pull request's copy only while the base
+	// has no in-repo script (ADR 0040 bootstrap).
+	checkBaseScript = "            base=HEAD^1\n          fi\n          script=\"$RUNNER_TEMP/package-repos.sh\"\n          git show \"$base:.github/scripts/package-repos.sh\" > \"$script\" || true\n          if ! grep -qx 'repo=Ludocius/creep' \"$script\"; then\n"
+	checkGate       = "    needs: [changed, tag, pins, homebrew, scoop]\n    if: always()\n"
 )
 
 // checkFailures are the failing branches of every assertion in
@@ -62,6 +66,9 @@ func TestPackageCheckReadOnly(t *testing.T) {
 		{"paths filter on the required check", "package-check.yml", checkTrigger, "on:\n  pull_request:\n    paths: [Casks/creep.rb]\n  workflow_dispatch:\n", "pull_request"},
 		{"any signer accepted", "package-check.yml", checkIdentity, "            --certificate-identity-regexp \".*\" \\\n            --certificate-oidc-issuer https://token.actions.githubusercontent.com \\\n", "release identity"},
 		{"pins not bound to checksums.txt", "package-check.yml", "          if ! " + checkPins, "          if ! true", "check-pins"},
+		{"pull request's own script", "package-check.yml", "            base=HEAD^1\n", "            base=HEAD\n", "base branch"},
+		{"base script read from the checkout", "package-check.yml", `git show "$base:.github/scripts/package-repos.sh" > "$script" || true`, `cp .github/scripts/package-repos.sh "$script"`, "base branch"},
+		{"script path bypassed", "package-check.yml", "if ! " + checkPins, "if ! bash .github/scripts/package-repos.sh --check-pins \"$TAG\" \"${TAG#v}\" dist", "check-pins"},
 		{"gate skips on a failure", "package-check.yml", checkGate, "    needs: [changed, tag, pins, homebrew, scoop]\n    if: success()\n", "package-check job"},
 		{"gate ignores the pin job", "package-check.yml", checkGate, "    needs: [changed, tag, homebrew, scoop]\n    if: always()\n", "package-check job"},
 		{"secret in the check", "package-check.yml", "      HOMEBREW_NO_ANALYTICS: \"1\"\n", "      HOMEBREW_NO_ANALYTICS: \"1\"\n      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n", "secret"},
@@ -173,6 +180,8 @@ func pinsGateProblem(check string) string {
 		return "package-check.yml: the pin job must verify checksums.txt with the exact release identity and OIDC issuer"
 	case !strings.Contains(check, "if ! "+checkPins) || strings.Index(check, checkIdentity) > strings.Index(check, checkPins):
 		return "package-check.yml: the pin job must run package-repos.sh --check-pins after verifying checksums.txt"
+	case !strings.Contains(check, checkBaseScript) || strings.Count(check, "PACKAGE_SCRIPT") != 2:
+		return "package-check.yml: the pin job must take package-repos.sh from the base branch, not the pull request"
 	case !strings.Contains(check, "\n  package-check:\n"+checkGate):
 		return "package-check.yml: the package-check job must need every other job and always run"
 	}
