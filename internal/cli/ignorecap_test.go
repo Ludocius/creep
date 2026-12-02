@@ -67,7 +67,7 @@ func TestWalkPastIgnoreCapReadsEverything(t *testing.T) {
 // but force the matcher through "**"; the segment case one pattern of
 // MaxIgnoreSegments names ("x" and "**" in turn); the byte case literal
 // names of MaxIgnorePatternBytes in all; the wildcard case bracket classes
-// of MaxIgnoreWildcardBytes, rescanned at every position of each name;
+// of MaxIgnoreWildcardBytes, which path.Match rescanned at every position;
 // "max-size file" is one .gitignore of vendortree.MaxIgnoreBytes, past the
 // caps, so the walk proves nothing and runs again.
 func BenchmarkWalkMaxIgnore(b *testing.B) {
@@ -85,7 +85,7 @@ func BenchmarkWalkMaxIgnore(b *testing.B) {
 // BenchmarkWalkLongNames (v0.6 auditor review) is the worst case of long
 // names: file and directory names of 255 bytes, the most a file system
 // allows, against MaxIgnoreWildcardBytes of bracket classes that never
-// match (rescanned at every position of a name), unanchored or behind
+// match (path.Match rescanned them at every position, #388), unanchored or behind
 // "**", or literal names of MaxIgnorePatternBytes; 200 files in one
 // directory, or 50 files 15 directories deep. "no patterns" is the
 // walk's own cost.

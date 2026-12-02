@@ -1,9 +1,6 @@
 package repofile
 
-import (
-	"path"
-	"slices"
-)
+import "slices"
 
 // IgnoreCursor is where a GitIgnore's patterns stand at one directory at
 // or under the file's base: for each anchored pattern still alive, the
@@ -61,7 +58,7 @@ func (c IgnoreCursor) Match(name string, dir bool) (matched, ignored bool) {
 		var hit bool
 		switch {
 		case !r.anchored:
-			hit, _ = path.Match(r.segs[0], name)
+			hit = r.globs[0].match(name)
 		case j >= 0 && c.live[j].rule == i:
 			hit = r.accepts(c.live[j].pos, name)
 		}
@@ -86,7 +83,7 @@ func (r ignoreRule) advance(pos []int, name string) []int {
 		case r.segs[i] == "**":
 			next = append(next, i)
 		default:
-			if ok, _ := path.Match(r.segs[i], name); ok {
+			if r.globs[i].match(name) {
 				next = append(next, i+1)
 			}
 		}
@@ -104,7 +101,7 @@ func (r ignoreRule) accepts(pos []int, name string) bool {
 		case r.segs[i] == "**":
 			return true
 		default:
-			if ok, _ := path.Match(r.segs[i], name); ok {
+			if r.globs[i].match(name) {
 				return true
 			}
 		}

@@ -15,7 +15,8 @@ type GitIgnore struct {
 }
 
 type ignoreRule struct {
-	segs     []string // pattern names, "/"-separated; a run of "**" is one
+	segs     []string    // pattern names, "/"-separated; a run of "**" is one
+	globs    []*nameGlob // matcher of each name in segs
 	negate   bool
 	dirOnly  bool
 	anchored bool // matched from base; otherwise against the last name only
@@ -47,10 +48,11 @@ func ParseGitIgnore(base string, data []byte) GitIgnore {
 
 // IgnoreSize is what matching against a GitIgnore can cost. One match of
 // a path costs at most Names x (the path's depth + 1) name matches. A
-// literal name stops at its first differing byte, but a wildcard name
-// (holding *, ? or [) is rescanned at every position of the path name, a
-// bracket class whole each time, so it costs its bytes times the path
-// name's: a caller bounds the cost by every field, not by Rules alone.
+// literal name stops at its first differing byte. A wildcard name (holding
+// *, ? or [) reads an ASCII path name once, its bytes/64+1 words per byte
+// (nameGlob, #388), and any other path name through path.Match, which
+// rescans it at every position, a bracket class whole each time: a caller
+// bounds the cost by every field, not by Rules alone.
 type IgnoreSize struct {
 	Rules         int // patterns
 	Names         int // pattern names, a run of "**" counting once
@@ -118,6 +120,7 @@ func parseIgnoreLine(line string) (r ignoreRule, ok, unsupported bool) {
 			return ignoreRule{}, false, true
 		}
 		r.segs = append(r.segs, glob)
+		r.globs = append(r.globs, newNameGlob(glob))
 	}
 	return r, true, false
 }
