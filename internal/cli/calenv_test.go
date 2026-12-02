@@ -6,6 +6,7 @@ import (
 	"io"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/Ludocius/creep/internal/calibrate"
 	"github.com/Ludocius/creep/internal/config"
@@ -51,5 +52,21 @@ func TestModelEnvPairs(t *testing.T) {
 		if !slices.Equal(got, tt.want) {
 			t.Errorf("%v: %q, want %q", tt.names, got, tt.want)
 		}
+	}
+}
+
+// Every command's calibration lookup is built by calibrationOptions (v0.7
+// review A10), so none can drop the model.env values and look up another
+// cache key than the scan; it sets neither CacheOnly nor Recalibrate, which
+// each caller chooses.
+func TestCalibrationOptionsCarryModelEnv(t *testing.T) {
+	cfg := config.Config{Model: config.Model{Env: []string{"PICK"}}}
+	cfg.Calibration.CacheDays = 30
+	got := calibrationOptions(cfg, nil, nil, func(k string) string { return map[string]string{"PICK": "m"}[k] })
+	if want := []string{"PICK", "m"}; !slices.Equal(got.ModelEnv, want) {
+		t.Errorf("ModelEnv %q, want %q", got.ModelEnv, want)
+	}
+	if got.Seed != calibrationSeed || got.MaxAge != 30*24*time.Hour || got.CacheOnly || got.Recalibrate {
+		t.Errorf("options %+v, want the calibration seed, 30 days, neither CacheOnly nor Recalibrate", got)
 	}
 }

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"time"
 
 	"github.com/Ludocius/creep/internal/calibrate"
 	"github.com/Ludocius/creep/internal/config"
@@ -48,12 +47,9 @@ func doctorModel(ctx context.Context, e env, r *config.Resolved, link modelLink)
 
 // doctorTier is the cached calibration's tier, read from the cache only.
 func doctorTier(ctx context.Context, e env, r *config.Resolved, m *models.HTTP, red *redact.Redactor) (discover.Tier, bool) {
-	cal, err := e.deps.calibrate(ctx, calibrate.CacheOptions{
-		Options:   calibrate.Options{Seed: calibrationSeed, Model: m, Redactor: red},
-		MaxAge:    time.Duration(r.Config.Calibration.CacheDays) * 24 * time.Hour,
-		CacheOnly: true,
-		ModelEnv:  modelEnvPairs(r.Config.Model, os.Getenv),
-	})
+	opts := calibrationOptions(r.Config, m, red, os.Getenv)
+	opts.CacheOnly = true
+	cal, err := e.deps.calibrate(ctx, opts)
 	if err != nil {
 		return discover.TierS, false
 	}
