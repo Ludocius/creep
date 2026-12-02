@@ -27,7 +27,7 @@ const liveNote = "Recorded live from the pinned Ollama model by .github/workflow
 	"Outcomes are what the model answered, not expected.json: the model is unfit (ADR 0036)." + liveVaries
 
 // liveVaries is said in every live header: a rerun answers differently.
-const liveVaries = " Live replies vary between runs of the same pinned model (the committed reader run agreed with expected.json on 7 of 18, a rerun on 9 of 18): the committed run is the reviewed one."
+const liveVaries = " Live replies vary between runs of the same pinned model (the committed reader run agreed with expected.json on 9 of 18, an earlier run on 7 of 18): the committed run is the reviewed one."
 
 const synthesizedNote = "Synthesized from expected.json by synthesizedReply, not a model's judgement: no model that calibrates at this tier has been recorded (#356)."
 

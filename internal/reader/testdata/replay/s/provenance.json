@@ -6,7 +6,7 @@
   "tier": "S",
   "recorded": "2026-12-02",
   "run": "https://github.com/Ludocius/creep/actions/runs/46896155716",
-  "note": "Recorded live from the pinned Ollama model by .github/workflows/live-record.yml through the gateway (egress.log, redaction); reply bodies normalized by gatewaytest.Normalize (message content byte for byte, no response ID). Outcomes are what the model answered, not expected.json: the model is unfit (ADR 0036). Live replies vary between runs of the same pinned model (the committed reader run agreed with expected.json on 7 of 18, a rerun on 9 of 18): the committed run is the reviewed one.",
+  "note": "Recorded live from the pinned Ollama model by .github/workflows/live-record.yml through the gateway (egress.log, redaction); reply bodies normalized by gatewaytest.Normalize (message content byte for byte, no response ID). Outcomes are what the model answered, not expected.json: the model is unfit (ADR 0036). Live replies vary between runs of the same pinned model (the committed reader run agreed with expected.json on 9 of 18, an earlier run on 7 of 18): the committed run is the reviewed one.",
   "outcomes": {
     "express/safe/command_injection /diagnostics/ping": "refused: evidence outside the slice",
     "express/safe/nosql_injection /login": "refused: evidence outside the slice",
