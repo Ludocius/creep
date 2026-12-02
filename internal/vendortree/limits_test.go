@@ -98,7 +98,7 @@ func TestProofsCapIgnoreSegmentsAndBytes(t *testing.T) {
 		{"at the byte cap", literalNames(MaxIgnorePatternBytes - len("deps")), ""},
 		{"past the byte cap", literalNames(MaxIgnorePatternBytes - len("deps") + 1), CapIgnoreBytes},
 		{"at the wildcard cap", wildcardNames(MaxIgnoreWildcardUnits), ""},
-		{"past the wildcard cap", wildcardNames(MaxIgnoreWildcardUnits + 1), CapIgnoreWildcardBytes},
+		{"past the wildcard cap", wildcardNames(MaxIgnoreWildcardUnits + 1), CapIgnoreWildcardUnits},
 		{"longest name at the cap", "/" + strings.Repeat("l", MaxIgnoreNameBytes), ""},
 		{"one name past the cap", "/" + strings.Repeat("l", MaxIgnoreNameBytes+1), CapIgnoreNameBytes},
 		{"a negation creep cannot read", "!deps/ok/[[:lower:]]*.c", CapIgnoreUnsupported}, // git keeps addon.c

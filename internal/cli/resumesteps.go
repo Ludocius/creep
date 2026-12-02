@@ -151,12 +151,9 @@ func (s *session) timeLeft() time.Duration {
 // change the tier its plan was built for.
 func (s *session) resumedCalibration(ctx context.Context, tier string) (calibrate.Calibration, error) {
 	defer s.stats.start(phaseCalibrate)()
-	cal, err := s.deps.calibrate(ctx, calibrate.CacheOptions{
-		Options:   calibrate.Options{Seed: calibrationSeed, Model: s.model, Redactor: s.red},
-		MaxAge:    time.Duration(s.cfg.Calibration.CacheDays) * 24 * time.Hour,
-		CacheOnly: true,
-		ModelEnv:  modelEnvPairs(s.cfg.Model, os.Getenv),
-	})
+	opts := calibrationOptions(s.cfg, s.model, s.red, os.Getenv)
+	opts.CacheOnly = true
+	cal, err := s.deps.calibrate(ctx, opts)
 	switch {
 	case errors.Is(err, calibrate.ErrNotCached):
 		return cal, &resumeRefusal{field: "calibration (it is no longer cached)"}

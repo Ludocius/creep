@@ -53,3 +53,7 @@ prompts/                 @Ludocius
 /go.mod                  @Ludocius
 /go.sum                  @Ludocius
 /.github/CODEOWNERS      @Ludocius
+# What brew and scoop install from (ADR 0040, v0.7 release pentest L3)
+/Casks/                 @Ludocius
+/bucket/                @Ludocius
+/.github/scripts/package-repos.sh @Ludocius

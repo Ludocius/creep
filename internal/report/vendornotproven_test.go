@@ -16,7 +16,7 @@ import (
 func TestVendorNotProvenInEveryFormat(t *testing.T) {
 	const text = "warning: no tree proven vendor, every file read: the .gitignore patterns hold too many wildcard pattern bytes, or too many ignore files hold wildcards (ignore_wildcard_bytes)"
 	in := sampleInput(t, false)
-	in.VendorNotProven = VendorCapWildcardBytes
+	in.VendorNotProven = VendorCapWildcardUnits
 	got := render(t, newTestReport(t, in))
 	for ext, want := range map[string]string{
 		"md":    "**" + text + "**",
@@ -29,7 +29,7 @@ func TestVendorNotProvenInEveryFormat(t *testing.T) {
 	}
 	assertValid(t, loadJSON(t, filepath.Join("..", "..", "docs", "schemas", "report-v1.json")), got["json"])
 	back, err := ReadJSON(bytes.NewReader(got["json"]))
-	if err != nil || back.Coverage.VendorNotProven != VendorCapWildcardBytes {
+	if err != nil || back.Coverage.VendorNotProven != VendorCapWildcardUnits {
 		t.Fatalf("ReadJSON = %v, %+v", err, back)
 	}
 	for v := range vendorCapText {

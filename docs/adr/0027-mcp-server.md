@@ -3,7 +3,7 @@
 - **Status:** Accepted (maintainer, 2026-11-23)
 - **Date:** 2026-11-23
 - **Deciders:** @Ludocius
-- **User guide:** wiki [Using creep from an agent (MCP)](https://github.com/sneakercreepers/creep/wiki/Using-creep-from-an-agent) (#38), linked from CONTRIBUTING.md
+- **User guide:** wiki [Using creep from an agent (MCP)](https://github.com/Ludocius/creep/wiki/Using-creep-from-an-agent) (#38), linked from CONTRIBUTING.md
 - **Fitness function:** the rows "Only `gateway` reaches the network (invariant 1)", "No dependency without an ADR (invariant 6)" and "MCP tools write only under `.creep/` and start no container" of [architecture.md §9](../architecture.md#9-fitness-functions)
 
 ## Context
@@ -25,7 +25,7 @@ The SDK is the first direct dependency since `go.yaml.in/yaml/v3` (ADR 0001) and
 
 ## Decision
 
-Option A: `creep mcp` serves three tools over stdio with `github.com/modelcontextprotocol/go-sdk` **v1.8.0**, pinned exactly in `go.mod`. No network transport is used: the server runs on `mcp.IOTransport` over the process's stdin and stdout, and nothing in creep listens, dials or starts a program for the protocol. The SDK's own guarantees (schema validation of every call, version negotiation) were what decided it over option B.
+Option A: `creep mcp` serves three tools over stdio with `github.com/modelcontextprotocol/go-sdk` **v1.8.0** (v1.9.0 since #396), pinned exactly in `go.mod`. No network transport is used: the server runs on `mcp.IOTransport` over the process's stdin and stdout, and nothing in creep listens, dials or starts a program for the protocol. The SDK's own guarantees (schema validation of every call, version negotiation) were what decided it over option B.
 
 The tools and their rules:
 
@@ -47,7 +47,7 @@ Transitive modules the SDK adds (`go list -m all`), with the packages creep's bu
 
 | Module | Version | License | Reached for |
 |---|---|---|---|
-| `github.com/modelcontextprotocol/go-sdk` | v1.8.0 | Apache-2.0 (new code) and MIT (older code), per its LICENSE | `mcp`, `jsonrpc`, `auth`, `oauthex`, internal packages |
+| `github.com/modelcontextprotocol/go-sdk` | v1.9.0 (v1.8.0 when accepted; bumped in #396, link review re-read in the v0.7 release review) | Apache-2.0 (new code) and MIT (older code), per its LICENSE | `mcp`, `jsonrpc`, `auth`, `oauthex`, internal packages |
 | `github.com/google/jsonschema-go` | v0.4.3 | MIT | tool input and output schemas |
 | `github.com/segmentio/encoding` | v0.5.4 | MIT | the SDK's case-sensitive JSON decoding |
 | `github.com/segmentio/asm` | v1.1.3 | MIT | SIMD helpers of `segmentio/encoding`; its assembly holds no `SYSCALL`, `SVC` or `INT 0x80` |

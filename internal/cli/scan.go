@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"time"
 
 	"github.com/Ludocius/creep/internal/calibrate"
 	"github.com/Ludocius/creep/internal/config"
@@ -238,12 +237,9 @@ func (s *session) close() {
 // calibrate phase of --stats.
 func (s *session) calibrate(ctx context.Context) (calibrate.Calibration, error) {
 	defer s.stats.start(phaseCalibrate)()
-	return s.deps.calibrate(ctx, calibrate.CacheOptions{
-		Options:     calibrate.Options{Seed: calibrationSeed, Model: s.model, Redactor: s.red},
-		MaxAge:      time.Duration(s.cfg.Calibration.CacheDays) * 24 * time.Hour,
-		Recalibrate: s.opts.recalibrate,
-		ModelEnv:    modelEnvPairs(s.cfg.Model, os.Getenv),
-	})
+	opts := calibrationOptions(s.cfg, s.model, s.red, os.Getenv)
+	opts.Recalibrate = s.opts.recalibrate
+	return s.deps.calibrate(ctx, opts)
 }
 
 // scan runs discovery, the planner and the reader over the walked files.

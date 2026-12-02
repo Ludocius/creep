@@ -11,12 +11,14 @@ import "fmt"
 // cap, has none.
 type VendorNotProven string
 
-// The caps, as vendortree names them.
+// The caps, as vendortree names them. VendorCapWildcardUnits keeps the
+// JSON v1 string "ignore_wildcard_bytes" although the cap counts wildcard
+// units since #388: the wire value is a contract.
 const (
 	VendorCapRules         VendorNotProven = "ignore_rules"
 	VendorCapNames         VendorNotProven = "ignore_names"
 	VendorCapBytes         VendorNotProven = "ignore_bytes"
-	VendorCapWildcardBytes VendorNotProven = "ignore_wildcard_bytes"
+	VendorCapWildcardUnits VendorNotProven = "ignore_wildcard_bytes"
 	VendorCapNameBytes     VendorNotProven = "ignore_name_bytes"
 	VendorCapUnsupported   VendorNotProven = "ignore_unsupported_pattern"
 	VendorCapUnreadable    VendorNotProven = "ignore_file_unreadable"
@@ -26,7 +28,7 @@ var vendorCapText = map[VendorNotProven]string{
 	VendorCapRules:         "the .gitignore patterns hold too many patterns",
 	VendorCapNames:         "the .gitignore patterns hold too many pattern names",
 	VendorCapBytes:         "the .gitignore patterns hold too many pattern bytes",
-	VendorCapWildcardBytes: "the .gitignore patterns hold too many wildcard pattern bytes, or too many ignore files hold wildcards",
+	VendorCapWildcardUnits: "the .gitignore patterns hold too many wildcard pattern bytes, or too many ignore files hold wildcards",
 	VendorCapNameBytes:     "the .gitignore patterns hold a pattern name too long",
 	VendorCapUnsupported:   "the .gitignore patterns hold a pattern creep cannot match exactly as git does",
 	VendorCapUnreadable:    "an ignore file is too large, a link or not a regular file",

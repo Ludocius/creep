@@ -131,11 +131,7 @@ func (s *session) feedStability(w io.Writer, cal calibrate.Calibration, findings
 	if off || len(seen) == 0 || s.deps.recordStability == nil {
 		return cal
 	}
-	rec, err := s.deps.recordStability(calibrate.CacheOptions{
-		Options:  calibrate.Options{Seed: calibrationSeed, Model: s.model, Redactor: s.red},
-		MaxAge:   time.Duration(s.cfg.Calibration.CacheDays) * 24 * time.Hour,
-		ModelEnv: modelEnvPairs(s.cfg.Model, os.Getenv),
-	}, seen)
+	rec, err := s.deps.recordStability(calibrationOptions(s.cfg, s.model, s.red, os.Getenv), seen)
 	if err != nil {
 		printError(w, "creep scan: stability record", err)
 		return cal

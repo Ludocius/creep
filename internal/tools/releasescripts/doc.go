@@ -4,13 +4,16 @@
 // That script is the only code that holds PACKAGE_REPOS_TOKEN, the
 // maintainer's token that opens the pull request moving the in-repo Homebrew
 // cask and Scoop manifest every brew and scoop user installs from, so its
-// refusals are protections: no token or a prerelease opens nothing, a pin
-// that checksums.txt does not list or a URL outside the tag's release stops
-// it before any call, it never moves a file to an older version, and it
-// writes only a fresh branch and a pull request, never main. The tests run it
-// under bash with a fake gh on PATH against a small dist/ in t.TempDir(), so
-// they need no network, token or release, and run in make check and the
-// required protections job. They skip on Windows, where the release workflow
-// does not run; CI runs them on Linux. The package has no product code and
-// the layers table (internal/tools/*) keeps it out of the binary.
+// refusals are protections: no token or a prerelease opens nothing; a cask or
+// manifest that is not byte for byte its canonical render from checksums.txt
+// (v0.7 release pentest H1), so any pin checksums.txt does not list, any URL
+// outside the tag's release and any hook, stops it before any call; a failed
+// read of main other than a 404 stops it; it never moves a file to an older
+// version; and it writes only a fresh branch and a pull request, never main.
+// The tests run it under bash with a fake gh on PATH against a small dist/ in
+// t.TempDir(), so they need no network, token or release, and run in make
+// check and the required protections job. They skip on Windows, where the
+// release workflow does not run; CI runs them on Linux. The package has no
+// product code and the layers table (internal/tools/*) keeps it out of the
+// binary.
 package releasescripts

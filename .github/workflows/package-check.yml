@@ -2,12 +2,14 @@ name: Package check
 
 # Checks this repository's own Homebrew cask (Casks/creep.rb) and Scoop
 # manifest (bucket/creep.json) at the checked-out commit (#357, ADR 0033,
-# ADR 0040): every URL and sha256 must be an archive of the pinned release in
-# that release's cosign-verified checksums.txt, and creep must install from
+# ADR 0040): each must be byte for byte the file the base branch's package
+# script renders from the pinned release's cosign-verified checksums.txt,
+# nothing else may sit where brew or scoop read, and creep must install from
 # them on the platforms they serve (the cask's macOS-only quarantine
 # postflight runs nowhere else). The package-check job is a required check:
-# on a pull request that touches neither file nor this workflow the other
-# jobs skip and it passes, like the docs-only pattern in ci.yml, so only a
+# on a pull request that touches nothing brew or scoop read, this workflow or
+# the package script, the other jobs skip and it passes, like the docs-only
+# pattern in ci.yml, so only a
 # manifest change pays for the installs. A maintainer can dispatch it to
 # check what main serves. Plain pull_request, never its _target variant: it
 # holds no secret and only reads, so a failure shows on the run and
@@ -32,13 +34,19 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
       # A pull request checks out its merge commit, whose first parent is the
-      # base; a dispatch checks everything.
-      - name: Does the change touch the cask, the manifest or this check
+      # base; a dispatch checks everything. The paths are everything brew and
+      # scoop read from this repository as a tap or bucket (L3, v0.7 release
+      # pentest): Casks/, Formula/, HomebrewFormula/, root *.rb, the external
+      # commands cmd/*.rb and cmd/brew-* (cmd/ itself holds creep's Go entry
+      # point), the root rename and migration files, and bucket/. Names are
+      # NUL-separated, so git does not quote a non-ASCII path out of the
+      # match.
+      - name: Does the change touch what brew or scoop read, or this check
         id: diff
         run: |
           manifests=true
           if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
-            ! git diff --name-only HEAD^1 HEAD | grep -Eqx 'Casks/creep\.rb|bucket/creep\.json|\.github/workflows/package-check\.yml|\.github/scripts/package-repos\.sh'; then
+            ! git diff -z --name-only HEAD^1 HEAD | LC_ALL=C grep -zEqx '(Casks|Formula|HomebrewFormula|bucket)/.*|(cmd/)?[^/]*\.rb|cmd/brew-[^/]*|(tap_migrations|cask_renames|formula_renames)\.json|\.github/workflows/package-check\.yml|\.github/scripts/package-repos\.sh'; then
             manifests=false
           fi
           echo "manifests=$manifests" >> "$GITHUB_OUTPUT"
@@ -56,6 +64,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Only the two checked files may sit where brew or scoop look, so no
+      # other cask, formula, tap command or manifest reaches users unchecked.
+      - name: Nothing else brew or scoop read
+        run: |
+          extra="$(git ls-files -z -- Casks Formula HomebrewFormula bucket ':(glob)*.rb' ':(glob)cmd/*.rb' ':(glob)cmd/brew-*' tap_migrations.json cask_renames.json formula_renames.json | LC_ALL=C grep -zvx 'Casks/creep\.rb\|bucket/creep\.json' | tr '\0\n' '  ' || true)"
+          if [ -n "$extra" ]; then
+            echo "::error::only Casks/creep.rb and bucket/creep.json may sit where brew or scoop read: $extra"
+            exit 1
+          fi
       - name: Read and validate the version both files pin
         id: version
         run: |
@@ -93,9 +110,9 @@ jobs:
       # The pin check runs the base branch's package script, never this pull
       # request's, so a pull request cannot weaken the check and move the
       # URLs together (the same reason ci.yml takes its classifier from main).
-      # Bootstrap (ADR 0040): until main holds the in-repo script, recognised
-      # by its repo=Ludocius/creep line, the pull request's copy runs, with a
-      # warning on the run.
+      # A base without the script, or whose script binds the pins to another
+      # release URL prefix, fails the check; the ADR 0040 bootstrap fallback
+      # to the pull request's copy was removed in the v0.7 review (L2, A4).
       - name: Take the package script from the base branch
         run: |
           base=HEAD
@@ -103,12 +120,23 @@ jobs:
             base=HEAD^1
           fi
           script="$RUNNER_TEMP/package-repos.sh"
-          git show "$base:.github/scripts/package-repos.sh" > "$script" || true
-          if ! grep -qx 'repo=Ludocius/creep' "$script"; then
-            echo "::warning::the base branch has no in-repo package script yet (ADR 0040 bootstrap); this pull request's copy checks the pins"
-            script=.github/scripts/package-repos.sh
+          if ! git show "$base:.github/scripts/package-repos.sh" > "$script"; then
+            echo "::error::the base branch has no .github/scripts/package-repos.sh to check the pins with"
+            exit 1
+          fi
+          if ! grep -qx 'repo=Ludocius/creep' "$script" || ! grep -qxF "downloads=https://github.com/\$repo/releases/download" "$script"; then
+            echo "::error::the base branch's package script does not bind the pins to https://github.com/Ludocius/creep/releases/download"
+            exit 1
           fi
           echo "PACKAGE_SCRIPT=$script" >> "$GITHUB_ENV"
+          # The base's own cask and manifest, so a pull request cannot move
+          # them back to an older genuine release (v0.7 review N1).
+          mkdir -p "$RUNNER_TEMP/base/Casks" "$RUNNER_TEMP/base/bucket"
+          for file in Casks/creep.rb bucket/creep.json; do
+            if git cat-file -e "$base:$file" 2>/dev/null; then
+              git show "$base:$file" > "$RUNNER_TEMP/base/$file"
+            fi
+          done
       # Exactly the tags signed while the repository belonged to the
       # sneakercreepers organization (ADR 0040, as in action/install.sh): a
       # list, not a version comparison, so a new tag can never claim it.
@@ -129,8 +157,8 @@ jobs:
           fi
           cp Casks/creep.rb dist/homebrew/Casks/creep.rb
           cp bucket/creep.json dist/scoop/creep.json
-          if ! bash "$PACKAGE_SCRIPT" --check-pins "$TAG" "${TAG#v}" dist; then
-            echo "::error::the cask or the manifest pins something that is not an archive of $TAG"
+          if ! bash "$PACKAGE_SCRIPT" --check-pins "$TAG" "${TAG#v}" dist "$RUNNER_TEMP/base"; then
+            echo "::error::the cask or the manifest pins something that is not an archive of $TAG, or moves back from the base branch"
             exit 1
           fi
 
