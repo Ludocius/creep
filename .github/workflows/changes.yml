@@ -4,7 +4,7 @@ name: Changes
 # heavy jobs can skip while every required check still reports success
 # (ADR 0018 amendment, maintainer request of 2026-11-23). paths-ignore
 # would leave required checks pending. The callers run this file from
-# main (`sneakercreepers/creep/...@main`), not from the pull request's head,
+# main (`Ludocius/creep/...@main`), not from the pull request's head,
 # and the classification is prcheck's -ci-scope built from the base commit,
 # so a pull request can change neither this workflow nor the prcheck rule
 # to skip its own tests; any change under .github/ runs everything. It can
