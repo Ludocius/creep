@@ -55,7 +55,7 @@ func (f repoFiles) sources() int {
 // with no vendor proven and every file is read like first-party code, as
 // it does when the ignore patterns go past any of vendortree's caps
 // (MaxIgnoreRules, MaxIgnoreSegments, MaxIgnorePatternBytes,
-// MaxIgnoreWildcardBytes, MaxIgnoreNameBytes): then vendorCap names the
+// MaxIgnoreWildcardUnits, MaxIgnoreNameBytes): then vendorCap names the
 // cap, which every report states, so the operator knows why installs
 // were read. When the index disagrees with the working tree (a planted
 // one), vendor that hides more code bytes than discovery reads stays
