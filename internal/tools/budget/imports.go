@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"fmt"
 	"go/parser"
 	"go/token"
@@ -101,10 +100,7 @@ func parseImports(fsys fs.FS, fset *token.FileSet, name string) (sourceFile, err
 		return sourceFile{}, fmt.Errorf("parse %s: %w", name, err)
 	}
 	f := sourceFile{Name: name, Test: strings.HasSuffix(name, "_test.go"), Uses: selectorUses(file)}
-	f.Lines = bytes.Count(src, []byte("\n"))
-	if len(src) > 0 && src[len(src)-1] != '\n' {
-		f.Lines++
-	}
+	f.Lines = countLines(src)
 	for _, spec := range file.Imports {
 		imp, err := strconv.Unquote(spec.Path.Value)
 		if err != nil {

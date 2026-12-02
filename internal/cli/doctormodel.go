@@ -15,8 +15,8 @@ import (
 )
 
 // numCtxHint is the fix for the most common short context: Ollama's
-// default num_ctx, which cuts long inputs silently (README, Ollama).
-const numCtxHint = "with Ollama, create the model with num_ctx 16384 or more (see the README, Ollama)"
+// default num_ctx, which cuts long inputs silently (wiki, Local models).
+const numCtxHint = "with Ollama, create the model with num_ctx 16384 or more (see the wiki, Local models)"
 
 // doctorModel sends the model two synthetic probes, as a scan would send
 // them and holding no repository text (ADR 0035): a discovery batch of
