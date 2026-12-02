@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/sneakercreepers/creep/internal/config"
+	"github.com/Ludocius/creep/internal/config"
 )
 
 // The config package owns the allowed values so flags and files agree.

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/gateway"
 )
 
 // A recipe hint (ADR 0025) is untrusted text: it reaches the user turn only

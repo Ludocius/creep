@@ -3,11 +3,11 @@ package cli
 import (
 	"context"
 
-	"github.com/sneakercreepers/creep/internal/calibrate"
-	"github.com/sneakercreepers/creep/internal/discover"
-	"github.com/sneakercreepers/creep/internal/gateway"
-	"github.com/sneakercreepers/creep/internal/models"
-	"github.com/sneakercreepers/creep/internal/redact"
+	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/discover"
+	"github.com/Ludocius/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/models"
+	"github.com/Ludocius/creep/internal/redact"
 )
 
 // emptyDiscovery is an OpenAI-compatible reply that proposes nothing. The

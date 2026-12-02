@@ -6,10 +6,10 @@ import (
 	"io"
 	"os"
 
-	"github.com/sneakercreepers/creep/internal/baseline"
-	"github.com/sneakercreepers/creep/internal/repofile"
-	"github.com/sneakercreepers/creep/internal/report"
-	"github.com/sneakercreepers/creep/internal/scanrun"
+	"github.com/Ludocius/creep/internal/baseline"
+	"github.com/Ludocius/creep/internal/repofile"
+	"github.com/Ludocius/creep/internal/report"
+	"github.com/Ludocius/creep/internal/scanrun"
 )
 
 // reasonScannerFailed marks a run incomplete because an enabled scanner

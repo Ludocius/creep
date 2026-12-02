@@ -10,8 +10,8 @@ import (
 const (
 	checkReadOnly   = "    permissions:\n      contents: read\n"
 	checkTagPattern = `grep -Eqx 'v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}'`
-	checkCaller     = "  package-check:\n    needs: package-repos\n    if: github.event_name == 'push'\n" + checkReadOnly +
-		"    uses: ./.github/workflows/package-check.yml # zizmor: ignore[self-repository] actionlint v1.7.12 refuses $/, and ./ is this commit's own workflow\n    with:\n      tag: ${{ github.ref_name }}\n"
+	// The check runs on the manifest pull request, never pull_request_target.
+	checkTrigger = "on:\n  pull_request:\n    paths:\n      - Casks/creep.rb\n      - bucket/creep.json\n"
 )
 
 // checkFailures are the failing branches of every assertion in
@@ -19,12 +19,13 @@ const (
 // passes green.
 var checkFailures = []string{
 	"if ! printf '%s' \"$TAG\" | " + checkTagPattern + "; then\n            echo \"::error::tag must look like v1.2.3\"\n            exit 1\n",
+	"if [ \"$scoop\" != \"$cask\" ]; then\n            echo \"::error::the cask pins $cask and the Scoop manifest pins $scoop\"\n            exit 1\n",
 	"if [ \"$got\" != \"creep $TAG\" ]; then\n            echo \"::error::creep version printed '$got', want 'creep $TAG'\"\n            exit 1\n",
 	"if ! xattr -p com.apple.quarantine \"$archive\" >/dev/null 2>&1; then\n            echo \"::error::$archive has no com.apple.quarantine, so the postflight goes untested\"\n            exit 1\n",
 	"if [ ! -f \"$bin\" ]; then\n            echo \"::error::no staged binary at $bin\"\n            exit 1\n",
 	"if xattr -p com.apple.quarantine \"$bin\" >/dev/null 2>&1; then\n            echo \"::error::$bin still has com.apple.quarantine\"\n            exit 1\n",
 	"if ($head -ne $env:SCOOP_COMMIT) {\n            Write-Output \"::error::Scoop core is at $head, want $env:SCOOP_COMMIT\"\n            exit 1\n",
-	"& $scoop install -u sneakercreepers/creep\n          if ($LASTEXITCODE -ne 0) { exit 1 }\n",
+	"& $scoop install -u creep/creep\n          if ($LASTEXITCODE -ne 0) { exit 1 }\n",
 	"if ($got -ne \"creep $env:TAG\") {\n            Write-Output \"::error::creep version printed '$got', want 'creep $env:TAG'\"\n            exit 1\n",
 }
 
@@ -32,13 +33,14 @@ var checkFailures = []string{
 var scoopPin = regexp.MustCompile(`\n      SCOOP_COMMIT: [0-9a-f]{40}\n`)
 
 // checkExpression is the only shape a ${{ }} may take in package-check.yml:
-// a whole env, with or runs-on value, so no input reaches a run: script as text.
-var checkExpression = regexp.MustCompile(`^ +(TAG|runs-on): \$\{\{ (inputs\.tag|matrix\.os) \}\}$`)
+// the validated tag as a whole env or output value, or runs-on, so no text
+// from the manifests reaches a run: script except through env.
+var checkExpression = regexp.MustCompile(`^ +(TAG: \$\{\{ needs\.tag\.outputs\.tag|tag: \$\{\{ steps\.version\.outputs\.tag|runs-on: \$\{\{ matrix\.os) \}\}$`)
 
-// Protection (#357, ADR 0033): the job that installs a published release from
-// the tap and the bucket holds no secret and only contents: read, so a
-// compromised tap, bucket or release asset meets a runner with nothing to
-// steal or write; the dispatch tag is validated and reaches scripts only
+// Protection (#357, ADR 0033, ADR 0040): the job that installs creep from the
+// in-repo cask and manifest holds no secret and only contents: read, so a
+// compromised manifest or release asset meets a runner with nothing to steal
+// or write; the version the files pin is validated and reaches scripts only
 // through env.
 func TestPackageCheckReadOnly(t *testing.T) {
 	release := strings.ReplaceAll(readRepoFile(t, ".github/workflows/release.yml"), "\r\n", "\n")
@@ -47,23 +49,23 @@ func TestPackageCheckReadOnly(t *testing.T) {
 		t.Fatal(problem)
 	}
 	tests := []struct{ name, file, old, repl, want string }{
-		{"caller inherits secrets", "release.yml", "      tag: ${{ github.ref_name }}\n", "      tag: ${{ github.ref_name }}\n    secrets: inherit\n", "package-check job"},
-		{"caller writes", "release.yml", checkCaller, strings.Replace(checkCaller, "contents: read", "contents: write", 1), "package-check job"},
-		{"caller before the push", "release.yml", "    needs: package-repos\n", "    needs: release\n", "package-check job"},
+		{"release calls the check with secrets", "release.yml", "\n  package-repos:\n", "\n  package-check:\n    uses: ./.github/workflows/package-check.yml\n    secrets: inherit\n  package-repos:\n", "release.yml"},
+		{"pull_request_target", "package-check.yml", "  pull_request:\n", "  pull_request_target:\n", "pull_request"},
+		{"manifest paths not watched", "package-check.yml", "      - bucket/creep.json\n", "", "pull_request"},
 		{"secret in the check", "package-check.yml", "      HOMEBREW_NO_ANALYTICS: \"1\"\n", "      HOMEBREW_NO_ANALYTICS: \"1\"\n      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n", "secret"},
 		{"github token in the check", "package-check.yml", "      HOMEBREW_NO_ANALYTICS: \"1\"\n", "      HOMEBREW_NO_ANALYTICS: \"1\"\n      GH_TOKEN: ${{ github.token }}\n", "secret"},
 		{"check job writes", "package-check.yml", "  scoop:\n    needs: tag\n    runs-on: windows-latest\n    timeout-minutes: 20\n    permissions:\n      contents: read\n", "  scoop:\n    needs: tag\n    runs-on: windows-latest\n    timeout-minutes: 20\n    permissions:\n      contents: write\n", "contents: read"},
 		{"check job gains a permission", "package-check.yml", "  scoop:\n    needs: tag\n    runs-on: windows-latest\n    timeout-minutes: 20\n    permissions:\n      contents: read\n", "  scoop:\n    needs: tag\n    runs-on: windows-latest\n    timeout-minutes: 20\n    permissions:\n      contents: read\n      id-token: write\n", "contents: read"},
 		{"check job without permissions", "package-check.yml", "    timeout-minutes: 5\n    permissions:\n      contents: read\n", "    timeout-minutes: 5\n", "contents: read"},
 		{"workflow default permissions", "package-check.yml", "\npermissions: {}\n", "\n", "permissions: {}"},
-		{"input in a script", "package-check.yml", `[ "$got" != "creep $TAG" ]`, `[ "$got" != "creep ${{ inputs.tag }}" ]`, "${{"},
+		{"output in a script", "package-check.yml", `[ "$got" != "creep $TAG" ]`, `[ "$got" != "creep ${{ needs.tag.outputs.tag }}" ]`, "${{"},
 		{"tag not validated", "package-check.yml", checkTagPattern, "true", "validate"},
 		{"install before validation", "package-check.yml", "  scoop:\n    needs: tag\n", "  scoop:\n", "needs: tag"},
 		{"checkout keeps credentials", "package-check.yml", "      - name: Install Scoop core", "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: Install Scoop core", "persist-credentials"},
 		{"download quarantine not required", "package-check.yml", "          if ! xattr -p com.apple.quarantine \"$archive\" >/dev/null 2>&1; then\n", "          if false; then\n", "exit 1"},
 		{"scoop from get.scoop.sh", "package-check.yml", "          git init -q $core\n", "          Invoke-RestMethod -Uri https://get.scoop.sh | Invoke-Expression\n", "Scoop core"},
 		{"scoop core by branch", "package-check.yml", "      SCOOP_COMMIT: e6aa3b366bdee8ed138c1e0f7b85192ebdd35d0f\n", "      SCOOP_COMMIT: master\n", "Scoop core"},
-		{"scoop self-updates", "package-check.yml", "& $scoop install -u sneakercreepers/creep", "& $scoop install sneakercreepers/creep", "exit 1"},
+		{"scoop self-updates", "package-check.yml", "& $scoop install -u creep/creep", "& $scoop install creep/creep", "exit 1"},
 		{"no Intel mac", "package-check.yml", "[macos-latest, macos-15-intel]", "[macos-latest]", "runners"},
 		{"quarantine not checked", "package-check.yml", "xattr -p com.apple.quarantine", "true", "quarantine"},
 	}
@@ -90,11 +92,14 @@ func TestPackageCheckReadOnly(t *testing.T) {
 	}
 }
 
-// packageCheckProblem says why the release's package-check caller or
-// package-check.yml could reach a secret, write, or run an unvalidated tag.
+// packageCheckProblem says why release.yml or package-check.yml could hand
+// the check a secret, let it write, or run an unvalidated tag.
 func packageCheckProblem(release, check string) string {
-	if !strings.Contains(release, checkCaller) || strings.Contains(release, "secrets: inherit") {
-		return "release.yml: the package-check job must need package-repos, hold only contents: read and pass no secret"
+	switch {
+	case strings.Contains(release, "package-check.yml") || strings.Contains(release, "secrets: inherit"):
+		return "release.yml must not call package-check.yml, which runs on the manifest pull request"
+	case !strings.Contains(check, checkTrigger) || strings.Contains(check, "pull_request_target"):
+		return "package-check.yml must run on pull_request for Casks/creep.rb and bucket/creep.json, never pull_request_target"
 	}
 	if problem := checkTextProblem(check); problem != "" {
 		return problem

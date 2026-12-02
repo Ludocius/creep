@@ -6,8 +6,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/sneakercreepers/creep/internal/config"
-	"github.com/sneakercreepers/creep/internal/presets"
+	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/presets"
 )
 
 // warnPreset tells the operator, in one line before anything is sent, what

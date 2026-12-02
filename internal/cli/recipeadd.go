@@ -3,8 +3,8 @@ package cli
 import (
 	"fmt"
 
-	"github.com/sneakercreepers/creep/internal/exitcode"
-	"github.com/sneakercreepers/creep/internal/recipe"
+	"github.com/Ludocius/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/recipe"
 )
 
 // runRecipeAdd installs the recipes of a pinned source from the operator's

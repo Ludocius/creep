@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/calibrate"
-	"github.com/sneakercreepers/creep/internal/exitcode"
-	"github.com/sneakercreepers/creep/internal/report"
-	"github.com/sneakercreepers/creep/internal/state"
+	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/report"
+	"github.com/Ludocius/creep/internal/state"
 )
 
 const plantedSARIF = `{"version":"2.1.0","runs":[{"results":[]}]}`

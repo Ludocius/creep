@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/gateway"
 )
 
 func TestCompleteReplay(t *testing.T) {

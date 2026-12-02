@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/calibrate"
-	"github.com/sneakercreepers/creep/internal/exitcode"
-	"github.com/sneakercreepers/creep/internal/sandbox"
+	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/sandbox"
 )
 
 const resumeModel = "model:\n  contract: openai\n  endpoint: https://models.example.invalid/v1\n  name: test-model\n"

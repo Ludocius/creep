@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/calibrate"
-	"github.com/sneakercreepers/creep/internal/config"
-	"github.com/sneakercreepers/creep/internal/sandbox"
+	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/sandbox"
 )
 
 // TestBuildMirrorReachesSandbox: the operator's sandbox.mirror (here

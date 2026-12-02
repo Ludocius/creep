@@ -4,7 +4,7 @@
 # only through env, never as text inside run.
 name: creep
 description: Find vulnerabilities in the repository with creep, upload SARIF to code scanning and comment on the pull request.
-author: sneakercreepers
+author: Ludocius
 branding:
   icon: shield
   color: gray-dark

@@ -39,7 +39,7 @@ jobs:
             egress: { allow: ["<host>"] }
           consent: ["https://<host>"]
           EOF
-      - uses: sneakercreepers/creep@<commit SHA of the release tag> # <release tag>
+      - uses: Ludocius/creep@<commit SHA of the release tag> # <release tag>
         env:
           CREEP_POLICY: ${{ runner.temp }}/creep-policy.yaml
         with:

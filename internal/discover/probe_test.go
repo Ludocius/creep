@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/models"
+	"github.com/Ludocius/creep/internal/models"
 )
 
 // The doctor's discovery probe (#362) passes only a reply that a scan's

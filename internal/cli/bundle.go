@@ -10,7 +10,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/sneakercreepers/creep/internal/verify"
+	"github.com/Ludocius/creep/internal/verify"
 )
 
 // bundleDir holds one reproduction bundle per verified finding in .creep,

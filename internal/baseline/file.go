@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/report"
+	"github.com/Ludocius/creep/internal/report"
 )
 
 // Version is the baseline file format (ADR 0022); a change that breaks

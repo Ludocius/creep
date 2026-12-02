@@ -12,7 +12,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/sneakercreepers/creep/internal/reader"
+	"github.com/Ludocius/creep/internal/reader"
 )
 
 // schemaPath is the published recipe schema. The binary never reads it:

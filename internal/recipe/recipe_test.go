@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/reader"
+	"github.com/Ludocius/creep/internal/reader"
 )
 
 // The template `creep recipe new` writes is a valid recipe.

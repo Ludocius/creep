@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/gitindex/gitindextest"
-	"github.com/sneakercreepers/creep/internal/report"
+	"github.com/Ludocius/creep/internal/gitindex/gitindextest"
+	"github.com/Ludocius/creep/internal/report"
 )
 
 // TestVendorCannotHideTheRepository (#376 auditor M2): an archive can carry

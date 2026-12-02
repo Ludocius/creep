@@ -5,8 +5,8 @@ import (
 	"io/fs"
 	"os"
 
-	"github.com/sneakercreepers/creep/internal/report"
-	"github.com/sneakercreepers/creep/internal/vendortree"
+	"github.com/Ludocius/creep/internal/report"
+	"github.com/Ludocius/creep/internal/vendortree"
 )
 
 // scanTree is how vendortree reads the scanned repository: confined to

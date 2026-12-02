@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/sneakercreepers/creep/internal/calibrate"
-	"github.com/sneakercreepers/creep/internal/models"
-	"github.com/sneakercreepers/creep/internal/reader"
-	"github.com/sneakercreepers/creep/internal/report"
-	"github.com/sneakercreepers/creep/internal/sandbox"
-	"github.com/sneakercreepers/creep/internal/verify"
+	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/models"
+	"github.com/Ludocius/creep/internal/reader"
+	"github.com/Ludocius/creep/internal/report"
+	"github.com/Ludocius/creep/internal/sandbox"
+	"github.com/Ludocius/creep/internal/verify"
 )
 
 // pocPurpose labels PoC requests in egress.log.

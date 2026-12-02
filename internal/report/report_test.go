@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/state"
+	"github.com/Ludocius/creep/internal/state"
 )
 
 var completeRun = state.Summary{Ended: true, Outcome: state.OutcomeComplete}

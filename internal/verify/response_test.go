@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/sandbox"
+	"github.com/Ludocius/creep/internal/sandbox"
 )
 
 func TestParseResponse(t *testing.T) {

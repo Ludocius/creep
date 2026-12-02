@@ -7,9 +7,9 @@ import (
 	"os"
 	"path"
 
-	"github.com/sneakercreepers/creep/internal/discover"
-	"github.com/sneakercreepers/creep/internal/report"
-	"github.com/sneakercreepers/creep/internal/vendortree"
+	"github.com/Ludocius/creep/internal/discover"
+	"github.com/Ludocius/creep/internal/report"
+	"github.com/Ludocius/creep/internal/vendortree"
 )
 
 // skipDirs are the top-level entries never walked or listed, whatever

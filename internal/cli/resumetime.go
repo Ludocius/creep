@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/state"
+	"github.com/Ludocius/creep/internal/state"
 )
 
 // timeEvery is how often the deadline phase persists its scan time.

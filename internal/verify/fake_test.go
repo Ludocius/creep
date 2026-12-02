@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/sandbox"
+	"github.com/Ludocius/creep/internal/sandbox"
 )
 
 // testNonce is the nonce of every run the tests make through runOnce.

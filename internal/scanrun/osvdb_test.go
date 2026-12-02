@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/repofile"
+	"github.com/Ludocius/creep/internal/repofile"
 )
 
 // TestRunNeedsEveryLockfileEcosystem (#226): osv-scanner matches a

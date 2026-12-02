@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/models"
-	"github.com/sneakercreepers/creep/internal/state"
+	"github.com/Ludocius/creep/internal/models"
+	"github.com/Ludocius/creep/internal/state"
 )
 
 // modelWithOptions is the cache tests' model with edit applied to its

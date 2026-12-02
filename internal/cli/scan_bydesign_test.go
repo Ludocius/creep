@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/calibrate"
-	"github.com/sneakercreepers/creep/internal/exitcode"
-	"github.com/sneakercreepers/creep/internal/gitindex/gitindextest"
+	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/gitindex/gitindextest"
 )
 
 // helloRoute is first-party Flask code with no sink: discovery reads it in

@@ -4,9 +4,9 @@ import (
 	"cmp"
 	"slices"
 
-	"github.com/sneakercreepers/creep/internal/discover"
-	"github.com/sneakercreepers/creep/internal/repofile"
-	"github.com/sneakercreepers/creep/internal/report"
+	"github.com/Ludocius/creep/internal/discover"
+	"github.com/Ludocius/creep/internal/repofile"
+	"github.com/Ludocius/creep/internal/report"
 )
 
 // discoveryGaps lists every file discovery did not read in full, with its

@@ -9,8 +9,8 @@ import (
 	"hash"
 	"io/fs"
 
-	"github.com/sneakercreepers/creep/internal/exitcode"
-	"github.com/sneakercreepers/creep/internal/state"
+	"github.com/Ludocius/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/state"
 )
 
 // filesDigester hashes what a run can read of the walked files, for the

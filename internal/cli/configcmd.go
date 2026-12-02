@@ -10,10 +10,10 @@ import (
 	"slices"
 	"text/tabwriter"
 
-	"github.com/sneakercreepers/creep/internal/config"
-	"github.com/sneakercreepers/creep/internal/exitcode"
-	"github.com/sneakercreepers/creep/internal/gateway"
-	"github.com/sneakercreepers/creep/internal/recipe"
+	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/recipe"
 )
 
 // Default file locations. The user file is shown as "~/..." so messages and

@@ -1,25 +1,25 @@
 <div align="center">
 
-# SneakerCreepers · `creep`
+# `creep`
 
 **Find vulnerabilities in your own code with whatever model you have — small or large, local or cloud.**
 `creep` measures what your model can actually do, plans around it, sends it only redacted code, and tells you plainly what it did *not* check.
 
-[![Release](https://img.shields.io/github/v/release/sneakercreepers/creep?include_prereleases&sort=semver)](https://github.com/sneakercreepers/creep/releases)
-[![v0.7 progress](https://img.shields.io/github/milestones/progress-percent/sneakercreepers/creep/9?label=v0.7)](https://github.com/sneakercreepers/creep/milestone/9)
-[![Open issues](https://img.shields.io/github/issues/sneakercreepers/creep)](https://github.com/sneakercreepers/creep/issues)
-[![CI](https://github.com/sneakercreepers/creep/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sneakercreepers/creep/actions/workflows/ci.yml)
-[![CodeQL](https://github.com/sneakercreepers/creep/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/sneakercreepers/creep/actions/workflows/codeql.yml)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/sneakercreepers/creep/badge)](https://scorecard.dev/viewer/?uri=github.com/sneakercreepers/creep)
-[![Go Reference](https://pkg.go.dev/badge/github.com/sneakercreepers/creep.svg)](https://pkg.go.dev/github.com/sneakercreepers/creep)
-[![Go version](https://img.shields.io/github/go-mod/go-version/sneakercreepers/creep)](go.mod)
+[![Release](https://img.shields.io/github/v/release/Ludocius/creep?include_prereleases&sort=semver)](https://github.com/Ludocius/creep/releases)
+[![v0.7 progress](https://img.shields.io/github/milestones/progress-percent/Ludocius/creep/9?label=v0.7)](https://github.com/Ludocius/creep/milestone/9)
+[![Open issues](https://img.shields.io/github/issues/Ludocius/creep)](https://github.com/Ludocius/creep/issues)
+[![CI](https://github.com/Ludocius/creep/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Ludocius/creep/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/Ludocius/creep/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/Ludocius/creep/actions/workflows/codeql.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Ludocius/creep/badge)](https://scorecard.dev/viewer/?uri=github.com/Ludocius/creep)
+[![Go Reference](https://pkg.go.dev/badge/github.com/Ludocius/creep.svg)](https://pkg.go.dev/github.com/Ludocius/creep)
+[![Go version](https://img.shields.io/github/go-mod/go-version/Ludocius/creep)](go.mod)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 ![Status](https://img.shields.io/badge/status-v0.6.0%20released-green)
 
 </div>
 
 > [!NOTE]
-> **[`v0.6.0`](https://github.com/sneakercreepers/creep/releases/tag/v0.6.0) is released** (2026-11-29): every [v0.6 milestone](https://github.com/sneakercreepers/creep/milestone/8) issue is closed and its release pentest and architecture review are fixed (#386, #389; no Critical or High). Next: the [v0.7 milestone](https://github.com/sneakercreepers/creep/milestone/9).
+> **[`v0.6.0`](https://github.com/Ludocius/creep/releases/tag/v0.6.0) is released** (2026-11-29): every [v0.6 milestone](https://github.com/Ludocius/creep/milestone/8) issue is closed and its release pentest and architecture review are fixed (#386, #389; no Critical or High). Next: the [v0.7 milestone](https://github.com/Ludocius/creep/milestone/9).
 >
 > New in v0.6:
 >
@@ -69,7 +69,7 @@
 - Redaction masks secrets by their shape and context. It does not mask a token built by concatenation (`"ghp_" + "..."`), a value under 8 bytes that shows up again without its key in a later file, a value found only by its context (a URL password, a key's value) that shows up again without it later in the same file, at any length, a digit-free dotted passphrase that starts with a config receiver (`config.is.sparta`), the first argument of a lookup (`getSecret("...")`), a value on a later line than its key, a bare AWS secret key whose key id only appears in a later file, a token disguised with look-alike or invisible characters outside Unicode category Cf (variation selectors, combining marks, Hangul fillers, the braille blank), or a key id that has a format character inside it and is glued to a word by another one. Zero-width and other format characters inside a token are otherwise handled. Full list: [`internal/redact/doc.go`](internal/redact/doc.go) (Detection limits).
 - The `codex` and `gemini` presets can read host files outside redaction and `egress.log` (see [Presets](#presets), [ADR 0015](docs/adr/0015-model-presets.md)).
 - Dependency trees and build output: a file is listed `vendor` without being read only when the repository's own `.gitignore` files or `.git/info/exclude` ignore it or a directory above it, and the repository's git index tracks nothing in that tree. No directory name counts by itself: committed code, a `vendor/` tree included, is read like your own, and an ignored tree with any committed file is read in full. A file that is untracked but not ignored is your own work and is read. Global git excludes (`core.excludesFile`) are not read. Without a readable `.git/index` at the scan root (a subdirectory or a tarball, a split or sparse index, `index.skipHash`), nothing is vendor and every file is read, which can make the run incomplete. An index that disagrees with the files on disk is trusted only up to the bytes creep reads whole; past that, vendor files stay unread but are listed `vendor_exceeds_read` and the run is incomplete (exit 4; the criteria are in [ADR 0017](docs/adr/0017-language-agnostic-analysis.md) and threat model R9, the totals in [ADR 0039](docs/adr/0039-vendor-totals-and-vendortree.md)). A consistent index is trusted however it was written, and a repository that git-ignores its own code is scanned as git sees it, with that code listed `vendor`. A complete run prints how many files it left out by design.
-- Links and Windows junctions are never followed. A symbolic link whose relative target names a directory or file creep scans at its own path is not listed: pnpm, npm or yarn workspace links on Linux and macOS, a venv's `lib64 -> lib`. Any other link that could be a directory is listed `not_regular` and makes the run incomplete: an absolute, outside, missing or chained target, a link into the root `.git` or `.creep`, and every Windows junction, so a pnpm or npm workspace tree on Windows, which uses junctions, ends incomplete. Inside an ignored, untracked tree it is `vendor`. A link to a file is listed unless its name is a text format discovery never opens ([#214](https://github.com/sneakercreepers/creep/issues/214), [#366](https://github.com/sneakercreepers/creep/issues/366)).
+- Links and Windows junctions are never followed. A symbolic link whose relative target names a directory or file creep scans at its own path is not listed: pnpm, npm or yarn workspace links on Linux and macOS, a venv's `lib64 -> lib`. Any other link that could be a directory is listed `not_regular` and makes the run incomplete: an absolute, outside, missing or chained target, a link into the root `.git` or `.creep`, and every Windows junction, so a pnpm or npm workspace tree on Windows, which uses junctions, ends incomplete. Inside an ignored, untracked tree it is `vendor`. A link to a file is listed unless its name is a text format discovery never opens ([#214](https://github.com/Ludocius/creep/issues/214), [#366](https://github.com/Ludocius/creep/issues/366)).
 
 Design and threat model: [docs/design.md](docs/design.md), [docs/architecture.md](docs/architecture.md), [docs/threat-model.md](docs/threat-model.md).
 
@@ -80,42 +80,60 @@ Design and threat model: [docs/design.md](docs/design.md), [docs/architecture.md
 Needs Go 1.25 or later:
 
 ```sh
-go install github.com/sneakercreepers/creep/cmd/creep@latest
+go install github.com/Ludocius/creep/cmd/creep@latest
 ```
 
-This builds from source through the Go module proxy and checksum database, so there is no cosign signature or attestation to check; for a verified binary use the release archive below. Or from a clone: `git clone https://github.com/sneakercreepers/creep && cd creep && make build`. Homebrew and Scoop: see [With Homebrew or Scoop](#with-homebrew-or-scoop).
+This builds from source through the Go module proxy and checksum database, so there is no cosign signature or attestation to check; for a verified binary use the release archive below. Or from a clone: `git clone https://github.com/Ludocius/creep && cd creep && make build`. Homebrew and Scoop: see [With Homebrew or Scoop](#with-homebrew-or-scoop).
+
+The module path is `github.com/Ludocius/creep` from v0.7.0 on, spelled with the capital `L` (the module cache stores it as `!ludocius`; a lowercase path fails with "module declares its path as"). The old path `github.com/sneakercreepers/creep` serves only v0.1.0 to v0.6.0, so switch to the new one ([ADR 0040](docs/adr/0040-personal-project-move.md)).
 
 ### From the GitHub release
 
-Download your archive (linux, darwin, windows · amd64, arm64), `checksums.txt` and `checksums.txt.sigstore.json` from [Releases](https://github.com/sneakercreepers/creep/releases). The current one is [`v0.6.0`](https://github.com/sneakercreepers/creep/releases/tag/v0.6.0).
+Download your archive (linux, darwin, windows · amd64, arm64), `checksums.txt` and `checksums.txt.sigstore.json` from [Releases](https://github.com/Ludocius/creep/releases). The current one is [`v0.6.0`](https://github.com/Ludocius/creep/releases/tag/v0.6.0).
 
-Verify before running it, with cosign v3+ and the GitHub CLI ([SECURITY.md](SECURITY.md#verifying-a-release)). For `v0.6.0` on linux/amd64:
+Verify before running it, with cosign v3+ and the GitHub CLI ([SECURITY.md](SECURITY.md#verifying-a-release)). For a release from v0.7.0 on, here `vX.Y.Z` on linux/amd64:
+
+```sh
+cosign verify-blob \
+  --certificate-identity 'https://github.com/Ludocius/creep/.github/workflows/release.yml@refs/tags/vX.Y.Z' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --bundle checksums.txt.sigstore.json checksums.txt
+sha256sum --check --ignore-missing checksums.txt   # macOS: shasum -a 256 --check --ignore-missing checksums.txt
+gh attestation verify creep_X.Y.Z_linux_amd64.tar.gz \
+  --repo Ludocius/creep \
+  --signer-workflow Ludocius/creep/.github/workflows/release.yml
+```
+
+v0.1.0 to v0.6.0 were built before the repository moved, so they carry the old identity. For `v0.6.0` (the same for any earlier tag):
 
 ```sh
 cosign verify-blob \
   --certificate-identity 'https://github.com/sneakercreepers/creep/.github/workflows/release.yml@refs/tags/v0.6.0' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --bundle checksums.txt.sigstore.json checksums.txt
-sha256sum --check --ignore-missing checksums.txt   # macOS: shasum -a 256 --check --ignore-missing checksums.txt
+sha256sum --check --ignore-missing checksums.txt
 gh attestation verify creep_0.6.0_linux_amd64.tar.gz \
-  --repo sneakercreepers/creep \
+  --owner sneakercreepers \
   --signer-workflow sneakercreepers/creep/.github/workflows/release.yml
 ```
+
+Their attestations stayed with the old owner, so `gh attestation verify` needs `--owner sneakercreepers` (with `--repo` it finds none); once that owner is gone, use the offline bundle in [SECURITY.md](SECURITY.md#verifying-a-release).
 
 A certificate or attestation naming any other workflow, ref or repository means the file was not built by the release workflow: do not run it. Each archive also ships an SPDX SBOM (`<archive>.sbom.json`).
 
 ### With Homebrew or Scoop
 
-The release workflow also publishes a Homebrew cask (macOS and Linux, amd64 and arm64) and a Scoop manifest (Windows, amd64 and arm64):
+The Homebrew cask (macOS and Linux, amd64 and arm64) and the Scoop manifest (Windows, amd64 and arm64) live in this repository, in `Casks/creep.rb` and `bucket/creep.json`:
 
 ```sh
-brew install sneakercreepers/tap/creep
+brew tap Ludocius/creep https://github.com/Ludocius/creep
+brew install --cask Ludocius/creep/creep
 
-scoop bucket add sneakercreepers https://github.com/sneakercreepers/scoop-bucket
-scoop install creep
+scoop bucket add creep https://github.com/Ludocius/creep
+scoop install creep/creep
 ```
 
-Both install the release archive above and check only its SHA-256, which the release workflow pinned after verifying the signature and provenance. brew and scoop do not check the cosign signature or the attestation themselves, so for that assurance still run the commands above on the archive they downloaded (`brew --cache --cask sneakercreepers/tap/creep`, or `scoop cache show creep`) ([ADR 0033](docs/adr/0033-package-managers.md)).
+Both install the release archive above and check only its SHA-256, which the release workflow pinned after verifying the signature and provenance, in a pull request the maintainer merges once its install check passes. brew and scoop do not check the cosign signature or the attestation themselves, so for that assurance still run the commands above on the archive they downloaded (`brew --cache --cask Ludocius/creep/creep`, or `scoop cache show creep`) ([ADR 0033](docs/adr/0033-package-managers.md), [ADR 0040](docs/adr/0040-personal-project-move.md)). The old `sneakercreepers/tap` and `sneakercreepers` bucket are retired: `brew untap sneakercreepers/tap` or `scoop bucket rm sneakercreepers`, then add the ones above.
 
 ## Quick start
 
@@ -139,7 +157,7 @@ creep reproduce <id>   # run a verified finding's PoC again in the sandbox, offl
 
 Outside CI, the first send to an endpoint asks for your consent; in CI only the org policy's consent list grants it (`creep doctor` prints the consent key).
 
-Guides in the [wiki](https://github.com/sneakercreepers/creep/wiki): [Quickstart](https://github.com/sneakercreepers/creep/wiki/Quickstart), [Sandbox](https://github.com/sneakercreepers/creep/wiki/Sandbox) (what runs where, isolation levels, Podman), [Verification statuses](https://github.com/sneakercreepers/creep/wiki/Verification-statuses), [CI with the Action](https://github.com/sneakercreepers/creep/wiki/CI-with-the-Action), [Nightly scan](https://github.com/sneakercreepers/creep/wiki/Nightly-scan), [Install and verify](https://github.com/sneakercreepers/creep/wiki/Install-and-verify), [Writing recipes](https://github.com/sneakercreepers/creep/wiki/Writing-recipes), [Using creep from an agent](https://github.com/sneakercreepers/creep/wiki/Using-creep-from-an-agent), [Sharing model results](https://github.com/sneakercreepers/creep/wiki/Sharing-model-results) and [FAQ](https://github.com/sneakercreepers/creep/wiki/FAQ). Where a guide and this README disagree, this README and the ADRs win.
+Guides in the [wiki](https://github.com/Ludocius/creep/wiki): [Quickstart](https://github.com/Ludocius/creep/wiki/Quickstart), [Sandbox](https://github.com/Ludocius/creep/wiki/Sandbox) (what runs where, isolation levels, Podman), [Verification statuses](https://github.com/Ludocius/creep/wiki/Verification-statuses), [CI with the Action](https://github.com/Ludocius/creep/wiki/CI-with-the-Action), [Nightly scan](https://github.com/Ludocius/creep/wiki/Nightly-scan), [Install and verify](https://github.com/Ludocius/creep/wiki/Install-and-verify), [Writing recipes](https://github.com/Ludocius/creep/wiki/Writing-recipes), [Using creep from an agent](https://github.com/Ludocius/creep/wiki/Using-creep-from-an-agent), [Sharing model results](https://github.com/Ludocius/creep/wiki/Sharing-model-results) and [FAQ](https://github.com/Ludocius/creep/wiki/FAQ). Where a guide and this README disagree, this README and the ADRs win.
 
 ### Presets
 
@@ -153,7 +171,7 @@ A preset sets `contract: command` and a reviewed command line with the CLI's too
 | `ollama` | `ollama run <model.name> --format json` (needs `name: <model>`) | no | no |
 
 > [!WARNING]
-> The tool canary catches writes and commands, not reads. With `gemini` or `codex`, scanned code could steer the CLI to read host secrets (`~/.ssh`, `~/.aws`) and send them to its provider **unredacted, outside `egress.log`**. `gemini` denies `web_fetch` in headless mode and sends `google_web_search` queries to Google, its provider, but a tool or policy your `~/.gemini/settings.json` allows could reach any address outside `egress.allow`. This is an accepted residual risk (ADR 0015, threat model C6, [#229](https://github.com/sneakercreepers/creep/issues/229)): creep only warns at `creep doctor` and every scan, as it does for unverified presets. Do not use them on untrusted code or on a machine whose home directory holds secrets; prefer `claude-code` or `ollama`.
+> The tool canary catches writes and commands, not reads. With `gemini` or `codex`, scanned code could steer the CLI to read host secrets (`~/.ssh`, `~/.aws`) and send them to its provider **unredacted, outside `egress.log`**. `gemini` denies `web_fetch` in headless mode and sends `google_web_search` queries to Google, its provider, but a tool or policy your `~/.gemini/settings.json` allows could reach any address outside `egress.allow`. This is an accepted residual risk (ADR 0015, threat model C6, [#229](https://github.com/Ludocius/creep/issues/229)): creep only warns at `creep doctor` and every scan, as it does for unverified presets. Do not use them on untrusted code or on a machine whose home directory holds secrets; prefer `claude-code` or `ollama`.
 
 The `gemini` preset needs a Google AI Studio key: a personal Google login fails in headless mode ("This client is no longer supported for Gemini Code Assist for individuals", Gemini CLI 0.70.0 and 0.71.1, #333), and with `security.auth.selectedType: oauth-personal` in `~/.gemini/settings.json` the key is ignored: switch it to `gemini-api-key` (`/auth`). The verified run also set `GEMINI_MODEL=gemini-3.5-flash-lite` on the free tier. Declare the key in `model.env` so it reaches the CLI (creep passes only a minimal environment plus `model.env`):
 
@@ -166,7 +184,7 @@ model:
 
 It runs with `--skip-trust` because headless Gemini CLI exits 55 in an untrusted folder; the folder it trusts is the fresh, empty directory creep makes for each call, which holds no settings, `.env` or `GEMINI.md`. Gemini also reads the first `.env` above it and `GEMINI.md` files up to a `.git`, so that directory lives under your cache directory (`<user cache>/creep/model`, 0700), never under the shared system temp directory, and creep refuses to run the CLI unless every directory from there up to your home directory is a real directory (no link) that other users cannot write to. Above home nothing is checked (on Windows any user can create folders in `C:\`), so creep also puts empty `.env`, `.gemini/.env` and `.git` files next to the working directory: Gemini stops at the first env file and at the first `.git`, so it reads neither a planted `C:\.gemini\.env` nor your own `~/.env` or `~/.gemini/.env`, so put `GEMINI_API_KEY` in `model.env`. For `codex`, declare `env: [CODEX_API_KEY]` or log in with `codex login`.
 
-**No `antigravity` preset.** Antigravity CLI (`agy`), which replaced Gemini CLI for Google AI Pro and Ultra, is an agent with file, shell, browser and MCP tools, and its documentation has no flag that switches them off, pins the approval mode or skips the user settings file (`~/.gemini/antigravity-cli/settings.json`); headless runs soft-deny only the tools that would ask, so the user's settings decide what runs. `--sandbox` confines shell commands only (file, browser and MCP tools stay under the settings) and has no effect where the OS sandbox is unavailable; stdin input is NDJSON (`--input-format stream-json`), not a plain prompt. A preset must switch tools off with its own flags, so creep ships none ([ADR 0015](docs/adr/0015-model-presets.md), [#258](https://github.com/sneakercreepers/creep/issues/258)). Pointing `model.run` at `agy` yourself is at your own risk; the tool canary still runs, but it cannot see reads.
+**No `antigravity` preset.** Antigravity CLI (`agy`), which replaced Gemini CLI for Google AI Pro and Ultra, is an agent with file, shell, browser and MCP tools, and its documentation has no flag that switches them off, pins the approval mode or skips the user settings file (`~/.gemini/antigravity-cli/settings.json`); headless runs soft-deny only the tools that would ask, so the user's settings decide what runs. `--sandbox` confines shell commands only (file, browser and MCP tools stay under the settings) and has no effect where the OS sandbox is unavailable; stdin input is NDJSON (`--input-format stream-json`), not a plain prompt. A preset must switch tools off with its own flags, so creep ships none ([ADR 0015](docs/adr/0015-model-presets.md), [#258](https://github.com/Ludocius/creep/issues/258)). Pointing `model.run` at `agy` yourself is at your own risk; the tool canary still runs, but it cannot see reads.
 
 > [!IMPORTANT]
 > The model reads untrusted code, so it must not have tools. `creep doctor` and every scan send a **tool canary** first and stop with exit `3` if the CLI writes a file or runs a command.
@@ -199,7 +217,7 @@ ollama create creep-qwen -f Modelfile   # then model.name: creep-qwen
 
 `creep doctor` sends the model two synthetic probes that hold no repository text, through the gateway (consent, budget and `egress.log` apply): a discovery batch of only creep's canary, and a context probe the size of the tier's largest discovery call. It warns when the reply breaks the schema or misses the canary, or when the usable context is below what the tier needs; the tier is the cached calibration's, or S before the first scan ([ADR 0035](docs/adr/0035-doctor-model-probes.md)).
 
-Which replay fixtures are live ([#356](https://github.com/sneakercreepers/creep/issues/356), [ADR 0038](docs/adr/0038-live-replay-fixtures.md)): the reader's tier-S replies, the small-model discovery batch (`internal/discover/testdata/replay/live-s`), one calibration (`internal/calibrate/testdata/replay/live_seed1.json`) and the published bench fixture were recorded on 2026-11-28 from the pinned `qwen2.5-coder:1.5b` ([run](https://github.com/sneakercreepers/creep/actions/runs/46103486289)); each has a header naming the model, digest, date and the outcomes it replays to. The reader's tier-M and tier-L replies and the three seed-1 calibration fixtures are still **synthesized** from ground truth, and say so in their headers: this model is unfit and calibrates at S, so it cannot stand in for a model that calibrates at M or L (the 7B the nightly bench pins since #355 is unfit too; live M and L replies wait for #385). Live replies vary between runs of the same pinned model (the committed reader run agreed with expected.json on 7 of 18, a rerun on 9 of 18): the committed run is the reviewed one.
+Which replay fixtures are live ([#356](https://github.com/Ludocius/creep/issues/356), [ADR 0038](docs/adr/0038-live-replay-fixtures.md)): the reader's tier-S replies, the small-model discovery batch (`internal/discover/testdata/replay/live-s`), one calibration (`internal/calibrate/testdata/replay/live_seed1.json`) and the published bench fixture were recorded on 2026-11-28 from the pinned `qwen2.5-coder:1.5b` ([run](https://github.com/Ludocius/creep/actions/runs/46103486289)); each has a header naming the model, digest, date and the outcomes it replays to. The reader's tier-M and tier-L replies and the three seed-1 calibration fixtures are still **synthesized** from ground truth, and say so in their headers: this model is unfit and calibrates at S, so it cannot stand in for a model that calibrates at M or L (the 7B the nightly bench pins since #355 is unfit too; live M and L replies wait for #385). Live replies vary between runs of the same pinned model (the committed reader run agreed with expected.json on 7 of 18, a rerun on 9 of 18): the committed run is the reviewed one.
 
 Your own CLI also works with `contract: command` and `run:` (prompt on stdin, JSON on stdout), or `--model-run <cmd>`. It runs only through the gateway: no shell, an empty private directory under the user cache directory, a minimal environment, a timeout and an output cap ([ADR 0014](docs/adr/0014-command-model-through-gateway.md)).
 
@@ -319,7 +337,7 @@ jobs:
           cache: false
       - name: Install creep
         run: |
-          go install github.com/sneakercreepers/creep/cmd/creep@<release tag>
+          go install github.com/Ludocius/creep/cmd/creep@<release tag>
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
       - name: Policy, outside the repository
         run: |
@@ -356,7 +374,7 @@ permissions:
 steps:
   - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     with: { fetch-depth: 2, persist-credentials: false }
-  - uses: sneakercreepers/creep@<commit SHA of the release tag> # <release tag>
+  - uses: Ludocius/creep@<commit SHA of the release tag> # <release tag>
     env:
       CREEP_POLICY: ${{ runner.temp }}/creep-policy.yaml   # model, endpoint and consent, written by an earlier step
     with:
@@ -400,7 +418,7 @@ Scanner findings are `probable`. A scanner that fails or times out makes the run
 
 ## Languages
 
-Since [#265](https://github.com/sneakercreepers/creep/issues/265) creep has no per-language code ([ADR 0017](docs/adr/0017-language-agnostic-analysis.md)), and since [#366](https://github.com/sneakercreepers/creep/issues/366) no per-language data decides what is read. Every text file is redacted whole, matched against a lexical tripwire of known sink calls, and sent with a few others to your model, which proposes entry points and sinks. The two are combined by union only: the model can add candidates, never remove one or lower its risk, and every candidate is planned at full risk (input-dependent, not parameterized, not authenticated, every HTTP method). Recall rests on model discovery, never on a language having tripwire rows: the tripwire only adds candidates where it has a signature. Each discovery call carries a synthetic canary file; a reply that misses it is not believed, its files are listed `parse_failed` and the run exits `4`, and the text and Markdown reports name the canary rather than a syntax error. The inventory (a label per file from its name or `#!` line, shown to the model as a hint and in the reports; a file it does not name is labeled `text`) and the number of whole files sent are in the text and Markdown reports.
+Since [#265](https://github.com/Ludocius/creep/issues/265) creep has no per-language code ([ADR 0017](docs/adr/0017-language-agnostic-analysis.md)), and since [#366](https://github.com/Ludocius/creep/issues/366) no per-language data decides what is read. Every text file is redacted whole, matched against a lexical tripwire of known sink calls, and sent with a few others to your model, which proposes entry points and sinks. The two are combined by union only: the model can add candidates, never remove one or lower its risk, and every candidate is planned at full risk (input-dependent, not parameterized, not authenticated, every HTTP method). Recall rests on model discovery, never on a language having tripwire rows: the tripwire only adds candidates where it has a signature. Each discovery call carries a synthetic canary file; a reply that misses it is not believed, its files are listed `parse_failed` and the run exits `4`, and the text and Markdown reports name the canary rather than a syntax error. The inventory (a label per file from its name or `#!` line, shown to the model as a hint and in the reports; a file it does not name is labeled `text`) and the number of whole files sent are in the text and Markdown reports.
 
 What is read:
 
@@ -410,7 +428,7 @@ What is read:
 **Language limits:**
 
 - **Whole-file egress.** Every source file is sent whole, redacted, through the same consent, allowlist, budget and `egress.log`. For sensitive code, use a local model.
-- **Quality is not measured on other languages** with a real model: `creep bench` ([#35](https://github.com/sneakercreepers/creep/issues/35)) runs six languages, and its published numbers are now a live recording of one weak model only: the digest-pinned `qwen2.5-coder:1.5b` on a CPU runner (the nightly bench's model until #355 moved it to the 7B; the recordings keep the 1.5B) (2026-11-28, [run](https://github.com/sneakercreepers/creep/actions/runs/46103486289), [#356](https://github.com/sneakercreepers/creep/issues/356)), which [calibration](#calibration) finds [unfit](#unfit-models) (`below_chance`, 13 of 64) and places at tier S; with each tier forced it recalls 10 of 12 planted vulnerabilities at every tier but flags 10 or 11 of 12 safe twins, so the numbers say what a model below the fitness floor does, not what a fit one does; the tripwire alone finds every expected sink in the test apps, but in any other language, and for entry points and sinks it has no signature for, findings depend on the model.
+- **Quality is not measured on other languages** with a real model: `creep bench` ([#35](https://github.com/Ludocius/creep/issues/35)) runs six languages, and its published numbers are now a live recording of one weak model only: the digest-pinned `qwen2.5-coder:1.5b` on a CPU runner (the nightly bench's model until #355 moved it to the 7B; the recordings keep the 1.5B) (2026-11-28, [run](https://github.com/Ludocius/creep/actions/runs/46103486289), [#356](https://github.com/Ludocius/creep/issues/356)), which [calibration](#calibration) finds [unfit](#unfit-models) (`below_chance`, 13 of 64) and places at tier S; with each tier forced it recalls 10 of 12 planted vulnerabilities at every tier but flags 10 or 11 of 12 safe twins, so the numbers say what a model below the fitness floor does, not what a fit one does; the tripwire alone finds every expected sink in the test apps, but in any other language, and for entry points and sinks it has no signature for, findings depend on the model.
 - **Config and build files are sent too.** Configuration, container files, scripts and markup are read like code: on `testdata/apps` that is about 23.6 KB (about 5,900 tokens), mostly source plus `requirements.txt`, `Dockerfile` and `compose.yaml`; `creep estimate` measures the same read.
 - **Injection** in one file can steer the model for every file in its batch and hide an entry point or sink with no tripwire signature, while still reporting the canary ([threat model R19](docs/threat-model.md)).
 - **More incomplete runs at low tiers.** Every candidate ranks at full risk, so runs hit the tier's step cap more often, above all at tier S.
@@ -418,9 +436,9 @@ What is read:
 
 ## Calibration
 
-Calibration is language-neutral ([#358](https://github.com/sneakercreepers/creep/issues/358), [ADR 0037](docs/adr/0037-language-neutral-calibration.md)): its 64 tasks are short programs in one minimal pseudocode (input, transform, sink, each vulnerable task with a safe twin), two templates for each class a scan reads. The tier measures what it decides on (keeping the closed schema, usable context, following data from an input to a sink), not knowledge of your repository's languages, so the same model gets the same tier on every repository, and every report says so (`calibration scope:` in the text summary, a line under the Markdown class table, a SARIF note, `coverage.calibration_scope` in JSON v1). Language competence is protected by design instead: union only, the discovery canary in every batch, and exit `4` on anything not read in full; `creep bench` reports quality per language as data and never gates a scan.
+Calibration is language-neutral ([#358](https://github.com/Ludocius/creep/issues/358), [ADR 0037](docs/adr/0037-language-neutral-calibration.md)): its 64 tasks are short programs in one minimal pseudocode (input, transform, sink, each vulnerable task with a safe twin), two templates for each class a scan reads. The tier measures what it decides on (keeping the closed schema, usable context, following data from an input to a sink), not knowledge of your repository's languages, so the same model gets the same tier on every repository, and every report says so (`calibration scope:` in the text summary, a line under the Markdown class table, a SARIF note, `coverage.calibration_scope` in JSON v1). Language competence is protected by design instead: union only, the discovery canary in every batch, and exit `4` on anything not read in full; `creep bench` reports quality per language as data and never gates a scan.
 
-**Cost.** Calibration costs time before the first finding: 64 task calls plus probes and retries. On a CPU-only GitHub runner, `qwen2.5-coder:7b` took 70 calls and 932 s, and `qwen2.5-coder:1.5b` 89 calls and 425 s; on a 4-core laptop CPU without a GPU a 1.5B model takes about 11 s per call ([#367](https://github.com/sneakercreepers/creep/issues/367)). A hosted model takes seconds per call. `--stats` prints what calibration spent, and the nightly bench publishes it for its pinned model (`calibration` in its results, [ADR 0030](docs/adr/0030-creep-bench.md) amendment).
+**Cost.** Calibration costs time before the first finding: 64 task calls plus probes and retries. On a CPU-only GitHub runner, `qwen2.5-coder:7b` took 70 calls and 932 s, and `qwen2.5-coder:1.5b` 89 calls and 425 s; on a 4-core laptop CPU without a GPU a 1.5B model takes about 11 s per call ([#367](https://github.com/Ludocius/creep/issues/367)). A hosted model takes seconds per call. `--stats` prints what calibration spent, and the nightly bench publishes it for its pinned model (`calibration` in its results, [ADR 0030](docs/adr/0030-creep-bench.md) amendment).
 
 **Cache.** A calibration is kept in your user cache directory for `calibration.cache_days` (default 30) and reused only for the same contract, endpoint, model name, structured-output mode, max output tokens and retries, and the same creep task set and prompts; changing any of them calibrates again. creep cannot see which snapshot a model name points to: a dated name (`model-2025-06-01`) gets its own entry, but an alias such as `-latest` that the provider moves to a new snapshot keeps its cached tier until the entry expires. Pin a dated model name, or pass `--recalibrate` after the provider updates the alias. The `calibration:` line of `creep scan` shows the tier and, when the context probe stopped early, the size and reason (for example `8 KiB probe: HTTP 400`, which holds the model at tier S). A `calibrations/` cache directory that is a link or junction is refused before any model call, also with `--recalibrate`; the error names the directory to remove.
 
@@ -458,14 +476,14 @@ The sandbox is optional, and only a nightly scan uses it ([ADR 0021](docs/adr/00
 | Version | Scope |
 |---|---|
 | **v0.1** ✅ | CLI, static analysis (Flask, FastAPI, Express; replaced in v0.2 by language-agnostic discovery, #265), calibration, planner/reader triage, coverage report, redaction gateway, command presets, optional scanners, signed releases |
-| **v0.2** ✅ | Language-agnostic analysis (#265, [ADR 0017](docs/adr/0017-language-agnostic-analysis.md)), coverage gaps (#213, #214), redaction and config hardening (#70, #71, #62, #63, #106, #190), preset policy (#229) and codex flags checked (#272), sandbox runtime and hardened profile (#21) with minimum engine versions (#311), run network, canary and synthetic database (#22), offline app build (#23), PoC verification and `creep reproduce` (#24, #25), incremental scans with `--changed` (#26), baseline and accepted risks (#27, [ADR 0022](docs/adr/0022-baseline-and-accepted-risks.md)), gate per mode and nightly scan (#28, [ADR 0021](docs/adr/0021-gate-per-mode.md)), GitHub Action (#29, [ADR 0023](docs/adr/0023-github-action.md)), guides (#31), discovery stability `--stability N` (#37, [ADR 0024](docs/adr/0024-discovery-stability.md)), gateway hardening (#115, #116), contract goldens (#135), signed commits on `main` (#49, [ADR 0026](docs/adr/0026-signed-commits.md)); release pentest fixed (#307, #308, #311); released as [`v0.2.0`](https://github.com/sneakercreepers/creep/releases/tag/v0.2.0) (2026-11-22) |
-| **v0.3** ✅ | Read-only MCP mode `creep mcp` (#32, [ADR 0027](docs/adr/0027-mcp-server.md)), recipes: format, `creep recipe` and pinned installs with `creep.lock` (#33, #34, [ADR 0025](docs/adr/0025-recipes.md), [ADR 0028](docs/adr/0028-recipe-install-and-lock.md)), public `creep bench` with safe twins and an honesty metric (#35, [ADR 0030](docs/adr/0030-creep-bench.md); published numbers synthesized at v0.3, live since #356), nightly bench CI with a release gate (regression check active once a baseline is committed) and docs-only CI fast path (#36), registry mirror for the app build (#277, [ADR 0029](docs/adr/0029-build-mirror.md)), wiki guides Writing recipes, Using creep from an agent (MCP) and Sharing model results (#38); release pentest and architecture review fixed (#330); released as [`v0.3.0`](https://github.com/sneakercreepers/creep/releases/tag/v0.3.0) (2026-11-24) |
-| **v0.4** ✅ | `creep init` project template (#334, [ADR 0031](docs/adr/0031-creep-init.md)), `creep resume` continuation (#335, [ADR 0032](docs/adr/0032-resume.md)), codex checked with a ChatGPT login and `gemini` verified with an AI Studio key and `verified_env` (#333, #338); release pentest and architecture review fixed (#342); released as [`v0.4.0`](https://github.com/sneakercreepers/creep/releases/tag/v0.4.0) (2026-11-24) |
-| **v0.5** ✅ | Homebrew tap and Scoop bucket published by the release workflow (#344, #346, [ADR 0033](docs/adr/0033-package-managers.md)), `go install` first in Install (#345); release pentest and architecture review fixed (#349); released as [`v0.5.0`](https://github.com/sneakercreepers/creep/releases/tag/v0.5.0) (2026-11-25) and [`v0.5.1`](https://github.com/sneakercreepers/creep/releases/tag/v0.5.1) (2026-11-26, first tap and bucket publish fixed, #352) |
-| **v0.6** ✅ | Unfit-model floor and `--allow-unfit-model` (#363, [ADR 0036](docs/adr/0036-model-fitness-floor.md)), language-neutral calibration (#358, [ADR 0037](docs/adr/0037-language-neutral-calibration.md)), `creep doctor` model probes and discovery small models can pass (#362, [ADR 0035](docs/adr/0035-doctor-model-probes.md)), classes not looked for, `code_injection` and `insecure_deserialization` (#365, #371, [ADR 0034](docs/adr/0034-classes-not-looked-for.md)), any text file read and a proven vendor (#366, #380, [ADR 0039](docs/adr/0039-vendor-totals-and-vendortree.md)), `flaskpg` verified end to end (#364), synthetic env off the command line (#374), Ollama end-to-end job, live tier-S fixtures and a pinned 7B bench with its first baseline (#367, #356, #355, [ADR 0038](docs/adr/0038-live-replay-fixtures.md)), Homebrew and Scoop installs checked in CI (#357); release pentest and architecture review fixed (#386, #389); released as [`v0.6.0`](https://github.com/sneakercreepers/creep/releases/tag/v0.6.0) (2026-11-29) |
+| **v0.2** ✅ | Language-agnostic analysis (#265, [ADR 0017](docs/adr/0017-language-agnostic-analysis.md)), coverage gaps (#213, #214), redaction and config hardening (#70, #71, #62, #63, #106, #190), preset policy (#229) and codex flags checked (#272), sandbox runtime and hardened profile (#21) with minimum engine versions (#311), run network, canary and synthetic database (#22), offline app build (#23), PoC verification and `creep reproduce` (#24, #25), incremental scans with `--changed` (#26), baseline and accepted risks (#27, [ADR 0022](docs/adr/0022-baseline-and-accepted-risks.md)), gate per mode and nightly scan (#28, [ADR 0021](docs/adr/0021-gate-per-mode.md)), GitHub Action (#29, [ADR 0023](docs/adr/0023-github-action.md)), guides (#31), discovery stability `--stability N` (#37, [ADR 0024](docs/adr/0024-discovery-stability.md)), gateway hardening (#115, #116), contract goldens (#135), signed commits on `main` (#49, [ADR 0026](docs/adr/0026-signed-commits.md)); release pentest fixed (#307, #308, #311); released as [`v0.2.0`](https://github.com/Ludocius/creep/releases/tag/v0.2.0) (2026-11-22) |
+| **v0.3** ✅ | Read-only MCP mode `creep mcp` (#32, [ADR 0027](docs/adr/0027-mcp-server.md)), recipes: format, `creep recipe` and pinned installs with `creep.lock` (#33, #34, [ADR 0025](docs/adr/0025-recipes.md), [ADR 0028](docs/adr/0028-recipe-install-and-lock.md)), public `creep bench` with safe twins and an honesty metric (#35, [ADR 0030](docs/adr/0030-creep-bench.md); published numbers synthesized at v0.3, live since #356), nightly bench CI with a release gate (regression check active once a baseline is committed) and docs-only CI fast path (#36), registry mirror for the app build (#277, [ADR 0029](docs/adr/0029-build-mirror.md)), wiki guides Writing recipes, Using creep from an agent (MCP) and Sharing model results (#38); release pentest and architecture review fixed (#330); released as [`v0.3.0`](https://github.com/Ludocius/creep/releases/tag/v0.3.0) (2026-11-24) |
+| **v0.4** ✅ | `creep init` project template (#334, [ADR 0031](docs/adr/0031-creep-init.md)), `creep resume` continuation (#335, [ADR 0032](docs/adr/0032-resume.md)), codex checked with a ChatGPT login and `gemini` verified with an AI Studio key and `verified_env` (#333, #338); release pentest and architecture review fixed (#342); released as [`v0.4.0`](https://github.com/Ludocius/creep/releases/tag/v0.4.0) (2026-11-24) |
+| **v0.5** ✅ | Homebrew tap and Scoop bucket published by the release workflow (#344, #346, [ADR 0033](docs/adr/0033-package-managers.md)), `go install` first in Install (#345); release pentest and architecture review fixed (#349); released as [`v0.5.0`](https://github.com/Ludocius/creep/releases/tag/v0.5.0) (2026-11-25) and [`v0.5.1`](https://github.com/Ludocius/creep/releases/tag/v0.5.1) (2026-11-26, first tap and bucket publish fixed, #352) |
+| **v0.6** ✅ | Unfit-model floor and `--allow-unfit-model` (#363, [ADR 0036](docs/adr/0036-model-fitness-floor.md)), language-neutral calibration (#358, [ADR 0037](docs/adr/0037-language-neutral-calibration.md)), `creep doctor` model probes and discovery small models can pass (#362, [ADR 0035](docs/adr/0035-doctor-model-probes.md)), classes not looked for, `code_injection` and `insecure_deserialization` (#365, #371, [ADR 0034](docs/adr/0034-classes-not-looked-for.md)), any text file read and a proven vendor (#366, #380, [ADR 0039](docs/adr/0039-vendor-totals-and-vendortree.md)), `flaskpg` verified end to end (#364), synthetic env off the command line (#374), Ollama end-to-end job, live tier-S fixtures and a pinned 7B bench with its first baseline (#367, #356, #355, [ADR 0038](docs/adr/0038-live-replay-fixtures.md)), Homebrew and Scoop installs checked in CI (#357); release pentest and architecture review fixed (#386, #389); released as [`v0.6.0`](https://github.com/Ludocius/creep/releases/tag/v0.6.0) (2026-11-29) |
 | **v0.7** (next) | Live tier-M and tier-L reader fixtures (#385), canary lines kept apart in discovery tests (#387), bounded wildcard cost against long file names (#388) |
 
-Full list: the [v0.7 milestone](https://github.com/sneakercreepers/creep/milestone/9), the [wiki roadmap](https://github.com/sneakercreepers/creep/wiki#roadmap) and the [Roadmap project](https://github.com/orgs/sneakercreepers/projects/1).
+Full list: the [v0.7 milestone](https://github.com/Ludocius/creep/milestone/9), the [wiki roadmap](https://github.com/Ludocius/creep/wiki#roadmap) and the [Roadmap project](https://github.com/users/Ludocius/projects/5).
 
 ## Scope and responsible use
 

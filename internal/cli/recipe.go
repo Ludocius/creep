@@ -12,12 +12,12 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/sneakercreepers/creep/internal/exitcode"
-	"github.com/sneakercreepers/creep/internal/reader"
-	"github.com/sneakercreepers/creep/internal/recipe"
-	"github.com/sneakercreepers/creep/internal/report"
-	"github.com/sneakercreepers/creep/internal/state"
-	"github.com/sneakercreepers/creep/internal/verify"
+	"github.com/Ludocius/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/reader"
+	"github.com/Ludocius/creep/internal/recipe"
+	"github.com/Ludocius/creep/internal/report"
+	"github.com/Ludocius/creep/internal/state"
+	"github.com/Ludocius/creep/internal/verify"
 )
 
 // runRecipe dispatches the recipe commands. The authoring commands (ADR

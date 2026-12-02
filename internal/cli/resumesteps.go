@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/calibrate"
-	"github.com/sneakercreepers/creep/internal/exitcode"
-	"github.com/sneakercreepers/creep/internal/state"
+	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/state"
 )
 
 // resumeState is a session's resume bookkeeping (#335). For a new scan

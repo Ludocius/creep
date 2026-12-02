@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/gateway"
 )
 
 const ollamaReply = `{"id":"chatcmpl-213","object":"chat.completion","created":1795833373,"model":"m","system_fingerprint":"fp_ollama",` +

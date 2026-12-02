@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/redact"
+	"github.com/Ludocius/creep/internal/redact"
 )
 
 func newRedactor(t *testing.T) *redact.Redactor {

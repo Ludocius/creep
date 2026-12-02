@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/gateway"
 )
 
 // Acceptance (#362): a schema whose properties are in alphabetical order

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/state"
+	"github.com/Ludocius/creep/internal/state"
 )
 
 // ClassStability is what --stability scans of one model saw for one class

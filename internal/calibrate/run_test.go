@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/gateway"
-	"github.com/sneakercreepers/creep/internal/models"
+	"github.com/Ludocius/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/models"
 )
 
 // Acceptance (#90, #358): a recorded run replays to the same scores and

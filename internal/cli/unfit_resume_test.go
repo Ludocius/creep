@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/exitcode"
 )
 
 // creep mcp can never scan past the fitness floor: the flag is refused

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/sneakercreepers/creep/internal/redact"
+	"github.com/Ludocius/creep/internal/redact"
 )
 
 // SkipReason says why a file was not scanned. It is a closed set, so run

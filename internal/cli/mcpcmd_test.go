@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/exitcode"
 )
 
 // mcpClient drives creep mcp over pipes with raw JSON-RPC lines: internal/cli

@@ -15,7 +15,7 @@ import (
 	"testing"
 	"unicode/utf16"
 
-	"github.com/sneakercreepers/creep/internal/state"
+	"github.com/Ludocius/creep/internal/state"
 )
 
 const (

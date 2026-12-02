@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/sneakercreepers/creep/internal/report"
+	"github.com/Ludocius/creep/internal/report"
 )
 
 // Bounds on what a caller may ask for. The caller is an agent that may be

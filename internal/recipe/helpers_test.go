@@ -8,10 +8,10 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/gateway"
-	"github.com/sneakercreepers/creep/internal/models"
-	"github.com/sneakercreepers/creep/internal/reader"
-	"github.com/sneakercreepers/creep/internal/redact"
+	"github.com/Ludocius/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/models"
+	"github.com/Ludocius/creep/internal/reader"
+	"github.com/Ludocius/creep/internal/redact"
 )
 
 // sinkLine finds the reader's HYPOTHESIS line in a request body.

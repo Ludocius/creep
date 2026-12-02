@@ -5,8 +5,8 @@ import (
 	"io/fs"
 	"path"
 
-	"github.com/sneakercreepers/creep/internal/discover"
-	"github.com/sneakercreepers/creep/internal/redact"
+	"github.com/Ludocius/creep/internal/discover"
+	"github.com/Ludocius/creep/internal/redact"
 )
 
 // Weight weighs a walk: the bytes of the files listed vendor that

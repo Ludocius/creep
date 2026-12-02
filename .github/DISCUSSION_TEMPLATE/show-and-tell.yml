@@ -3,7 +3,7 @@ labels: ["model-results"]
 body:
   - type: markdown
     attributes:
-      value: Share how `creep` performs with your model. These results help everyone pick a model and help us tune strategies per tier. What to run and what is safe to post (never code, reports or `egress.log` of a private repository, keys or endpoint URLs) is in the guide [Sharing model results](https://github.com/sneakercreepers/creep/wiki/Sharing-model-results).
+      value: Share how `creep` performs with your model. These results help everyone pick a model and help us tune strategies per tier. What to run and what is safe to post (never code, reports or `egress.log` of a private repository, keys or endpoint URLs) is in the guide [Sharing model results](https://github.com/Ludocius/creep/wiki/Sharing-model-results).
   - type: input
     id: model
     attributes:

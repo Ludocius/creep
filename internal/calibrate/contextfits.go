@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/sneakercreepers/creep/internal/models"
+	"github.com/Ludocius/creep/internal/models"
 )
 
 // purposeDoctorContext labels creep doctor's context probe in egress.log.

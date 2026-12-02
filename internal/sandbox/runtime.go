@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/repofile"
+	"github.com/Ludocius/creep/internal/repofile"
 )
 
 // Runtime is a container runtime, named as in config sandbox.runtime.

@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/baseline"
-	"github.com/sneakercreepers/creep/internal/exitcode"
-	"github.com/sneakercreepers/creep/internal/report"
+	"github.com/Ludocius/creep/internal/baseline"
+	"github.com/Ludocius/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/report"
 )
 
 // acceptRepo writes a last-scan report holding findings into .creep of a

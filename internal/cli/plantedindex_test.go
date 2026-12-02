@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/exitcode"
-	"github.com/sneakercreepers/creep/internal/gitindex/gitindextest"
-	"github.com/sneakercreepers/creep/internal/report"
+	"github.com/Ludocius/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/gitindex/gitindextest"
+	"github.com/Ludocius/creep/internal/report"
 )
 
 // plantedIndex is a .git/index an archive ships: it tracks only tracked,

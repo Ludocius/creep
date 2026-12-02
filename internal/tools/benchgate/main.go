@@ -9,7 +9,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/sneakercreepers/creep/internal/bench"
+	"github.com/Ludocius/creep/internal/bench"
 )
 
 // maxResultsBytes bounds each results file; the published one is ~20 KiB.

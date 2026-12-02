@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/gateway"
-	"github.com/sneakercreepers/creep/internal/gateway/gatewaytest"
-	"github.com/sneakercreepers/creep/internal/models"
-	"github.com/sneakercreepers/creep/internal/state"
+	"github.com/Ludocius/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/gateway/gatewaytest"
+	"github.com/Ludocius/creep/internal/models"
+	"github.com/Ludocius/creep/internal/state"
 )
 
 // liveTier is the tier the live recording covers (#356): the pinned

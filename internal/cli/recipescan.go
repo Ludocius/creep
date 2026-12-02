@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/sneakercreepers/creep/internal/calibrate"
-	"github.com/sneakercreepers/creep/internal/planner"
-	"github.com/sneakercreepers/creep/internal/reader"
-	"github.com/sneakercreepers/creep/internal/recipe"
+	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/planner"
+	"github.com/Ludocius/creep/internal/reader"
+	"github.com/Ludocius/creep/internal/recipe"
 )
 
 // checkRecipes loads every installed recipe through recipe.Checker.Load at

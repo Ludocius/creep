@@ -1,13 +1,20 @@
 #!/usr/bin/env bash
-# Pushes the Homebrew cask and the Scoop manifest that goreleaser wrote into
-# dist/ to sneakercreepers/homebrew-tap and sneakercreepers/scoop-bucket
-# (#344, ADR 0033). The release workflow's package-repos job runs it on a
-# fresh runner, after the release is public and the job has checked
-# checksums.txt's cosign signature, so a manifest never names a draft or
-# unverified asset. Without PACKAGE_REPOS_TOKEN, or for a prerelease tag, it
-# publishes nothing and says why, and the release still succeeds. It never
-# moves the tap or bucket back to an older version; a rerun after a partial
-# publish skips the file that already holds this release.
+# Opens a pull request on Ludocius/creep that moves the in-repo Homebrew cask
+# (Casks/creep.rb) and Scoop manifest (bucket/creep.json) to the release
+# goreleaser wrote into dist/ (#344, ADR 0033, ADR 0040). The release
+# workflow's package-repos job runs it on a fresh runner, after the release is
+# public and the job has checked checksums.txt's cosign signature, so a
+# manifest never names a draft or unverified asset. brew and scoop install
+# from main, so nothing reaches users until the maintainer merges the pull
+# request after its checks, package-check included, pass. Without
+# PACKAGE_REPOS_TOKEN, or for a prerelease tag, it opens nothing and says why,
+# and the release still succeeds. It never moves a file back to an older
+# version, and skips a file main already holds for this release.
+#
+# The commit comes from the GraphQL createCommitOnBranch mutation, so GitHub
+# signs it. The token is the maintainer's, not GITHUB_TOKEN: a pull request
+# opened with GITHUB_TOKEN triggers no workflow, so its required checks would
+# never run and it could never be merged.
 #
 # Usage: package-repos.sh <tag> <dist dir>
 #        package-repos.sh --check-pins <tag> <version> <dist dir>
@@ -16,9 +23,10 @@
 set -euo pipefail
 shopt -s inherit_errexit
 
-downloads=https://github.com/sneakercreepers/creep/releases/download
-tap=sneakercreepers/homebrew-tap
-bucket=sneakercreepers/scoop-bucket
+repo=Ludocius/creep
+downloads=https://github.com/$repo/releases/download
+cask=Casks/creep.rb
+manifest=bucket/creep.json
 
 fail() { echo "::error::$*" >&2; exit 1; }
 
@@ -60,46 +68,58 @@ check_all_pins() { # tag version
   check_pins "$dist/scoop/creep.json" "$1" "$2" 'windows_[a-z0-9]+\.zip'
 }
 
-# remote_state prints "new" when repo has no file at path, "same" when it
-# already holds this file, or "update <sha>" when it holds an older version.
-# A read error counts as missing: the PUT without a sha then fails on an
-# existing file, so the guard below cannot be skipped by a failed read. The
-# exit status decides, not the output: on a 404 gh still prints the error
-# body on stdout.
-remote_state() { # repo path file
-  local sha remote old new
-  if ! sha="$(gh api "repos/$1/contents/$2?ref=main" --jq .sha 2>/dev/null)" || [ -z "$sha" ]; then
+# main_state prints "new" when main has no file at path, "same" when it
+# already holds this file, or "update" when it holds an older version. A
+# read error counts as missing: the pull request then shows the whole file as
+# new, and the maintainer sees it. The exit status decides, not the output:
+# on a 404 gh still prints the error body on stdout.
+main_state() { # path file
+  local remote old new
+  remote="$(mktemp)"
+  if ! gh api -H 'Accept: application/vnd.github.raw' "repos/$repo/contents/$1?ref=main" >"$remote" 2>/dev/null; then
     echo new
     return
   fi
-  remote="$(mktemp)"
-  gh api -H 'Accept: application/vnd.github.raw' "repos/$1/contents/$2?ref=main" >"$remote"
-  if cmp -s "$remote" "$3"; then echo same; return; fi
+  if cmp -s "$remote" "$2"; then echo same; return; fi
   old="$(file_version "$remote")"
-  new="$(file_version "$3")"
-  test -n "$old" || fail "$1 $2 has no version; refusing to overwrite it"
-  test "$old" != "$new" || fail "$1 $2 already holds $new with other content"
+  new="$(file_version "$2")"
+  test -n "$old" || fail "$repo $1 has no version; refusing to overwrite it"
+  test "$old" != "$new" || fail "$repo $1 already holds $new with other content"
   test "$(printf '%s\n%s\n' "$old" "$new" | sort -V | tail -n1)" = "$new" ||
-    fail "$1 $2 holds $old, newer than $new; refusing a downgrade"
-  echo "update $sha"
+    fail "$repo $1 holds $old, newer than $new; refusing a downgrade"
+  echo update
 }
 
-publish() { # repo path file state
-  local args
-  if [ "$4" = same ]; then
-    echo "::notice::$1 $2 already holds $tag"
-    return
-  fi
-  args=(-X PUT "repos/$1/contents/$2"
-    -f "message=creep $tag"
-    -f "content=$(base64 -w0 "$3")"
-    -f branch=main
-    -f "committer[name]=creep-release"
-    -f "committer[email]=noreply@github.com")
-  if [ "$4" != new ]; then
-    args+=(-f "sha=${4#update }")
-  fi
-  gh api "${args[@]}" --jq .commit.html_url
+# commit_request prints the createCommitOnBranch request that writes each
+# path=file pair on branch, whose head must still be head. Every value is
+# fixed or validated (tag, 40-hex head) and the contents are base64, so the
+# JSON needs no escaping.
+commit_request() { # branch head path=file...
+  local branch="$1" head="$2" sep="" additions="" pair
+  shift 2
+  for pair in "$@"; do
+    additions+="$sep{\"path\":\"${pair%%=*}\",\"contents\":\"$(base64 -w0 "${pair#*=}")\"}"
+    sep=,
+  done
+  printf '{"query":"mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }",'
+  printf '"variables":{"input":{"branch":{"repositoryNameWithOwner":"%s","branchName":"%s"},' "$repo" "$branch"
+  printf '"expectedHeadOid":"%s","message":{"headline":"chore(packages): creep %s"},' "$head" "$tag"
+  printf '"fileChanges":{"additions":[%s]}}}}\n' "$additions"
+}
+
+open_pull_request() { # path=file...
+  local branch="packages/creep-$tag" head request
+  head="$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)" || fail "cannot read main of $repo"
+  [[ "$head" =~ ^[0-9a-f]{40}$ ]] || fail "main of $repo is not a commit: $head"
+  gh api -X POST "repos/$repo/git/refs" -f "ref=refs/heads/$branch" -f "sha=$head" --silent ||
+    fail "cannot create $branch; if an earlier run left it, close its pull request, delete the branch and re-run this job"
+  request="$(mktemp)"
+  commit_request "$branch" "$head" "$@" >"$request"
+  gh api graphql --input "$request" --jq .data.createCommitOnBranch.commit.oid
+  gh api -X POST "repos/$repo/pulls" -f "head=$branch" -f base=main \
+    -f "title=chore(packages): creep $tag in the Homebrew cask and Scoop manifest" \
+    -f "body=The release workflow verified checksums.txt of $tag with cosign and checked that every pin is an archive of $tag it lists. Merge after the checks, package-check included, pass (ADR 0040)." \
+    --jq .html_url
 }
 
 if [ "${1:-}" = --check-pins ]; then
@@ -113,20 +133,29 @@ tag="$1"
 dist="$2"
 
 if [ -z "${PACKAGE_REPOS_TOKEN:-}" ]; then
-  echo "::warning::PACKAGE_REPOS_TOKEN is not set in the release environment; the Homebrew tap and Scoop bucket were not updated for $tag"
+  echo "::warning::PACKAGE_REPOS_TOKEN is not set in the release environment; no pull request moves the cask and the manifest to $tag"
   exit 0
 fi
 if [[ "$tag" == *-* ]]; then
-  echo "::notice::$tag is a prerelease; the Homebrew tap and Scoop bucket keep the last release"
+  echo "::notice::$tag is a prerelease; the cask and the manifest keep the last release"
   exit 0
 fi
 [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "$tag is not a release tag"
 check_all_pins "$tag" "${tag#v}"
 
 export GH_TOKEN="$PACKAGE_REPOS_TOKEN"
-# Both files are checked before either is pushed, so a refused downgrade
-# leaves the tap and the bucket as they were.
-tap_state="$(remote_state "$tap" Casks/creep.rb "$dist/homebrew/Casks/creep.rb")"
-bucket_state="$(remote_state "$bucket" bucket/creep.json "$dist/scoop/creep.json")"
-publish "$tap" Casks/creep.rb "$dist/homebrew/Casks/creep.rb" "$tap_state"
-publish "$bucket" bucket/creep.json "$dist/scoop/creep.json" "$bucket_state"
+# Both files are checked before anything is written, so a refused downgrade
+# opens no branch and no pull request.
+changes=()
+for pair in "$cask=$dist/homebrew/Casks/creep.rb" "$manifest=$dist/scoop/creep.json"; do
+  state="$(main_state "${pair%%=*}" "${pair#*=}")"
+  if [ "$state" = same ]; then
+    echo "::notice::main already holds $tag in ${pair%%=*}"
+    continue
+  fi
+  changes+=("$pair")
+done
+if [ "${#changes[@]}" -eq 0 ]; then
+  exit 0
+fi
+open_pull_request "${changes[@]}"

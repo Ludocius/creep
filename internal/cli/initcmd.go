@@ -6,8 +6,8 @@ import (
 	"io/fs"
 	"os"
 
-	"github.com/sneakercreepers/creep/internal/config"
-	"github.com/sneakercreepers/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/exitcode"
 )
 
 // initNextSteps tells the user where the settings the project file refuses

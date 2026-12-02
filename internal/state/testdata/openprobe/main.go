@@ -12,8 +12,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/sneakercreepers/creep/internal/state"
-	sa "github.com/sneakercreepers/creep/internal/state"
+	"github.com/Ludocius/creep/internal/state"
+	sa "github.com/Ludocius/creep/internal/state"
 )
 
 func main() {

@@ -7,10 +7,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/calibrate"
-	"github.com/sneakercreepers/creep/internal/discover"
-	"github.com/sneakercreepers/creep/internal/planner"
-	"github.com/sneakercreepers/creep/internal/reader"
+	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/discover"
+	"github.com/Ludocius/creep/internal/planner"
+	"github.com/Ludocius/creep/internal/reader"
 )
 
 // probeKind reports whether the planner accepts a sink of kind k.

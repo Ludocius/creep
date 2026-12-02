@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/gateway"
 )
 
 // recordedReply is one provider reply in testdata/replay/<name>.json, a JSON

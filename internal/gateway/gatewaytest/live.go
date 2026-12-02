@@ -9,7 +9,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/gateway"
 )
 
 // Live recording (#356): a replay fixture is re-recorded from a real model

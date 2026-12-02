@@ -10,7 +10,7 @@ import (
 const (
 	sarifVersion = "2.1.0"
 	sarifSchema  = "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json"
-	toolURI      = "https://github.com/sneakercreepers/creep"
+	toolURI      = "https://github.com/Ludocius/creep"
 	srcRoot      = "%SRCROOT%"
 )
 

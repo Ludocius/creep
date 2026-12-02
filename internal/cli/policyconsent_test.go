@@ -3,7 +3,7 @@ package cli
 import (
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/exitcode"
 )
 
 // A bad policy consent entry fails when the configuration loads, for every

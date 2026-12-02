@@ -6,10 +6,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/discover"
-	"github.com/sneakercreepers/creep/internal/models"
-	"github.com/sneakercreepers/creep/internal/reader"
-	"github.com/sneakercreepers/creep/internal/verify"
+	"github.com/Ludocius/creep/internal/discover"
+	"github.com/Ludocius/creep/internal/models"
+	"github.com/Ludocius/creep/internal/reader"
+	"github.com/Ludocius/creep/internal/verify"
 )
 
 var requiredArray = regexp.MustCompile(`"required":\[[^\]]*\]`)

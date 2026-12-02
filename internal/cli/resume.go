@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/sneakercreepers/creep/internal/exitcode"
-	"github.com/sneakercreepers/creep/internal/state"
+	"github.com/Ludocius/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/state"
 )
 
 // stateDir is the run-state directory, relative to the scanned project.

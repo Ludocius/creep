@@ -10,7 +10,7 @@ import (
 
 const (
 	packageTokenRef  = "${{ secrets.PACKAGE_REPOS_TOKEN }}" //nolint:gosec // G101: a workflow expression naming the secret, not a credential
-	packagePushStep  = "      - name: Update the Homebrew tap and Scoop bucket\n        env:\n          PACKAGE_REPOS_TOKEN: " + packageTokenRef + "\n        run: bash .github/scripts/package-repos.sh \"$GITHUB_REF_NAME\" dist\n"
+	packagePushStep  = "      - name: Open the cask and manifest pull request\n        env:\n          PACKAGE_REPOS_TOKEN: " + packageTokenRef + "\n        run: bash .github/scripts/package-repos.sh \"$GITHUB_REF_NAME\" dist\n"
 	packageVerifyRun = "--bundle dist/checksums.txt.sigstore.json dist/checksums.txt\n"
 	// The same signer the release job verifies: this workflow at this tag.
 	packageIdentity = "            --certificate-identity \"https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@${GITHUB_REF}\" \\\n            --certificate-oidc-issuer https://token.actions.githubusercontent.com \\\n            " + packageVerifyRun
@@ -20,8 +20,8 @@ const (
 
 var jobHeader = regexp.MustCompile(`\n  [a-z][a-z0-9-]*:\n`)
 
-// Protection (#344, ADR 0033, v0.5 release review R1, A2): the token that
-// writes the Homebrew tap and the Scoop bucket lives only in the `release`
+// Protection (#344, ADR 0033, ADR 0040, v0.5 release review R1, A2): the
+// token that opens the cask and manifest pull request lives only in the `release`
 // environment and reaches only the push step of its own job, on a runner
 // that never ran goreleaser, after that job re-verified checksums.txt.
 // goreleaser never gets it and never uploads the cask or the manifest.
@@ -47,7 +47,7 @@ func TestPackageReposTokenOnlyInPushStep(t *testing.T) {
 	tests := []struct{ name, file, old, repl, want string }{
 		{"token in the release job", "release.yml", "      - uses: actions/upload-artifact@", "      - name: x\n        env:\n          T: " + packageTokenRef + "\n      - uses: actions/upload-artifact@", "exactly once"},
 		{"token on the verify step", "release.yml", "          GH_TOKEN: ${{ github.token }}\n        run: |\n          gh release download", "          GH_TOKEN: " + packageTokenRef + "\n        run: |\n          gh release download", "exactly once"},
-		{"push step outside its job", "release.yml", "      - name: Update the Homebrew tap and Scoop bucket\n", "  other:\n    steps:\n      - name: Update the Homebrew tap and Scoop bucket\n", "package-repos job has no push step"},
+		{"push step outside its job", "release.yml", "      - name: Open the cask and manifest pull request\n", "  other:\n    steps:\n      - name: Open the cask and manifest pull request\n", "package-repos job has no push step"},
 		{"all secrets elsewhere", "release.yml", "GITHUB_TOKEN: ${{ github.token }}", "GITHUB_TOKEN: ${{ toJSON(secrets) }}", "toJSON(secrets"},
 		{"indexed secret elsewhere", "release.yml", "GITHUB_TOKEN: ${{ github.token }}", "GITHUB_TOKEN: ${{ secrets['PACKAGE_REPOS_TOKEN'] }}", "secrets["},
 		{"push job without the environment", "release.yml", "    needs: release\n    if: github.event_name == 'push'\n    runs-on: ubuntu-latest\n    environment: release\n", "    needs: release\n    if: github.event_name == 'push'\n    runs-on: ubuntu-latest\n", "release environment"},
@@ -61,7 +61,7 @@ func TestPackageReposTokenOnlyInPushStep(t *testing.T) {
 		{"identity regexp added", "release.yml", packageVerifyRun, "--certificate-identity-regexp x " + packageVerifyRun, "exact release identity"},
 		{"other issuer", "release.yml", packageIdentity, strings.Replace(packageIdentity, "token.actions.githubusercontent.com", "issuer.invalid", 1), "exact release identity"},
 		{"goreleaser uploads the cask", ".goreleaser.yaml", "    skip_upload: true\n", "    skip_upload: false\n", "skip_upload"},
-		{"goreleaser holds a token", ".goreleaser.yaml", "      name: scoop-bucket\n", "      name: scoop-bucket\n      token: x\n", "skip_upload"},
+		{"goreleaser holds a token", ".goreleaser.yaml", "    license: Apache-2.0\n", "    license: Apache-2.0\n    token: x\n", "skip_upload"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

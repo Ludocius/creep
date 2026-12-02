@@ -15,25 +15,42 @@ import (
 
 const (
 	script    = "../../../.github/scripts/package-repos.sh"
-	downloads = "https://github.com/sneakercreepers/creep/releases/download/"
+	downloads = "https://github.com/Ludocius/creep/releases/download/"
 	caskPath  = "homebrew/Casks/creep.rb"
 	scoopPath = "scoop/creep.json"
 )
 
-// fakeGH logs every call and answers like the GitHub contents API: a file
-// named by FAKE_TAP or FAKE_BUCKET exists, any other path is a 404. Like
-// the real gh (v0.5.0 release run), a 404 prints the error body on stdout,
-// even with --jq, and exits 1.
+// fakeHead is the commit the fake reports for main.
+const fakeHead = "0123456789abcdef0123456789abcdef01234567"
+
+// fakeGH logs every call and answers like the GitHub API. Contents: main
+// holds Casks/creep.rb when FAKE_TAP names a file and bucket/creep.json when
+// FAKE_BUCKET does; any other path is a 404 that, like the real gh (v0.5.0
+// release run), prints the error body on stdout and exits 1. Creating the
+// branch fails when FAKE_BRANCH_TAKEN is set. The GraphQL request body is
+// appended to $GH_LOG.commit.
 const fakeGH = `#!/usr/bin/env bash
 echo "$*" >> "$GH_LOG"
-case "$*" in *"-X PUT"*) echo https://github.invalid/commit; exit 0 ;; esac
-case "$*" in *homebrew-tap*) f="${FAKE_TAP:-}" ;; *) f="${FAKE_BUCKET:-}" ;; esac
+case "$*" in
+*"api graphql "*)
+  while [ "$1" != --input ]; do shift; done
+  cat "$2" >> "$GH_LOG.commit"
+  echo oid; exit 0 ;;
+*"git/ref/heads/main"*) echo ` + fakeHead + `; exit 0 ;;
+*"-X POST repos/Ludocius/creep/git/refs "*)
+  if [ -n "${FAKE_BRANCH_TAKEN:-}" ]; then echo '{"message":"Reference already exists"}'; exit 1; fi
+  exit 0 ;;
+*"-X POST repos/Ludocius/creep/pulls "*) echo https://github.invalid/pull/1; exit 0 ;;
+*"repos/Ludocius/creep/contents/Casks/creep.rb?ref=main"*) f="${FAKE_TAP:-}" ;;
+*"repos/Ludocius/creep/contents/bucket/creep.json?ref=main"*) f="${FAKE_BUCKET:-}" ;;
+*) echo "unexpected call: $*" >&2; exit 2 ;;
+esac
 if [ -z "$f" ]; then
   echo '{"message":"Not Found","status":"404"}'
   echo "gh: Not Found (HTTP 404)" >&2
   exit 1
 fi
-case "$*" in *"--jq .sha"*) echo "sha-$(basename "$f")" ;; *) cat "$f" ;; esac
+cat "$f"
 `
 
 var archives = []string{"darwin_amd64.tar.gz", "darwin_arm64.tar.gz", "linux_amd64.tar.gz", "linux_arm64.tar.gz", "windows_amd64.zip", "windows_arm64.zip"}
@@ -107,9 +124,10 @@ func remote(t *testing.T, dist, tag, path string) string {
 }
 
 type run struct {
-	code  int
-	out   string
-	calls string
+	code   int
+	out    string
+	calls  string
+	commit string // the GraphQL createCommitOnBranch request, if any
 }
 
 // runScript runs package-repos.sh under bash with the fake gh first on PATH.
@@ -147,6 +165,9 @@ func runScript(t *testing.T, env map[string]string, args ...string) run {
 	}
 	if data, err := os.ReadFile(log); err == nil { //nolint:gosec // G304: the fake's own log
 		r.calls = string(data)
+	}
+	if data, err := os.ReadFile(log + ".commit"); err == nil { //nolint:gosec // G304: the fake's own log
+		r.commit = string(data)
 	}
 	return r
 }

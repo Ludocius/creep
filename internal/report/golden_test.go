@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/state"
+	"github.com/Ludocius/creep/internal/state"
 )
 
 var update = flag.Bool("update", false, "rewrite golden files in testdata/golden")

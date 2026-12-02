@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/repofile"
+	"github.com/Ludocius/creep/internal/repofile"
 )
 
 // osvDB lays out a local osv-scanner database under dir, as

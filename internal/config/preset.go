@@ -3,7 +3,7 @@ package config
 import (
 	"fmt"
 
-	"github.com/sneakercreepers/creep/internal/presets"
+	"github.com/Ludocius/creep/internal/presets"
 )
 
 // checkPreset accepts no preset or the name of an embedded one. Presets

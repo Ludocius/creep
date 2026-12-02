@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/gitindex/gitindextest"
+	"github.com/Ludocius/creep/internal/gitindex/gitindextest"
 )
 
 // TestParse: every index version and hash git writes is read whole;

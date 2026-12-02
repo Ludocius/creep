@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/sandbox"
+	"github.com/Ludocius/creep/internal/sandbox"
 )
 
 // Runner is what Run needs of the sandbox: the runner container that

@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/repofile"
+	"github.com/Ludocius/creep/internal/repofile"
 )
 
 // TestRunRefusesJunctionIntoRepo covers PR #218 tester finding 1: a

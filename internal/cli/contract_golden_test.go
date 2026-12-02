@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/exitcode"
 )
 
 // The CLI contract (#135, architecture §4): `creep --help` and every flag's

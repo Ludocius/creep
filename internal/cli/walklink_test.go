@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/report"
+	"github.com/Ludocius/creep/internal/report"
 )
 
 // Past the scan deadline no link is read (#260, #214 tester M2): every link

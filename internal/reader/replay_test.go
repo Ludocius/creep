@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/gateway/gatewaytest"
-	"github.com/sneakercreepers/creep/internal/state"
+	"github.com/Ludocius/creep/internal/gateway/gatewaytest"
+	"github.com/Ludocius/creep/internal/state"
 )
 
 var update = flag.Bool("update", false, "rewrite the replay fixtures in testdata/replay from the synthesized model")

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/sandbox"
+	"github.com/Ludocius/creep/internal/sandbox"
 )
 
 // creep's payloads. They prove a flaw and nothing more: a delay, an empty

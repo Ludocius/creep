@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/repofile"
+	"github.com/Ludocius/creep/internal/repofile"
 )
 
 // TestTimeoutKillsProcessTree: a helper the scanner started dies with it

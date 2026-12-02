@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/sneakercreepers/creep/internal/config"
-	"github.com/sneakercreepers/creep/internal/report"
-	"github.com/sneakercreepers/creep/internal/verify"
+	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/report"
+	"github.com/Ludocius/creep/internal/verify"
 )
 
 // runGate is the gate that judges one scan (#28, ADR 0021): the mode, how

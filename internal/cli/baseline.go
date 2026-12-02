@@ -10,9 +10,9 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/baseline"
-	"github.com/sneakercreepers/creep/internal/reader"
-	"github.com/sneakercreepers/creep/internal/report"
+	"github.com/Ludocius/creep/internal/baseline"
+	"github.com/Ludocius/creep/internal/reader"
+	"github.com/Ludocius/creep/internal/report"
 )
 
 // defaultBaselineFile is where `creep accept` writes when --baseline is not

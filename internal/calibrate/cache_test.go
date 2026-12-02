@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/models"
-	"github.com/sneakercreepers/creep/internal/state"
+	"github.com/Ludocius/creep/internal/models"
+	"github.com/Ludocius/creep/internal/state"
 )
 
 const cacheSeed = 1

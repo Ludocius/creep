@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/gitindex/gitindextest"
+	"github.com/Ludocius/creep/internal/gitindex/gitindextest"
 )
 
 // TestVendorProofsIgnoreFileBounds (v0.6 release pentest): an ignore file

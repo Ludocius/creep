@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-11-13
 - **Deciders:** @Ludocius
+- **Superseded by:** [ADR 0040](0040-personal-project-move.md) (Proposed), for the module path decision only: the module moves to `github.com/Ludocius/creep`. The layers, contracts and maintainability decisions stand.
 
 ## Context
 

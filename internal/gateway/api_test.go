@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-const gatewayPath = "github.com/sneakercreepers/creep/internal/gateway"
+const gatewayPath = "github.com/Ludocius/creep/internal/gateway"
 
 // leakTypes let their holder send bytes without EgressLog.Send, so without
 // consent or egress.log, or choose where a dial goes or which certificate

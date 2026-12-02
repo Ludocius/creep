@@ -7,7 +7,7 @@ import (
 	"maps"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/gateway"
 )
 
 // Evaluate sends the tier's system prompt, Slice.Text as the user turn and

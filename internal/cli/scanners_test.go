@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/calibrate"
-	"github.com/sneakercreepers/creep/internal/exitcode"
-	"github.com/sneakercreepers/creep/internal/repofile"
-	"github.com/sneakercreepers/creep/internal/report"
+	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/repofile"
+	"github.com/Ludocius/creep/internal/report"
 )
 
 const allScanners = "scanners:\n  enabled: [gitleaks, osv-scanner, semgrep]\n"

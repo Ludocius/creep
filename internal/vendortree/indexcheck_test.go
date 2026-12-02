@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/gitindex"
+	"github.com/Ludocius/creep/internal/gitindex"
 )
 
 // TestIndexMatchesTree (#380): an index is trusted only when it agrees

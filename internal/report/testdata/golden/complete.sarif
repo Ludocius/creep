@@ -7,7 +7,7 @@
         "driver": {
           "name": "creep",
           "version": "v0.0.0-test",
-          "informationUri": "https://github.com/sneakercreepers/creep",
+          "informationUri": "https://github.com/Ludocius/creep",
           "rules": [
             {
               "id": "command_injection",

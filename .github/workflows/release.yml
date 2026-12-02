@@ -18,8 +18,8 @@ on:
 
 permissions: {}
 
-# Every tag shares one group, so two releases never push the tap and the
-# bucket at once; the push script also refuses to move them to an older version.
+# Every tag shares one group, so two releases never open manifest pull
+# requests at once; the script also refuses to move them to an older version.
 concurrency:
   group: ${{ github.event_name == 'push' && 'release' || format('release-{0}', github.ref) }}
   cancel-in-progress: false
@@ -173,14 +173,18 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # The tap and bucket token (contents write on those two repositories only,
-  # ADR 0033) is used on a fresh runner that never ran goreleaser, syft or the
-  # Go toolchain, so nothing they wrote to $GITHUB_ENV or $GITHUB_PATH can
-  # reach it. It runs after the release is public, re-checks checksums.txt's
-  # signature from the published release and only then gives the token to
-  # the push script, which checks every pin first. Without the token the
-  # script logs a warning and the release still succeeds. A failed push is
-  # finished by re-running this job.
+  # The package token (the maintainer's fine-grained token, contents and pull
+  # requests write on this repository only, ADR 0040) is used on a fresh
+  # runner that never ran goreleaser, syft or the Go toolchain, so nothing
+  # they wrote to $GITHUB_ENV or $GITHUB_PATH can reach it. It runs after the
+  # release is public, re-checks checksums.txt's signature from the published
+  # release and only then gives the token to the script, which checks every
+  # pin first and opens a pull request moving Casks/creep.rb and
+  # bucket/creep.json to this release; the install check runs on that pull
+  # request and the maintainer merges it. GITHUB_TOKEN cannot open it: its
+  # pull requests trigger no workflow, so the required checks never run.
+  # Without the token the script logs a warning and the release still
+  # succeeds. A failed run is finished by re-running this job.
   package-repos:
     needs: release
     if: github.event_name == 'push'
@@ -209,19 +213,7 @@ jobs:
             --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@${GITHUB_REF}" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             --bundle dist/checksums.txt.sigstore.json dist/checksums.txt
-      - name: Update the Homebrew tap and Scoop bucket
+      - name: Open the cask and manifest pull request
         env:
           PACKAGE_REPOS_TOKEN: ${{ secrets.PACKAGE_REPOS_TOKEN }}
         run: bash .github/scripts/package-repos.sh "$GITHUB_REF_NAME" dist
-
-  # Installs the release just pushed from the tap and the bucket on macOS
-  # (arm64, Intel) and Windows (#357). Read-only and secret-free: a failure
-  # shows on this run but unpublishes nothing; recovery is in ADR 0033.
-  package-check:
-    needs: package-repos
-    if: github.event_name == 'push'
-    permissions:
-      contents: read
-    uses: ./.github/workflows/package-check.yml # zizmor: ignore[self-repository] actionlint v1.7.12 refuses $/, and ./ is this commit's own workflow
-    with:
-      tag: ${{ github.ref_name }}

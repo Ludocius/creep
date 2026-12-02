@@ -10,9 +10,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/sneakercreepers/creep/internal/models"
-	"github.com/sneakercreepers/creep/internal/redact"
-	"github.com/sneakercreepers/creep/internal/repofile"
+	"github.com/Ludocius/creep/internal/models"
+	"github.com/Ludocius/creep/internal/redact"
+	"github.com/Ludocius/creep/internal/repofile"
 )
 
 // purpose labels discovery calls in egress.log.
