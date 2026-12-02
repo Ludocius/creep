@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/config"
-	"github.com/sneakercreepers/creep/internal/exitcode"
-	"github.com/sneakercreepers/creep/internal/sandbox"
-	"github.com/sneakercreepers/creep/internal/state"
+	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/sandbox"
+	"github.com/Ludocius/creep/internal/state"
 )
 
 // orderKey is a valid cache key named by one hex digit.

@@ -17,11 +17,11 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/sneakercreepers/creep/internal/gateway"
-	"github.com/sneakercreepers/creep/internal/reader"
+	"github.com/Ludocius/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/reader"
 )
 
-const modulePrefix = "github.com/sneakercreepers/creep/"
+const modulePrefix = "github.com/Ludocius/creep/"
 
 // recipeElems lists the only structs a slice reachable from Outcome may
 // hold: a reader.Signal's evidence ranges.

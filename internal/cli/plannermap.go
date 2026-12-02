@@ -4,10 +4,10 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/sneakercreepers/creep/internal/calibrate"
-	"github.com/sneakercreepers/creep/internal/discover"
-	"github.com/sneakercreepers/creep/internal/planner"
-	"github.com/sneakercreepers/creep/internal/reader"
+	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/discover"
+	"github.com/Ludocius/creep/internal/planner"
+	"github.com/Ludocius/creep/internal/reader"
 )
 
 // The planner may not import discover, calibrate or reader (invariant 3 and

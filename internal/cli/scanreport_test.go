@@ -8,11 +8,11 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/exitcode"
-	"github.com/sneakercreepers/creep/internal/gateway"
-	"github.com/sneakercreepers/creep/internal/reader"
-	"github.com/sneakercreepers/creep/internal/report"
-	"github.com/sneakercreepers/creep/internal/state"
+	"github.com/Ludocius/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/reader"
+	"github.com/Ludocius/creep/internal/report"
+	"github.com/Ludocius/creep/internal/state"
 )
 
 // declaredSkipReasons reads every SkipReason constant from the gateway

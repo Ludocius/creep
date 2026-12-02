@@ -1,41 +1,136 @@
 name: Package check
 
-# Installs a published release from the Homebrew tap and the Scoop bucket on
-# the platforms they serve (#357, ADR 0033): the cask's macOS-only quarantine
-# postflight runs nowhere else. The release workflow calls it after
-# package-repos; a maintainer can dispatch it with the latest release's tag
-# (the tap and bucket hold only the latest, so an older tag fails the version
-# check by design). It holds no secret and only reads, so a failure shows on the run and
-# unpublishes nothing; recovery is in ADR 0033.
+# Checks this repository's own Homebrew cask (Casks/creep.rb) and Scoop
+# manifest (bucket/creep.json) at the checked-out commit (#357, ADR 0033,
+# ADR 0040): every URL and sha256 must be an archive of the pinned release in
+# that release's cosign-verified checksums.txt, and creep must install from
+# them on the platforms they serve (the cask's macOS-only quarantine
+# postflight runs nowhere else). The package-check job is a required check:
+# on a pull request that touches neither file nor this workflow the other
+# jobs skip and it passes, like the docs-only pattern in ci.yml, so only a
+# manifest change pays for the installs. A maintainer can dispatch it to
+# check what main serves. Plain pull_request, never its _target variant: it
+# holds no secret and only reads, so a failure shows on the run and
+# publishes nothing.
 on:
-  workflow_call:
-    inputs:
-      tag:
-        description: Release tag to install, such as v0.5.1
-        required: true
-        type: string
+  pull_request:
   workflow_dispatch:
-    inputs:
-      tag:
-        description: Latest release tag (the one the tap and bucket hold), such as v0.5.1
-        required: true
-        type: string
 
 permissions: {}
 
 jobs:
-  tag:
+  changed:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
+    outputs:
+      manifests: ${{ steps.diff.outputs.manifests }}
     steps:
-      - name: Validate the tag
-        env:
-          TAG: ${{ inputs.tag }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      # A pull request checks out its merge commit, whose first parent is the
+      # base; a dispatch checks everything.
+      - name: Does the change touch the cask, the manifest or this check
+        id: diff
         run: |
+          manifests=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
+            ! git diff --name-only HEAD^1 HEAD | grep -Eqx 'Casks/creep\.rb|bucket/creep\.json|\.github/workflows/package-check\.yml|\.github/scripts/package-repos\.sh'; then
+            manifests=false
+          fi
+          echo "manifests=$manifests" >> "$GITHUB_OUTPUT"
+
+  tag:
+    needs: changed
+    if: needs.changed.outputs.manifests == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read and validate the version both files pin
+        id: version
+        run: |
+          cask="$(sed -nE 's/^  version "([^"]*)"$/\1/p' Casks/creep.rb | head -n 1)"
+          scoop="$(sed -nE 's/^    "version": "([^"]*)",$/\1/p' bucket/creep.json | head -n 1)"
+          TAG="v$cask"
           if ! printf '%s' "$TAG" | grep -Eqx 'v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}'; then
             echo "::error::tag must look like v1.2.3"
+            exit 1
+          fi
+          if [ "$scoop" != "$cask" ]; then
+            echo "::error::the cask pins $cask and the Scoop manifest pins $scoop"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+  # Binds the committed files to the signed release, so a manifest pull
+  # request, whoever opened it, cannot point users at other bytes or hosts.
+  pins:
+    needs: tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ needs.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.4
+      # The pin check runs the base branch's package script, never this pull
+      # request's, so a pull request cannot weaken the check and move the
+      # URLs together (the same reason ci.yml takes its classifier from main).
+      # Bootstrap (ADR 0040): until main holds the in-repo script, recognised
+      # by its repo=Ludocius/creep line, the pull request's copy runs, with a
+      # warning on the run.
+      - name: Take the package script from the base branch
+        run: |
+          base=HEAD
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            base=HEAD^1
+          fi
+          script="$RUNNER_TEMP/package-repos.sh"
+          git show "$base:.github/scripts/package-repos.sh" > "$script" || true
+          if ! grep -qx 'repo=Ludocius/creep' "$script"; then
+            echo "::warning::the base branch has no in-repo package script yet (ADR 0040 bootstrap); this pull request's copy checks the pins"
+            script=.github/scripts/package-repos.sh
+          fi
+          echo "PACKAGE_SCRIPT=$script" >> "$GITHUB_ENV"
+      # Exactly the tags signed while the repository belonged to the
+      # sneakercreepers organization (ADR 0040, as in action/install.sh): a
+      # list, not a version comparison, so a new tag can never claim it.
+      - name: Verify checksums.txt of the release and every pin against it
+        run: |
+          owner=Ludocius
+          case "$TAG" in v0.1.0 | v0.2.0 | v0.3.0 | v0.4.0 | v0.5.0 | v0.5.1 | v0.6.0) owner=sneakercreepers ;; esac
+          base="https://github.com/Ludocius/creep/releases/download/$TAG"
+          mkdir -p dist/homebrew/Casks dist/scoop
+          curl -fsSL --proto '=https' -o dist/checksums.txt "$base/checksums.txt"
+          curl -fsSL --proto '=https' -o dist/checksums.txt.sigstore.json "$base/checksums.txt.sigstore.json"
+          if ! cosign verify-blob \
+            --certificate-identity "https://github.com/$owner/creep/.github/workflows/release.yml@refs/tags/$TAG" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --bundle dist/checksums.txt.sigstore.json dist/checksums.txt; then
+            echo "::error::checksums.txt of $TAG is not signed by the release workflow"
+            exit 1
+          fi
+          cp Casks/creep.rb dist/homebrew/Casks/creep.rb
+          cp bucket/creep.json dist/scoop/creep.json
+          if ! bash "$PACKAGE_SCRIPT" --check-pins "$TAG" "${TAG#v}" dist; then
+            echo "::error::the cask or the manifest pins something that is not an archive of $TAG"
             exit 1
           fi
 
@@ -52,22 +147,31 @@ jobs:
     permissions:
       contents: read
     env:
-      TAG: ${{ inputs.tag }}
+      TAG: ${{ needs.tag.outputs.tag }}
       HOMEBREW_NO_ANALYTICS: "1"
+      HOMEBREW_NO_AUTO_UPDATE: "1"
       HOMEBREW_NO_INSTALL_CLEANUP: "1"
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # Users' brew updates itself before an install; a runner image's brew
       # can be too old for the cask DSL goreleaser renders (zap :not_required).
       - name: Update Homebrew
         run: |
           brew update
           brew --version
-      - name: Install the cask from the tap
-        run: brew install --cask sneakercreepers/tap/creep
+      # The same tap users add, but cloned from this checkout, so the cask
+      # under test is this commit's.
+      - name: Install the cask from this repository
+        run: |
+          git switch -q -c package-check
+          brew tap ludocius/creep "$GITHUB_WORKSPACE"
+          brew install --cask ludocius/creep/creep
       # Without a quarantined download the binary check below proves nothing.
       - name: Check the download was quarantined
         run: |
-          archive="$(brew --cache --cask sneakercreepers/tap/creep)"
+          archive="$(brew --cache --cask ludocius/creep/creep)"
           xattr -l "$archive"
           if ! xattr -p com.apple.quarantine "$archive" >/dev/null 2>&1; then
             echo "::error::$archive has no com.apple.quarantine, so the postflight goes untested"
@@ -101,11 +205,14 @@ jobs:
     permissions:
       contents: read
     env:
-      TAG: ${{ inputs.tag }}
+      TAG: ${{ needs.tag.outputs.tag }}
       # Scoop core v0.6.0, fetched by commit so the code that runs is fixed;
       # Scoop's web installer is unpinned and would pull Scoop's moving master.
       SCOOP_COMMIT: e6aa3b366bdee8ed138c1e0f7b85192ebdd35d0f
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # The hosted runner's only account is an administrator, so Scoop runs as
       # one; the job holds no secret or write token and nothing outlives it.
       - name: Install Scoop core at a pinned commit
@@ -124,14 +231,19 @@ jobs:
           # would have created.
           New-Item -ItemType Directory -Force "$env:USERPROFILE\scoop\shims", "$env:USERPROFILE\scoop\buckets" | Out-Null
           Add-Content -Path $env:GITHUB_PATH -Value "$env:USERPROFILE\scoop\shims"
-      - name: Install creep from the bucket
+      # The same bucket users add (Scoop reads its bucket/ folder), but cloned
+      # from this checkout, so the manifest under test is this commit's.
+      # Scoop accepts only a URL (provider:/user/repo), not a Windows path.
+      - name: Install creep from this repository
         shell: pwsh
         run: |
           $scoop = "$env:USERPROFILE\scoop\apps\scoop\current\bin\scoop.ps1"
-          & $scoop bucket add sneakercreepers https://github.com/sneakercreepers/scoop-bucket
+          git switch -q -c package-check
+          $bucket = 'file:///' + $env:GITHUB_WORKSPACE.Replace('\', '/')
+          & $scoop bucket add creep $bucket
           if ($LASTEXITCODE -ne 0) { exit 1 }
           # -u: never self-update Scoop core away from the pinned commit.
-          & $scoop install -u sneakercreepers/creep
+          & $scoop install -u creep/creep
           if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: Check the version
         shell: pwsh
@@ -142,3 +254,29 @@ jobs:
             Write-Output "::error::creep version printed '$got', want 'creep $env:TAG'"
             exit 1
           }
+
+  # The required check. Skipped jobs (no manifest change) pass; a failed or
+  # cancelled one, or a dispatch whose jobs did not all succeed, fails it.
+  package-check:
+    needs: [changed, tag, pins, homebrew, scoop]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      MANIFESTS: ${{ needs.changed.outputs.manifests }}
+      RESULTS: ${{ join(needs.*.result, ' ') }}
+    steps:
+      - name: Every package job passed, or none had to run
+        run: |
+          echo "manifests changed: $MANIFESTS; results: $RESULTS"
+          for result in $RESULTS; do
+            case "$MANIFESTS:$result" in
+              true:success | false:success | false:skipped) ;;
+              *)
+                echo "::error::a package job ended $result"
+                exit 1
+                ;;
+            esac
+          done

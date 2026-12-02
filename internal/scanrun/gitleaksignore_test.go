@@ -10,7 +10,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/repofile"
+	"github.com/Ludocius/creep/internal/repofile"
 )
 
 // TestRunLeavesOutRepoGitleaksIgnore (#226): the scanned repository is

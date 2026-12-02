@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/sneakercreepers/creep/internal/reader"
+	"github.com/Ludocius/creep/internal/reader"
 )
 
 // HintFor returns the hint of the first recipe, in the order given (the

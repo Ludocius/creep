@@ -6,9 +6,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/config"
-	"github.com/sneakercreepers/creep/internal/gateway"
-	"github.com/sneakercreepers/creep/internal/models"
+	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/models"
 )
 
 // newModelCommand opens the configured model CLI. model.run and model.env

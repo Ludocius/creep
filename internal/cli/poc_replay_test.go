@@ -12,12 +12,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/gateway"
-	"github.com/sneakercreepers/creep/internal/models"
-	"github.com/sneakercreepers/creep/internal/reader"
-	"github.com/sneakercreepers/creep/internal/redact"
-	"github.com/sneakercreepers/creep/internal/state"
-	"github.com/sneakercreepers/creep/internal/verify"
+	"github.com/Ludocius/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/models"
+	"github.com/Ludocius/creep/internal/reader"
+	"github.com/Ludocius/creep/internal/redact"
+	"github.com/Ludocius/creep/internal/state"
+	"github.com/Ludocius/creep/internal/verify"
 )
 
 // pocFixtureSecret signs the committed PoC fixtures. It is a fixed,

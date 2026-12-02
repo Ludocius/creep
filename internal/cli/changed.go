@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/sneakercreepers/creep/internal/gitindex"
-	"github.com/sneakercreepers/creep/internal/report"
+	"github.com/Ludocius/creep/internal/gitindex"
+	"github.com/Ludocius/creep/internal/report"
 )
 
 // maxChangedBytes caps the --changed list: about 160,000 paths of 100

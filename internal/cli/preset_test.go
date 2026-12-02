@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/config"
-	"github.com/sneakercreepers/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/exitcode"
 )
 
 // presetDoctor installs this test binary as a fake `program` on PATH, writes

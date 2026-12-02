@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/gitindex/gitindextest"
-	"github.com/sneakercreepers/creep/internal/report"
-	"github.com/sneakercreepers/creep/internal/vendortree"
+	"github.com/Ludocius/creep/internal/gitindex/gitindextest"
+	"github.com/Ludocius/creep/internal/report"
+	"github.com/Ludocius/creep/internal/vendortree"
 )
 
 // TestWalkPastIgnoreCapReadsEverything (v0.6 architecture review): a

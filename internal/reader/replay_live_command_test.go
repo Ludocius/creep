@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/gateway/gatewaytest"
-	"github.com/sneakercreepers/creep/internal/models"
+	"github.com/Ludocius/creep/internal/gateway/gatewaytest"
+	"github.com/Ludocius/creep/internal/models"
 )
 
 // clientMaker builds the reader's model client around a send function.

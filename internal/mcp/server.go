@@ -7,7 +7,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/sneakercreepers/creep/internal/report"
+	"github.com/Ludocius/creep/internal/report"
 )
 
 // maxMessageBytes caps one inbound JSON-RPC message. The largest valid

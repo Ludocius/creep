@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/gateway"
 )
 
 // Each structured mode puts the schema or grammar where the API expects it,

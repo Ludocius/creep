@@ -5,8 +5,8 @@ import (
 	"regexp"
 	"slices"
 
-	"github.com/sneakercreepers/creep/internal/buildinfo"
-	"github.com/sneakercreepers/creep/internal/state"
+	"github.com/Ludocius/creep/internal/buildinfo"
+	"github.com/Ludocius/creep/internal/state"
 )
 
 // SchemaVersion is the JSON report contract version. Removing or retyping a

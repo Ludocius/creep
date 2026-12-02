@@ -11,15 +11,15 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/calibrate"
-	"github.com/sneakercreepers/creep/internal/config"
-	"github.com/sneakercreepers/creep/internal/gateway"
-	"github.com/sneakercreepers/creep/internal/models"
-	"github.com/sneakercreepers/creep/internal/planner"
-	"github.com/sneakercreepers/creep/internal/reader"
-	"github.com/sneakercreepers/creep/internal/sandbox"
-	"github.com/sneakercreepers/creep/internal/scanrun"
-	"github.com/sneakercreepers/creep/internal/state"
+	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/models"
+	"github.com/Ludocius/creep/internal/planner"
+	"github.com/Ludocius/creep/internal/reader"
+	"github.com/Ludocius/creep/internal/sandbox"
+	"github.com/Ludocius/creep/internal/scanrun"
+	"github.com/Ludocius/creep/internal/state"
 )
 
 // scanDeps are the parts of a scan that reach outside the process: the

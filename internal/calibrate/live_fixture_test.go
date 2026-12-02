@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/gateway"
-	"github.com/sneakercreepers/creep/internal/gateway/gatewaytest"
+	"github.com/Ludocius/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/gateway/gatewaytest"
 )
 
 // liveFixture is a live calibration of seed 1 by the pinned Ollama model

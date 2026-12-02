@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/config"
-	"github.com/sneakercreepers/creep/internal/sandbox"
+	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/sandbox"
 )
 
 // sandboxDeps finds the container runtime, builds the app and removes

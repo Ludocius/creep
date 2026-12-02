@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/sneakercreepers/creep/internal/recipe"
+	"github.com/Ludocius/creep/internal/recipe"
 )
 
 // cloneRecipes is the directory of a source's clone recipes are installed

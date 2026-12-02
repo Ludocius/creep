@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/gitindex/gitindextest"
+	"github.com/Ludocius/creep/internal/gitindex/gitindextest"
 )
 
 // TestVendorProofs (#366): a file is vendor only when the repository's own

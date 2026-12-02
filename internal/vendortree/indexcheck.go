@@ -6,7 +6,7 @@ import (
 	"io/fs"
 	"runtime"
 
-	"github.com/sneakercreepers/creep/internal/gitindex"
+	"github.com/Ludocius/creep/internal/gitindex"
 )
 
 // The modes git writes into an index entry.

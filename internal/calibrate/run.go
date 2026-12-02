@@ -10,9 +10,9 @@ import (
 	"math/rand/v2"
 	"strings"
 
-	"github.com/sneakercreepers/creep/internal/gateway"
-	"github.com/sneakercreepers/creep/internal/models"
-	"github.com/sneakercreepers/creep/internal/redact"
+	"github.com/Ludocius/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/models"
+	"github.com/Ludocius/creep/internal/redact"
 )
 
 // PromptVersion names the prompts in prompts/ and the scoring rules. A

@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/sneakercreepers/creep/internal/models"
+	"github.com/Ludocius/creep/internal/models"
 )
 
 // probePurpose labels the doctor's discovery probe in egress.log.

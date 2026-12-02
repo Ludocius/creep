@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/calibrate"
-	"github.com/sneakercreepers/creep/internal/config"
-	"github.com/sneakercreepers/creep/internal/exitcode"
-	"github.com/sneakercreepers/creep/internal/recipe"
-	"github.com/sneakercreepers/creep/internal/recipestore"
+	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/recipe"
+	"github.com/Ludocius/creep/internal/recipestore"
 )
 
 const (

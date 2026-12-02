@@ -7,7 +7,7 @@ import (
 	"path"
 	"path/filepath"
 
-	"github.com/sneakercreepers/creep/internal/recipe"
+	"github.com/Ludocius/creep/internal/recipe"
 )
 
 // Install writes the files under <owner>/<repo>/<commit>/ in the store,

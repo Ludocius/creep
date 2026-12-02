@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/models"
+	"github.com/Ludocius/creep/internal/models"
 )
 
 // Acceptance (#362): every calibration schema lists its properties in the

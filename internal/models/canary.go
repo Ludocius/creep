@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/sneakercreepers/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/gateway"
 )
 
 // canaryPurpose is the egress.log purpose of a trap call.

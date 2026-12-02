@@ -1,4 +1,4 @@
-module github.com/sneakercreepers/creep
+module github.com/Ludocius/creep
 
 go 1.25.0
 

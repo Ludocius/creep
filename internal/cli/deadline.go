@@ -7,9 +7,9 @@ import (
 	"io"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/calibrate"
-	"github.com/sneakercreepers/creep/internal/discover"
-	"github.com/sneakercreepers/creep/internal/report"
+	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/discover"
+	"github.com/Ludocius/creep/internal/report"
 )
 
 // errScanDeadline is the run context's cause once budget.max_seconds has

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/sandbox"
+	"github.com/Ludocius/creep/internal/sandbox"
 )
 
 const testImage = "sha256:" + "ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12"

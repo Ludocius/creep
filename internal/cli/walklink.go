@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/sneakercreepers/creep/internal/discover"
-	"github.com/sneakercreepers/creep/internal/report"
-	"github.com/sneakercreepers/creep/internal/vendortree"
+	"github.com/Ludocius/creep/internal/discover"
+	"github.com/Ludocius/creep/internal/report"
+	"github.com/Ludocius/creep/internal/vendortree"
 )
 
 // maxLinkSteps bounds the names of a link's target that are followed; a

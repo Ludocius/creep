@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/gateway"
-	"github.com/sneakercreepers/creep/internal/models"
+	"github.com/Ludocius/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/models"
 )
 
 // Scan phases, in pipeline order. --stats prints them by these IDs.

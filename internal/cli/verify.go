@@ -9,10 +9,10 @@ import (
 	"os/signal"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/config"
-	"github.com/sneakercreepers/creep/internal/report"
-	"github.com/sneakercreepers/creep/internal/sandbox"
-	"github.com/sneakercreepers/creep/internal/verify"
+	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/report"
+	"github.com/Ludocius/creep/internal/sandbox"
+	"github.com/Ludocius/creep/internal/verify"
 )
 
 // appSandbox is what a scan and creep reproduce use of a *sandbox.Sandbox:

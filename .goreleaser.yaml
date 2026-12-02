@@ -18,8 +18,8 @@ builds:
       - -trimpath
     ldflags:
       - -s -w -buildid=
-      - -X github.com/sneakercreepers/creep/internal/buildinfo.version={{ .Tag }}
-      - -X github.com/sneakercreepers/creep/internal/buildinfo.commit={{ .FullCommit }}
+      - -X github.com/Ludocius/creep/internal/buildinfo.version={{ .Tag }}
+      - -X github.com/Ludocius/creep/internal/buildinfo.commit={{ .FullCommit }}
     mod_timestamp: "{{ .CommitTimestamp }}"
 
 archives:
@@ -55,19 +55,20 @@ signs:
     signature: "${artifact}.sigstore.json"
     args: ["sign-blob", "--bundle=${signature}", "--yes", "${artifact}"]
 
-# Package managers (#344, ADR 0033). goreleaser only writes the cask and the
-# manifest into dist/; .github/scripts/package-repos.sh pushes them to the tap
-# and the bucket after the release is verified and public, so neither ever
-# names an asset that is a draft or failed verification. Each pins the sha256
+# Package managers (#344, ADR 0033, ADR 0040). goreleaser only writes the cask
+# and the manifest into dist/; .github/scripts/package-repos.sh opens a pull
+# request moving Casks/creep.rb and bucket/creep.json in this repository after
+# the release is verified and public, so neither ever names an asset that is
+# a draft or failed verification. Each pins the sha256
 # of its archive, the same bytes checksums.txt lists and cosign signed.
 homebrew_casks:
   - name: creep
     binaries: [creep]
     skip_upload: true
     repository:
-      owner: sneakercreepers
-      name: homebrew-tap
-    homepage: https://github.com/sneakercreepers/creep
+      owner: Ludocius
+      name: creep
+    homepage: https://github.com/Ludocius/creep
     description: Model-agnostic CLI that finds vulnerabilities in local source code
     # The binaries are not notarized by Apple, so Gatekeeper refuses a
     # quarantined download; brew has already checked the archive's sha256.
@@ -82,9 +83,9 @@ scoops:
   - name: creep
     skip_upload: true
     repository:
-      owner: sneakercreepers
-      name: scoop-bucket
-    homepage: https://github.com/sneakercreepers/creep
+      owner: Ludocius
+      name: creep
+    homepage: https://github.com/Ludocius/creep
     description: Model-agnostic CLI that finds vulnerabilities in local source code
     license: Apache-2.0
 
@@ -97,7 +98,7 @@ changelog:
 
 release:
   github:
-    owner: sneakercreepers
+    owner: Ludocius
     name: creep
   # The workflow publishes the draft only after it has verified the signature
   # and provenance, so a broken release never becomes public (releases are immutable).
@@ -111,17 +112,17 @@ release:
 
     ```sh
     cosign verify-blob \
-      --certificate-identity 'https://github.com/sneakercreepers/creep/.github/workflows/release.yml@refs/tags/{{ .Tag }}' \
+      --certificate-identity 'https://github.com/Ludocius/creep/.github/workflows/release.yml@refs/tags/{{ .Tag }}' \
       --certificate-oidc-issuer https://token.actions.githubusercontent.com \
       --bundle checksums.txt.sigstore.json checksums.txt
     sha256sum --check --ignore-missing checksums.txt   # macOS: shasum -a 256 --check --ignore-missing checksums.txt
     gh attestation verify creep_{{ .Version }}_linux_amd64.tar.gz \
-      --repo sneakercreepers/creep \
-      --signer-workflow sneakercreepers/creep/.github/workflows/release.yml
+      --repo Ludocius/creep \
+      --signer-workflow Ludocius/creep/.github/workflows/release.yml
     ```
 
     Each archive has an SPDX SBOM (`<archive>.sbom.json`).
 
     ## Supported versions
 
-    Before v1.0 only the latest minor release gets fixes. See [SECURITY.md](https://github.com/sneakercreepers/creep/blob/main/SECURITY.md#supported-versions).
+    Before v1.0 only the latest minor release gets fixes. See [SECURITY.md](https://github.com/Ludocius/creep/blob/main/SECURITY.md#supported-versions).

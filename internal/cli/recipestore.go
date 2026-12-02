@@ -3,8 +3,8 @@ package cli
 import (
 	"os"
 
-	"github.com/sneakercreepers/creep/internal/config"
-	"github.com/sneakercreepers/creep/internal/recipestore"
+	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/recipestore"
 )
 
 // recipeStore is the store directory as messages show it, under "~/".

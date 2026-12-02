@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/calibrate"
-	"github.com/sneakercreepers/creep/internal/exitcode"
-	"github.com/sneakercreepers/creep/internal/sandbox"
-	"github.com/sneakercreepers/creep/internal/scanrun"
+	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/sandbox"
+	"github.com/Ludocius/creep/internal/scanrun"
 )
 
 // mcpRepo is scanRepo with every directory a scan could write to outside

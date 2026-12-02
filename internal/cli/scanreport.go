@@ -1,8 +1,8 @@
 package cli
 
 import (
-	"github.com/sneakercreepers/creep/internal/gateway"
-	"github.com/sneakercreepers/creep/internal/report"
+	"github.com/Ludocius/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/report"
 )
 
 // notEvaluatedFrom converts the gateway's scan outcome into the report's

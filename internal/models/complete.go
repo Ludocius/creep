@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/sneakercreepers/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/gateway"
 )
 
 var (

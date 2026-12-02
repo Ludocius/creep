@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/calibrate"
-	"github.com/sneakercreepers/creep/internal/exitcode"
-	"github.com/sneakercreepers/creep/internal/gateway/gatewaytest"
-	"github.com/sneakercreepers/creep/internal/planner"
+	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/gateway/gatewaytest"
+	"github.com/Ludocius/creep/internal/planner"
 )
 
 // plantedApp returns a Flask app whose injectable route holds secrets on

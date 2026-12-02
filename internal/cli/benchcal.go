@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/bench"
-	"github.com/sneakercreepers/creep/internal/calibrate"
-	"github.com/sneakercreepers/creep/internal/config"
-	"github.com/sneakercreepers/creep/internal/models"
-	"github.com/sneakercreepers/creep/internal/redact"
+	"github.com/Ludocius/creep/internal/bench"
+	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/models"
+	"github.com/Ludocius/creep/internal/redact"
 )
 
 // errBenchReplayCalibration: the published fixture holds corpus replies

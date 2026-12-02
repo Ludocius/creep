@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/sneakercreepers/creep/internal/calibrate"
-	"github.com/sneakercreepers/creep/internal/report"
+	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/report"
 )
 
 // unfitCommands are the commands --allow-unfit-model changes. Any other

@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/vendortree"
+	"github.com/Ludocius/creep/internal/vendortree"
 )
 
 // The git files the walk's vendor proof reads, for tests that plant them.

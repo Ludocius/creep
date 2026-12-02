@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/sneakercreepers/creep/internal/bench"
-	"github.com/sneakercreepers/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/bench"
+	"github.com/Ludocius/creep/internal/gateway"
 )
 
 // oracleKinds is the discovery sink kind a correct model names for each

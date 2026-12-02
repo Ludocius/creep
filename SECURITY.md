@@ -5,7 +5,7 @@
 ## Reporting a vulnerability
 
 **Do not open a public issue.** Use GitHub's private reporting:
-[Report a vulnerability](https://github.com/sneakercreepers/creep/security/advisories/new)
+[Report a vulnerability](https://github.com/Ludocius/creep/security/advisories/new)
 
 Please include the version, the configuration (`creep config explain`, with secrets removed), steps to reproduce and the impact you expect.
 
@@ -46,18 +46,33 @@ The workflow runs these commands against its own output and publishes the releas
 
 ```sh
 cosign verify-blob \
+  --certificate-identity 'https://github.com/Ludocius/creep/.github/workflows/release.yml@refs/tags/vX.Y.Z' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --bundle checksums.txt.sigstore.json checksums.txt
+sha256sum --check --ignore-missing checksums.txt
+gh attestation verify creep_X.Y.Z_linux_amd64.tar.gz \
+  --repo Ludocius/creep \
+  --signer-workflow Ludocius/creep/.github/workflows/release.yml
+```
+
+These commands are for releases from v0.7.0 on. v0.1.0 to v0.6.0 were built while the repository belonged to the `sneakercreepers` organization, so their certificates and attestations name that owner ([ADR 0040](docs/adr/0040-personal-project-move.md)):
+
+```sh
+cosign verify-blob \
   --certificate-identity 'https://github.com/sneakercreepers/creep/.github/workflows/release.yml@refs/tags/vX.Y.Z' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --bundle checksums.txt.sigstore.json checksums.txt
 sha256sum --check --ignore-missing checksums.txt
 gh attestation verify creep_X.Y.Z_linux_amd64.tar.gz \
-  --repo sneakercreepers/creep \
+  --owner sneakercreepers \
   --signer-workflow sneakercreepers/creep/.github/workflows/release.yml
 ```
 
+Their attestations did not move with the repository, so `--repo` finds none and `--owner sneakercreepers` reads them from the old owner, which is kept as an empty placeholder so nobody else can take the name. Offline, with the release's provenance bundle committed in [`attestations/<tag>.intoto.jsonl`](attestations/), the check needs no owner on GitHub: `gh attestation verify <archive> --bundle attestations/vX.Y.Z.intoto.jsonl --repo sneakercreepers/creep --signer-workflow sneakercreepers/creep/.github/workflows/release.yml`. The cosign check needs only the release's own `checksums.txt.sigstore.json` and keeps working.
+
 A certificate or attestation naming any other workflow, ref or repository means the file was not built by our release workflow: do not run it, and report it as above.
 
-The Homebrew tap (`sneakercreepers/homebrew-tap`) and the Scoop bucket (`sneakercreepers/scoop-bucket`) are written only by the release workflow, after these checks pass, and pin each archive's SHA-256. brew and scoop check only that SHA-256, not the signature or the attestation, so run the commands above on the archive they downloaded if you need that assurance ([ADR 0033](docs/adr/0033-package-managers.md)). Each tap and bucket commit should match a release workflow run of a published tag, with that tag in its message; one that does not is worth reporting. The committer name `creep-release` can be set by anyone who holds the token, so it is a hint, not proof.
+The Homebrew cask (`Casks/creep.rb`) and the Scoop manifest (`bucket/creep.json`) live in this repository. After a release passes these checks, the release workflow opens a pull request that moves both to it, pinning each archive's SHA-256, and the maintainer merges it once the required `package-check` passes, which re-verifies that release's `checksums.txt` with cosign, binds every URL and SHA-256 in both files to it and installs from them; brew and scoop install what `main` holds. They check only that SHA-256, not the signature or the attestation, so run the commands above on the archive they downloaded if you need that assurance ([ADR 0033](docs/adr/0033-package-managers.md), [ADR 0040](docs/adr/0040-personal-project-move.md)). Each change to those two files on `main` should come from such a pull request for a published tag, with that tag in its title; one that does not is worth reporting.
 
 ## Threat model
 

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/calibrate"
-	"github.com/sneakercreepers/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/exitcode"
 )
 
 // TestConfigRejectsFIFO guards against a hang: opening a FIFO with no writer

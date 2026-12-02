@@ -8,11 +8,11 @@ import (
 	"io"
 	"slices"
 
-	"github.com/sneakercreepers/creep/internal/bench"
-	"github.com/sneakercreepers/creep/internal/calibrate"
-	"github.com/sneakercreepers/creep/internal/exitcode"
-	"github.com/sneakercreepers/creep/internal/gateway"
-	"github.com/sneakercreepers/creep/internal/models"
+	"github.com/Ludocius/creep/internal/bench"
+	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/models"
 )
 
 // errNoPublishedReply is a --replay request the published fixture has no

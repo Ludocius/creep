@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/sneakercreepers/creep/internal/recipe"
+	"github.com/Ludocius/creep/internal/recipe"
 )
 
 // Dir is where `creep recipe add` installs recipes and creep.lock, under

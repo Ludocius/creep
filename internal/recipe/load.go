@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/sneakercreepers/creep/internal/models"
-	"github.com/sneakercreepers/creep/internal/reader"
-	"github.com/sneakercreepers/creep/internal/redact"
+	"github.com/Ludocius/creep/internal/models"
+	"github.com/Ludocius/creep/internal/reader"
+	"github.com/Ludocius/creep/internal/redact"
 )
 
 // ErrFixtures means the model did not get the recipe's own fixtures right:

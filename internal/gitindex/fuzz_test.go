@@ -5,7 +5,7 @@ import (
 	"crypto/sha256"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/gitindex/gitindextest"
+	"github.com/Ludocius/creep/internal/gitindex/gitindextest"
 )
 
 // FuzzParse feeds Parse index bodies signed with a valid checksum, so the

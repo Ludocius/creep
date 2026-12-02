@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/reader"
+	"github.com/Ludocius/creep/internal/reader"
 )
 
 var tiers = []reader.Tier{reader.TierS, reader.TierM, reader.TierL}

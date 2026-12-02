@@ -9,7 +9,7 @@ import (
 	"path"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/gateway"
 )
 
 // testOrigin is consented by policy. The client allowlists nothing, so the

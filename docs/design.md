@@ -74,7 +74,7 @@ One direct dependency, with an ADR: `go.yaml.in/yaml/v3` (ADR 0001). `wazero` (A
 
 ## Changes since the original design
 
-The original version of this page is in the history ([0b256d8](https://github.com/sneakercreepers/creep/blob/0b256d8/docs/design.md)). Drift is "none", "moved" (to a later version) or "changed" (by an ADR).
+The original version of this page is in the history ([0b256d8](https://github.com/Ludocius/creep/blob/0b256d8/docs/design.md)). Drift is "none", "moved" (to a later version) or "changed" (by an ADR).
 
 | Original decision | Built at v0.1 | Drift | Main purpose |
 |---|---|---|---|

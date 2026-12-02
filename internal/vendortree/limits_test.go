@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/gitindex/gitindextest"
+	"github.com/Ludocius/creep/internal/gitindex/gitindextest"
 )
 
 var errScanDeadline = errors.New("scan deadline")

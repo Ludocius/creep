@@ -10,12 +10,12 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/sneakercreepers/creep/internal/buildinfo"
-	"github.com/sneakercreepers/creep/internal/calibrate"
-	"github.com/sneakercreepers/creep/internal/config"
-	"github.com/sneakercreepers/creep/internal/exitcode"
-	"github.com/sneakercreepers/creep/internal/mcp"
-	"github.com/sneakercreepers/creep/internal/scanrun"
+	"github.com/Ludocius/creep/internal/buildinfo"
+	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/mcp"
+	"github.com/Ludocius/creep/internal/scanrun"
 )
 
 // maxMCPLogBytes bounds the scan log a tool reply carries.

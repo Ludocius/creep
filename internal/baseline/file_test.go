@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/report"
+	"github.com/Ludocius/creep/internal/report"
 )
 
 // today is the tests' fixed clock.

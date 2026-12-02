@@ -5,7 +5,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/sneakercreepers/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/gateway"
 )
 
 // commandWire is the command contract: the prompt as plain text on stdin,

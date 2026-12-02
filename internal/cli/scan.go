@@ -8,15 +8,15 @@ import (
 	"os"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/calibrate"
-	"github.com/sneakercreepers/creep/internal/config"
-	"github.com/sneakercreepers/creep/internal/models"
-	"github.com/sneakercreepers/creep/internal/planner"
-	"github.com/sneakercreepers/creep/internal/reader"
-	"github.com/sneakercreepers/creep/internal/recipe"
-	"github.com/sneakercreepers/creep/internal/redact"
-	"github.com/sneakercreepers/creep/internal/report"
-	"github.com/sneakercreepers/creep/internal/state"
+	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/models"
+	"github.com/Ludocius/creep/internal/planner"
+	"github.com/Ludocius/creep/internal/reader"
+	"github.com/Ludocius/creep/internal/recipe"
+	"github.com/Ludocius/creep/internal/redact"
+	"github.com/Ludocius/creep/internal/report"
+	"github.com/Ludocius/creep/internal/state"
 )
 
 const (

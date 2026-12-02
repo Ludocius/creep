@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/baseline"
-	"github.com/sneakercreepers/creep/internal/calibrate"
-	"github.com/sneakercreepers/creep/internal/exitcode"
-	"github.com/sneakercreepers/creep/internal/report"
+	"github.com/Ludocius/creep/internal/baseline"
+	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/report"
 )
 
 // baselineToday is the date the baseline tests run on.

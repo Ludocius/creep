@@ -15,11 +15,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/calibrate"
-	"github.com/sneakercreepers/creep/internal/config"
-	"github.com/sneakercreepers/creep/internal/gateway"
-	"github.com/sneakercreepers/creep/internal/gateway/gatewaytest"
-	"github.com/sneakercreepers/creep/internal/planner"
+	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/gateway/gatewaytest"
+	"github.com/Ludocius/creep/internal/planner"
 )
 
 // runProblems checks every run under .creep/runs: no planted secret in

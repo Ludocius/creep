@@ -11,8 +11,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/models"
-	"github.com/sneakercreepers/creep/internal/state"
+	"github.com/Ludocius/creep/internal/models"
+	"github.com/Ludocius/creep/internal/state"
 )
 
 // CacheOptions configures RunCached.

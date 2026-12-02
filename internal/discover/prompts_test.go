@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/models"
+	"github.com/Ludocius/creep/internal/models"
 )
 
 var tiers = []Tier{TierS, TierM, TierL}

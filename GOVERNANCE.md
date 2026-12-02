@@ -1,5 +1,7 @@
 # Governance
 
+creep is a personal project of @Ludocius, at `github.com/Ludocius/creep`. It belonged to the `sneakercreepers` organization until 2026-12-02 ([ADR 0040](docs/adr/0040-personal-project-move.md)); the roles and rules below did not change with the move.
+
 ## Roles
 
 - **Maintainers** review and merge PRs, triage issues, cut releases and handle security reports.

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/reader"
+	"github.com/Ludocius/creep/internal/reader"
 )
 
 // TestEarlierRecipesLoadUnchanged is acceptance criterion 2 of #371: the

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/report"
+	"github.com/Ludocius/creep/internal/report"
 )
 
 // e2eResults is what TestOllamaEndToEnd writes: counts, enums and creep's

@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/sneakercreepers/creep/internal/discover"
-	"github.com/sneakercreepers/creep/internal/recipe"
+	"github.com/Ludocius/creep/internal/discover"
+	"github.com/Ludocius/creep/internal/recipe"
 )
 
 // sinkKindsOn reads a line with the tripwire table; tests replace it to

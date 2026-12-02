@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/exitcode"
 )
 
 // ErrNoConsent means the endpoint has no consent: the user declined, could

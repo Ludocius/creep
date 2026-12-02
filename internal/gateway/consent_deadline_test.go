@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/exitcode"
 )
 
 // A prompt nobody answers fails closed within its deadline (#116): the call

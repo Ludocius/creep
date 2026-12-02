@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/redact"
+	"github.com/Ludocius/creep/internal/redact"
 )
 
 // JSON is config (#366 tester): a policy, app settings or rules a program

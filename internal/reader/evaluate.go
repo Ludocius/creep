@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/sneakercreepers/creep/internal/models"
+	"github.com/Ludocius/creep/internal/models"
 )
 
 // purpose labels reader calls in egress.log.

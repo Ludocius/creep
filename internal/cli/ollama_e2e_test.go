@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/exitcode"
-	"github.com/sneakercreepers/creep/internal/report"
+	"github.com/Ludocius/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/report"
 )
 
 // e2eEnv turns on TestOllamaEndToEnd and names the directory its results

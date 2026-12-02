@@ -4,9 +4,9 @@ Thanks for helping. The most valuable contributions are often not code:
 
 - **False negative**: a vulnerability `creep` missed. Use the *False negative* issue form with a minimal vulnerable example. It becomes a test case.
 - **False positive**: a finding that is wrong. Use the *False positive* issue form.
-- **Model results**: calibration or `creep bench` results with your model. Post them in [Discussions → Show and tell](https://github.com/sneakercreepers/creep/discussions/categories/show-and-tell); what to run and what is safe to share is in the wiki guide [Sharing model results](https://github.com/sneakercreepers/creep/wiki/Sharing-model-results).
-- **Recipes and model presets**: data, not code. Write and test a recipe with the wiki guide [Writing recipes](https://github.com/sneakercreepers/creep/wiki/Writing-recipes), then propose it with the *Recipe proposal* issue form; presets are under [Model presets](#model-presets).
-- **Agent integrations**: to call creep from a coding agent over MCP (`creep mcp`), see the wiki guide [Using creep from an agent (MCP)](https://github.com/sneakercreepers/creep/wiki/Using-creep-from-an-agent).
+- **Model results**: calibration or `creep bench` results with your model. Post them in [Discussions → Show and tell](https://github.com/Ludocius/creep/discussions/categories/show-and-tell); what to run and what is safe to share is in the wiki guide [Sharing model results](https://github.com/Ludocius/creep/wiki/Sharing-model-results).
+- **Recipes and model presets**: data, not code. Write and test a recipe with the wiki guide [Writing recipes](https://github.com/Ludocius/creep/wiki/Writing-recipes), then propose it with the *Recipe proposal* issue form; presets are under [Model presets](#model-presets).
+- **Agent integrations**: to call creep from a coding agent over MCP (`creep mcp`), see the wiki guide [Using creep from an agent (MCP)](https://github.com/Ludocius/creep/wiki/Using-creep-from-an-agent).
 
 ## Before you start
 
@@ -39,7 +39,7 @@ go test ./internal/reader -run TestAppsReplay -update   # regenerate reader fixt
 
 ## Model presets
 
-A preset is one YAML file in [`internal/presets/`](internal/presets/), embedded in the binary and selected with `model: { preset: <name> }` in the user file, `--config` or the policy (never the repository's `creep.yaml`). To add or fix one, open the [**Model preset** issue form](https://github.com/sneakercreepers/creep/issues/new?template=6-model_preset.yml) first, with the CLI version, the proposed file and the canary output below.
+A preset is one YAML file in [`internal/presets/`](internal/presets/), embedded in the binary and selected with `model: { preset: <name> }` in the user file, `--config` or the policy (never the repository's `creep.yaml`). To add or fix one, open the [**Model preset** issue form](https://github.com/Ludocius/creep/issues/new?template=6-model_preset.yml) first, with the CLI version, the proposed file and the canary output below.
 
 ```yaml
 version: 1                     # schema version
@@ -69,7 +69,7 @@ CI cannot run real model CLIs. A preset ships with `verified: false` until someo
 To verify a preset:
 
 1. Run the check below and record the CLI version.
-2. Open the [**Model preset** issue form](https://github.com/sneakercreepers/creep/issues/new?template=6-model_preset.yml) with the preset file, the CLI version and the full `creep doctor` output of both commands (the passing check and the tools-on control).
+2. Open the [**Model preset** issue form](https://github.com/Ludocius/creep/issues/new?template=6-model_preset.yml) with the preset file, the CLI version and the full `creep doctor` output of both commands (the passing check and the tools-on control).
 3. A maintainer reviews the output, then a PR sets `verified: true` in that preset and adds the digest that `TestVerifiedPresetsArePinned` prints to `verifiedPins` in `internal/presets/verified_test.go`. A later change to its `program` or `args` fails that test until it sets `verified` back to `false` and removes the pin.
 
 Run it from a new empty directory, with no `creep.yaml`, and the config file outside it:
@@ -146,14 +146,14 @@ Maintainers only. Versions follow [SemVer](https://semver.org/); pre-releases ar
 1. Close the milestone: every issue done or moved. Run the release pentest ([ADR 0004](docs/adr/0004-pentester-per-release.md)) and the architecture review with its wiki diagram update ([ADR 0005](docs/adr/0005-auditor-architecture-review.md)); a confirmed Critical or High blocks the release. The architecture review records the `internal/redact` `Benchmark*` results (later others) for the release on the wiki Architecture page, so a regression shows as a trend, and asks "Which findings of this version could become automated checks?" ([architecture.md §9](docs/architecture.md#9-fitness-functions)).
 2. Tag a release candidate on `main` and push it: `git tag -a v0.1.0-rc.1 -m v0.1.0-rc.1 && git push origin v0.1.0-rc.1`.
 3. Approve the `release` environment deployment. The environment only accepts `v*` tags, needs the maintainer's approval (admins cannot bypass it) and is the only place release signing credentials are available: the OIDC token that signs with cosign and attests the build. (The Scorecard workflow also gets an OIDC token, only to publish its results.)
-4. The [release workflow](.github/workflows/release.yml) checks the tag's ancestry, builds with goreleaser ([`.goreleaser.yaml`](.goreleaser.yaml)), signs `checksums.txt` with cosign keyless, adds an SBOM per archive and a build provenance attestation, uploads a draft, runs the [verification commands](SECURITY.md#verifying-a-release) against it and only then publishes it. Last, for a tag without `-`, it pushes the Homebrew cask and the Scoop manifest to `sneakercreepers/homebrew-tap` and `sneakercreepers/scoop-bucket` with the `release` environment's `PACKAGE_REPOS_TOKEN` (a fine-grained token with Contents read and write on those two repositories only); without that secret it logs a warning and leaves them unchanged ([ADR 0033](docs/adr/0033-package-managers.md)). Notes are generated by category from [`.github/release.yml`](.github/release.yml); anything labelled `affects-results` must be called out, because users' results and baselines will shift.
+4. The [release workflow](.github/workflows/release.yml) checks the tag's ancestry, builds with goreleaser ([`.goreleaser.yaml`](.goreleaser.yaml)), signs `checksums.txt` with cosign keyless, adds an SBOM per archive and a build provenance attestation, uploads a draft, runs the [verification commands](SECURITY.md#verifying-a-release) against it and only then publishes it. Last, for a tag without `-`, it opens a pull request (branch `packages/creep-<tag>`) that moves the in-repo Homebrew cask `Casks/creep.rb` and Scoop manifest `bucket/creep.json` to the release, with the `release` environment's `PACKAGE_REPOS_TOKEN` (a fine-grained token owned by the maintainer with Contents and Pull requests read and write on this repository only); without that secret it logs a warning and opens nothing. The maintainer merges that pull request once its checks, `package-check` included, pass ([ADR 0033](docs/adr/0033-package-managers.md), [ADR 0040](docs/adr/0040-personal-project-move.md)). Notes are generated by category from [`.github/release.yml`](.github/release.yml); anything labelled `affects-results` must be called out, because users' results and baselines will shift.
 5. Check the published release candidate with the README verification commands, then tag the final version on the same commit (`v0.1.0`) and repeat steps 3 and 4.
 
 To try the release build without releasing, run the workflow by hand (Actions → Release → Run workflow) or open a PR touching the release files: it builds a snapshot twice, checks the binaries are reproducible, checks the cask and manifest pin the archives in `checksums.txt` and keep the quarantine hook, and tests the ancestry guard, with no secrets, no signature and nothing published.
 
 Tags are immutable (ruleset) and so are published releases (immutable releases are enabled). A mistake means a new version, never a moved tag.
 
-Rulesets cannot enforce "a `v*` tag points to a commit on `main`". The release workflow ([#19](https://github.com/sneakercreepers/creep/issues/19)) checks ancestry before building and refuses a tag whose commit is not on `main`, the only branch a ruleset makes PR-only with required checks. A `release/*` branch would need such a ruleset first; today's `release/*` rulesets only limit who writes it.
+Rulesets cannot enforce "a `v*` tag points to a commit on `main`". The release workflow ([#19](https://github.com/Ludocius/creep/issues/19)) checks ancestry before building and refuses a tag whose commit is not on `main`, the only branch a ruleset makes PR-only with required checks. A `release/*` branch would need such a ruleset first; today's `release/*` rulesets only limit who writes it.
 
 **Hotfix** (patch without shipping unreleased work from `main`). Not available yet: the ancestry guard accepts only `main` until a ruleset in `.github/rulesets/` protects `release/*` like `main` (PR-only, required checks, no force push or deletion), the maintainer applies it with `make rulesets`, and the guard is extended to it. Until then a patch is tagged on `main`. Once it is enabled:
 

@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/bench"
-	"github.com/sneakercreepers/creep/internal/exitcode"
-	"github.com/sneakercreepers/creep/internal/gateway/gatewaytest"
+	"github.com/Ludocius/creep/internal/bench"
+	"github.com/Ludocius/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/gateway/gatewaytest"
 )
 
 // liveBenchFixtureEnv names a fixture `creep bench --record` wrote in the

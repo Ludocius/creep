@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/gateway"
 )
 
 // fakeCLIEnv switches this test binary into a fake model CLI (re-exec

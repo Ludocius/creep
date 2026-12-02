@@ -7,8 +7,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/calibrate"
-	"github.com/sneakercreepers/creep/internal/config"
+	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/config"
 )
 
 // The scan hands the calibration cache each model.env name with its value

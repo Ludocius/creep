@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/sneakercreepers/creep/internal/bench"
+	"github.com/Ludocius/creep/internal/bench"
 )
 
 // slack absorbs float rounding, so a drop of exactly the threshold passes.

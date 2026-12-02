@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/state"
+	"github.com/Ludocius/creep/internal/state"
 )
 
 var replayKey = state.Key{ContentHash: "0123456789abcdef0123456789abcdef", Model: "m-large", PromptVersion: "v1"}

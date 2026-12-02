@@ -44,7 +44,7 @@ func TestTestingLinkFlagCatchesSpellings(t *testing.T) {
 		{`-X 'testing.testBinary=1'`, true},
 		{`GOFLAGS=-ldflags=-X=testing.testBinary=1`, true},
 		{`-X $(BUILDINFO).version=dev`, false},
-		{`-X github.com/sneakercreepers/creep/internal/buildinfo.commit={{ .FullCommit }}`, false},
+		{`-X github.com/Ludocius/creep/internal/buildinfo.commit={{ .FullCommit }}`, false},
 		{`-X example.com/testing.v=1`, false},
 	}
 	for _, tt := range tests {

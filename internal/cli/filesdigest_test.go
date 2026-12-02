@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/redact"
+	"github.com/Ludocius/creep/internal/redact"
 )
 
 // digestRepo writes files into a new directory and opens it as a root.

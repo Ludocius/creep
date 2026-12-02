@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/reader"
+	"github.com/Ludocius/creep/internal/reader"
 )
 
 const testCommit = "0123456789abcdef0123456789abcdef01234567"

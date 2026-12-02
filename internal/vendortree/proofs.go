@@ -7,8 +7,8 @@ import (
 	"path"
 	"strings"
 
-	"github.com/sneakercreepers/creep/internal/gitindex"
-	"github.com/sneakercreepers/creep/internal/repofile"
+	"github.com/Ludocius/creep/internal/gitindex"
+	"github.com/Ludocius/creep/internal/repofile"
 )
 
 const (

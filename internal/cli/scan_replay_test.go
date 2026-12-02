@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/calibrate"
-	"github.com/sneakercreepers/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/exitcode"
 )
 
 // Acceptance (#175): a recorded run replays to the same scan output and

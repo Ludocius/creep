@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/report"
+	"github.com/Ludocius/creep/internal/report"
 )
 
 // matchKey is what an entry and a finding must share exactly.

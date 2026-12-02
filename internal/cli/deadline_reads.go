@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/sneakercreepers/creep/internal/gateway"
-	"github.com/sneakercreepers/creep/internal/reader"
+	"github.com/Ludocius/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/reader"
 )
 
 // deadlineReads is the slicer's Read under the scan deadline. Past it,

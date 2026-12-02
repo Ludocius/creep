@@ -10,8 +10,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/gateway"
-	"github.com/sneakercreepers/creep/internal/models"
+	"github.com/Ludocius/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/models"
 )
 
 // smallModel is the base model of the pinned Ollama model (#355, #367).

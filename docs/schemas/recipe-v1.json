@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://github.com/sneakercreepers/creep/blob/main/docs/schemas/recipe-v1.json",
+  "$id": "https://github.com/Ludocius/creep/blob/main/docs/schemas/recipe-v1.json",
   "title": "creep recipe, version 1",
   "description": "A recipe is data, never code (ADR 0025). creep does not read this file: internal/recipe decodes a recipe strictly (unknown fields, trailing data, repeated keys and keys in another case refused) and checks the same limits, and its tests keep this schema in sync (TestSchemaMatchesRecipe). A recipe loads only when the model flags its vulnerable fixture and clears its safe one. Errors name the field, never quote a value.",
   "type": "object",

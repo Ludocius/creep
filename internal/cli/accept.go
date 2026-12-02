@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"path"
 
-	"github.com/sneakercreepers/creep/internal/baseline"
-	"github.com/sneakercreepers/creep/internal/exitcode"
-	"github.com/sneakercreepers/creep/internal/report"
+	"github.com/Ludocius/creep/internal/baseline"
+	"github.com/Ludocius/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/report"
 )
 
 // runAccept records a finding of the last scan as an accepted risk in the

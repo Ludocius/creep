@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/bench"
+	"github.com/Ludocius/creep/internal/bench"
 )
 
 // class builds one class row; rates are not read by the gate, which sums counts.

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/repofile"
+	"github.com/Ludocius/creep/internal/repofile"
 )
 
 // BenchmarkMatchLongNames (#388) is the matching cost per entry, without

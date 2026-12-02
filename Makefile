@@ -4,7 +4,7 @@ PKG     ?= ./...
 # Per-package test timeout, set so a slow package fails with a clear message.
 # Each package should finish in under half of it, -race included (#203).
 TEST_TIMEOUT ?= 10m
-MODULE  := github.com/sneakercreepers/creep
+MODULE  := github.com/Ludocius/creep
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 BUILDINFO := $(MODULE)/internal/buildinfo
@@ -100,7 +100,7 @@ map-check:
 # .github/rulesets (file name = ruleset name), then checks again, so a setting
 # GitHub did not take fails the run. Re-running after a reviewed change is safe.
 # Needs gh authenticated as an admin.
-REPO ?= sneakercreepers/creep
+REPO ?= Ludocius/creep
 rulesets:
 	@rc=0; bash .github/scripts/settings-drift.sh "$(REPO)" || rc=$$?; [ "$$rc" -le 1 ] || exit "$$rc"
 	@$(MAKE) --no-print-directory repo-settings

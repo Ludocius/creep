@@ -10,11 +10,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/calibrate"
-	"github.com/sneakercreepers/creep/internal/discover"
-	"github.com/sneakercreepers/creep/internal/exitcode"
-	"github.com/sneakercreepers/creep/internal/planner"
-	"github.com/sneakercreepers/creep/internal/report"
+	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/discover"
+	"github.com/Ludocius/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/planner"
+	"github.com/Ludocius/creep/internal/report"
 )
 
 const flaskRoute = "from flask import Flask, request\nimport os\napp = Flask(__name__)\n\n@app.route(\"/x\")\ndef x():\n    return str(os.system(request.args[\"c\"]))\n"

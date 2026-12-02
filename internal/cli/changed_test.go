@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sneakercreepers/creep/internal/gitindex"
-	"github.com/sneakercreepers/creep/internal/report"
+	"github.com/Ludocius/creep/internal/gitindex"
+	"github.com/Ludocius/creep/internal/report"
 )
 
 // TestParseChangedList: a list is one path per line or per NUL (git -z);

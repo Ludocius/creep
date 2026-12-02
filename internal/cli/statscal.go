@@ -5,9 +5,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sneakercreepers/creep/internal/bench"
-	"github.com/sneakercreepers/creep/internal/calibrate"
-	"github.com/sneakercreepers/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/bench"
+	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/gateway"
 )
 
 // calibrationCost is what calibration alone spent in a run (#363): its

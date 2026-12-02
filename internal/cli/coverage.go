@@ -1,10 +1,10 @@
 package cli
 
 import (
-	"github.com/sneakercreepers/creep/internal/calibrate"
-	"github.com/sneakercreepers/creep/internal/config"
-	"github.com/sneakercreepers/creep/internal/discover"
-	"github.com/sneakercreepers/creep/internal/report"
+	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/discover"
+	"github.com/Ludocius/creep/internal/report"
 )
 
 // Report names of the classes calibration added with the neutral task set
