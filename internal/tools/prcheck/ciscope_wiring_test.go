@@ -50,7 +50,7 @@ func TestDocsOnlySkipWiring(t *testing.T) {
 			t.Error("a path filter leaves required checks pending; use the changes job")
 		}
 		// The pull request's head must not supply its own classifier (L3).
-		if !strings.Contains(jobBlock(t, wf, "changes"), "    uses: sneakercreepers/creep/.github/workflows/changes.yml@main ") {
+		if !strings.Contains(jobBlock(t, wf, "changes"), "    uses: Ludocius/creep/.github/workflows/changes.yml@main ") {
 			t.Error("the changes job must run changes.yml from main, not ./ from the pull request's head")
 		}
 	}
