@@ -108,15 +108,19 @@
 // safe variants at every tier through Slicer.Build and Evaluate from those
 // recordings, with no network and no key, and checks the verdicts
 // expected.json implies: vulnerable citing the sink line on the vulnerable
-// variant, not_vulnerable on the safe twin, for the tiers whose replies are
-// synthesized from expected.json (M and L): those pin the reader path
-// (slicing, prompt, request, decoding, projection), not a model's
-// judgement. Tier S is a live recording of the pinned Ollama model (#356,
-// ADR 0038): its provenance.json names the model, digest, date and run and
+// variant, not_vulnerable on the safe twin, for a tier whose replies are
+// synthesized from expected.json: that pins the reader path (slicing,
+// prompt, request, decoding, projection), not a model's judgement. Every
+// committed tier is live (#356, #385, ADR 0038 and its amendment): its
+// provenance.json names the model, how it was reached and the date, and
 // holds the outcome each reply gave, and the replay must give exactly
-// those, right or wrong. Only .github/workflows/live-record.yml re-records
-// it (gatewaytest.Live, with CREEP_LIVE_ENDPOINT and CREEP_LIVE_MODEL set);
-// -update rewrites only the synthesized tiers. `creep scan --record` (#8)
+// those, right or wrong. Tier S comes from the pinned Ollama model, and
+// only .github/workflows/live-record.yml re-records it (gatewaytest.Live,
+// with CREEP_LIVE_ENDPOINT and CREEP_LIVE_MODEL set). Tiers M and L come
+// from a maintainer's Claude Code CLI through the claude-code preset, a
+// model whose calibration lands at that tier (gatewaytest.LiveCommand, with
+// CREEP_LIVE_PRESET and CREEP_LIVE_TIER set). -update never rewrites a
+// live tier. `creep scan --record` (#8)
 // cannot produce these files: it records into the user's run-state store
 // under the user's secret, keyed on the endpoint and request body, the
 // configured model and a reader.rN.cN label, while the fixtures key on
@@ -125,7 +129,10 @@
 // never serves them. A
 // missing, torn, edited, foreign or stale recording fails the test
 // (replay_fail_test.go). After changing a prompt, the schema, slicing or an
-// app, regenerate the synthesized tiers and dispatch live-record.yml:
+// app, dispatch live-record.yml and re-record M and L (ADR 0038 amendment):
 //
-//	go test ./internal/reader -run TestAppsReplay -update
+//	CREEP_LIVE_PRESET=claude-code CREEP_LIVE_MODEL=<model> \
+//	CREEP_LIVE_COMMAND_ENV=ANTHROPIC_MODEL ANTHROPIC_MODEL=<model> \
+//	CREEP_LIVE_BASE_MODEL=<model> CREEP_LIVE_CLIENT="claude-code preset, Claude Code <version>" \
+//	CREEP_LIVE_TIER=M go test ./internal/reader -run TestAppsReplay -update
 package reader

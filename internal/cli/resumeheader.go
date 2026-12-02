@@ -70,7 +70,13 @@ func (s *session) header() (state.Header, error) {
 // too, so a rotated key refuses a resume; the header keeps only a keyed
 // digest of it.
 func endpointParts(m config.Model, getenv func(string) string) []string {
-	parts := []string{m.Endpoint, m.Preset, m.Run}
+	return append([]string{m.Endpoint, m.Preset, m.Run}, modelEnvPairs(m, getenv)...)
+}
+
+// modelEnvPairs is each model.env name with its value, in order. The run
+// header and the calibration cache key keep only a keyed digest of them.
+func modelEnvPairs(m config.Model, getenv func(string) string) []string {
+	var parts []string
 	for _, name := range m.Env {
 		parts = append(parts, name, getenv(name))
 	}

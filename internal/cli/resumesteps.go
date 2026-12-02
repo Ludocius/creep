@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/Ludocius/creep/internal/calibrate"
@@ -154,6 +155,7 @@ func (s *session) resumedCalibration(ctx context.Context, tier string) (calibrat
 		Options:   calibrate.Options{Seed: calibrationSeed, Model: s.model, Redactor: s.red},
 		MaxAge:    time.Duration(s.cfg.Calibration.CacheDays) * 24 * time.Hour,
 		CacheOnly: true,
+		ModelEnv:  modelEnvPairs(s.cfg.Model, os.Getenv),
 	})
 	switch {
 	case errors.Is(err, calibrate.ErrNotCached):

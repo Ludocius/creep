@@ -57,7 +57,7 @@ func TestStabilityKeyFollowsCalibration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := keyFields(opts, tasks)
+	f := mustKeyFields(t, opts, tasks)
 	if stabilityKey(f) == cacheKey(f) {
 		t.Fatal("the stability record shares the calibration's key")
 	}
@@ -72,7 +72,7 @@ func TestStabilityKeyFollowsCalibration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := loadStability(other, keyFields(other, tasks))
+	got, err := loadStability(other, mustKeyFields(t, other, tasks))
 	if err != nil || got != nil {
 		t.Errorf("another client setting read the record: %+v, %v", got, err)
 	}
@@ -146,7 +146,7 @@ func TestStabilityRecordRefuses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	key := stabilityKey(keyFields(opts, tasks))
+	key := stabilityKey(mustKeyFields(t, opts, tasks))
 	one := map[Class]ClassStability{ClassSQLi: {Findings: 1, Unstable: 1}}
 	tests := []struct {
 		name  string

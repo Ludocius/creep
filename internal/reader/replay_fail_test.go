@@ -68,9 +68,11 @@ func editFixture(edit func([]byte) []byte) func(*testing.T, string) {
 	}
 }
 
-// A committed fixture that is missing, torn, edited, signed by another
-// secret or recorded for another prompt fails the replay with the store's
-// error; it never passes silently and never falls back to a model call.
+// A fixture that is missing, torn, edited, signed by another secret or
+// recorded for another prompt fails the replay with the store's error; it
+// never passes silently and never falls back to a model call. The fixture
+// is a fresh synthesized recording, signed and laid out as the committed
+// ones are: every committed tier is live (#385), with its own contract.
 func TestReplayFailsClosed(t *testing.T) {
 	removeFirst := func(t *testing.T, dir string) {
 		t.Helper()
@@ -94,7 +96,10 @@ func TestReplayFailsClosed(t *testing.T) {
 	c := caseFor(t, "flask")
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			dir := copyFixtures(t, fixtureDir(replayTier, c.app))
+			dir := t.TempDir()
+			if _, err := replayBoth(openStore(t, dir, fixtureSecret), state.ModeRecord, replayTier, c, synthesizedReply); err != nil {
+				t.Fatal(err)
+			}
 			if tt.tamper != nil {
 				tt.tamper(t, dir)
 			}

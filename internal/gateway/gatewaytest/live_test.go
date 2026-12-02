@@ -125,6 +125,8 @@ func TestCheckReplyHygiene(t *testing.T) {
 		{"placeholder host and port", `{"c":"models.replay.invalid:443"}`, true},
 		{"source file and line", `{"c":"app.py:44 and server.js:120"}`, true},
 		{"json numbers", `{"start":44,"end":120,"confidence":90}`, true},
+		{"email", `{"c":"jane.doe@corp.io"}`, false},
+		{"email at a reserved domain", `{"c":"admin@example.com"}`, true},
 		{"not json", `nope`, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

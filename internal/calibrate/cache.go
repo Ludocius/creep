@@ -32,6 +32,10 @@ type CacheOptions struct {
 	CacheOnly bool
 	// Now is the clock; tests inject one.
 	Now func() time.Time
+	// ModelEnv is model.env as name, value pairs, in order. A value can pick
+	// the model a CLI runs (ANTHROPIC_MODEL, GEMINI_MODEL), so it is part of
+	// the key; only Store's keyed digest of it is, never the values.
+	ModelEnv []string
 }
 
 // Calibration is a Result with the model it measured and when.
@@ -56,6 +60,9 @@ type cacheKeyFields struct {
 	Seed          uint64          `json:"seed"`
 	TaskSet       string          `json:"task_set"`
 	PromptVersion int             `json:"prompt_version"`
+	// Env is the keyed digest of ModelEnv, empty without model.env, so
+	// the keys of models without it are unchanged.
+	Env string `json:"env,omitempty"`
 }
 
 // ErrNotCached means CacheOnly found no valid cached calibration.
@@ -81,7 +88,10 @@ func RunCached(ctx context.Context, opts CacheOptions) (Calibration, error) {
 	if err := opts.Store.CheckCalibrationDir(); err != nil {
 		return Calibration{}, err
 	}
-	want := keyFields(opts, tasks)
+	want, err := keyFields(opts, tasks)
+	if err != nil {
+		return Calibration{}, err
+	}
 	c, err := runCached(ctx, opts, tasks, want)
 	if err != nil {
 		return Calibration{}, err
@@ -112,11 +122,36 @@ func runCached(ctx context.Context, opts CacheOptions, tasks []Task, want cacheK
 
 // keyFields is what a calibration of opts measures, the key of its cache
 // entry and of its stability record.
-func keyFields(opts CacheOptions, tasks []Task) cacheKeyFields {
+func keyFields(opts CacheOptions, tasks []Task) (cacheKeyFields, error) {
+	env, err := envDigest(opts)
+	if err != nil {
+		return cacheKeyFields{}, err
+	}
 	return cacheKeyFields{
 		Model: opts.Model.Identity(), Client: opts.Model.Settings(), Seed: opts.Seed,
-		TaskSet: taskSetHash(tasks), PromptVersion: PromptVersion,
+		TaskSet: taskSetHash(tasks), PromptVersion: PromptVersion, Env: env,
+	}, nil
+}
+
+// envDomain separates the model.env digest from the run header's, which
+// the same store key signs.
+const envDomain = "calibration model.env"
+
+// envDigest is the store's keyed digest of ModelEnv, "" when it is empty.
+// The values (a key may be among them) never reach the cache: the key
+// file name is a hash over the digest.
+func envDigest(opts CacheOptions) (string, error) {
+	if len(opts.ModelEnv) == 0 {
+		return "", nil
 	}
+	if len(opts.ModelEnv)%2 != 0 {
+		return "", fmt.Errorf("%w: model.env must be name, value pairs", ErrOptions)
+	}
+	d, err := opts.Store.HeaderDigest(append([]string{envDomain}, opts.ModelEnv...)...)
+	if err != nil {
+		return "", fmt.Errorf("calibration cache: %w", err)
+	}
+	return d, nil
 }
 
 func cacheKey(f cacheKeyFields) string {

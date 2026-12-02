@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/Ludocius/creep/internal/calibrate"
@@ -51,6 +52,7 @@ func doctorTier(ctx context.Context, e env, r *config.Resolved, m *models.HTTP, 
 		Options:   calibrate.Options{Seed: calibrationSeed, Model: m, Redactor: red},
 		MaxAge:    time.Duration(r.Config.Calibration.CacheDays) * 24 * time.Hour,
 		CacheOnly: true,
+		ModelEnv:  modelEnvPairs(r.Config.Model, os.Getenv),
 	})
 	if err != nil {
 		return discover.TierS, false

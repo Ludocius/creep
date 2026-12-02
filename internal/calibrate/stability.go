@@ -67,7 +67,10 @@ func RecordStability(opts CacheOptions, seen map[Class]ClassStability) (map[Clas
 	if err != nil {
 		return nil, err
 	}
-	want := keyFields(opts, tasks)
+	want, err := keyFields(opts, tasks)
+	if err != nil {
+		return nil, err
+	}
 	merged, started, err := loadStabilityAt(opts, want)
 	if err != nil && !untrusted(err) {
 		return nil, fmt.Errorf("stability record: %w", err)

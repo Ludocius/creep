@@ -21,10 +21,15 @@ const (
 	LiveModelEnv    = "CREEP_LIVE_MODEL"
 )
 
-// LiveSettings is the model a live recording runs against.
+// LiveSettings is the model a live recording runs against: an HTTP
+// endpoint, or a command model from an embedded preset (Run set,
+// Endpoint empty), which only LiveCommand opens.
 type LiveSettings struct {
 	Endpoint string // base URL, http://127.0.0.1:<port>/v1
 	Model    string
+	Preset   string   // embedded preset name, for a command model
+	Run      string   // the preset's command line
+	Env      []string // env names passed to the command (model.env)
 }
 
 // ErrNotLoopback means a live endpoint is not plain HTTP on 127.0.0.1.
@@ -36,6 +41,9 @@ var ErrNotLoopback = errors.New("live endpoint must be http://127.0.0.1:<port>/v
 // of quietly writing synthesized fixtures.
 func LiveFromEnv() (LiveSettings, bool, error) {
 	s := LiveSettings{Endpoint: os.Getenv(LiveEndpointEnv), Model: os.Getenv(LiveModelEnv)}
+	if preset := os.Getenv(LivePresetEnv); preset != "" {
+		return commandFromEnv(s, preset)
+	}
 	if s.Endpoint == "" && s.Model == "" {
 		return LiveSettings{}, false, nil
 	}
@@ -57,6 +65,9 @@ func LiveFromEnv() (LiveSettings, bool, error) {
 // or routing field of the provider.
 func Live(tb testing.TB, s LiveSettings) func(context.Context, gateway.Call) (*gateway.Reply, error) {
 	tb.Helper()
+	if s.Run != "" {
+		tb.Fatal("a command model is recorded with LiveCommand")
+	}
 	u, err := url.Parse(s.Endpoint)
 	if err != nil {
 		tb.Fatal(err)
@@ -83,7 +94,7 @@ func Live(tb testing.TB, s LiveSettings) func(context.Context, gateway.Call) (*g
 }
 
 // liveLog opens egress.log in a private temporary run directory, with
-// consent for origin alone.
+// consent for origin (an HTTP origin or a command endpoint) alone.
 func liveLog(tb testing.TB, origin string) *gateway.EgressLog {
 	tb.Helper()
 	consent, err := gateway.NewConsent(gateway.ConsentOptions{CI: true, Policy: []string{origin}})

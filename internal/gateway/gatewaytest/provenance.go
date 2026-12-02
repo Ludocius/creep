@@ -18,15 +18,21 @@ import (
 // Outcomes, what the recorded replies replay to, so a later replay is
 // checked against what the model said rather than against the right answer.
 type Provenance struct {
-	Synthesized bool              `json:"synthesized"`
-	Model       string            `json:"model"`
-	BaseModel   string            `json:"base_model,omitempty"`
-	BaseDigest  string            `json:"base_digest,omitempty"`
-	Tier        string            `json:"tier"`
-	Recorded    string            `json:"recorded"`
-	Run         string            `json:"run,omitempty"`
-	Note        string            `json:"note"`
-	Outcomes    map[string]string `json:"outcomes,omitempty"`
+	Synthesized bool   `json:"synthesized"`
+	Model       string `json:"model"`
+	BaseModel   string `json:"base_model,omitempty"`
+	BaseDigest  string `json:"base_digest,omitempty"`
+	// Contract is "command" for a recording of a model CLI's stdout; empty
+	// is the OpenAI-compatible contract.
+	Contract string `json:"contract,omitempty"`
+	// Client names how a cloud model was reached when it has no digest to
+	// pin: the preset and the CLI version (#385).
+	Client   string            `json:"client,omitempty"`
+	Tier     string            `json:"tier"`
+	Recorded string            `json:"recorded"`
+	Run      string            `json:"run,omitempty"`
+	Note     string            `json:"note"`
+	Outcomes map[string]string `json:"outcomes,omitempty"`
 }
 
 // Environment of a live-record run, read into a live Provenance.
@@ -34,17 +40,31 @@ const (
 	LiveBaseModelEnv  = "CREEP_LIVE_BASE_MODEL"
 	LiveBaseDigestEnv = "CREEP_LIVE_BASE_DIGEST"
 	LiveRunEnv        = "CREEP_LIVE_RUN"
+	LiveClientEnv     = "CREEP_LIVE_CLIENT"
 )
+
+// ContractCommand is Provenance.Contract for a command model.
+const ContractCommand = "command"
 
 var datePattern = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 
+// clientPattern is a CREEP_LIVE_CLIENT header text, such as "claude-code
+// preset, Claude Code 2.1.327": letters, digits, spaces and plain
+// punctuation, no path separator, "@" or ":" (so no path, email or URL).
+var clientPattern = regexp.MustCompile(`^[A-Za-z0-9 ._,()+-]{1,128}$`)
+
 // LiveProvenance is the header of a fixture recorded now from s at tier.
 func LiveProvenance(s LiveSettings, tier, note string, outcomes map[string]string) Provenance {
-	return Provenance{
+	p := Provenance{
 		Model: s.Model, BaseModel: os.Getenv(LiveBaseModelEnv), BaseDigest: os.Getenv(LiveBaseDigestEnv),
-		Tier: tier, Recorded: time.Now().UTC().Format(time.DateOnly), Run: os.Getenv(LiveRunEnv),
+		Client: os.Getenv(LiveClientEnv),
+		Tier:   tier, Recorded: time.Now().UTC().Format(time.DateOnly), Run: os.Getenv(LiveRunEnv),
 		Note: note, Outcomes: outcomes,
 	}
+	if s.Run != "" {
+		p.Contract = ContractCommand
+	}
+	return p
 }
 
 // SynthesizedProvenance is the header of a fixture synthesized now.
@@ -73,8 +93,18 @@ func (p Provenance) check() error {
 		return errors.New("provenance: model, tier and note must be set")
 	case !datePattern.MatchString(p.Recorded):
 		return errors.New("provenance: recorded must be a YYYY-MM-DD date")
-	case !p.Synthesized && (p.BaseModel == "" || p.BaseDigest == "" || len(p.Outcomes) == 0):
-		return errors.New("provenance: a live fixture names its base model, digest and outcomes")
+	case p.Contract != "" && p.Contract != ContractCommand:
+		return fmt.Errorf("provenance: contract %q: want %q or none", p.Contract, ContractCommand)
+	case p.Synthesized:
+		return nil
+	case p.BaseModel == "" || len(p.Outcomes) == 0:
+		return errors.New("provenance: a live fixture names its base model and outcomes")
+	case p.Contract == ContractCommand && p.Client == "":
+		return errors.New("provenance: a live command fixture names its client (preset and CLI version)")
+	case !clientPattern.MatchString(p.Client) && p.Client != "":
+		return errors.New("provenance: client must be at most 128 printable characters with no path, email or URL")
+	case p.Contract == "" && p.BaseDigest == "":
+		return errors.New("provenance: a live HTTP fixture names its base model's digest")
 	}
 	return nil
 }
@@ -136,9 +166,38 @@ func CheckReplyHygiene(body []byte) error {
 	return checkID(top["id"])
 }
 
-// checkEndpoints refuses every URL outside .invalid and every host:port
-// that is not a source file and line or under .invalid.
+// emailPattern finds an email address, which names a person or an account.
+var emailPattern = regexp.MustCompile(`(?i)\b[a-z0-9._%+-]+@([a-z0-9-]+(\.[a-z0-9-]+)+)\b`)
+
+// reservedDomain is a domain no one can own (RFC 2606, RFC 6761): an
+// address there names no account.
+func reservedDomain(host string) bool {
+	host = strings.ToLower(host)
+	for _, d := range []string{"invalid", "example", "test", "example.com", "example.net", "example.org"} {
+		if host == d || strings.HasSuffix(host, "."+d) {
+			return true
+		}
+	}
+	return false
+}
+
+// checkEmails refuses an email address outside a reserved domain.
+func checkEmails(body string) error {
+	for _, m := range emailPattern.FindAllStringSubmatch(body, -1) {
+		if !reservedDomain(m[1]) {
+			return fmt.Errorf("reply holds an email address: %q", m[0])
+		}
+	}
+	return nil
+}
+
+// checkEndpoints refuses every URL outside .invalid, every host:port that
+// is not a source file and line or under .invalid, and every email address
+// outside a reserved domain.
 func checkEndpoints(body string) error {
+	if err := checkEmails(body); err != nil {
+		return err
+	}
 	for _, u := range urlPattern.FindAllString(body, -1) {
 		host := u[strings.Index(u, "://")+3:]
 		if !strings.HasSuffix(strings.ToLower(host), ".invalid") {
@@ -167,6 +226,16 @@ func checkID(raw json.RawMessage) error {
 // CheckStoreRecording checks the reply held by one internal/state cache
 // recording file (a JSON line whose response is base64).
 func CheckStoreRecording(path string) error {
+	return checkRecording(path, CheckReplyHygiene)
+}
+
+// CheckCommandStoreRecording is CheckStoreRecording for a recording of a
+// command model's stdout (CheckCommandReplyHygiene).
+func CheckCommandStoreRecording(path string) error {
+	return checkRecording(path, CheckCommandReplyHygiene)
+}
+
+func checkRecording(path string, check func([]byte) error) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -181,5 +250,5 @@ func CheckStoreRecording(path string) error {
 	if err != nil {
 		return fmt.Errorf("recording %s: %w", path, err)
 	}
-	return CheckReplyHygiene(body)
+	return check(body)
 }

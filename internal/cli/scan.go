@@ -242,6 +242,7 @@ func (s *session) calibrate(ctx context.Context) (calibrate.Calibration, error) 
 		Options:     calibrate.Options{Seed: calibrationSeed, Model: s.model, Redactor: s.red},
 		MaxAge:      time.Duration(s.cfg.Calibration.CacheDays) * 24 * time.Hour,
 		Recalibrate: s.opts.recalibrate,
+		ModelEnv:    modelEnvPairs(s.cfg.Model, os.Getenv),
 	})
 }
 
