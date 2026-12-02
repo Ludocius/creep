@@ -68,7 +68,7 @@ gh attestation verify creep_X.Y.Z_linux_amd64.tar.gz \
   --signer-workflow sneakercreepers/creep/.github/workflows/release.yml
 ```
 
-Their attestations did not move with the repository, so `--repo` finds none and `--owner sneakercreepers` reads them from the old owner, which is kept as an empty placeholder so nobody else can take the name. Offline, with a saved attestation bundle (`gh attestation download <archive> --owner sneakercreepers` writes one), the check needs no owner on GitHub: `gh attestation verify <archive> --bundle <bundle>.jsonl --repo sneakercreepers/creep --signer-workflow sneakercreepers/creep/.github/workflows/release.yml`. The cosign check needs only the release's own `checksums.txt.sigstore.json` and keeps working.
+Their attestations did not move with the repository, so `--repo` finds none and `--owner sneakercreepers` reads them from the old owner, which is kept as an empty placeholder so nobody else can take the name. Offline, with the release's provenance bundle committed in [`attestations/<tag>.intoto.jsonl`](attestations/), the check needs no owner on GitHub: `gh attestation verify <archive> --bundle attestations/vX.Y.Z.intoto.jsonl --repo sneakercreepers/creep --signer-workflow sneakercreepers/creep/.github/workflows/release.yml`. The cosign check needs only the release's own `checksums.txt.sigstore.json` and keeps working.
 
 A certificate or attestation naming any other workflow, ref or repository means the file was not built by our release workflow: do not run it, and report it as above.
 

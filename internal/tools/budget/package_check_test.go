@@ -16,7 +16,7 @@ const (
 	// URL and sha256 binding against the verified checksums.txt.
 	checkIdentity = "            --certificate-identity \"https://github.com/$owner/creep/.github/workflows/release.yml@refs/tags/$TAG\" \\\n            --certificate-oidc-issuer https://token.actions.githubusercontent.com \\\n"
 	checkPins     = "bash .github/scripts/package-repos.sh --check-pins \"$TAG\" \"${TAG#v}\" dist"
-	checkGate     = "    needs: [changed, tag, pins, homebrew, scoop]\n    if: ${{ !cancelled() }}\n"
+	checkGate     = "    needs: [changed, tag, pins, homebrew, scoop]\n    if: always()\n"
 )
 
 // checkFailures are the failing branches of every assertion in
@@ -43,7 +43,7 @@ var scoopPin = regexp.MustCompile(`\n      SCOOP_COMMIT: [0-9a-f]{40}\n`)
 // checkExpression is the only shape a ${{ }} may take in package-check.yml:
 // the validated tag as a whole env or output value, or runs-on, so no text
 // from the manifests reaches a run: script except through env.
-var checkExpression = regexp.MustCompile(`^ +(TAG: \$\{\{ needs\.tag\.outputs\.tag|tag: \$\{\{ steps\.version\.outputs\.tag|manifests: \$\{\{ steps\.diff\.outputs\.manifests|MANIFESTS: \$\{\{ needs\.changed\.outputs\.manifests|RESULTS: \$\{\{ join\(needs\.\*\.result, ' '\)|if: \$\{\{ !cancelled\(\)|runs-on: \$\{\{ matrix\.os) \}\}$`)
+var checkExpression = regexp.MustCompile(`^ +(TAG: \$\{\{ needs\.tag\.outputs\.tag|tag: \$\{\{ steps\.version\.outputs\.tag|manifests: \$\{\{ steps\.diff\.outputs\.manifests|MANIFESTS: \$\{\{ needs\.changed\.outputs\.manifests|RESULTS: \$\{\{ join\(needs\.\*\.result, ' '\)|runs-on: \$\{\{ matrix\.os) \}\}$`)
 
 // Protection (#357, ADR 0033, ADR 0040): the job that installs creep from the
 // in-repo cask and manifest holds no secret and only contents: read, so a
@@ -62,8 +62,8 @@ func TestPackageCheckReadOnly(t *testing.T) {
 		{"paths filter on the required check", "package-check.yml", checkTrigger, "on:\n  pull_request:\n    paths: [Casks/creep.rb]\n  workflow_dispatch:\n", "pull_request"},
 		{"any signer accepted", "package-check.yml", checkIdentity, "            --certificate-identity-regexp \".*\" \\\n            --certificate-oidc-issuer https://token.actions.githubusercontent.com \\\n", "release identity"},
 		{"pins not bound to checksums.txt", "package-check.yml", "          if ! " + checkPins, "          if ! true", "check-pins"},
-		{"gate skips on a failure", "package-check.yml", checkGate, "    needs: [changed, tag, pins, homebrew, scoop]\n    if: always()\n", "package-check job"},
-		{"gate ignores the pin job", "package-check.yml", checkGate, "    needs: [changed, tag, homebrew, scoop]\n    if: ${{ !cancelled() }}\n", "package-check job"},
+		{"gate skips on a failure", "package-check.yml", checkGate, "    needs: [changed, tag, pins, homebrew, scoop]\n    if: success()\n", "package-check job"},
+		{"gate ignores the pin job", "package-check.yml", checkGate, "    needs: [changed, tag, homebrew, scoop]\n    if: always()\n", "package-check job"},
 		{"secret in the check", "package-check.yml", "      HOMEBREW_NO_ANALYTICS: \"1\"\n", "      HOMEBREW_NO_ANALYTICS: \"1\"\n      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n", "secret"},
 		{"github token in the check", "package-check.yml", "      HOMEBREW_NO_ANALYTICS: \"1\"\n", "      HOMEBREW_NO_ANALYTICS: \"1\"\n      GH_TOKEN: ${{ github.token }}\n", "secret"},
 		{"check job writes", "package-check.yml", "  scoop:\n    needs: tag\n    runs-on: windows-latest\n    timeout-minutes: 20\n    permissions:\n      contents: read\n", "  scoop:\n    needs: tag\n    runs-on: windows-latest\n    timeout-minutes: 20\n    permissions:\n      contents: write\n", "contents: read"},
@@ -174,7 +174,7 @@ func pinsGateProblem(check string) string {
 	case !strings.Contains(check, "if ! "+checkPins) || strings.Index(check, checkIdentity) > strings.Index(check, checkPins):
 		return "package-check.yml: the pin job must run package-repos.sh --check-pins after verifying checksums.txt"
 	case !strings.Contains(check, "\n  package-check:\n"+checkGate):
-		return "package-check.yml: the package-check job must need every other job and run unless cancelled"
+		return "package-check.yml: the package-check job must need every other job and always run"
 	}
 	return ""
 }
