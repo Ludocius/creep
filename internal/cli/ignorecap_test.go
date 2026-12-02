@@ -61,13 +61,13 @@ func TestWalkPastIgnoreCapReadsEverything(t *testing.T) {
 
 // BenchmarkWalkMaxIgnore is the worst case of the vendor proof's pattern
 // matching at each cap of vendortree (MaxIgnoreRules, MaxIgnoreSegments,
-// MaxIgnorePatternBytes, MaxIgnoreWildcardBytes): a full walk of 2,000
+// MaxIgnorePatternBytes, MaxIgnoreWildcardUnits): a full walk of 2,000
 // files three directories deep, each matched against every pattern.
 // "at the pattern cap" holds MaxIgnoreRules patterns that match nothing
 // but force the matcher through "**"; the segment case one pattern of
 // MaxIgnoreSegments names ("x" and "**" in turn); the byte case literal
 // names of MaxIgnorePatternBytes in all; the wildcard case bracket classes
-// of MaxIgnoreWildcardBytes, which path.Match rescanned at every position;
+// of MaxIgnoreWildcardUnits, which path.Match rescanned at every position;
 // "max-size file" is one .gitignore of vendortree.MaxIgnoreBytes, past the
 // caps, so the walk proves nothing and runs again.
 func BenchmarkWalkMaxIgnore(b *testing.B) {
@@ -84,7 +84,7 @@ func BenchmarkWalkMaxIgnore(b *testing.B) {
 
 // BenchmarkWalkLongNames (v0.6 auditor review) is the worst case of long
 // names: file and directory names of 255 bytes, the most a file system
-// allows, against MaxIgnoreWildcardBytes of bracket classes that never
+// allows, against MaxIgnoreWildcardUnits of bracket classes that never
 // match (path.Match rescanned them at every position, #388), unanchored or behind
 // "**", or literal names of MaxIgnorePatternBytes; 200 files in one
 // directory, or 50 files 15 directories deep. "no patterns" is the
@@ -110,10 +110,10 @@ func BenchmarkWalkLongNames(b *testing.B) {
 		name, ignore string
 		files        []string
 	}{
-		{"wildcard cap, unanchored", "deps/\n" + bracketNames("", vendortree.MaxIgnoreWildcardBytes), files},
-		{"star chunks at the wildcard cap", "deps/\n" + starChunks(vendortree.MaxIgnoreWildcardBytes), files},
-		{"wildcard cap, anchored", "deps/\n" + bracketNames("/**/", vendortree.MaxIgnoreWildcardBytes), files},
-		{"wildcard cap, 15 levels", "deps/\n" + bracketNames("/**/", vendortree.MaxIgnoreWildcardBytes), deepFiles},
+		{"wildcard cap, unanchored", "deps/\n" + bracketNames("", vendortree.MaxIgnoreWildcardUnits), files},
+		{"star chunks at the wildcard cap", "deps/\n" + starChunks(vendortree.MaxIgnoreWildcardUnits), files},
+		{"wildcard cap, anchored", "deps/\n" + bracketNames("/**/", vendortree.MaxIgnoreWildcardUnits), files},
+		{"wildcard cap, 15 levels", "deps/\n" + bracketNames("/**/", vendortree.MaxIgnoreWildcardUnits), deepFiles},
 		{"byte cap, 15 levels", "deps/\n" + literalNames(vendortree.MaxIgnorePatternBytes-len("deps")), deepFiles},
 		{"no patterns, 15 levels", "", deepFiles},
 	}
@@ -170,7 +170,7 @@ func ignoreCapCases() []ignoreCapCase {
 		{"at the pattern cap", "deps/\n" + ignoreFiller(vendortree.MaxIgnoreRules-1)},
 		{"one pattern at the segment cap", "deps/\n" + segmentPattern(vendortree.MaxIgnoreSegments-1) + "\n"},
 		{"names at the byte cap", "deps/\n" + literalNames(vendortree.MaxIgnorePatternBytes-len("deps"))},
-		{"brackets at the wildcard cap", "deps/\n" + bracketNames("", vendortree.MaxIgnoreWildcardBytes)},
+		{"brackets at the wildcard cap", "deps/\n" + bracketNames("", vendortree.MaxIgnoreWildcardUnits)},
 		{"max-size file", maxSizeIgnore()},
 	}
 }
@@ -211,11 +211,11 @@ func literalNames(n int) string {
 
 // bracketNames is patterns of one name each after prefix, a star then a
 // bracket class of b-b ranges no file name matches, as long as
-// vendortree.MaxIgnoreNameBytes allows, n wildcard bytes in all.
+// vendortree.MaxIgnoreNameBytes allows, n wildcard units in all.
 func bracketNames(prefix string, n int) string {
 	var s strings.Builder
-	for ; n > 0; n -= vendortree.MaxIgnoreNameBytes {
-		k := min(n, vendortree.MaxIgnoreNameBytes)
+	for ; n > 0; n -= vendortree.MaxIgnoreNameBytes + 1 {
+		k := min(n, vendortree.MaxIgnoreNameBytes+1) - 1 // a name of k bytes is k+1 wildcard units
 		ranges := strings.Repeat("b-b", (k-3)/3)
 		name := "*[" + ranges + "]"
 		name += strings.Repeat("z", k-len(name))
@@ -229,8 +229,8 @@ func bracketNames(prefix string, n int) string {
 // name compares the run almost whole before it fails.
 func starChunks(n int) string {
 	var s strings.Builder
-	for ; n > 0; n -= vendortree.MaxIgnoreNameBytes {
-		k := min(n, vendortree.MaxIgnoreNameBytes)
+	for ; n > 0; n -= vendortree.MaxIgnoreNameBytes + 1 {
+		k := min(n, vendortree.MaxIgnoreNameBytes+1) - 1 // a name of k bytes is k+1 wildcard units
 		fmt.Fprintf(&s, "*%sz\n", strings.Repeat("a", max(k-2, 0)))
 	}
 	return s.String()

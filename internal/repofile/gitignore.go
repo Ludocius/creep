@@ -11,12 +11,13 @@ import "strings"
 type GitIgnore struct {
 	base        string // repo-relative directory the patterns apply under; "." is the root
 	rules       []ignoreRule
-	unsupported int // patterns creep cannot match exactly as git does (gitGlob)
+	set         *globSet // every wildcard name the rules match against a path name
+	unsupported int      // patterns creep cannot match exactly as git does (gitGlob)
 }
 
 type ignoreRule struct {
-	segs     []string    // pattern names, "/"-separated; a run of "**" is one
-	globs    []*nameGlob // matcher of each name in segs
+	segs     []string // pattern names, "/"-separated; a run of "**" is one
+	ids      []int    // each name's id in the GitIgnore's globSet, -1 when it is compared whole or walked ("**")
 	negate   bool
 	dirOnly  bool
 	anchored bool // matched from base; otherwise against the last name only
@@ -33,31 +34,47 @@ const utf8BOM = "\xef\xbb\xbf"
 // can prove nothing rather than lose a git negation. A leading UTF-8 byte
 // order mark is skipped, as git skips it (v0.6 release pentest).
 func ParseGitIgnore(base string, data []byte) GitIgnore {
-	g := GitIgnore{base: base}
+	g := GitIgnore{base: base, set: &globSet{}}
 	for _, line := range strings.Split(strings.TrimPrefix(string(data), utf8BOM), "\n") {
 		r, ok, unsupported := parseIgnoreLine(strings.TrimSuffix(line, "\r"))
 		if unsupported {
 			g.unsupported++
 		}
 		if ok {
+			r.ids = g.setIDs(r)
 			g.rules = append(g.rules, r)
 		}
 	}
 	return g
 }
 
+// setIDs puts r's wildcard names in g's set and returns each name's id.
+// An anchored "**" is walked, never matched against a name; an
+// unanchored one is a name pattern ("**" is "*" to path.Match).
+func (g GitIgnore) setIDs(r ignoreRule) []int {
+	ids := make([]int, len(r.segs))
+	for i, name := range r.segs {
+		ids[i] = -1
+		if strings.ContainsAny(name, "*?[") && (name != "**" || !r.anchored) {
+			ids[i] = g.set.add(name)
+		}
+	}
+	return ids
+}
+
 // IgnoreSize is what matching against a GitIgnore can cost. One match of
 // a path costs at most Names x (the path's depth + 1) name matches. A
-// literal name stops at its first differing byte. A wildcard name (holding
-// *, ? or [) reads an ASCII path name once, its bytes/64+1 words per byte
-// (nameGlob, #388), and any other path name through path.Match, which
-// rescans it at every position, a bracket class whole each time: a caller
-// bounds the cost by every field, not by Rules alone.
+// literal name stops at its first differing byte. The wildcard names
+// (holding *, ? or [) of one GitIgnore read an ASCII path name together,
+// once, WildcardUnits/64 words per byte (globSet, #388), whatever the rule
+// count; any other path name goes through path.Match, which rescans each
+// at every position. A caller bounds the cost by every field, not by
+// Rules alone.
 type IgnoreSize struct {
 	Rules         int // patterns
 	Names         int // pattern names, a run of "**" counting once
 	Bytes         int // bytes of every pattern name
-	WildcardBytes int // bytes of the names holding *, ? or [ ("**" is matched by the walk, not rescanned)
+	WildcardUnits int // states of the wildcard automaton: a byte plus one per wildcard name, per file rounded up to 64
 	LongestName   int // bytes of the longest pattern name
 	Unsupported   int // patterns creep cannot match exactly as git does, matched as nothing
 }
@@ -67,7 +84,7 @@ func (s *IgnoreSize) Add(o IgnoreSize) {
 	s.Rules += o.Rules
 	s.Names += o.Names
 	s.Bytes += o.Bytes
-	s.WildcardBytes += o.WildcardBytes
+	s.WildcardUnits += o.WildcardUnits
 	s.LongestName = max(s.LongestName, o.LongestName)
 	s.Unsupported += o.Unsupported
 }
@@ -78,14 +95,14 @@ func (g GitIgnore) Empty() bool { return len(g.rules) == 0 }
 // Size is what matching against g can cost (IgnoreSize).
 func (g GitIgnore) Size() IgnoreSize {
 	s := IgnoreSize{Rules: len(g.rules), Unsupported: g.unsupported}
+	if g.set != nil {
+		s.WildcardUnits = g.set.units()
+	}
 	for _, r := range g.rules {
 		s.Names += len(r.segs)
 		for _, name := range r.segs {
 			s.Bytes += len(name)
 			s.LongestName = max(s.LongestName, len(name))
-			if name != "**" && strings.ContainsAny(name, "*?[") {
-				s.WildcardBytes += len(name)
-			}
 		}
 	}
 	return s
@@ -120,7 +137,6 @@ func parseIgnoreLine(line string) (r ignoreRule, ok, unsupported bool) {
 			return ignoreRule{}, false, true
 		}
 		r.segs = append(r.segs, glob)
-		r.globs = append(r.globs, newNameGlob(glob))
 	}
 	return r, true, false
 }

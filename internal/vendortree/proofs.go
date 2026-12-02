@@ -30,29 +30,32 @@ const (
 	// under it, and an entry costs one name match per live pattern
 	// position and per unanchored pattern, whatever its depth (v0.6
 	// auditor review). A literal name stops at its first differing byte;
-	// a wildcard name reads the entry name once, its bytes/64+1 words per
-	// byte (repofile's Shift-And automaton, #388), whatever its classes
-	// hold; a name that is not ASCII is never matched (ignoredTree). One
-	// entry is thus bounded by MaxIgnoreRules patterns, MaxIgnoreSegments
-	// live positions, MaxIgnorePatternBytes of names compared byte by byte
-	// and MaxIgnoreWildcardBytes/64 words per byte of the name, no name
-	// longer than MaxIgnoreNameBytes. Measured with patterns built to be
-	// slow (cli BenchmarkWalkMaxIgnore, BenchmarkWalkLongNames and
-	// BenchmarkWalkDeepChain; BenchmarkMatchLongNames without the walk;
-	// an i7-10510U), per entry: 0.08 ms at the pattern cap, 0.03 ms at the
+	// the wildcard names of one ignore file read the entry name together,
+	// once, as one Shift-And automaton (repofile.IgnoreSize.WildcardUnits,
+	// #388), whatever the rule count or a class holds; a name that is not
+	// ASCII is never matched (ignoredTree). One entry is thus bounded by
+	// MaxIgnoreRules patterns, MaxIgnoreSegments live positions,
+	// MaxIgnorePatternBytes of names compared byte by byte and
+	// MaxIgnoreWildcardUnits/64 words per byte of the name over every
+	// file (a file pays at least one word), no name longer than
+	// MaxIgnoreNameBytes. Measured with patterns built to be slow (cli
+	// BenchmarkWalkMaxIgnore, BenchmarkWalkLongNames and
+	// BenchmarkWalkDeepChain; BenchmarkMatchLongNames without the walk; an
+	// i7-10510U), per entry: 0.08 ms at the pattern cap, 0.03 ms at the
 	// segment and byte caps, none measurable down a chain 1,000
-	// directories deep, and at most 0.3 ms for 255-byte names against the
-	// wildcard cap (0.1 ms of bracket classes, 0.2 ms 15 directories deep,
-	// 0.3 ms of star chunks; 2.9 to 12 ms before #388). The scan deadline
-	// still ends the walk. Real ignore files hold tens to a
-	// few hundred short patterns; 4 KiB of wildcard names fits GitHub's
-	// VisualStudio template beside several per-package ones. A repository
+	// directories deep, and at most 0.6 ms for 255-byte names at the
+	// wildcard cap: 0.01 ms of bracket classes, 0.1 ms of star chunks or
+	// 2,047 rules of "*z", 0.15 ms of 128 files of "*z", 0.2 to 0.56 ms
+	// of 64 files of two-word names (12 to 21 ms before #388). The scan
+	// deadline still ends the walk. Real ignore files hold tens to a few
+	// hundred short patterns; GitHub's VisualStudio template is 1,792
+	// units, so 8 Ki units fit it beside dozens of per-package files. A repository
 	// past any cap proves nothing (CapExceeded), so every file is read
 	// (fail safe) and every report names the cap.
 	MaxIgnoreRules         = 2048
 	MaxIgnoreSegments      = 8192
 	MaxIgnorePatternBytes  = 64 << 10
-	MaxIgnoreWildcardBytes = 4 << 10
+	MaxIgnoreWildcardUnits = 8 << 10
 	MaxIgnoreNameBytes     = 256
 )
 
@@ -151,7 +154,7 @@ func (p *Proofs) Trusted() bool { return p.trusted }
 
 // CapExceeded names the cap the walk's ignore patterns went past
 // (MaxIgnoreRules, MaxIgnoreSegments, MaxIgnorePatternBytes,
-// MaxIgnoreWildcardBytes or MaxIgnoreNameBytes, as CapIgnoreRules and the
+// MaxIgnoreWildcardUnits or MaxIgnoreNameBytes, as CapIgnoreRules and the
 // others), an unsupported pattern or an ignore file it could not read
 // (CapIgnoreUnreadable), or "" for none. Files answered before it may have been proven,
 // so the caller walks again with None and tells the operator why.
@@ -374,7 +377,7 @@ func exceededCap(n repofile.IgnoreSize) string {
 		return CapIgnoreNames
 	case n.Bytes > MaxIgnorePatternBytes:
 		return CapIgnoreBytes
-	case n.WildcardBytes > MaxIgnoreWildcardBytes:
+	case n.WildcardUnits > MaxIgnoreWildcardUnits:
 		return CapIgnoreWildcardBytes
 	case n.LongestName > MaxIgnoreNameBytes:
 		return CapIgnoreNameBytes
