@@ -23,12 +23,14 @@ type result struct {
 }
 
 // sandbox is one test's runner: a fake bin directory first on PATH, a
-// RUNNER_TEMP and a working directory.
+// RUNNER_TEMP and a working directory. root, when set, replaces the
+// repository as the Action's checkout.
 type sandbox struct {
 	t       *testing.T
 	bin     string
 	temp    string
 	workdir string
+	root    string
 	env     map[string]string
 }
 
@@ -52,7 +54,11 @@ func (s *sandbox) run(script string) result {
 	if err != nil {
 		s.t.Skip("bash not installed")
 	}
-	path, err := filepath.Abs(filepath.Join(repoRoot, "action", script))
+	root := repoRoot
+	if s.root != "" {
+		root = s.root
+	}
+	path, err := filepath.Abs(filepath.Join(root, "action", script))
 	if err != nil {
 		s.t.Fatal(err)
 	}
