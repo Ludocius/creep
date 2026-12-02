@@ -36,15 +36,17 @@ jobs:
       # A pull request checks out its merge commit, whose first parent is the
       # base; a dispatch checks everything. The paths are everything brew and
       # scoop read from this repository as a tap or bucket (L3, v0.7 release
-      # pentest): Casks/, Formula/, HomebrewFormula/, root *.rb, cmd/*.rb
-      # (external commands), the root rename and migration files, and
-      # bucket/.
+      # pentest): Casks/, Formula/, HomebrewFormula/, root *.rb, the external
+      # commands cmd/*.rb and cmd/brew-* (cmd/ itself holds creep's Go entry
+      # point), the root rename and migration files, and bucket/. Names are
+      # NUL-separated, so git does not quote a non-ASCII path out of the
+      # match.
       - name: Does the change touch what brew or scoop read, or this check
         id: diff
         run: |
           manifests=true
           if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
-            ! git diff --name-only HEAD^1 HEAD | grep -Eqx '(Casks|Formula|HomebrewFormula|bucket)/.*|(cmd/)?[^/]*\.rb|(tap_migrations|cask_renames|formula_renames)\.json|\.github/workflows/package-check\.yml|\.github/scripts/package-repos\.sh'; then
+            ! git diff -z --name-only HEAD^1 HEAD | LC_ALL=C grep -zEqx '(Casks|Formula|HomebrewFormula|bucket)/.*|(cmd/)?[^/]*\.rb|cmd/brew-[^/]*|(tap_migrations|cask_renames|formula_renames)\.json|\.github/workflows/package-check\.yml|\.github/scripts/package-repos\.sh'; then
             manifests=false
           fi
           echo "manifests=$manifests" >> "$GITHUB_OUTPUT"
@@ -66,7 +68,7 @@ jobs:
       # other cask, formula, tap command or manifest reaches users unchecked.
       - name: Nothing else brew or scoop read
         run: |
-          extra="$(git ls-files -- Casks Formula HomebrewFormula bucket ':(glob)*.rb' ':(glob)cmd/*.rb' tap_migrations.json cask_renames.json formula_renames.json | grep -vx 'Casks/creep\.rb\|bucket/creep\.json' | tr '\n' ' ' || true)"
+          extra="$(git ls-files -z -- Casks Formula HomebrewFormula bucket ':(glob)*.rb' ':(glob)cmd/*.rb' ':(glob)cmd/brew-*' tap_migrations.json cask_renames.json formula_renames.json | LC_ALL=C grep -zvx 'Casks/creep\.rb\|bucket/creep\.json' | tr '\0\n' '  ' || true)"
           if [ -n "$extra" ]; then
             echo "::error::only Casks/creep.rb and bucket/creep.json may sit where brew or scoop read: $extra"
             exit 1
@@ -127,6 +129,14 @@ jobs:
             exit 1
           fi
           echo "PACKAGE_SCRIPT=$script" >> "$GITHUB_ENV"
+          # The base's own cask and manifest, so a pull request cannot move
+          # them back to an older genuine release (v0.7 review N1).
+          mkdir -p "$RUNNER_TEMP/base/Casks" "$RUNNER_TEMP/base/bucket"
+          for file in Casks/creep.rb bucket/creep.json; do
+            if git cat-file -e "$base:$file" 2>/dev/null; then
+              git show "$base:$file" > "$RUNNER_TEMP/base/$file"
+            fi
+          done
       # Exactly the tags signed while the repository belonged to the
       # sneakercreepers organization (ADR 0040, as in action/install.sh): a
       # list, not a version comparison, so a new tag can never claim it.
@@ -147,8 +157,8 @@ jobs:
           fi
           cp Casks/creep.rb dist/homebrew/Casks/creep.rb
           cp bucket/creep.json dist/scoop/creep.json
-          if ! bash "$PACKAGE_SCRIPT" --check-pins "$TAG" "${TAG#v}" dist; then
-            echo "::error::the cask or the manifest pins something that is not an archive of $TAG"
+          if ! bash "$PACKAGE_SCRIPT" --check-pins "$TAG" "${TAG#v}" dist "$RUNNER_TEMP/base"; then
+            echo "::error::the cask or the manifest pins something that is not an archive of $TAG, or moves back from the base branch"
             exit 1
           fi
 

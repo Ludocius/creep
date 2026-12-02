@@ -17,9 +17,10 @@
 # never run and it could never be merged.
 #
 # Usage: package-repos.sh <tag> <dist dir>
-#        package-repos.sh --check-pins <tag> <version> <dist dir>
+#        package-repos.sh --check-pins <tag> <version> <dist dir> [<base dir>]
 # The second form only checks the pins, for the snapshot in the PR dry-run,
-# whose version is not its tag.
+# whose version is not its tag, and for package-check, which also passes the
+# base branch's Casks/ and bucket/ as <base dir> to refuse a downgrade.
 set -euo pipefail
 shopt -s inherit_errexit
 
@@ -183,13 +184,34 @@ main_state() { # path file
     return
   fi
   if cmp -s "$remote" "$2"; then echo same; return; fi
-  old="$(file_version "$remote")"
-  new="$(file_version "$2")"
-  test -n "$old" || fail "$repo $1 has no version; refusing to overwrite it"
-  test "$old" != "$new" || fail "$repo $1 already holds $new with other content"
-  test "$(printf '%s\n%s\n' "$old" "$new" | sort -V | tail -n1)" = "$new" ||
-    fail "$repo $1 holds $old, newer than $new; refusing a downgrade"
+  refuse_downgrade "$remote" "$2" "$repo $1"
   echo update
+}
+
+# refuse_downgrade fails unless file holds the same bytes as old, or a
+# strictly higher version (sort -V).
+refuse_downgrade() { # old-file file where
+  local old new
+  if cmp -s "$1" "$2"; then return 0; fi
+  old="$(file_version "$1")"
+  new="$(file_version "$2")"
+  test -n "$old" || fail "$3 has no version; refusing to overwrite it"
+  test "$old" != "$new" || fail "$3 already holds $new with other content"
+  test "$(printf '%s\n%s\n' "$old" "$new" | sort -V | tail -n1)" = "$new" ||
+    fail "$3 holds $old, newer than $new; refusing a downgrade"
+}
+
+# check_base_versions refuses, in a pull request, a cask or manifest that
+# moves back from what the base branch holds, or keeps its version with other
+# bytes (v0.7 review N1): a genuine older release passes the pin check, so
+# only this comparison stops a downgrade that bypasses the release job. A
+# file the base does not hold is new.
+check_base_versions() { # base dir
+  local pair
+  for pair in "$cask=$dist/homebrew/Casks/creep.rb" "$manifest=$dist/scoop/creep.json"; do
+    test -e "$1/${pair%%=*}" || continue
+    refuse_downgrade "$1/${pair%%=*}" "${pair#*=}" "the base branch's ${pair%%=*}"
+  done
 }
 
 # commit_request prints the createCommitOnBranch request that writes each
@@ -227,6 +249,9 @@ open_pull_request() { # path=file...
 if [ "${1:-}" = --check-pins ]; then
   dist="$4"
   check_all_pins "$2" "$3"
+  if [ -n "${5:-}" ]; then
+    check_base_versions "$5"
+  fi
   echo "the cask and the manifest pin the archives checksums.txt lists"
   exit 0
 fi

@@ -15,7 +15,10 @@ const (
 	// The pin check: the exact release identity per owner, then the script's
 	// URL and sha256 binding against the verified checksums.txt.
 	checkIdentity = "            --certificate-identity \"https://github.com/$owner/creep/.github/workflows/release.yml@refs/tags/$TAG\" \\\n            --certificate-oidc-issuer https://token.actions.githubusercontent.com \\\n"
-	checkPins     = "bash \"$PACKAGE_SCRIPT\" --check-pins \"$TAG\" \"${TAG#v}\" dist"
+	checkPins     = "bash \"$PACKAGE_SCRIPT\" --check-pins \"$TAG\" \"${TAG#v}\" dist \"$RUNNER_TEMP/base\""
+	// checkBaseFiles hands the pin check the base branch's cask and manifest,
+	// so it refuses a downgrade (v0.7 review N1).
+	checkBaseFiles = "          for file in Casks/creep.rb bucket/creep.json; do\n            if git cat-file -e \"$base:$file\" 2>/dev/null; then\n              git show \"$base:$file\" > \"$RUNNER_TEMP/base/$file\"\n"
 	// The pin check runs the base branch's script (a merge commit's first
 	// parent) and fails when the base has none or binds the pins to another
 	// URL prefix; the ADR 0040 bootstrap fallback is gone (v0.7 review L2).
@@ -24,8 +27,8 @@ const (
 	checkGate       = "    needs: [changed, tag, pins, homebrew, scoop]\n    if: always()\n"
 	// checkWatched is every path brew or scoop read, plus this check and the
 	// package script (v0.7 release pentest L3).
-	checkWatched = `grep -Eqx '(Casks|Formula|HomebrewFormula|bucket)/.*|(cmd/)?[^/]*\.rb|(tap_migrations|cask_renames|formula_renames)\.json|\.github/workflows/package-check\.yml|\.github/scripts/package-repos\.sh'`
-	checkExtra   = `git ls-files -- Casks Formula HomebrewFormula bucket ':(glob)*.rb' ':(glob)cmd/*.rb' tap_migrations.json cask_renames.json formula_renames.json | grep -vx 'Casks/creep\.rb\|bucket/creep\.json'`
+	checkWatched = `git diff -z --name-only HEAD^1 HEAD | LC_ALL=C grep -zEqx '(Casks|Formula|HomebrewFormula|bucket)/.*|(cmd/)?[^/]*\.rb|cmd/brew-[^/]*|(tap_migrations|cask_renames|formula_renames)\.json|\.github/workflows/package-check\.yml|\.github/scripts/package-repos\.sh'`
+	checkExtra   = `git ls-files -z -- Casks Formula HomebrewFormula bucket ':(glob)*.rb' ':(glob)cmd/*.rb' ':(glob)cmd/brew-*' tap_migrations.json cask_renames.json formula_renames.json | LC_ALL=C grep -zvx 'Casks/creep\.rb\|bucket/creep\.json'`
 )
 
 // checkFailures are the failing branches of every assertion in
@@ -42,7 +45,7 @@ var checkFailures = []string{
 	"& $scoop install -u creep/creep\n          if ($LASTEXITCODE -ne 0) { exit 1 }\n",
 	"if ($got -ne \"creep $env:TAG\") {\n            Write-Output \"::error::creep version printed '$got', want 'creep $env:TAG'\"\n            exit 1\n",
 	"--bundle dist/checksums.txt.sigstore.json dist/checksums.txt; then\n            echo \"::error::checksums.txt of $TAG is not signed by the release workflow\"\n            exit 1\n",
-	"if ! " + checkPins + "; then\n            echo \"::error::the cask or the manifest pins something that is not an archive of $TAG\"\n            exit 1\n",
+	"if ! " + checkPins + "; then\n            echo \"::error::the cask or the manifest pins something that is not an archive of $TAG, or moves back from the base branch\"\n            exit 1\n",
 	"              *)\n                echo \"::error::a package job ended $result\"\n                exit 1\n",
 	checkBaseScript + "            echo \"::error::the base branch has no .github/scripts/package-repos.sh to check the pins with\"\n            exit 1\n",
 	checkPrefix + "            echo \"::error::the base branch's package script does not bind the pins to https://github.com/Ludocius/creep/releases/download\"\n            exit 1\n",
@@ -78,6 +81,10 @@ func TestPackageCheckReadOnly(t *testing.T) {
 		{"base script read from the checkout", "package-check.yml", `if ! git show "$base:.github/scripts/package-repos.sh" > "$script"; then`, `if ! cp .github/scripts/package-repos.sh "$script"; then`, "base branch"},
 		{"bootstrap fallback to the pull request's script", "package-check.yml", "          echo \"PACKAGE_SCRIPT=$script\"", "          grep -q check_pins \"$script\" || script=.github/scripts/package-repos.sh\n          echo \"PACKAGE_SCRIPT=$script\"", "base branch"},
 		{"base script's URL prefix unchecked", "package-check.yml", checkPrefix, "          if false; then\n", "URL prefix"},
+		{"base cask and manifest not handed to the pin check", "package-check.yml", checkBaseFiles, "          for file in Casks/creep.rb bucket/creep.json; do\n            if false; then\n              true\n", "downgrade"},
+		{"pin check without the base files", "package-check.yml", "dist \"$RUNNER_TEMP/base\"; then", "dist; then", "check-pins"},
+		{"path filter quotes non-ASCII names", "package-check.yml", checkWatched, strings.Replace(strings.Replace(checkWatched, "diff -z ", "diff ", 1), "grep -zEqx", "grep -Eqx", 1), "brew or scoop read"},
+		{"path filter misses brew commands", "package-check.yml", checkWatched, strings.Replace(checkWatched, "|cmd/brew-[^/]*", "", 1), "brew or scoop read"},
 		{"path filter misses another cask", "package-check.yml", checkWatched, `grep -Eqx 'Casks/creep\.rb|bucket/creep\.json|\.github/workflows/package-check\.yml|\.github/scripts/package-repos\.sh'`, "brew or scoop read"},
 		{"other files where brew or scoop read", "package-check.yml", checkExtra, "true", "brew or scoop read"},
 		{"script path bypassed", "package-check.yml", "if ! " + checkPins, "if ! bash .github/scripts/package-repos.sh --check-pins \"$TAG\" \"${TAG#v}\" dist", "check-pins"},
@@ -196,6 +203,8 @@ func pinsGateProblem(check string) string {
 		return "package-check.yml: the pin job must take package-repos.sh from the base branch, not the pull request"
 	case !strings.Contains(check, checkPrefix):
 		return "package-check.yml: the pin job must check the base script's URL prefix"
+	case !strings.Contains(check, checkBaseFiles):
+		return "package-check.yml: the pin job must hand --check-pins the base branch's cask and manifest, so it refuses a downgrade"
 	case !strings.Contains(check, checkWatched) || !strings.Contains(check, `extra="$(`+checkExtra):
 		return "package-check.yml must watch, and allow only the two checked files in, every path brew or scoop read"
 	case !strings.Contains(check, "\n  package-check:\n"+checkGate):
