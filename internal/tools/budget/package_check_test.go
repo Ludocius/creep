@@ -10,8 +10,13 @@ import (
 const (
 	checkReadOnly   = "    permissions:\n      contents: read\n"
 	checkTagPattern = `grep -Eqx 'v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}'`
-	// The check runs on the manifest pull request, never pull_request_target.
-	checkTrigger = "on:\n  pull_request:\n    paths:\n      - Casks/creep.rb\n      - bucket/creep.json\n"
+	// The check runs on every pull request (it is required) and on dispatch.
+	checkTrigger = "on:\n  pull_request:\n  workflow_dispatch:\n"
+	// The pin check: the exact release identity per owner, then the script's
+	// URL and sha256 binding against the verified checksums.txt.
+	checkIdentity = "            --certificate-identity \"https://github.com/$owner/creep/.github/workflows/release.yml@refs/tags/$TAG\" \\\n            --certificate-oidc-issuer https://token.actions.githubusercontent.com \\\n"
+	checkPins     = "bash .github/scripts/package-repos.sh --check-pins \"$TAG\" \"${TAG#v}\" dist"
+	checkGate     = "    needs: [changed, tag, pins, homebrew, scoop]\n    if: ${{ !cancelled() }}\n"
 )
 
 // checkFailures are the failing branches of every assertion in
@@ -27,6 +32,9 @@ var checkFailures = []string{
 	"if ($head -ne $env:SCOOP_COMMIT) {\n            Write-Output \"::error::Scoop core is at $head, want $env:SCOOP_COMMIT\"\n            exit 1\n",
 	"& $scoop install -u creep/creep\n          if ($LASTEXITCODE -ne 0) { exit 1 }\n",
 	"if ($got -ne \"creep $env:TAG\") {\n            Write-Output \"::error::creep version printed '$got', want 'creep $env:TAG'\"\n            exit 1\n",
+	"--bundle dist/checksums.txt.sigstore.json dist/checksums.txt; then\n            echo \"::error::checksums.txt of $TAG is not signed by the release workflow\"\n            exit 1\n",
+	"if ! " + checkPins + "; then\n            echo \"::error::the cask or the manifest pins something that is not an archive of $TAG\"\n            exit 1\n",
+	"              *)\n                echo \"::error::a package job ended $result\"\n                exit 1\n",
 }
 
 // scoopPin is Scoop core fetched by a full commit SHA, never get.scoop.sh.
@@ -35,7 +43,7 @@ var scoopPin = regexp.MustCompile(`\n      SCOOP_COMMIT: [0-9a-f]{40}\n`)
 // checkExpression is the only shape a ${{ }} may take in package-check.yml:
 // the validated tag as a whole env or output value, or runs-on, so no text
 // from the manifests reaches a run: script except through env.
-var checkExpression = regexp.MustCompile(`^ +(TAG: \$\{\{ needs\.tag\.outputs\.tag|tag: \$\{\{ steps\.version\.outputs\.tag|runs-on: \$\{\{ matrix\.os) \}\}$`)
+var checkExpression = regexp.MustCompile(`^ +(TAG: \$\{\{ needs\.tag\.outputs\.tag|tag: \$\{\{ steps\.version\.outputs\.tag|manifests: \$\{\{ steps\.diff\.outputs\.manifests|MANIFESTS: \$\{\{ needs\.changed\.outputs\.manifests|RESULTS: \$\{\{ join\(needs\.\*\.result, ' '\)|if: \$\{\{ !cancelled\(\)|runs-on: \$\{\{ matrix\.os) \}\}$`)
 
 // Protection (#357, ADR 0033, ADR 0040): the job that installs creep from the
 // in-repo cask and manifest holds no secret and only contents: read, so a
@@ -51,7 +59,11 @@ func TestPackageCheckReadOnly(t *testing.T) {
 	tests := []struct{ name, file, old, repl, want string }{
 		{"release calls the check with secrets", "release.yml", "\n  package-repos:\n", "\n  package-check:\n    uses: ./.github/workflows/package-check.yml\n    secrets: inherit\n  package-repos:\n", "release.yml"},
 		{"pull_request_target", "package-check.yml", "  pull_request:\n", "  pull_request_target:\n", "pull_request"},
-		{"manifest paths not watched", "package-check.yml", "      - bucket/creep.json\n", "", "pull_request"},
+		{"paths filter on the required check", "package-check.yml", checkTrigger, "on:\n  pull_request:\n    paths: [Casks/creep.rb]\n  workflow_dispatch:\n", "pull_request"},
+		{"any signer accepted", "package-check.yml", checkIdentity, "            --certificate-identity-regexp \".*\" \\\n            --certificate-oidc-issuer https://token.actions.githubusercontent.com \\\n", "release identity"},
+		{"pins not bound to checksums.txt", "package-check.yml", "          if ! " + checkPins, "          if ! true", "check-pins"},
+		{"gate skips on a failure", "package-check.yml", checkGate, "    needs: [changed, tag, pins, homebrew, scoop]\n    if: always()\n", "package-check job"},
+		{"gate ignores the pin job", "package-check.yml", checkGate, "    needs: [changed, tag, homebrew, scoop]\n    if: ${{ !cancelled() }}\n", "package-check job"},
 		{"secret in the check", "package-check.yml", "      HOMEBREW_NO_ANALYTICS: \"1\"\n", "      HOMEBREW_NO_ANALYTICS: \"1\"\n      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n", "secret"},
 		{"github token in the check", "package-check.yml", "      HOMEBREW_NO_ANALYTICS: \"1\"\n", "      HOMEBREW_NO_ANALYTICS: \"1\"\n      GH_TOKEN: ${{ github.token }}\n", "secret"},
 		{"check job writes", "package-check.yml", "  scoop:\n    needs: tag\n    runs-on: windows-latest\n    timeout-minutes: 20\n    permissions:\n      contents: read\n", "  scoop:\n    needs: tag\n    runs-on: windows-latest\n    timeout-minutes: 20\n    permissions:\n      contents: write\n", "contents: read"},
@@ -99,21 +111,24 @@ func packageCheckProblem(release, check string) string {
 	case strings.Contains(release, "package-check.yml") || strings.Contains(release, "secrets: inherit"):
 		return "release.yml must not call package-check.yml, which runs on the manifest pull request"
 	case !strings.Contains(check, checkTrigger) || strings.Contains(check, "pull_request_target"):
-		return "package-check.yml must run on pull_request for Casks/creep.rb and bucket/creep.json, never pull_request_target"
+		return "package-check.yml must run on every pull_request, without a paths filter (it is required), never pull_request_target"
 	}
 	if problem := checkTextProblem(check); problem != "" {
+		return problem
+	}
+	if problem := pinsGateProblem(check); problem != "" {
 		return problem
 	}
 	jobs := len(jobHeader.FindAllString(check, -1))
 	switch {
 	case !strings.Contains(check, "\npermissions: {}\n"):
 		return "package-check.yml must set permissions: {} at the top"
-	case jobs != 3 || strings.Count(check, checkReadOnly) != jobs || strings.Count(check, "permissions:") != jobs+1:
-		return "package-check.yml: each of its 3 jobs must hold exactly contents: read"
+	case jobs != 6 || strings.Count(check, checkReadOnly) != jobs || strings.Count(check, "permissions:") != jobs+1:
+		return "package-check.yml: each of its 6 jobs must hold exactly contents: read"
 	case !strings.Contains(check, checkTagPattern):
 		return "package-check.yml must validate the tag"
-	case strings.Count(check, "    needs: tag\n") != 2:
-		return "package-check.yml: the install jobs must have needs: tag"
+	case strings.Count(check, "    needs: tag\n") != 3:
+		return "package-check.yml: the pin and install jobs must have needs: tag"
 	case !strings.Contains(check, "[macos-latest, macos-15-intel]") || !strings.Contains(check, "runs-on: windows-latest"):
 		return "package-check.yml must run on the arm64 and Intel macOS runners and on Windows"
 	case !strings.Contains(check, "xattr -p com.apple.quarantine"):
@@ -147,4 +162,27 @@ func checkTextProblem(check string) string {
 		}
 	}
 	return ""
+}
+
+// pinsGateProblem checks that the pin job verifies checksums.txt with the
+// exact release identity before binding the pins to it, and that the
+// required package-check job needs every other job and fails on any failure.
+func pinsGateProblem(check string) string {
+	switch {
+	case !strings.Contains(check, checkIdentity) || strings.Contains(check, "-regexp"):
+		return "package-check.yml: the pin job must verify checksums.txt with the exact release identity and OIDC issuer"
+	case !strings.Contains(check, "if ! "+checkPins) || strings.Index(check, checkIdentity) > strings.Index(check, checkPins):
+		return "package-check.yml: the pin job must run package-repos.sh --check-pins after verifying checksums.txt"
+	case !strings.Contains(check, "\n  package-check:\n"+checkGate):
+		return "package-check.yml: the package-check job must need every other job and run unless cancelled"
+	}
+	return ""
+}
+
+// Protection (ADR 0040): package-check is required, so no manifest change
+// reaches main without its pins bound to the signed release.
+func TestPackageCheckIsRequired(t *testing.T) {
+	if !requiredCheck(t, "package-check") {
+		t.Error(".github/rulesets/main.json: package-check is not a required status check")
+	}
 }

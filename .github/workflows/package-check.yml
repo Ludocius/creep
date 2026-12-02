@@ -1,26 +1,51 @@
 name: Package check
 
-# Installs creep from this repository's own Homebrew cask (Casks/creep.rb) and
-# Scoop manifest (bucket/creep.json) at the checked-out commit, on the
-# platforms they serve (#357, ADR 0033, ADR 0040): the cask's macOS-only
-# quarantine postflight runs nowhere else. It runs on the pull request the
-# release workflow opens to move both files to a new release, so a manifest
-# users cannot install never reaches main, and a maintainer can dispatch it
-# to check what main serves. Plain pull_request, never its _target variant:
-# it holds no secret and only reads, so a failure shows on the run and
+# Checks this repository's own Homebrew cask (Casks/creep.rb) and Scoop
+# manifest (bucket/creep.json) at the checked-out commit (#357, ADR 0033,
+# ADR 0040): every URL and sha256 must be an archive of the pinned release in
+# that release's cosign-verified checksums.txt, and creep must install from
+# them on the platforms they serve (the cask's macOS-only quarantine
+# postflight runs nowhere else). The package-check job is a required check:
+# on a pull request that touches neither file nor this workflow the other
+# jobs skip and it passes, like the docs-only pattern in ci.yml, so only a
+# manifest change pays for the installs. A maintainer can dispatch it to
+# check what main serves. Plain pull_request, never its _target variant: it
+# holds no secret and only reads, so a failure shows on the run and
 # publishes nothing.
 on:
   pull_request:
-    paths:
-      - Casks/creep.rb
-      - bucket/creep.json
-      - .github/workflows/package-check.yml
   workflow_dispatch:
 
 permissions: {}
 
 jobs:
+  changed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      manifests: ${{ steps.diff.outputs.manifests }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      # A pull request checks out its merge commit, whose first parent is the
+      # base; a dispatch checks everything.
+      - name: Does the change touch the cask, the manifest or this check
+        id: diff
+        run: |
+          manifests=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
+            ! git diff --name-only HEAD^1 HEAD | grep -Eqx 'Casks/creep\.rb|bucket/creep\.json|\.github/workflows/package-check\.yml|\.github/scripts/package-repos\.sh'; then
+            manifests=false
+          fi
+          echo "manifests=$manifests" >> "$GITHUB_OUTPUT"
+
   tag:
+    needs: changed
+    if: needs.changed.outputs.manifests == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -46,6 +71,47 @@ jobs:
             exit 1
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+  # Binds the committed files to the signed release, so a manifest pull
+  # request, whoever opened it, cannot point users at other bytes or hosts.
+  pins:
+    needs: tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ needs.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        with:
+          cosign-release: v3.1.4
+      # v0.1.0 to v0.6.x were signed while the repository belonged to the
+      # sneakercreepers organization (ADR 0040); later tags by this repository.
+      - name: Verify checksums.txt of the release and every pin against it
+        run: |
+          owner=Ludocius
+          case "$TAG" in v0.[0-6].*) owner=sneakercreepers ;; esac
+          base="https://github.com/Ludocius/creep/releases/download/$TAG"
+          mkdir -p dist/homebrew/Casks dist/scoop
+          curl -fsSL --proto '=https' -o dist/checksums.txt "$base/checksums.txt"
+          curl -fsSL --proto '=https' -o dist/checksums.txt.sigstore.json "$base/checksums.txt.sigstore.json"
+          if ! cosign verify-blob \
+            --certificate-identity "https://github.com/$owner/creep/.github/workflows/release.yml@refs/tags/$TAG" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --bundle dist/checksums.txt.sigstore.json dist/checksums.txt; then
+            echo "::error::checksums.txt of $TAG is not signed by the release workflow"
+            exit 1
+          fi
+          cp Casks/creep.rb dist/homebrew/Casks/creep.rb
+          cp bucket/creep.json dist/scoop/creep.json
+          if ! bash .github/scripts/package-repos.sh --check-pins "$TAG" "${TAG#v}" dist; then
+            echo "::error::the cask or the manifest pins something that is not an archive of $TAG"
+            exit 1
+          fi
 
   homebrew:
     needs: tag
@@ -146,12 +212,14 @@ jobs:
           Add-Content -Path $env:GITHUB_PATH -Value "$env:USERPROFILE\scoop\shims"
       # The same bucket users add (Scoop reads its bucket/ folder), but cloned
       # from this checkout, so the manifest under test is this commit's.
+      # Scoop accepts only a URL (provider:/user/repo), not a Windows path.
       - name: Install creep from this repository
         shell: pwsh
         run: |
           $scoop = "$env:USERPROFILE\scoop\apps\scoop\current\bin\scoop.ps1"
           git switch -q -c package-check
-          & $scoop bucket add creep $env:GITHUB_WORKSPACE
+          $bucket = 'file:///' + $env:GITHUB_WORKSPACE.Replace('\', '/')
+          & $scoop bucket add creep $bucket
           if ($LASTEXITCODE -ne 0) { exit 1 }
           # -u: never self-update Scoop core away from the pinned commit.
           & $scoop install -u creep/creep
@@ -165,3 +233,29 @@ jobs:
             Write-Output "::error::creep version printed '$got', want 'creep $env:TAG'"
             exit 1
           }
+
+  # The required check. Skipped jobs (no manifest change) pass; a failed or
+  # cancelled one, or a dispatch whose jobs did not all succeed, fails it.
+  package-check:
+    needs: [changed, tag, pins, homebrew, scoop]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      MANIFESTS: ${{ needs.changed.outputs.manifests }}
+      RESULTS: ${{ join(needs.*.result, ' ') }}
+    steps:
+      - name: Every package job passed, or none had to run
+        run: |
+          echo "manifests changed: $MANIFESTS; results: $RESULTS"
+          for result in $RESULTS; do
+            case "$MANIFESTS:$result" in
+              true:success | false:success | false:skipped) ;;
+              *)
+                echo "::error::a package job ended $result"
+                exit 1
+                ;;
+            esac
+          done

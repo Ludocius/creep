@@ -44,6 +44,7 @@
           { "context": "protections", "integration_id": 15368 },
           { "context": "action", "integration_id": 15368 },
           { "context": "docs-only", "integration_id": 15368 },
+          { "context": "package-check", "integration_id": 15368 },
           { "context": "analyze (go)", "integration_id": 15368 }
         ]
       }

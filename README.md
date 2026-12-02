@@ -77,11 +77,13 @@ Design and threat model: [docs/design.md](docs/design.md), [docs/architecture.md
 
 ### With Go (quickest)
 
-Needs Go 1.25 or later:
+Needs Go 1.25 or later. From v0.7.0 on:
 
 ```sh
 go install github.com/Ludocius/creep/cmd/creep@latest
 ```
+
+Until v0.7.0 is tagged, `@latest` on that path resolves v0.6.0, whose `go.mod` still names the old path, and fails; install the current release with `go install github.com/sneakercreepers/creep/cmd/creep@v0.6.0` instead.
 
 This builds from source through the Go module proxy and checksum database, so there is no cosign signature or attestation to check; for a verified binary use the release archive below. Or from a clone: `git clone https://github.com/Ludocius/creep && cd creep && make build`. Homebrew and Scoop: see [With Homebrew or Scoop](#with-homebrew-or-scoop).
 
@@ -117,7 +119,7 @@ gh attestation verify creep_0.6.0_linux_amd64.tar.gz \
   --signer-workflow sneakercreepers/creep/.github/workflows/release.yml
 ```
 
-Their attestations stayed with the old owner, so `gh attestation verify` needs `--owner sneakercreepers` (with `--repo` it finds none); once that owner is gone, use the offline bundle in [SECURITY.md](SECURITY.md#verifying-a-release).
+Their attestations stayed with the old owner, which is kept as an empty placeholder, so `gh attestation verify` needs `--owner sneakercreepers` (with `--repo` it finds none); [SECURITY.md](SECURITY.md#verifying-a-release) also gives the offline check.
 
 A certificate or attestation naming any other workflow, ref or repository means the file was not built by the release workflow: do not run it. Each archive also ships an SPDX SBOM (`<archive>.sbom.json`).
 
@@ -133,7 +135,7 @@ scoop bucket add creep https://github.com/Ludocius/creep
 scoop install creep/creep
 ```
 
-Both install the release archive above and check only its SHA-256, which the release workflow pinned after verifying the signature and provenance, in a pull request the maintainer merges once its install check passes. brew and scoop do not check the cosign signature or the attestation themselves, so for that assurance still run the commands above on the archive they downloaded (`brew --cache --cask Ludocius/creep/creep`, or `scoop cache show creep`) ([ADR 0033](docs/adr/0033-package-managers.md), [ADR 0040](docs/adr/0040-personal-project-move.md)). The old `sneakercreepers/tap` and `sneakercreepers` bucket are retired: `brew untap sneakercreepers/tap` or `scoop bucket rm sneakercreepers`, then add the ones above.
+Both install the release archive above and check only its SHA-256, which the release workflow pinned after verifying the signature and provenance, in a pull request the maintainer merges once its install check passes. brew and scoop do not check the cosign signature or the attestation themselves, so for that assurance still run the commands above on the archive they downloaded (`brew --cache --cask Ludocius/creep/creep`, or `scoop cache show creep`) ([ADR 0033](docs/adr/0033-package-managers.md), [ADR 0040](docs/adr/0040-personal-project-move.md)). The old `sneakercreepers/tap` and `sneakercreepers` bucket are retired: `brew untap sneakercreepers/tap` or `scoop bucket rm sneakercreepers`, then add the ones above. Both commands clone this whole repository; on Windows its longest path needs about 137 characters under the bucket folder, so a deep custom Scoop root can fail with "Filename too long": keep the default root (`C:\Users\<name>\scoop`) or a short one, or run `git config --global core.longpaths true` first.
 
 ## Quick start
 
