@@ -97,8 +97,8 @@ func TestProofsCapIgnoreSegmentsAndBytes(t *testing.T) {
 		{"past the segment cap", segmentPattern(MaxIgnoreSegments), CapIgnoreNames},
 		{"at the byte cap", literalNames(MaxIgnorePatternBytes - len("deps")), ""},
 		{"past the byte cap", literalNames(MaxIgnorePatternBytes - len("deps") + 1), CapIgnoreBytes},
-		{"at the wildcard cap", wildcardNames(MaxIgnoreWildcardBytes), ""},
-		{"past the wildcard cap", wildcardNames(MaxIgnoreWildcardBytes + 1), CapIgnoreWildcardBytes},
+		{"at the wildcard cap", wildcardNames(MaxIgnoreWildcardUnits), ""},
+		{"past the wildcard cap", wildcardNames(MaxIgnoreWildcardUnits + 1), CapIgnoreWildcardBytes},
 		{"longest name at the cap", "/" + strings.Repeat("l", MaxIgnoreNameBytes), ""},
 		{"one name past the cap", "/" + strings.Repeat("l", MaxIgnoreNameBytes+1), CapIgnoreNameBytes},
 		{"a negation creep cannot read", "!deps/ok/[[:lower:]]*.c", CapIgnoreUnsupported}, // git keeps addon.c
@@ -169,9 +169,14 @@ func literalNames(n int) string {
 }
 
 // wildcardNames is unanchored one-name patterns, a star then letters, n
-// name bytes in all.
+// wildcard units in all (a name of k bytes is k+1 units).
 func wildcardNames(n int) string {
-	return namesOf(n, func(k int) string { return "*" + strings.Repeat("a", k-1) })
+	var lines []string
+	for ; n > 0; n -= MaxIgnoreNameBytes + 1 {
+		k := min(n, MaxIgnoreNameBytes+1) - 1
+		lines = append(lines, "*"+strings.Repeat("a", k-1))
+	}
+	return strings.Join(lines, "\n")
 }
 
 func namesOf(n int, name func(k int) string) string {

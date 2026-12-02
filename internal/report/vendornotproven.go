@@ -26,7 +26,7 @@ var vendorCapText = map[VendorNotProven]string{
 	VendorCapRules:         "the .gitignore patterns hold too many patterns",
 	VendorCapNames:         "the .gitignore patterns hold too many pattern names",
 	VendorCapBytes:         "the .gitignore patterns hold too many pattern bytes",
-	VendorCapWildcardBytes: "the .gitignore patterns hold too many wildcard pattern bytes",
+	VendorCapWildcardBytes: "the .gitignore patterns hold too many wildcard pattern bytes, or too many ignore files hold wildcards",
 	VendorCapNameBytes:     "the .gitignore patterns hold a pattern name too long",
 	VendorCapUnsupported:   "the .gitignore patterns hold a pattern creep cannot match exactly as git does",
 	VendorCapUnreadable:    "an ignore file is too large, a link or not a regular file",
