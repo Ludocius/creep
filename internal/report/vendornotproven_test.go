@@ -14,7 +14,7 @@ import (
 // JSON v1 carries it additively, validates and reads back. A run under
 // every cap says nothing.
 func TestVendorNotProvenInEveryFormat(t *testing.T) {
-	const text = "warning: no tree proven vendor, every file read: the .gitignore patterns hold too many wildcard pattern bytes (ignore_wildcard_bytes)"
+	const text = "warning: no tree proven vendor, every file read: the .gitignore patterns hold too many wildcard pattern bytes, or too many ignore files hold wildcards (ignore_wildcard_bytes)"
 	in := sampleInput(t, false)
 	in.VendorNotProven = VendorCapWildcardBytes
 	got := render(t, newTestReport(t, in))

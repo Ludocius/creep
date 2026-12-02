@@ -43,13 +43,16 @@ const (
 	// BenchmarkWalkDeepChain; BenchmarkMatchLongNames without the walk; an
 	// i7-10510U), per entry: 0.08 ms at the pattern cap, 0.03 ms at the
 	// segment and byte caps, none measurable down a chain 1,000
-	// directories deep, and at most 0.6 ms for 255-byte names at the
-	// wildcard cap: 0.01 ms of bracket classes, 0.1 ms of star chunks or
-	// 2,047 rules of "*z", 0.15 ms of 128 files of "*z", 0.2 to 0.56 ms
-	// of 64 files of two-word names (12 to 21 ms before #388). The scan
-	// deadline still ends the walk. Real ignore files hold tens to a few
-	// hundred short patterns; GitHub's VisualStudio template is 1,792
-	// units, so 8 Ki units fit it beside dozens of per-package files. A repository
+	// directories deep, and at most 0.6 ms (1 ms on a loaded machine) for
+	// 255-byte names at the wildcard cap: 0.01 ms of bracket classes,
+	// 0.1 ms of star chunks or 2,047 rules of "*z", 0.15 ms of 128 files
+	// of "*z", 0.2 to 0.56 ms of 64 files of two-word names, 0.58 ms of a
+	// chain of 128 nested files of one anchored wildcard each (12 to 21 ms
+	// before #388). The scan deadline still ends the walk. Real ignore
+	// files hold tens to a few hundred short patterns; GitHub's
+	// VisualStudio template is 1,792 units, so 8 Ki units fit it beside
+	// dozens of per-package files, but past about 128 ignore files that
+	// hold any wildcard (a word each) nothing is proven. A repository
 	// past any cap proves nothing (CapExceeded), so every file is read
 	// (fail safe) and every report names the cap.
 	MaxIgnoreRules         = 2048

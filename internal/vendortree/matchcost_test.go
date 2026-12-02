@@ -17,8 +17,9 @@ import (
 // repeat, ending in one they lack; "?-led chunks" the same behind a "?";
 // "many *z" as many two-byte names as MaxIgnoreRules allows, which never
 // die; "files of *z" one "*z" in each of as many ignore files as the cap
-// allows (64 units each; "files of two words" 128), all applying to the entry, as a chain of nested .gitignore
-// files would. Anchored names behind "**" are stepped through 15
+// allows (64 units each; "files of two words" 128), all applying to the
+// entry, as a chain of nested .gitignore files would; "chain of anchored
+// *z" the same with "/**/*z" stepped 15 levels down. Anchored names behind "**" are stepped through 15
 // directories of long names first, as the walk steps them. The ms/entry
 // metric is what the acceptance of #388 bounds (≤ 1 ms); cli
 // BenchmarkWalkLongNames times the same patterns with the walk.
@@ -38,6 +39,7 @@ func BenchmarkMatchLongNames(b *testing.B) {
 		{"many anchored *z", fill("/**/", shortStar, min(manyZ, MaxIgnoreWildcardUnits)), 0},
 		{"files of *z", filesOf("*z", MaxIgnoreWildcardUnits/64), 0},
 		{"files of two words", filesOf(starChunk(64), MaxIgnoreWildcardUnits/128), 0},
+		{"chain of anchored *z", filesOf("/**/*z", MaxIgnoreWildcardUnits/64), 15},
 	}
 	names := make([]string, 200)
 	for i := range names {
