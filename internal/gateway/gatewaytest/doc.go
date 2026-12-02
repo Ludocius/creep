@@ -8,10 +8,13 @@
 //
 // It also holds what the live replay fixtures share (#356, ADR 0038): Live
 // sends a recording run's calls to the runner's own pinned model through
-// the real gateway (consent for that origin only, egress.log), Normalize
+// the real gateway (consent for that origin only, egress.log), LiveCommand
+// runs them on a maintainer's model CLI named by a verified embedded preset
+// that reads no host files, through EgressLog.Exec (#385), Normalize
 // strips a reply to what a replay reads, Provenance is the header beside
-// each fixture, and CheckReplyHygiene is the test that no committed reply
-// holds an endpoint, key, response ID or routing field.
+// each fixture, and CheckReplyHygiene (CheckCommandReplyHygiene for a CLI's
+// stdout, which also refuses a home path) is the test that no committed
+// reply holds an endpoint, key, response ID or routing field.
 //
 // `make budget` lets only _test.go files import this package, so it never
 // ships in the binary.
