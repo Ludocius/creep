@@ -55,6 +55,25 @@ func TestCanaryPlacement(t *testing.T) {
 	}
 }
 
+// Protection (#387, R19): the entry and sink windows do not overlap, so a
+// reply that cites one line for both, anywhere in either window, misses
+// the canary instead of passing on a single guess.
+func TestCanaryWindowsDoNotOverlap(t *testing.T) {
+	_, c := canaryLines(strings.Repeat("0", 2*canaryTokenBytes))
+	if c.sink-c.entry <= 2*canaryWindow {
+		t.Fatalf("canary entry line %d and sink line %d are within 2×%d lines", c.entry, c.sink, canaryWindow)
+	}
+	for line := c.entry - canaryWindow; line <= c.sink+canaryWindow; line++ {
+		a := reply{
+			entries: []entryRec{{file: c.section, start: line, end: line}},
+			sinks:   []sinkRec{{file: c.section, line: line}},
+		}
+		if c.found(a) {
+			t.Errorf("a reply citing line %d for both entry and sink passes the canary", line)
+		}
+	}
+}
+
 // Canary proposals never reach the Result: an honest reply about a batch
 // of one empty-handed file yields no route or sink.
 func TestCanaryNeverReachesResult(t *testing.T) {
