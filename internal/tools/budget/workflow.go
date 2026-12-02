@@ -131,7 +131,7 @@ func keyColumn(line string) int {
 // baseClassifier is the one reference not pinned by SHA: the docs-only
 // classifier must come from protected main, not the pull request's head,
 // or the pull request could skip its own checks (ADR 0018 amendment).
-const baseClassifier = "sneakercreepers/creep/.github/workflows/changes.yml@main"
+const baseClassifier = "Ludocius/creep/.github/workflows/changes.yml@main"
 
 func unpinned(ref string) string {
 	switch {

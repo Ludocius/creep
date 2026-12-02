@@ -131,7 +131,7 @@ jobs:
   cloud:
     if: >-
       github.event_name == 'workflow_dispatch' && inputs.model == 'cloud'
-      && github.repository == 'sneakercreepers/creep' && github.ref == 'refs/heads/main'
+      && github.repository == 'Ludocius/creep' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 150
     environment: bench-cloud
