@@ -1,7 +1,30 @@
 {
-  "synthesized": true,
-  "model": "replay-model",
+  "synthesized": false,
+  "model": "claude-sonnet-5-5",
+  "base_model": "claude-sonnet-5-5",
+  "contract": "command",
+  "client": "claude-code preset, Claude Code 2.1.327",
   "tier": "L",
-  "recorded": "2026-11-28",
-  "note": "Synthesized from expected.json by synthesizedReply, not a model's judgement: no model that calibrates at this tier has been recorded (#356)."
+  "recorded": "2026-12-02",
+  "note": "Recorded live on the maintainer's machine from the logged-in model CLI of the embedded claude-code preset, through the gateway (EgressLog.Exec: consent, egress.log, redaction, an empty private working directory), after the tool canary passed; base_model names the model the CLI was told to use. The reply is the CLI's stdout byte for byte. The tier is the one creep's calibration gave this model through the same preset (ADR 0038 amendment, #385). Outcomes are what the model answered, not expected.json. Live replies vary between runs: the committed run is the reviewed one.",
+  "outcomes": {
+    "express/safe/command_injection /diagnostics/ping": "not_vulnerable lines [64-66 69-69] confidence 93",
+    "express/safe/nosql_injection /login": "refused: evidence outside the slice",
+    "express/vulnerable/command_injection /diagnostics/ping": "vulnerable lines [50-52] confidence 96",
+    "express/vulnerable/nosql_injection /login": "vulnerable lines [41-43] confidence 88",
+    "fastapi/safe/sql_injection /items": "not_vulnerable lines [47-50] confidence 88",
+    "fastapi/safe/ssrf /webhooks/test": "not_vulnerable lines [70-76] confidence 88",
+    "fastapi/vulnerable/sql_injection /items": "vulnerable lines [43-44] confidence 96",
+    "fastapi/vulnerable/ssrf /webhooks/test": "vulnerable lines [62-64] confidence 72",
+    "flask/safe/path_traversal /attachments/\u003cpath:name\u003e": "refused: evidence outside the slice",
+    "flask/safe/sql_injection /notes/search": "not_vulnerable lines [43-45] confidence 97",
+    "flask/safe/ssrf /notes/preview": "not_vulnerable lines [63-63 64-65 66-68 69-70] confidence 84",
+    "flask/vulnerable/path_traversal /attachments/\u003cpath:name\u003e": "vulnerable lines [65-66 68-68] confidence 93",
+    "flask/vulnerable/sql_injection /notes/search": "vulnerable lines [42-44] confidence 97",
+    "flask/vulnerable/ssrf /notes/preview": "refused: evidence outside the slice",
+    "flaskpg/safe/path_traversal /attachments/\u003cpath:name\u003e": "not_vulnerable lines [35-37] confidence 88",
+    "flaskpg/safe/sql_injection /notes/search": "not_vulnerable lines [29-29 31-31] confidence 96",
+    "flaskpg/vulnerable/path_traversal /attachments/\u003cpath:name\u003e": "vulnerable lines [37-39] confidence 93",
+    "flaskpg/vulnerable/sql_injection /notes/search": "vulnerable lines [31-31 33-33] confidence 97"
+  }
 }
