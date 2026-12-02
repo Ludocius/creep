@@ -16,11 +16,25 @@ import (
 	"github.com/sneakercreepers/creep/internal/state"
 )
 
-// liveTier is the tier the live recording covers (#356): the pinned
-// qwen2.5-coder:1.5b of the live-record workflow lands at S and is unfit
-// (ADR 0036), so it can honestly answer only the tier-S prompt. M and L
-// stay synthesized until a model that calibrates there is recorded.
-const liveTier = TierS
+// LiveTierEnv names the tier a live recording covers, S when unset: the
+// pinned qwen2.5-coder:1.5b of the live-record workflow lands at S and is
+// unfit (ADR 0036), so it can honestly answer only the tier-S prompt; M
+// and L are recorded from a model that calibrates there (#385).
+const LiveTierEnv = "CREEP_LIVE_TIER"
+
+// liveTier is the tier the environment names, S by default.
+func liveTier(t *testing.T) Tier {
+	t.Helper()
+	switch v := os.Getenv(LiveTierEnv); v {
+	case "", string(TierS):
+		return TierS
+	case string(TierM), string(TierL):
+		return Tier(v)
+	default:
+		t.Fatalf("%s=%q: want S, M or L", LiveTierEnv, v)
+		return ""
+	}
+}
 
 const liveNote = "Recorded live from the pinned Ollama model by .github/workflows/live-record.yml through the gateway (egress.log, redaction); " +
 	"reply bodies normalized by gatewaytest.Normalize (message content byte for byte, no response ID). " +
@@ -60,7 +74,7 @@ func writeSynthesizedProvenance(t *testing.T, tier Tier) {
 // recordLiveTier records every app at tier from the live model, replacing
 // the tier's recordings, and writes the header with what it answered.
 func recordLiveTier(t *testing.T, tier Tier, live gatewaytest.LiveSettings) {
-	send := gatewaytest.Live(t, live)
+	newClient, send, note := liveRecorder(t, live)
 	outcomes := map[string]string{}
 	for _, c := range appCases {
 		dir := fixtureDir(tier, c.app)
@@ -68,10 +82,10 @@ func recordLiveTier(t *testing.T, tier Tier, live gatewaytest.LiveSettings) {
 			t.Fatal(err)
 		}
 		store := openStore(t, dir, fixtureSecret)
-		maps.Copy(outcomes, liveOutcomes(t, store, state.ModeRecord, tier, c, live.Endpoint, live.Model, send))
+		maps.Copy(outcomes, liveOutcomes(t, store, state.ModeRecord, tier, c, newClient, send))
 	}
 	logAgreement(t, tier, outcomes)
-	p := gatewaytest.LiveProvenance(live, string(tier), liveNote, outcomes)
+	p := gatewaytest.LiveProvenance(live, string(tier), note, outcomes)
 	if err := gatewaytest.WriteProvenance(provenancePath(tier), p); err != nil {
 		t.Fatal(err)
 	}
@@ -83,10 +97,11 @@ func replayLiveTier(t *testing.T, tier Tier, p gatewaytest.Provenance) {
 	refuse := func(context.Context, gateway.Call) (*gateway.Reply, error) {
 		return nil, errors.New("replay must not call the model")
 	}
+	newClient := replayClientFor(p)
 	got := map[string]string{}
 	for _, c := range appCases {
 		store := openStore(t, copyFixtures(t, fixtureDir(tier, c.app)), fixtureSecret)
-		maps.Copy(got, liveOutcomes(t, store, state.ModeReplay, tier, c, replayEndpoint, p.Model, refuse))
+		maps.Copy(got, liveOutcomes(t, store, state.ModeReplay, tier, c, newClient, refuse))
 		if n := len(cacheFiles(t, fixtureDir(tier, c.app))); n != len(c.hyps) {
 			t.Fatalf("%s: %d fixture files for %d hypotheses", c.app, n, len(c.hyps))
 		}
@@ -98,9 +113,10 @@ func replayLiveTier(t *testing.T, tier Tier, p gatewaytest.Provenance) {
 }
 
 // liveOutcomes evaluates both variants of c and returns each hypothesis's
-// outcome. A store or send failure fails the test: only the model's own
-// answer, valid or not, is an outcome.
-func liveOutcomes(t *testing.T, store *state.Store, mode state.Mode, tier Tier, c appCase, endpoint, name string, live models.SendFunc) map[string]string {
+// outcome, each call through a client newClient builds. A store or send
+// failure fails the test: only the model's own answer, valid or not, is an
+// outcome.
+func liveOutcomes(t *testing.T, store *state.Store, mode state.Mode, tier Tier, c appCase, newClient clientMaker, live models.SendFunc) map[string]string {
 	t.Helper()
 	out := map[string]string{}
 	for _, variant := range []string{variantVulnerable, variantSafe} {
@@ -110,7 +126,7 @@ func liveOutcomes(t *testing.T, store *state.Store, mode state.Mode, tier Tier, 
 		}
 		for _, s := range cut {
 			var failed error
-			client, err := clientFor(endpoint, name, liveStoreSend(store, mode, live, &failed))
+			client, err := newClient(liveStoreSend(store, mode, live, &failed))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -186,11 +202,14 @@ func logAgreement(t *testing.T, tier Tier, outcomes map[string]string) {
 // routing field (#356), and every tier says whether it is live.
 func TestReplayFixturesHoldNoProviderData(t *testing.T) {
 	for _, tier := range replayTiers {
-		tierProvenance(t, tier)
+		check := gatewaytest.CheckStoreRecording
+		if tierProvenance(t, tier).Contract == gatewaytest.ContractCommand {
+			check = gatewaytest.CheckCommandStoreRecording
+		}
 		for _, c := range appCases {
 			dir := fixtureDir(tier, c.app)
 			for _, name := range cacheFiles(t, dir) {
-				if err := gatewaytest.CheckStoreRecording(filepath.Join(dir, "cache", name)); err != nil {
+				if err := check(filepath.Join(dir, "cache", name)); err != nil {
 					t.Errorf("%s %s: %v", dir, name, err)
 				}
 			}

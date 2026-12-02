@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"os"
 	"time"
 
 	"github.com/sneakercreepers/creep/internal/calibrate"
@@ -163,8 +164,9 @@ func (est *estimateRun) cachedCalibration(ctx context.Context, deps scanDeps) (c
 		return calibrationEstimate{}, false, err
 	}
 	cal, err := deps.calibrate(ctx, calibrate.CacheOptions{
-		Options: calibrate.Options{Seed: calibrationSeed, Model: model, Redactor: red},
-		MaxAge:  time.Duration(est.cfg.Calibration.CacheDays) * 24 * time.Hour,
+		Options:  calibrate.Options{Seed: calibrationSeed, Model: model, Redactor: red},
+		MaxAge:   time.Duration(est.cfg.Calibration.CacheDays) * 24 * time.Hour,
+		ModelEnv: modelEnvPairs(est.cfg.Model, os.Getenv),
 	})
 	switch {
 	case errors.Is(err, errNoModelCall):

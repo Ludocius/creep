@@ -85,8 +85,10 @@ var appCases = []appCase{
 // A live tier (#356) replays to the outcomes its provenance.json recorded
 // instead. Regenerate the synthesized tiers with:
 // go test ./internal/reader -run TestAppsReplay -update
-// -update never rewrites a live tier; only the live-record workflow does,
-// with CREEP_LIVE_ENDPOINT and CREEP_LIVE_MODEL set.
+// -update never rewrites a live tier; only a live recording does: the
+// live-record workflow with CREEP_LIVE_ENDPOINT and CREEP_LIVE_MODEL set
+// (tier S), or a maintainer's model CLI with CREEP_LIVE_PRESET and
+// CREEP_LIVE_TIER (M and L, #385).
 func TestAppsReplay(t *testing.T) {
 	live, recording, err := gatewaytest.LiveFromEnv()
 	if err != nil {
@@ -95,7 +97,7 @@ func TestAppsReplay(t *testing.T) {
 	for _, tier := range replayTiers {
 		t.Run(string(tier), func(t *testing.T) {
 			if *update && recording {
-				if tier == liveTier {
+				if tier == liveTier(t) {
 					recordLiveTier(t, tier, live)
 				}
 				return
