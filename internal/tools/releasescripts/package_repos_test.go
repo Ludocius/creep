@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -26,9 +27,10 @@ const fakeHead = "0123456789abcdef0123456789abcdef01234567"
 // fakeGH logs every call and answers like the GitHub API. Contents: main
 // holds Casks/creep.rb when FAKE_TAP names a file and bucket/creep.json when
 // FAKE_BUCKET does; any other path is a 404 that, like the real gh (v0.5.0
-// release run), prints the error body on stdout and exits 1. Creating the
-// branch fails when FAKE_BRANCH_TAKEN is set. The GraphQL request body is
-// appended to $GH_LOG.commit.
+// release run), prints the error body on stdout and exits 1; "error" in
+// either variable fails the read with HTTP 502 instead. Creating the branch
+// fails when FAKE_BRANCH_TAKEN is set. The GraphQL request body is appended
+// to $GH_LOG.commit.
 const fakeGH = `#!/usr/bin/env bash
 echo "$*" >> "$GH_LOG"
 case "$*" in
@@ -50,6 +52,11 @@ if [ -z "$f" ]; then
   echo "gh: Not Found (HTTP 404)" >&2
   exit 1
 fi
+if [ "$f" = error ]; then
+  echo '{"message":"Server Error"}'
+  echo "gh: Server Error (HTTP 502)" >&2
+  exit 1
+fi
 cat "$f"
 `
 
@@ -60,28 +67,65 @@ func sum(name string) string {
 	return hex.EncodeToString(h[:])
 }
 
-// writeDist writes what goreleaser renders for tag: checksums.txt, a cask
-// (sha256 before url, #{version} in the url) and a manifest (url before hash).
+var (
+	committedVersion = regexp.MustCompile(`(?m)^  version "([^"]+)"$`)
+	// committedCaskPin and committedScoopPin pair each sum of a committed
+	// file with the platform of the archive it pins.
+	committedCaskPin  = regexp.MustCompile(`sha256 "([0-9a-f]{64})"\n +url "[^"]*_([a-z]+_[a-z0-9]+\.tar\.gz)"`)
+	committedScoopPin = regexp.MustCompile(`_(windows_[a-z0-9]+\.zip)",\n(?: +.*\n){3} +"hash": "([0-9a-f]{64})"`)
+)
+
+// committed reads the cask and the manifest this repository serves, which a
+// real goreleaser release rendered, with their version and a map from each
+// pinned platform archive to its sum.
+func committed(t *testing.T) (cask, scoop, version string, pins map[string]string) {
+	t.Helper()
+	cask, scoop = readRepo(t, "Casks/creep.rb"), readRepo(t, "bucket/creep.json")
+	m := committedVersion.FindStringSubmatch(cask)
+	if m == nil {
+		t.Fatal("Casks/creep.rb has no version line")
+	}
+	pins = map[string]string{}
+	for _, p := range committedCaskPin.FindAllStringSubmatch(cask, -1) {
+		pins[p[2]] = p[1]
+	}
+	for _, p := range committedScoopPin.FindAllStringSubmatch(scoop, -1) {
+		pins[p[1]] = p[2]
+	}
+	if len(pins) != len(archives) {
+		t.Fatalf("the committed files pin %v, want one sum for each of %v", pins, archives)
+	}
+	return cask, scoop, m[1], pins
+}
+
+func readRepo(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", path)) //nolint:gosec // G304: a fixed repository file
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.ReplaceAll(string(data), "\r\n", "\n")
+}
+
+// writeDist writes what goreleaser renders for tag: checksums.txt, and the
+// committed cask and manifest moved to tag's version with each archive's
+// sum, so the script is held to the real goreleaser layout.
 func writeDist(t *testing.T, dir, tag string) {
 	t.Helper()
 	version := strings.TrimPrefix(tag, "v")
-	var sums, cask, scoop strings.Builder
-	fmt.Fprintf(&cask, "cask \"creep\" do\n  version %q\n", version)
-	fmt.Fprintf(&scoop, "{\n    \"version\": %q,\n    \"architecture\": {\n", version)
+	cask, scoop, old, pins := committed(t)
+	cask = strings.Replace(cask, `version "`+old+`"`, `version "`+version+`"`, 1)
+	scoop = strings.ReplaceAll(scoop, old, version)
+	var sums strings.Builder
 	for _, a := range archives {
 		name := "creep_" + version + "_" + a
 		fmt.Fprintf(&sums, "%s  %s\n", sum(name), name)
-		if strings.HasPrefix(a, "windows") {
-			fmt.Fprintf(&scoop, "        %q: {\n            \"url\": \"%s%s/%s\",\n            \"hash\": %q\n        },\n", a, downloads, tag, name, sum(name))
-			continue
-		}
-		fmt.Fprintf(&cask, "    on_arm do\n      sha256 %q\n      url \"%s%s/creep_#{version}_%s\"\n    end\n", sum(name), downloads, tag, a)
+		cask = strings.Replace(cask, `"`+pins[a]+`"`, `"`+sum(name)+`"`, 1)
+		scoop = strings.Replace(scoop, `"`+pins[a]+`"`, `"`+sum(name)+`"`, 1)
 	}
-	cask.WriteString("  postflight_steps do\n  end\nend\n")
-	scoop.WriteString("    }\n}\n")
 	mustWrite(t, filepath.Join(dir, "checksums.txt"), sums.String())
-	mustWrite(t, filepath.Join(dir, caskPath), cask.String())
-	mustWrite(t, filepath.Join(dir, scoopPath), scoop.String())
+	mustWrite(t, filepath.Join(dir, caskPath), cask)
+	mustWrite(t, filepath.Join(dir, scoopPath), scoop)
 }
 
 func mustWrite(t *testing.T, path, data string) {
@@ -107,14 +151,22 @@ func replaceIn(t *testing.T, path, old, repl string) {
 }
 
 // remote writes the file a repository already holds: the dist/ file of
-// another release, or the same file as dist/ when tag is "same".
+// another release, the same file as dist/ when tag is "same", or that file
+// with one more line when tag is "edited". "error" is no file: the fake gh
+// then fails the read with HTTP 502.
 func remote(t *testing.T, dist, tag, path string) string {
 	t.Helper()
 	dir := t.TempDir()
-	if tag == "same" {
+	if tag == "error" {
+		return tag
+	}
+	if tag == "same" || tag == "edited" {
 		data, err := os.ReadFile(filepath.Join(dist, path)) //nolint:gosec // G304: files the test wrote
 		if err != nil {
 			t.Fatal(err)
+		}
+		if tag == "edited" {
+			data = append(data, "# edited\n"...)
 		}
 		mustWrite(t, filepath.Join(dir, path), string(data))
 		return filepath.Join(dir, path)

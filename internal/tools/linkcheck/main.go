@@ -13,9 +13,9 @@ import (
 // entry no release binary links any more is reported, so the list only
 // shrinks.
 var linkReviewed = map[string]string{
-	"github.com/modelcontextprotocol/go-sdk/oauthex.newDiscoveryTransport -> net/http.(*Transport).Clone": "oauthex's package init clones http.DefaultTransport into an unused variable; only its OAuth discovery sends through it, and that code is not linked (creep's MCP server has no auth)",
+	"github.com/modelcontextprotocol/go-sdk/oauthex.newDiscoveryTransport -> net/http.(*Transport).Clone": "oauthex (v1.9.0 oauth2.go) clones http.DefaultTransport only inside the sync.OnceValue defaultDiscoveryTransport or for a caller's transport; only its OAuth discovery sends through it, and that code is not linked (creep's MCP server has no auth)",
 	// Seen once the analysis link stops inlining (v0.3 tester T1).
-	"github.com/modelcontextprotocol/go-sdk/oauthex.proxyConfigured -> net/http.NewRequest": "oauthex.proxyConfigured (v1.8.0 oauth2.go) only builds a GET request value to ask the transport's Proxy func whether a proxy is set, and never sends it; the request is a struct, not a connection",
+	"github.com/modelcontextprotocol/go-sdk/oauthex.proxyConfigured -> net/http.NewRequest": "oauthex.proxyConfigured (v1.9.0 oauth2.go, unchanged since v1.8.0) only builds a GET request value to ask the transport's Proxy func whether a proxy is set, and never sends it; the request is a struct, not a connection",
 }
 
 // watchedPackages hold the functions that open connections or start
