@@ -30,28 +30,35 @@ const (
 	// under it, and an entry costs one name match per live pattern
 	// position and per unanchored pattern, whatever its depth (v0.6
 	// auditor review). A literal name stops at its first differing byte;
-	// a wildcard name is rescanned at every position of the entry name, a
-	// bracket class whole each time, so it costs its bytes x the name's
-	// bytes. One entry is thus bounded by MaxIgnoreRules patterns,
-	// MaxIgnoreSegments live positions, MaxIgnorePatternBytes of names
-	// compared byte by byte and MaxIgnoreWildcardBytes x the name's bytes
-	// of wildcard rescans, no name longer than MaxIgnoreNameBytes.
-	// Measured with patterns built to be slow (cli BenchmarkWalkMaxIgnore,
-	// BenchmarkWalkLongNames and BenchmarkWalkDeepChain, an i7-10510U),
-	// per entry: 0.08 ms at the pattern cap, 0.03 ms at the segment and
-	// byte caps, 0.13 ms at the wildcard cap with short names, none
-	// measurable down a chain 1,000 directories deep, and 2.9 ms (4 ms 15
-	// directories deep) for 255-byte names against bracket classes at the
-	// wildcard cap, where the walk alone costs 0.3 ms. The scan deadline
-	// still ends the walk. Real ignore files hold tens to a
-	// few hundred short patterns; 4 KiB of wildcard names fits GitHub's
-	// VisualStudio template beside several per-package ones. A repository
+	// the wildcard names of one ignore file read the entry name together,
+	// once, as one Shift-And automaton (repofile.IgnoreSize.WildcardUnits,
+	// #388), whatever the rule count or a class holds; a name that is not
+	// ASCII is never matched (ignoredTree). One entry is thus bounded by
+	// MaxIgnoreRules patterns, MaxIgnoreSegments live positions,
+	// MaxIgnorePatternBytes of names compared byte by byte and
+	// MaxIgnoreWildcardUnits/64 words per byte of the name over every
+	// file (a file pays at least one word), no name longer than
+	// MaxIgnoreNameBytes. Measured with patterns built to be slow (cli
+	// BenchmarkWalkMaxIgnore, BenchmarkWalkLongNames and
+	// BenchmarkWalkDeepChain; BenchmarkMatchLongNames without the walk; an
+	// i7-10510U), per entry: 0.08 ms at the pattern cap, 0.03 ms at the
+	// segment and byte caps, none measurable down a chain 1,000
+	// directories deep, and at most 0.6 ms (1 ms on a loaded machine) for
+	// 255-byte names at the wildcard cap: 0.01 ms of bracket classes,
+	// 0.1 ms of star chunks or 2,047 rules of "*z", 0.15 ms of 128 files
+	// of "*z", 0.2 to 0.56 ms of 64 files of two-word names, 0.58 ms of a
+	// chain of 128 nested files of one anchored wildcard each (12 to 21 ms
+	// before #388). The scan deadline still ends the walk. Real ignore
+	// files hold tens to a few hundred short patterns; GitHub's
+	// VisualStudio template is 1,792 units, so 8 Ki units fit it beside
+	// dozens of per-package files, but past about 128 ignore files that
+	// hold any wildcard (a word each) nothing is proven. A repository
 	// past any cap proves nothing (CapExceeded), so every file is read
 	// (fail safe) and every report names the cap.
 	MaxIgnoreRules         = 2048
 	MaxIgnoreSegments      = 8192
 	MaxIgnorePatternBytes  = 64 << 10
-	MaxIgnoreWildcardBytes = 4 << 10
+	MaxIgnoreWildcardUnits = 8 << 10
 	MaxIgnoreNameBytes     = 256
 )
 
@@ -150,7 +157,7 @@ func (p *Proofs) Trusted() bool { return p.trusted }
 
 // CapExceeded names the cap the walk's ignore patterns went past
 // (MaxIgnoreRules, MaxIgnoreSegments, MaxIgnorePatternBytes,
-// MaxIgnoreWildcardBytes or MaxIgnoreNameBytes, as CapIgnoreRules and the
+// MaxIgnoreWildcardUnits or MaxIgnoreNameBytes, as CapIgnoreRules and the
 // others), an unsupported pattern or an ignore file it could not read
 // (CapIgnoreUnreadable), or "" for none. Files answered before it may have been proven,
 // so the caller walks again with None and tells the operator why.
@@ -205,10 +212,17 @@ func (p *Proofs) load() {
 
 // ignoredTree returns the topmost directory above rel that the patterns
 // ignore, or rel itself when only a pattern for the file does. As in git,
-// nothing under an ignored directory is matched again.
+// nothing under an ignored directory is matched again. A name that is not
+// ASCII is not matched: any tree at or under it is not ASCII, which
+// installed never proves, so it stands as its own tree and the answer is
+// the one matching gave, without path.Match's rune reading on long names
+// (#388).
 func (p *Proofs) ignoredTree(rel string) (string, bool) {
 	if top := p.topIgnored(parentDir(rel)); top != "" {
 		return top, true
+	}
+	if !isASCII(path.Base(rel)) {
+		return rel, true
 	}
 	return rel, p.ignores(rel, false)
 }
@@ -223,7 +237,7 @@ func (p *Proofs) topIgnored(dir string) string {
 		return top
 	}
 	top := p.topIgnored(parentDir(dir))
-	if top == "" && p.ignores(dir, true) {
+	if top == "" && (!isASCII(path.Base(dir)) || p.ignores(dir, true)) {
 		top = dir
 	}
 	p.dirs[dir] = top
@@ -366,7 +380,7 @@ func exceededCap(n repofile.IgnoreSize) string {
 		return CapIgnoreNames
 	case n.Bytes > MaxIgnorePatternBytes:
 		return CapIgnoreBytes
-	case n.WildcardBytes > MaxIgnoreWildcardBytes:
+	case n.WildcardUnits > MaxIgnoreWildcardUnits:
 		return CapIgnoreWildcardBytes
 	case n.LongestName > MaxIgnoreNameBytes:
 		return CapIgnoreNameBytes

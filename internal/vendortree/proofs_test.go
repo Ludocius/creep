@@ -127,3 +127,37 @@ func TestEcosystemDenyListCatches(t *testing.T) {
 		}
 	}
 }
+
+// TestProofsNonASCIINames (#388): a name that is not ASCII is never
+// matched, since no tree at or under it is proven, so answers are those
+// matching gave: an install under an ignored ASCII directory is proven
+// whatever its file names, nothing at or under a non-ASCII name is, and
+// the ignore file of a non-ASCII directory is never read, so its patterns
+// pass no cap.
+func TestProofsNonASCIINames(t *testing.T) {
+	repo := installRepo(t, "deps/\n*.c\nné/\n")
+	writeTreeFile(t, repo, "deps/ok/é.c", "int y;\n")
+	writeTreeFile(t, repo, "né/x.c", "int z;\n")
+	writeTreeFile(t, repo, "src/né.c", "int w;\n")
+	writeTreeFile(t, repo, "wé/.gitignore", "[]a]\n")
+	writeTreeFile(t, repo, "wé/deps/x.c", "int v;\n")
+	proofs := openProofs(t, repo)
+	tests := []struct {
+		file string
+		want bool
+	}{
+		{"deps/ok/é.c", true},
+		{"deps/ok/addon.c", true},
+		{"né/x.c", false},
+		{"src/né.c", false},
+		{"wé/deps/x.c", false},
+	}
+	for _, tt := range tests {
+		if got := proofs.Proven(tt.file); got != tt.want {
+			t.Errorf("Proven(%q) = %v, want %v", tt.file, got, tt.want)
+		}
+	}
+	if got := proofs.CapExceeded(); got != "" {
+		t.Errorf("CapExceeded = %q: the ignore file under a non-ASCII name was read", got)
+	}
+}

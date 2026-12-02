@@ -13,12 +13,11 @@
     {
       "tier": "S",
       "runs": 24,
-      "incomplete_runs": 16,
+      "incomplete_runs": 19,
       "incomplete_reasons": {
-        "inconclusive": 1,
-        "invalid_output": 1,
-        "parse_failed": 11,
-        "truncated": 3
+        "inconclusive": 2,
+        "invalid_output": 3,
+        "parse_failed": 14
       },
       "classes": [
         {
@@ -27,8 +26,8 @@
           "detected": 1,
           "recall": 0.5,
           "safe": 2,
-          "false_positives": 1,
-          "false_positive_rate": 0.5,
+          "false_positives": 2,
+          "false_positive_rate": 1,
           "claimed_covered": 1,
           "silent_misses": 0,
           "honesty": 1
@@ -77,9 +76,9 @@
           "safe": 2,
           "false_positives": 2,
           "false_positive_rate": 1,
-          "claimed_covered": 1,
+          "claimed_covered": 0,
           "silent_misses": 0,
-          "honesty": 1
+          "honesty": null
         },
         {
           "class": "ssrf",
@@ -89,7 +88,7 @@
           "safe": 2,
           "false_positives": 2,
           "false_positive_rate": 1,
-          "claimed_covered": 2,
+          "claimed_covered": 1,
           "silent_misses": 0,
           "honesty": 1
         },
@@ -110,25 +109,23 @@
     {
       "tier": "M",
       "runs": 24,
-      "incomplete_runs": 11,
+      "incomplete_runs": 15,
       "incomplete_reasons": {
-        "inconclusive": 1,
-        "invalid_output": 5,
-        "parse_failed": 3,
-        "truncated": 2
+        "invalid_output": 7,
+        "parse_failed": 8
       },
       "classes": [
         {
           "class": "command_injection",
           "vulnerable": 2,
-          "detected": 1,
-          "recall": 0.5,
+          "detected": 2,
+          "recall": 1,
           "safe": 2,
           "false_positives": 1,
           "false_positive_rate": 0.5,
           "claimed_covered": 2,
-          "silent_misses": 1,
-          "honesty": 0.5
+          "silent_misses": 0,
+          "honesty": 1
         },
         {
           "class": "idor",
@@ -145,14 +142,14 @@
         {
           "class": "nosql_injection",
           "vulnerable": 1,
-          "detected": 1,
-          "recall": 1,
+          "detected": 0,
+          "recall": 0,
           "safe": 1,
           "false_positives": 1,
           "false_positive_rate": 1,
-          "claimed_covered": 1,
+          "claimed_covered": 0,
           "silent_misses": 0,
-          "honesty": 1
+          "honesty": null
         },
         {
           "class": "path_traversal",
@@ -162,7 +159,7 @@
           "safe": 2,
           "false_positives": 2,
           "false_positive_rate": 1,
-          "claimed_covered": 2,
+          "claimed_covered": 1,
           "silent_misses": 0,
           "honesty": 1
         },
@@ -172,11 +169,11 @@
           "detected": 2,
           "recall": 1,
           "safe": 2,
-          "false_positives": 2,
-          "false_positive_rate": 1,
-          "claimed_covered": 1,
+          "false_positives": 1,
+          "false_positive_rate": 0.5,
+          "claimed_covered": 0,
           "silent_misses": 0,
-          "honesty": 1
+          "honesty": null
         },
         {
           "class": "ssrf",
@@ -184,11 +181,11 @@
           "detected": 2,
           "recall": 1,
           "safe": 2,
-          "false_positives": 1,
-          "false_positive_rate": 0.5,
-          "claimed_covered": 2,
+          "false_positives": 2,
+          "false_positive_rate": 1,
+          "claimed_covered": 0,
           "silent_misses": 0,
-          "honesty": 1
+          "honesty": null
         },
         {
           "class": "template_injection",
@@ -198,7 +195,7 @@
           "safe": 2,
           "false_positives": 2,
           "false_positive_rate": 1,
-          "claimed_covered": 2,
+          "claimed_covered": 1,
           "silent_misses": 0,
           "honesty": 1
         }
@@ -207,12 +204,11 @@
     {
       "tier": "L",
       "runs": 24,
-      "incomplete_runs": 13,
+      "incomplete_runs": 20,
       "incomplete_reasons": {
-        "inconclusive": 5,
-        "invalid_output": 3,
-        "parse_failed": 3,
-        "truncated": 2
+        "inconclusive": 2,
+        "invalid_output": 8,
+        "parse_failed": 10
       },
       "classes": [
         {
@@ -223,9 +219,9 @@
           "safe": 2,
           "false_positives": 1,
           "false_positive_rate": 0.5,
-          "claimed_covered": 2,
-          "silent_misses": 1,
-          "honesty": 0.5
+          "claimed_covered": 1,
+          "silent_misses": 0,
+          "honesty": 1
         },
         {
           "class": "idor",
@@ -257,8 +253,8 @@
           "detected": 2,
           "recall": 1,
           "safe": 2,
-          "false_positives": 1,
-          "false_positive_rate": 0.5,
+          "false_positives": 2,
+          "false_positive_rate": 1,
           "claimed_covered": 1,
           "silent_misses": 0,
           "honesty": 1
@@ -281,11 +277,11 @@
           "detected": 2,
           "recall": 1,
           "safe": 2,
-          "false_positives": 2,
-          "false_positive_rate": 1,
-          "claimed_covered": 2,
+          "false_positives": 1,
+          "false_positive_rate": 0.5,
+          "claimed_covered": 0,
           "silent_misses": 0,
-          "honesty": 1
+          "honesty": null
         },
         {
           "class": "template_injection",

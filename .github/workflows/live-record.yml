@@ -21,9 +21,10 @@ name: Live record
 # fork never runs it, so no fork can upload a look-alike live-recordings
 # artifact (v0.6 release pentest); a pull request from this repository runs
 # it only to test the workflow. The fixtures a maintainer commits come only
-# from a workflow_dispatch run on main: the CREEP_LIVE_RUN link each
-# provenance.json header records must name such a run, and the reviewer
-# checks it before committing.
+# from a workflow_dispatch run, on main or on the branch of the pull request
+# that changes the prompts (main cannot record prompts it does not hold yet):
+# the CREEP_LIVE_RUN link each provenance.json header records must name such
+# a run, and the reviewer checks it before committing.
 on:
   workflow_dispatch:
   pull_request:
