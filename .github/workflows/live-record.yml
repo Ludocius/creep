@@ -6,7 +6,10 @@ name: Live record
 # cloud model, key or secret is involved. It records, through the gateway
 # (egress.log, redaction):
 #   - the reader replies at tier S, the tier this unfit 1.5B model lands at
-#     (ADR 0036); M and L stay synthesized and say so in their headers;
+#     (ADR 0036); M and L are not recorded here: a maintainer records them
+#     locally from Claude models that calibrate there, through the
+#     claude-code preset (#385, ADR 0038 amendment), and this job leaves
+#     them as they are;
 #   - the small-model discovery batch at tier S;
 #   - one calibration of seed 1;
 #   - a creep bench --record --recalibrate run, imported as the published
