@@ -180,6 +180,7 @@ type run struct {
 	out    string
 	calls  string
 	commit string // the GraphQL createCommitOnBranch request, if any
+	probe  string // the preflight's pull request probe body, if any
 }
 
 // runScript runs package-repos.sh under bash with the fake gh first on PATH.
@@ -228,6 +229,9 @@ func runBash(t *testing.T, scriptPath, fake, stdin string, env map[string]string
 	}
 	if data, err := os.ReadFile(log + ".commit"); err == nil { //nolint:gosec // G304: the fake's own log
 		r.commit = string(data)
+	}
+	if data, err := os.ReadFile(log + ".probe"); err == nil { //nolint:gosec // G304: the fake's own log
+		r.probe = string(data)
 	}
 	return r
 }

@@ -6,12 +6,14 @@
 # environment and `release` needs that job; the maintainer runs it after a
 # rotation with `make package-token`, the token on stdin.
 #
-# It makes read-only GET calls only and never writes. It fails on a token
-# that is not fine-grained, one GitHub rejects (401), one that expires within
-# a day, or one whose account cannot write Ludocius/creep. GitHub has no
-# read-only call that reports a fine-grained token's own permissions, so
-# Pull requests write cannot be proven here; the rotation steps on the wiki
-# Release page list it, and package-repos.sh still fails on a 403.
+# It fails on a token that is not fine-grained, one GitHub rejects (401), one
+# that expires within a day, one whose account cannot write Ludocius/creep,
+# or one without Pull requests write. GitHub has no read-only call that
+# reports a fine-grained token's own permissions, so the last check asks to
+# open a pull request from main into main (maintainer decision, #413): GitHub
+# checks the permission first, so 403 or 404 means no Pull requests write and
+# 422 "No commits between" means the token has it and nothing was opened. A
+# 201 should never happen; the script then closes that pull request and fails.
 #
 # Usage: package-token-preflight.sh <tag>   (token in PACKAGE_REPOS_TOKEN)
 #        package-token-preflight.sh --stdin (token on stdin, never on argv)
@@ -69,6 +71,35 @@ check_repo() {
     fail "PACKAGE_REPOS_TOKEN cannot write $repo; it needs Contents and Pull requests read and write on $repo (ADR 0040)"
 }
 
+# probe_pull_write asks for a pull request from main into main, which GitHub
+# refuses with 422 "No commits between" only after the token passed its
+# Pull requests write check. The body goes in a file, never on argv.
+probe_pull_write() {
+  local request reply errors
+  request="$(mktemp)"
+  reply="$(mktemp)"
+  errors="$(mktemp)"
+  printf '{"head":"main","base":"main","title":"creep token preflight (never opened)"}\n' >"$request"
+  if gh api -X POST "repos/$repo/pulls" --input "$request" >"$reply" 2>"$errors"; then
+    close_opened "$reply"
+  fi
+  grep -qE '\(HTTP (403|404)\)' "$errors" &&
+    fail "PACKAGE_REPOS_TOKEN lacks Pull requests write on $repo; give it Pull requests read and write (ADR 0040) and rotate it"
+  grep -q '(HTTP 422)' "$errors" && grep -q 'No commits between' "$reply" && return 0
+  fail "cannot tell whether PACKAGE_REPOS_TOKEN has Pull requests write: $(head -c 200 "$errors" | tr -cd '[:print:] ')"
+}
+
+# close_opened closes the pull request the probe should never have opened,
+# then fails: GitHub no longer refuses it, so the probe cannot be trusted.
+close_opened() { # reply-file
+  local number
+  number="$(grep -oE '"number": *[0-9]+' "$1" | head -n1 | grep -oE '[0-9]+$' || true)"
+  test -n "$number" || fail "the probe opened a pull request on $repo whose number is unknown; close it by hand"
+  gh api -X PATCH "repos/$repo/pulls/$number" -f state=closed --silent ||
+    fail "the probe opened pull request #$number on $repo and closing it failed; close it by hand"
+  fail "the probe opened pull request #$number from main into main on $repo (now closed); GitHub no longer refuses it, so the preflight cannot be trusted"
+}
+
 if [ "${1:-}" = --stdin ]; then
   read_token
 else
@@ -89,4 +120,5 @@ test -n "${PACKAGE_REPOS_TOKEN:-}" || fail "no token on stdin"
 export GH_TOKEN="$PACKAGE_REPOS_TOKEN"
 unset PACKAGE_REPOS_TOKEN
 check_repo
-echo "PACKAGE_REPOS_TOKEN authenticates and its account can write $repo; Pull requests write cannot be read back, so check it on the token's settings page"
+probe_pull_write
+echo "PACKAGE_REPOS_TOKEN authenticates, its account can write $repo and it has Pull requests write"

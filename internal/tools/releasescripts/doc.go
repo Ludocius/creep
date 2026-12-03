@@ -4,8 +4,10 @@
 //
 // The preflight runs before the release job and fails on a token GitHub
 // rejects (401), one that is not fine-grained or expires within a day, or one
-// whose account cannot write the repository; it only reads, and the token
-// never reaches argv or the output.
+// whose account cannot write the repository, or one without Pull requests
+// write, probed with a pull request from main into main that GitHub refuses
+// (422); a 201 is closed and fails. The token never reaches argv or the
+// output.
 //
 // The push script is the only code that writes with PACKAGE_REPOS_TOKEN, the
 // maintainer's token that opens the pull request moving the in-repo Homebrew

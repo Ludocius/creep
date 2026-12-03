@@ -28,7 +28,7 @@ var jobHeader = regexp.MustCompile(`\n  [a-z][a-z0-9-]*:\n`)
 // Protection (#344, #413, ADR 0033, ADR 0040, v0.5 release review R1, A2):
 // the token that opens the cask and manifest pull request lives only in the
 // `release` environment and reaches only two steps, each in its own job on a
-// runner that never ran goreleaser: the read-only preflight that release
+// runner that never ran goreleaser: the preflight that release
 // needs, and the push step after its job re-verified checksums.txt.
 // goreleaser never gets it and never uploads the cask or the manifest.
 func TestPackageReposTokenOnlyInPushStep(t *testing.T) {

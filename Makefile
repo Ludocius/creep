@@ -156,10 +156,11 @@ repo-settings:
 repo-settings-check:
 	@bash .github/scripts/settings-drift.sh "$(REPO)"
 
-# Read-only: checks a rotated PACKAGE_REPOS_TOKEN before it goes into the
-# release environment (#413). Paste it at the prompt (not echoed) or pipe it
-# on stdin; it never reaches argv, the output or a file. Pull requests write
-# cannot be read back; check it on the token's settings page.
+# Checks a rotated PACKAGE_REPOS_TOKEN before it goes into the release
+# environment (#413). Paste it at the prompt (not echoed) or pipe it on stdin;
+# it never reaches argv, the output or a file. Its one write is a pull request
+# from main into main that GitHub refuses (422), which proves Pull requests
+# write; if GitHub ever opens it, the script closes it and fails.
 package-token:
 	@bash .github/scripts/package-token-preflight.sh --stdin
 

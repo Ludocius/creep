@@ -116,12 +116,13 @@ jobs:
 
   # A bad PACKAGE_REPOS_TOKEN stops the run before anything is built or
   # published (#413): v0.7.0's package pull request failed after the release
-  # was public, with 403 and then 401. The script only reads (two GETs) and
-  # fails on a token GitHub rejects, one that is not fine-grained or expires
-  # within a day, or one whose account cannot write this repository. No
-  # read-only call reports Pull requests write; the wiki Release page's
-  # rotation steps cover it. In the release environment, so it waits for the
-  # maintainer's approval like the release and package-repos jobs.
+  # was public, with 403 and then 401. The script fails on a token GitHub
+  # rejects, one that is not fine-grained or expires within a day, one whose
+  # account cannot write this repository, or one without Pull requests write,
+  # which it probes by asking for a pull request from main into main: GitHub
+  # refuses that with 422 only after the permission check, so nothing opens.
+  # In the release environment, so it waits for the maintainer's approval like
+  # the release and package-repos jobs.
   package-token:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
