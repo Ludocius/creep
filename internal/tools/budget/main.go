@@ -61,7 +61,7 @@ const maxFileLines = 400
 
 var steps = []func(config) ([]string, error){
 	workspaceProblems, depProblems, importProblems, layerProblems, lineProblems, foreignProblems,
-	reachProblems, moduleProblems, binaryProblems, workflowProblems, policyProblems,
+	reachProblems, moduleProblems, binaryProblems, workflowProblems, policyProblems, readmeProblems,
 }
 
 func collect(cfg config) ([]string, error) {

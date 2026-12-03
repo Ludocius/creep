@@ -12,7 +12,7 @@
 // off) or the Linux CI build (cgo on), or calls os.StartProcess or
 // os.NewFile, the repository holds non-Go sources (assembly, C, .syso…), a go.work, vendor/
 // or a local replace, a package imports outside the layers table of
-// docs/architecture.md, a Go file passes 400 lines, the module graph or the
+// docs/architecture.md, a Go file passes 400 lines or README.md 160, the module graph or the
 // release binary outgrows its cap, or a workflow uses pull_request_target,
 // an action not pinned by commit SHA, a docker:// action or a container or
 // service image not pinned by @sha256 digest, or YAML a line scan cannot

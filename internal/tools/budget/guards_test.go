@@ -219,7 +219,7 @@ func TestRepoPasses(t *testing.T) {
 	steps := map[string]func(config) ([]string, error){
 		"workspace": workspaceProblems, "deps": depProblems, "imports": importProblems,
 		"foreign": foreignProblems, "reach": reachProblems, "modules": moduleProblems,
-		"layers": layerProblems, "lines": lineProblems, "workflows": workflowProblems,
+		"layers": layerProblems, "lines": lineProblems, "workflows": workflowProblems, "readme": readmeProblems,
 	}
 	for name, step := range steps {
 		t.Run(name, func(t *testing.T) {

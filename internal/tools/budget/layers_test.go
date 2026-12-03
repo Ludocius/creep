@@ -120,7 +120,7 @@ func TestLayerProblemsSurfacesTableErrors(t *testing.T) {
 
 // The checks guarded by tests only matter if `make budget` runs them.
 func TestCollectRunsEveryGuard(t *testing.T) {
-	want := map[string]func(config) ([]string, error){"layerProblems": layerProblems, "lineProblems": lineProblems}
+	want := map[string]func(config) ([]string, error){"layerProblems": layerProblems, "lineProblems": lineProblems, "readmeProblems": readmeProblems}
 	for name, guard := range want {
 		found := false
 		for _, step := range steps {

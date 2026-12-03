@@ -72,6 +72,7 @@ test386:
 
 # Dependency allowlist, network/exec import rules, architecture layer table,
 # non-Go sources and workspace files, module and binary caps, file length,
+# README length (160 lines; details live in the wiki),
 # workflow pinning, agent-loop policy phrases.
 budget:
 	go run ./internal/tools/budget
