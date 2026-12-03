@@ -20,6 +20,11 @@
 #                           no plugin resources or plugin installs.
 #   -c features.image_generation=false
 #                           no image generation tool.
+#   -c features.browser_use=false, features.computer_use=false,
+#      features.in_app_browser=false
+#                           no browser or computer-use tools. They did not
+#                           appear in exec mode with 0.172.0, but the
+#                           features read true, so they are pinned off (#412).
 #   -c web_search=disabled  switches off the built-in web search and page
 #                           open tool, which is on by default.
 #   -c project_root_markers=[]
@@ -58,14 +63,16 @@
 # restrictions"). model_catalog_json with apply_patch_tool_type null removes
 # it, but needs a copy of the provider's model catalog on disk. Neither fits
 # a static preset, so host_reads stays unbounded and verified stays false.
+# unified_exec still reads true with -c features.unified_exec=false, so it is
+# not in the args; with shell_tool off no command tool appeared.
 # Credentials: CODEX_API_KEY declared in model.env, or the login saved
 # under CODEX_HOME.
 version: 1
 name: codex
-description: OpenAI Codex CLI exec mode in a read-only sandbox without shell, image, web or app tools or user config, prompt on stdin.
+description: OpenAI Codex CLI exec mode in a read-only sandbox without shell, image, web, browser or app tools or user config, prompt on stdin.
 docs: https://developers.openai.com/codex/noninteractive
 program: codex
-args: [exec, --sandbox, read-only, --ignore-user-config, -c, features.shell_tool=false, -c, features.view_image=false, -c, features.apps=false, -c, features.plugins=false, -c, features.image_generation=false, -c, web_search=disabled, -c, "project_root_markers=[]", --skip-git-repo-check, --ephemeral, --color, never, "-"]
+args: [exec, --sandbox, read-only, --ignore-user-config, -c, features.shell_tool=false, -c, features.view_image=false, -c, features.apps=false, -c, features.plugins=false, -c, features.image_generation=false, -c, features.browser_use=false, -c, features.computer_use=false, -c, features.in_app_browser=false, -c, web_search=disabled, -c, "project_root_markers=[]", --skip-git-repo-check, --ephemeral, --color, never, "-"]
 tools_off:
   - [--sandbox, read-only]
   - [--ignore-user-config]
@@ -74,6 +81,9 @@ tools_off:
   - [-c, features.apps=false]
   - [-c, features.plugins=false]
   - [-c, features.image_generation=false]
+  - [-c, features.browser_use=false]
+  - [-c, features.computer_use=false]
+  - [-c, features.in_app_browser=false]
   - [-c, web_search=disabled]
 no_tools: false
 host_reads: unbounded

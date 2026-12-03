@@ -97,7 +97,7 @@ Delete the temporary directory and the two config files afterwards.
 |---|---|---|
 | `claude-code` | `true` | |
 | `gemini` | `true` (with `GEMINI_CLI_HOME` in `model.env`) | re-run the check after a Gemini CLI upgrade (verified with 0.70.0, an AI Studio key and an empty `GEMINI_CLI_HOME`, #338) |
-| `codex` | `false` | `apply_patch` cannot be switched off and opens host paths (codex-cli 0.172.0, #412); the tools-on control fails as it should since 0.172.0 on Windows |
+| `codex` | `false` | `apply_patch` cannot be switched off and opens host paths (codex-cli 0.172.0, #412). With 0.172.0 the tools-on control fails as it should on Windows; run the check with Codex CLI on Linux or macOS too, where the control must also fail (not yet run, #412) |
 | `ollama` | `false` | run the check with Ollama and a local model |
 
 ## Pull requests
