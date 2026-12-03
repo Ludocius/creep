@@ -208,8 +208,9 @@
 // absolute PATH entry or an absolute path whose final path (links,
 // junctions and \\?\ resolved) is outside the repository and the current
 // directory by file identity; device and UNC paths are refused. On Windows
-// a .cmd or .bat program (an npm shim) runs under cmd.exe, so an argument
-// holding a character cmd.exe reinterprets (%^&|<>!") is refused. Each run
+// a .cmd or .bat program (an npm shim, trailing dots and spaces ignored)
+// runs under cmd.exe, so its path or an argument holding a character
+// cmd.exe reinterprets (%^&|<>!") is refused. Each run
 // gets only the base and declared environment variables, an empty private
 // working directory under the user cache directory (never the system temp
 // directory, where other users could plant files a CLI reads from parent

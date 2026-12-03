@@ -148,3 +148,64 @@ func TestNewCommandRefusesBatchSpecialArgs(t *testing.T) {
 		}
 	}
 }
+
+// Protection (#421 tester F1, F2): Windows strips trailing dots and spaces,
+// so "p.cmd." and "p.cmd " run as shims and are checked as shims; a shim
+// whose own path holds a character cmd.exe reinterprets is refused too.
+func TestNewCommandRefusesBatchShimSpellings(t *testing.T) {
+	type row struct {
+		name, program string
+		args          []string
+		want          string
+	}
+	shim := writeShim(t)
+	tests := []row{
+		{"trailing dot", shim + ".", []string{"a|b"}, "cmd.exe reinterprets"},
+		{"trailing space", shim + " ", []string{"a|b"}, "cmd.exe reinterprets"},
+		{"trailing dots and spaces", shim + ". .", []string{"%PATH%"}, "cmd.exe reinterprets"},
+	}
+	for _, dir := range []string{"Tom&Jerry", "50%", "a^b", "hi!"} {
+		program := filepath.Join(t.TempDir(), dir, "fakecli.cmd")
+		if err := os.MkdirAll(filepath.Dir(program), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(program, []byte("@ECHO off\r\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		tests = append(tests, row{"path " + dir, program, []string{"-p"}, "program's path holds"})
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			opts := fakeOptions(t, "argv", 10*time.Second)
+			opts.Run = shimRun(tt.program, tt.args)
+			_, err := NewCommand(opts)
+			if !errors.Is(err, ErrCommand) || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("NewCommand(%q) = %v, want %q", tt.program, err, tt.want)
+			}
+		})
+	}
+}
+
+// Go's own escaping for an .exe (#421 tester F3): a quote, a trailing
+// backslash and a space next to each other arrive unchanged.
+func TestExecExeKeepsQuotesAndBackslashes(t *testing.T) {
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := []string{`a "b\`, `c d\`, `\\server\x y\`, `"`, ""}
+	opts := fakeOptions(t, "argv", 10*time.Second)
+	opts.Run = shimRun(self, args)
+	c, err := NewCommand(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reply, err := openLog(t, runDir(t)).Exec(context.Background(), c, commandCall(c, "x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	if err := json.Unmarshal(reply.Body, &got); err != nil || !slices.Equal(got, args) {
+		t.Errorf("argv = %q (%v), want %q", got, err, args)
+	}
+}
