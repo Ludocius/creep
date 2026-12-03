@@ -4,7 +4,7 @@
 - **Date:** 2026-11-16
 - **Deciders:** @Ludocius
 - **Changes:** the CLI contract (`scan`, `why`), the JSON report schema v1 (architecture §4), report file locations
-- **Amended by:** the HTML report amendment below (Proposed, #411), [ADR 0034](0034-classes-not-looked-for.md) (Accepted: `coverage.not_looked_for` and the classes `code_injection` and `insecure_deserialization`), [ADR 0032](0032-resume.md) (`creep resume` continues an interrupted scan), [ADR 0020](0020-poc-repetitions-and-bundle.md) (a PoC's rate in text, Markdown and SARIF; `creep reproduce`), [ADR 0022](0022-baseline-and-accepted-risks.md) (the gate skips suppressed findings; report v1 gains `fingerprint` and `suppression`; `creep accept`), [ADR 0021](0021-gate-per-mode.md) (a gate per scan mode; the sandbox runs only in a nightly scan), [ADR 0024](0024-discovery-stability.md) (`--stability N`; report v1 gains `stability` on a finding), [ADR 0039](0039-vendor-totals-and-vendortree.md) (Proposed: report v1 gains `coverage.vendor_skipped`, additive)
+- **Amended by:** the HTML report amendment below (Accepted, #411), [ADR 0034](0034-classes-not-looked-for.md) (Accepted: `coverage.not_looked_for` and the classes `code_injection` and `insecure_deserialization`), [ADR 0032](0032-resume.md) (`creep resume` continues an interrupted scan), [ADR 0020](0020-poc-repetitions-and-bundle.md) (a PoC's rate in text, Markdown and SARIF; `creep reproduce`), [ADR 0022](0022-baseline-and-accepted-risks.md) (the gate skips suppressed findings; report v1 gains `fingerprint` and `suppression`; `creep accept`), [ADR 0021](0021-gate-per-mode.md) (a gate per scan mode; the sandbox runs only in a nightly scan), [ADR 0024](0024-discovery-stability.md) (`--stability N`; report v1 gains `stability` on a finding), [ADR 0039](0039-vendor-totals-and-vendortree.md) (Proposed: report v1 gains `coverage.vendor_skipped`, additive)
 
 ## Context
 
@@ -191,9 +191,9 @@ Residual: the list is the operator's input. One that names the wrong files scans
 
 [ADR 0024](0024-discovery-stability.md) adds `--stability <n>` (1 to 5, scan and estimate). For this ADR: report v1 gains one optional finding field under the additive rule of the #26 amendment, `stability` (`runs` 2 to 5, `seen` 0 to `runs`, `unstable` true when `seen < runs`), only on a probable or verified finding; `report.ReadJSON` checks it as `report.New` does. Text, `creep why`, Markdown and SARIF print the label (`unstable discovery: seen in 2 of 3 runs`), which never shares a word with an intermittent PoC (`verified in 3/5 runs, intermittent`, ADR 0020). The gate, the incompleteness rules and the exit codes do not read it.
 
-## Amendment (Proposed, #411, 2026-12-03): an HTML report
+## Amendment (Accepted, #411, 2026-12-03): an HTML report
 
-- **Status:** Proposed. Only the maintainer accepts it.
+- **Status:** Accepted by the maintainer (2026-12-03).
 
 The HTML report was planned for v1.0 (architecture §7, design.md); the maintainer brought it forward to v0.8 on #411. It adds a public contract: a fourth value in `report.formats` and `output.format`.
 

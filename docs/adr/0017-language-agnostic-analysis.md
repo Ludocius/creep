@@ -231,6 +231,6 @@ Note (#380, after #376 auditor M2; maintainer: "trust only real git"): the git i
 
 ## Amendment (#414): no between-run discovery cache
 
-- **Status:** Proposed (#414, 2026-12-03)
+- **Status:** Accepted (#414, 2026-12-03)
 
 The [Cache](#cache) section's discovery cache in the user cache directory, deferred in the 2026-11-19 amendments, is dropped. The signed run-state cache in `.creep/cache` already serves a repeated run on the same tree (live and `--record`/`--replay`), and `creep resume` serves an interrupted one (ADR 0032). What is left to gain is fewer calls for the same redacted file in another repository or after `.creep` is removed: cost, not coverage. Its price is a second store of model output outside the repository that every scan would trust, with key, expiry and signature rules to keep in step with the run-state cache. No code reads or writes `<user cache dir>/creep/discover/`; the threat model's R20 residual (a rescan of unchanged files sends them again unless the run-state cache serves them) stands.
