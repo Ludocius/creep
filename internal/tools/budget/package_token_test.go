@@ -21,7 +21,14 @@ const (
 	preflightPerms    = "    permissions:\n      contents: read # the preflight script\n    steps:\n"
 	preflightCheckout = "        with:\n          persist-credentials: false\n      - name: Preflight the package token\n"
 	releaseNeeds      = "\n  release:\n    needs: [ancestry, bench-gate, package-token]\n"
+	preflightNeeds    = "\n  package-token:\n    needs: ancestry\n"
+	// packageJobRunner is the only runner a job holding the token may use.
+	packageJobRunner = "    runs-on: ubuntu-latest\n"
 )
+
+// packageJobKeys are job keys that would run a token step in another image, with
+// an injected shell environment or next to other containers (v0.8 audit).
+var packageJobKeys = []string{"    container:", "    services:", "    env:", "    defaults:"}
 
 var jobHeader = regexp.MustCompile(`\n  [a-z][a-z0-9-]*:\n`)
 
@@ -59,6 +66,17 @@ func TestPackageReposTokenOnlyInPushStep(t *testing.T) {
 		{"preflight persists credentials", "release.yml", preflightCheckout, "        with:\n          fetch-depth: 1\n      - name: Preflight the package token\n", "package-token checkout"},
 		{"preflight runs build tools", "release.yml", preflightCheckout, "        with:\n          persist-credentials: false\n      - run: bash .github/scripts/release-tools.sh\n      - name: Preflight the package token\n", "package-token job must not run"},
 		{"release does not wait for the preflight", "release.yml", releaseNeeds, "\n  release:\n    needs: [ancestry, bench-gate]\n", "release job must need package-token"},
+		{"preflight does not wait for ancestry", "release.yml", preflightNeeds, "\n  package-token:\n", "package-token job must need ancestry"},
+		{"preflight in a container", "release.yml", preflightNeeds, preflightNeeds + "    container: alpine:3\n", "package-token job must not set container:"},
+		{"preflight with services", "release.yml", preflightNeeds, preflightNeeds + "    services:\n      db:\n        image: x\n", "package-token job must not set services:"},
+		{"preflight with a job env", "release.yml", preflightNeeds, preflightNeeds + "    env:\n      BASH_ENV: /tmp/x\n", "package-token job must not set env:"},
+		{"preflight with defaults", "release.yml", preflightNeeds, preflightNeeds + "    defaults:\n      run:\n        shell: sh\n", "package-token job must not set defaults:"},
+		{"preflight on a self-hosted runner", "release.yml", preflightNeeds + "    if: github.event_name == 'push'\n    runs-on: ubuntu-latest\n", preflightNeeds + "    if: github.event_name == 'push'\n    runs-on: self-hosted\n", "package-token job must run on ubuntu-latest"},
+		{"push job in a container", "release.yml", "    needs: release\n", "    needs: release\n    container: alpine:3\n", "package-repos job must not set container:"},
+		{"push job with services", "release.yml", "    needs: release\n", "    needs: release\n    services:\n      db:\n        image: x\n", "package-repos job must not set services:"},
+		{"push job with a job env", "release.yml", "    needs: release\n", "    needs: release\n    env:\n      BASH_ENV: /tmp/x\n", "package-repos job must not set env:"},
+		{"push job with defaults", "release.yml", "    needs: release\n", "    needs: release\n    defaults:\n      run:\n        shell: sh\n", "package-repos job must not set defaults:"},
+		{"push job on a self-hosted runner", "release.yml", "    needs: release\n    if: github.event_name == 'push'\n    runs-on: ubuntu-latest\n", "    needs: release\n    if: github.event_name == 'push'\n    runs-on: [self-hosted, linux]\n", "package-repos job must run on ubuntu-latest"},
 		{"push step outside its job", "release.yml", "      - name: Open the cask and manifest pull request\n", "  other:\n    steps:\n      - name: Open the cask and manifest pull request\n", "package-repos job has no push step"},
 		{"all secrets elsewhere", "release.yml", "GITHUB_TOKEN: ${{ github.token }}", "GITHUB_TOKEN: ${{ toJSON(secrets) }}", "toJSON(secrets"},
 		{"indexed secret elsewhere", "release.yml", "GITHUB_TOKEN: ${{ github.token }}", "GITHUB_TOKEN: ${{ secrets['PACKAGE_REPOS_TOKEN'] }}", "secrets["},
@@ -130,6 +148,9 @@ func jobBody(release, name string) string {
 // the checkout before it, and the release job waits for it.
 func preflightJobProblem(release string) string {
 	job := jobBody(release, "package-token")
+	if problem := packageJobShapeProblem(job, "package-token"); problem != "" {
+		return problem
+	}
 	switch {
 	case !strings.Contains(job, preflightStep):
 		return "release.yml: the package-token job has no preflight step holding PACKAGE_REPOS_TOKEN"
@@ -143,6 +164,24 @@ func preflightJobProblem(release string) string {
 		return "release.yml: the package-token checkout must set persist-credentials: false"
 	case !strings.Contains(release, releaseNeeds):
 		return "release.yml: the release job must need package-token"
+	case !strings.Contains(release, preflightNeeds):
+		return "release.yml: the package-token job must need ancestry, so only a tag on main reaches the token"
+	}
+	return ""
+}
+
+// packageJobShapeProblem refuses a job holding the token that runs anywhere but
+// a fresh ubuntu-latest runner, or sets a container, services, a job-level env
+// or defaults, any of which could run the token step in another image or
+// with an injected shell environment.
+func packageJobShapeProblem(job, name string) string {
+	if !strings.Contains(job, packageJobRunner) || strings.Count(job, "runs-on:") != 1 {
+		return "release.yml: the " + name + " job must run on ubuntu-latest, and only there"
+	}
+	for _, key := range packageJobKeys {
+		if strings.Contains(job, "\n"+key) {
+			return "release.yml: the " + name + " job must not set " + strings.TrimSpace(key)
+		}
 	}
 	return ""
 }
@@ -154,6 +193,9 @@ func pushJobProblem(release string) string {
 	job := jobBody(release, "package-repos")
 	if job == "" {
 		return "release.yml: no package-repos job"
+	}
+	if problem := packageJobShapeProblem(job, "package-repos"); problem != "" {
+		return problem
 	}
 	at := strings.Index(job, packagePushStep)
 	switch {

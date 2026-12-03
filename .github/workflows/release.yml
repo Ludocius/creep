@@ -119,12 +119,13 @@ jobs:
   # was public, with 403 and then 401. The script fails on a missing token, a
   # token GitHub rejects, one that is not fine-grained or expires within a
   # day, one whose account cannot write this repository, or one without Pull
-  # requests write,
-  # which it probes by asking for a pull request from main into main: GitHub
-  # refuses that with 422 only after the permission check, so nothing opens.
-  # In the release environment, so it waits for the maintainer's approval like
-  # the release and package-repos jobs.
+  # requests write, which it probes by asking for a pull request from main
+  # into main: GitHub refuses that with 422 only after the permission check,
+  # so nothing opens. It needs ancestry, so only a tag on main reaches the
+  # token, and runs in the release environment, so it waits for the
+  # maintainer's approval like the release and package-repos jobs.
   package-token:
+    needs: ancestry
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     environment: release
@@ -209,8 +210,9 @@ jobs:
   # bucket/creep.json to this release; the install check runs on that pull
   # request and the maintainer merges it. GITHUB_TOKEN cannot open it: its
   # pull requests trigger no workflow, so the required checks never run.
-  # Without the token the script logs a warning and opens nothing; since
-  # #413 the package-token preflight fails the run first, before any build. A failed run is finished by re-running this job.
+  # The package-token preflight has already failed the run on a missing or
+  # bad token (#413); the script still opens nothing without one. A failed
+  # run is finished by re-running this job.
   package-repos:
     needs: release
     if: github.event_name == 'push'
