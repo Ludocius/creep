@@ -1,6 +1,6 @@
 # ADR 0040: Personal project: module path and repository move
 
-- **Status:** Proposed
+- **Status:** Accepted (maintainer, 2026-12-02)
 - **Date:** 2026-12-02
 - **Deciders:** @Ludocius
 - **Supersedes:** [ADR 0003](0003-architecture-layers.md), the module path decision only (layers, contracts and maintainability decisions stand)
