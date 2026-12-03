@@ -48,6 +48,16 @@
 # that inherit these args; goal and clock tools. So host_reads stays
 # unbounded. Still read: the login and ~/.codex/AGENTS.md under CODEX_HOME,
 # the operator's own files.
+# Re-checked with codex-cli 0.172.0 on 2026-12-03 (#412), same method, every
+# probe three times: the same results, and apply_patch still answers "Failed
+# to read file" or "Failed to find expected lines" for a host path. No
+# feature, flag or key switches it off. A permission profile
+# (default_permissions with :workspace_roots read or a deny entry) would
+# confine it, but on Windows codex refuses to start ("unelevated
+# restricted-token sandbox cannot enforce split filesystem read
+# restrictions"). model_catalog_json with apply_patch_tool_type null removes
+# it, but needs a copy of the provider's model catalog on disk. Neither fits
+# a static preset, so host_reads stays unbounded and verified stays false.
 # Credentials: CODEX_API_KEY declared in model.env, or the login saved
 # under CODEX_HOME.
 version: 1
@@ -67,5 +77,5 @@ tools_off:
   - [-c, web_search=disabled]
 no_tools: false
 host_reads: unbounded
-host_reads_detail: its apply_patch tool cannot be switched off and opens any host path, so it tells whether a file such as ~/.ssh/id_ed25519 exists and holds a given line
+host_reads_detail: its apply_patch tool cannot be switched off (codex-cli 0.172.0) and opens any host path, so it tells whether a file such as ~/.ssh/id_ed25519 exists and holds a given line
 verified: false
