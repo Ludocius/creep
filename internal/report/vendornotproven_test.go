@@ -20,6 +20,7 @@ func TestVendorNotProvenInEveryFormat(t *testing.T) {
 	got := render(t, newTestReport(t, in))
 	for ext, want := range map[string]string{
 		"md":    "**" + text + "**",
+		"html":  "<strong>" + text + "</strong>",
 		"sarif": `"creep/vendor-not-proven"`,
 		"json":  `"vendor_not_proven": "ignore_wildcard_bytes"`,
 	} {

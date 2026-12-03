@@ -17,6 +17,7 @@ func TestVendorSkippedInEveryFormat(t *testing.T) {
 	got := render(t, newTestReport(t, sampleInput(t, false)))
 	for ext, want := range map[string]string{
 		"md":    text,
+		"html":  "<p>" + text + "; each is listed under Not evaluated.</p>",
 		"sarif": `"creep/vendor-skipped"`,
 		"json":  `"vendor_skipped": {`,
 	} {

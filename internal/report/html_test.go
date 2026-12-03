@@ -5,6 +5,7 @@ import (
 	"errors"
 	"html"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -104,5 +105,31 @@ func TestHTMLWriteError(t *testing.T) {
 	err := WriteHTML(failingWriter{}, newTestReport(t, Input{}))
 	if err == nil || !strings.Contains(err.Error(), "write HTML report") {
 		t.Fatalf("err = %v, want a wrapped write error", err)
+	}
+}
+
+var (
+	markdownHeading = regexp.MustCompile(`(?m)^## (.+)$`)
+	htmlHeading     = regexp.MustCompile(`<h2>([^<]+)</h2>`)
+)
+
+// TestHTMLHeadingsMatchMarkdown: with every section on, HTML has
+// Markdown's sections in the same order, so a section added to one
+// builder and not the other fails here (ADR 0009 HTML amendment).
+func TestHTMLHeadingsMatchMarkdown(t *testing.T) {
+	in := sampleInput(t, true)
+	in.Discovery = Discovery{WholeFiles: 2, Batches: []BatchNote{{Batch: 1, Files: 2, Cause: CauseCanaryMissed}}}
+	in.Verification = Verification{Status: VerificationAppBuilt}
+	in.Baseline = BaselineUse{On: true, Entries: 1, Unmatched: 1}
+	out := render(t, newTestReport(t, in))
+	var md, page []string
+	for _, m := range markdownHeading.FindAllStringSubmatch(string(out["md"]), -1) {
+		md = append(md, m[1])
+	}
+	for _, m := range htmlHeading.FindAllStringSubmatch(string(out["html"]), -1) {
+		page = append(page, m[1])
+	}
+	if len(md) < 9 || !slices.Equal(md, page) {
+		t.Errorf("headings differ:\nMarkdown %q\nHTML     %q", md, page)
 	}
 }

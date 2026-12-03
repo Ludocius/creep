@@ -14,12 +14,12 @@
 //     unknown reason is an error, never dropped. Files left out by design
 //     (vendor, generated, minified, and unchanged files outside a --changed
 //     list: SkipReason.ByDesign) are also counted beside the class coverage
-//     in Markdown and SARIF (ByDesignSummary), so a covered class never
+//     in Markdown, HTML and SARIF (ByDesignSummary), so a covered class never
 //     reads as covering them (#213, #26). An incremental scan is also
 //     marked as one in Markdown, HTML and SARIF (Incremental), with counts
 //     only. HTML has Markdown's sections.
 //   - An incomplete run (the scan stopped, or the run state did not end
-//     complete) is marked incomplete in all three formats, and no class of
+//     complete) is marked incomplete in every format, and no class of
 //     it reads as covered: covered becomes partial. Callers map it to
 //     exitcode.Incomplete through exitcode.ForReport, never to 0.
 //   - Strings that come from the scanned repository or from egress.log
@@ -39,7 +39,7 @@
 //     backslash or drive letter (ValidPath), so no SARIF location resolves
 //     outside %SRCROOT%; New and ReadJSON refuse any other.
 //   - The sandbox's outcome (Verification: the app was built, or
-//     verification is unavailable and why, as IDs) is stated in Markdown,
+//     verification is unavailable and why, as IDs) is stated in Markdown, HTML,
 //     SARIF and the text summary, never in JSON v1, which is frozen (ADR
 //     0009), and never makes a run incomplete: findings stay probable.
 //   - A --stability run's label (Stability, ADR 0024) is only on a probable
@@ -55,7 +55,7 @@
 //
 // SARIF carries only verified (level error) and probable (level warning)
 // findings as results; discarded and not evaluated ones would read as open
-// alerts in code scanning, so they appear only in JSON and Markdown, and
+// alerts in code scanning, so they appear only in JSON, Markdown and HTML, and
 // not-evaluated files appear as SARIF tool notifications.
 //
 // The data-handling section is summarized from egress.log (SummarizeEgress):

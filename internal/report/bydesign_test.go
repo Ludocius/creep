@@ -56,7 +56,7 @@ func TestByDesignReasons(t *testing.T) {
 func TestByDesignInEveryFormat(t *testing.T) {
 	const want = "no class covers the 3 files left out by design (vendor 2, generated 1)"
 	with := render(t, newTestReport(t, sampleInput(t, false)))
-	for _, ext := range []string{"md", "sarif"} {
+	for _, ext := range []string{"md", "sarif", "html"} {
 		if !strings.Contains(strings.ToLower(string(with[ext])), want) {
 			t.Errorf("%s lacks %q:\n%s", ext, want, with[ext])
 		}
