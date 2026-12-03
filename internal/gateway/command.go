@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -83,6 +84,11 @@ func NewCommand(opts CommandOptions) (*Command, error) {
 	path, err := resolveProgram(argv[0], opts.RepoDir)
 	if err != nil {
 		return nil, err
+	}
+	if runtime.GOOS == "windows" {
+		if err := checkBatchArgs(path, argv[1:]); err != nil {
+			return nil, err
+		}
 	}
 	c := &Command{
 		path: path, args: argv[1:], timeout: opts.Timeout, maxOut: opts.MaxOutputBytes,

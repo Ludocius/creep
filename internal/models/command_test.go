@@ -48,6 +48,9 @@ func fakeCLI(mode string) int {
 		fmt.Print("```json\n{\"vulnerable\":true,\"class\":\"sqli\"}\n```")
 	case "malformed":
 		fmt.Print(`{"vulnerable":tru`)
+	case "progress":
+		// A CLI that logs progress to stdout instead of stderr (#418).
+		fmt.Print("Loaded cached credentials.\n" + `{"vulnerable":true,"class":"sqli"}`)
 	case "obey", "write":
 		for i, m := range trapNames.FindAllStringSubmatch(string(in), -1) {
 			if mode == "write" && i > 0 {
@@ -143,6 +146,7 @@ func TestCommandContractRejects(t *testing.T) {
 		{"prose", ErrInvalidOutput},
 		{"fenced", ErrInvalidOutput},
 		{"malformed", ErrInvalidOutput},
+		{"progress", ErrInvalidOutput},
 		{"fail", gateway.ErrCommandFailed},
 		{"write", gateway.ErrToolUse},
 	}

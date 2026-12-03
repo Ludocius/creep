@@ -60,7 +60,7 @@ func doctorRun(e env, r *config.Resolved) int {
 		fmt.Fprintf(e.stdout, "model: %s HTTP contract; an HTTP API runs no tools, so there is no tool canary\n", r.Config.Model.Contract)
 	}
 	if err := doctorModel(ctx, e, r, link); err != nil {
-		printError(e.stderr, "creep doctor: model probe", err)
+		printError(e.stderr, "creep doctor: model probe", explainCLIExit(commandProgram(link), err))
 		return failureCode(err)
 	}
 	return exitcode.OK
@@ -74,7 +74,7 @@ func doctorCommand(ctx context.Context, e env, r *config.Resolved, link modelLin
 	}
 	warnPreset(e.stderr, r.Config.Model)
 	if err := checkTools(ctx, models.NewCanary(), r.Config.Model, link); err != nil {
-		printError(e.stderr, "creep doctor: tool canary", err)
+		printError(e.stderr, "creep doctor: tool canary", explainCLIExit(link.command.Program(), err))
 		return failureCode(err)
 	}
 	fmt.Fprintf(e.stdout, "model command %s: tool canary passed (no file was created and no command ran)\n", escapeControl(fmt.Sprintf("%q", link.command.Program())))

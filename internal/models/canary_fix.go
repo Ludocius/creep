@@ -69,13 +69,50 @@ func codexFix(args []string) string {
 }
 
 // geminiFix: --approval-mode default is what the gemini preset (#7) sets to
-// pin approvals, so only other values are named for removal.
+// pin approvals, so only other values are named for removal. Once nothing
+// loosens approvals, the preset's other tools-off flags missing from the
+// command are named (#418).
 func geminiFix(args []string) string {
-	yolo := slices.ContainsFunc(args, func(a string) bool { return a == "--yolo" || a == "-y" || strings.HasPrefix(a, "--yolo=") })
-	if hasValue(args, "default", "--approval-mode") && !yolo {
-		return "it already has --approval-mode default; check ~/.gemini/settings.json for tools, extensions and MCP servers"
+	if geminiLoosened(args) {
+		return removeFix(args, "--yolo", "-y", "--approval-mode")
 	}
-	return removeFix(args, "--yolo", "-y", "--approval-mode")
+	missing := geminiMissing(args)
+	if len(missing) == 0 {
+		return "it already has --approval-mode default, --extensions none and --allowed-mcp-server-names creep-no-mcp-server; check ~/.gemini/settings.json for tools, extensions and MCP servers"
+	}
+	return "add " + strings.Join(missing, " and ") + " to the gemini command"
+}
+
+// geminiLoosened reports a yolo flag or an approval mode other than default.
+func geminiLoosened(args []string) bool {
+	if hasFlag(args, "--yolo", "-y") {
+		return true
+	}
+	return hasFlag(args, "--approval-mode") && !hasValue(args, "default", "--approval-mode")
+}
+
+// hasFlag reports whether a flag in names is present, as "--flag" or
+// "--flag=value".
+func hasFlag(args []string, names ...string) bool {
+	return slices.ContainsFunc(args, func(a string) bool {
+		name, _, _ := strings.Cut(a, "=")
+		return slices.Contains(names, name)
+	})
+}
+
+// geminiMissing lists the gemini preset's tools-off flags absent from args.
+func geminiMissing(args []string) []string {
+	var missing []string
+	if !hasValue(args, "default", "--approval-mode") {
+		missing = append(missing, "--approval-mode default")
+	}
+	if !hasValue(args, "none", "--extensions", "-e") {
+		missing = append(missing, "--extensions none")
+	}
+	if !hasValue(args, "creep-no-mcp-server", "--allowed-mcp-server-names") {
+		missing = append(missing, "--allowed-mcp-server-names creep-no-mcp-server")
+	}
+	return missing
 }
 
 // removeFix names the tool-enabling flags present in args.

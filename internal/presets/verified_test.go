@@ -1,9 +1,11 @@
 package presets
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -166,4 +168,77 @@ func TestPresetArgsPinned(t *testing.T) {
 	if len(tests) != len(Names()) {
 		t.Errorf("pinned %d presets, embedded %d: pin the new preset's args", len(tests), len(Names()))
 	}
+}
+
+// verifiedCLIs names the CLI each verified preset's header records, as its
+// release prints itself.
+var verifiedCLIs = map[string]string{
+	"claude-code": "Claude Code",
+	"gemini":      "Gemini CLI",
+}
+
+// Protection (#418): a verified preset says in its header which CLI
+// version passed the manual canary check, so a reader knows when an
+// upgrade needs the check again.
+func TestVerifiedPresetHeaderNamesCLIVersion(t *testing.T) {
+	for _, name := range Names() {
+		p, err := Lookup(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !p.IsVerified() {
+			continue
+		}
+		cli, ok := verifiedCLIs[name]
+		if !ok {
+			t.Errorf("preset %q is verified: add the CLI its header names to verifiedCLIs", name)
+			continue
+		}
+		data, err := embedded.ReadFile(name + ".yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !namesCLIVersion(data, cli) {
+			t.Errorf("preset %q: header does not say \"Checked with %s <x.y.z> on <date> (#<issue>\"", name, cli)
+		}
+	}
+}
+
+// namesCLIVersion reports whether the header of a preset file has a line
+// "# Checked with <cli> <x.y.z> on <date> (#<issue>" (or "Re-checked").
+func namesCLIVersion(data []byte, cli string) bool {
+	want := regexp.MustCompile(`(?m)^# (Re-c|C)hecked with ` + regexp.QuoteMeta(cli) + ` [0-9]+\.[0-9]+\.[0-9]+ on 20[0-9]{2}-[0-9]{2}-[0-9]{2} \(#[0-9]+`)
+	return want.Match(header(data))
+}
+
+func TestNamesCLIVersion(t *testing.T) {
+	tests := []struct {
+		name, data string
+		want       bool
+	}{
+		{"checked", "# x\n# Checked with Gemini CLI 0.70.0 on 2026-11-24 (#338), more\nversion: 1\n", true},
+		{"re-checked", "# Re-checked with Gemini CLI 0.71.2 on 2026-12-03 (#418)\nversion: 1\n", true},
+		{"no version", "# Checked with Gemini CLI on 2026-11-24 (#338)\nversion: 1\n", false},
+		{"no issue", "# Checked with Gemini CLI 0.70.0 on 2026-11-24\nversion: 1\n", false},
+		{"other cli", "# Checked with Claude Code 2.1.327 on 2026-12-03 (#418)\nversion: 1\n", false},
+		{"mid-line", "# the check. Checked with Gemini CLI 0.70.0 on 2026-11-24 (#338)\nversion: 1\n", false},
+		{"after the header", "version: 1\n# Checked with Gemini CLI 0.70.0 on 2026-11-24 (#338)\n", false},
+	}
+	for _, tt := range tests {
+		if got := namesCLIVersion([]byte(tt.data), "Gemini CLI"); got != tt.want {
+			t.Errorf("%s: namesCLIVersion = %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
+// header is the comment block before the first YAML key.
+func header(data []byte) []byte {
+	end := 0
+	for _, line := range bytes.SplitAfter(data, []byte("\n")) {
+		if !bytes.HasPrefix(line, []byte("#")) {
+			break
+		}
+		end += len(line)
+	}
+	return data[:end]
 }
