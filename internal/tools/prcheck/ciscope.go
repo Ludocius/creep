@@ -11,7 +11,7 @@ import (
 // heavy jobs (ADR 0018 amendment, 2026-11-23). A new test that reads a doc
 // adds its path here; a push to main runs everything, so a miss shows there.
 var checkedDocs = map[string]bool{
-	"readme.md":            true, // discover's docs test
+	"readme.md":            true, // discover and report docs tests, make budget 160-line cap
 	"docs/architecture.md": true, // make budget layers table, make map
 	"docs/map.md":          true, // make map-check
 }

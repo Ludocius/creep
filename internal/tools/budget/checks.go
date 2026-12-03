@@ -43,6 +43,15 @@ func checkDeps(direct []string, allow map[string]string, adrExists func(string) 
 	return problems
 }
 
+// countLines counts lines as wc -l does, plus a last line with no newline.
+func countLines(data []byte) int {
+	n := bytes.Count(data, []byte("\n"))
+	if len(data) > 0 && data[len(data)-1] != '\n' {
+		n++
+	}
+	return n
+}
+
 func checkCap(what string, got, limit int64, unit string) []string {
 	if got <= limit {
 		return nil

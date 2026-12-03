@@ -66,6 +66,7 @@ creep looks for `sqli`, `nosql_injection`, `command_injection`, `code_injection`
 
 - **Whole files go to your model.** Discovery sends whole redacted source files to your endpoint; for sensitive code, use a local model. A file too large for one discovery call is `too_large`, never split, and the run is incomplete.
 - **Redaction has known gaps** (a token built by concatenation, a value on a later line than its key, look-alike characters, ...): [Guarantees and limits](https://github.com/Ludocius/creep/wiki/Guarantees-and-limits), [`internal/redact/doc.go`](internal/redact/doc.go).
+- **`codex` and `gemini` read host files.** These presets can read host files (`~/.ssh`, `~/.aws`) and send them to their provider unredacted, outside `egress.log` and `egress.allow`; `codex` is also unverified. Prefer `claude-code` or `ollama` ([Models and presets](https://github.com/Ludocius/creep/wiki/Models-and-presets#presets), [ADR 0015](docs/adr/0015-model-presets.md)).
 - **Languages.** Any text file is read; quality is measured only on the Python and JavaScript test apps. A gitignored, untracked tree is `vendor`; links and junctions are never followed ([Languages](https://github.com/Ludocius/creep/wiki/Languages)).
 - **Not read.** Known non-code formats, matched by lowercased name. Text formats, never opened and listed `not_code` by design: `.svg`, `.md`, `.markdown`, `.rst`, `.adoc`, `.lock`, `.lockb`, `.sum`, `.jsonl`, `.ndjson`, `.geojson`, `.csv`, `.tsv`, `.map`, `.log`, `.pem`, `.crt`, `.cer`, the names `license`, `licence`, `copying`, `notice`, `license.txt`, `licence.txt`, `copying.txt`, `notice.txt`, and the lockfile patterns `*-lock.json`, `*-lock.yaml`, `*.lock.json`. Binary formats, opened and listed `binary` when their first 8 KiB hold a NUL or are not UTF-8 (a text file named like an image is read): `.png`, `.jpg`, `.jpeg`, `.gif`, `.bmp`, `.ico`, `.icns`, `.webp`, `.avif`, `.heic`, `.tif`, `.tiff`, `.psd`, `.ttf`, `.otf`, `.woff`, `.woff2`, `.eot`, `.mp3`, `.mp4`, `.m4a`, `.wav`, `.ogg`, `.flac`, `.webm`, `.mov`, `.avi`, `.mkv`, `.zip`, `.tar`, `.gz`, `.tgz`, `.bz2`, `.xz`, `.zst`, `.7z`, `.rar`, `.o`, `.a`, `.so`, `.dll`, `.dylib`, `.exe`, `.obj`, `.lib`, `.wasm`, `.bin`, `.pdf`, `.doc`, `.docx`, `.xls`, `.xlsx`, `.ppt`, `.pptx`, `.odt`, `.ods`, `.epub`, `.sqlite`, `.sqlite3`, `.db`, `.parquet`, `.avro`, `.npy`, `.npz`. `.json` is config, which may hold a policy or settings a program loads: it is read like code and listed `not_code` only when it does not fit one discovery call. The list is data in [`internal/discover/formats.txt`](internal/discover/formats.txt) and names formats only, never a language; `TestDocsListFormats` keeps this list equal to it. Code in one of these files that a program runs or includes by path is not scanned.
 
@@ -92,12 +93,12 @@ cosign verify-blob \
   --certificate-identity 'https://github.com/Ludocius/creep/.github/workflows/release.yml@refs/tags/vX.Y.Z' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --bundle checksums.txt.sigstore.json checksums.txt
-sha256sum --check --ignore-missing checksums.txt
+sha256sum --check --ignore-missing checksums.txt   # macOS: shasum -a 256 --check --ignore-missing checksums.txt
 gh attestation verify creep_X.Y.Z_linux_amd64.tar.gz \
   --repo Ludocius/creep --signer-workflow Ludocius/creep/.github/workflows/release.yml
 ```
 
-Any other workflow, ref or repository means the file was not built by the release workflow: do not run it. v0.1.0 to v0.6.0 carry the old `sneakercreepers` identity: [Install and verify](https://github.com/Ludocius/creep/wiki/Install-and-verify), [SECURITY.md](SECURITY.md#verifying-a-release).
+Any other workflow, ref or repository means the file was not built by the release workflow: do not run it. Each archive also ships an SPDX SBOM (`<archive>.sbom.json`). v0.1.0 to v0.6.0 carry the old `sneakercreepers` identity: [Install and verify](https://github.com/Ludocius/creep/wiki/Install-and-verify), [SECURITY.md](SECURITY.md#verifying-a-release).
 
 ### With Homebrew or Scoop
 
