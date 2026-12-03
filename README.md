@@ -14,20 +14,19 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/Ludocius/creep.svg)](https://pkg.go.dev/github.com/Ludocius/creep)
 [![Go version](https://img.shields.io/github/go-mod/go-version/Ludocius/creep)](go.mod)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-![Status](https://img.shields.io/badge/status-v0.6.0%20released-green)
+![Status](https://img.shields.io/badge/status-v0.7.0%20released-green)
 
 </div>
 
 > [!NOTE]
-> **[`v0.6.0`](https://github.com/Ludocius/creep/releases/tag/v0.6.0) is released** (2026-11-29): every [v0.6 milestone](https://github.com/Ludocius/creep/milestone/8) issue is closed and its release pentest and architecture review are fixed (#386, #389; no Critical or High). Next: the [v0.7 milestone](https://github.com/Ludocius/creep/milestone/9).
+> **[`v0.7.0`](https://github.com/Ludocius/creep/releases/tag/v0.7.0) is released** (2026-12-03): every [v0.7 milestone](https://github.com/Ludocius/creep/milestone/9) issue is closed and its release pentest and architecture review are fixed (#406; one High, fixed).
 >
-> New in v0.6:
+> New in v0.7:
 >
-> - **Unfit models refused**: a model calibration finds unfit exits `3`; `--allow-unfit-model` scans anyway and labels every model finding `unreliable_model`. Calibration is language-neutral ([Unfit models](https://github.com/Ludocius/creep/wiki/Calibration#unfit-models), [ADR 0036](docs/adr/0036-model-fitness-floor.md), [ADR 0037](docs/adr/0037-language-neutral-calibration.md)).
-> - **`creep doctor` probes the model** with two synthetic calls, a canary-only discovery batch and a context probe the size of the tier's discovery call ([ADR 0035](docs/adr/0035-doctor-model-probes.md)).
-> - **Honest scope**: every report lists the classes no scan looks for (`coverage.not_looked_for`); code eval and deserialization are their own classes, `code_injection` and `insecure_deserialization` ([ADR 0034](docs/adr/0034-classes-not-looked-for.md)).
-> - **Any text file is read**, except the known non-code formats [Limits](#limits) lists; a tree is `vendor` only when the repository's gitignore ignores it and git tracks nothing in it. Under an index that disagrees with the files on disk, vendor hides at most as many bytes as creep reads whole, and past that its files are `vendor_exceeds_read` (exit 4); ignore files are bounded; reports count `coverage.vendor_skipped` and `vendor_not_proven` ([ADR 0039](docs/adr/0039-vendor-totals-and-vendortree.md)).
-> - **Live model in CI**: a Flask and PostgreSQL app (`flaskpg`, empty database, its own migrate step, env file mounted) is verified end to end; an Ollama job runs the user path on a pinned `qwen2.5-coder:1.5b`, which also recorded the tier-S reader fixtures (M and L are live recordings of Claude models that calibrate there, #385); the nightly bench runs a pinned `qwen2.5-coder:7b` against its first baseline, which gates releases ([ADR 0038](docs/adr/0038-live-replay-fixtures.md)); the Homebrew cask and Scoop manifest are installed in CI.
+> - **New home and module path**: creep is a personal project at `Ludocius/creep`; the module is `github.com/Ludocius/creep` (breaking for `go install` and importers), and the Homebrew cask and Scoop manifest live in this repository ([ADR 0040](docs/adr/0040-personal-project-move.md)).
+> - **Safer package pins**: a cask or manifest change must equal, byte for byte, what creep renders from a cosign-verified release, and can never move back to an older version (#406).
+> - **Live tier-M and tier-L replay fixtures** recorded from Claude models that calibrate there (#385, [ADR 0038](docs/adr/0038-live-replay-fixtures.md)).
+> - **Bounded wildcard cost** against long file names in ignore files (#388) and canary lines kept apart in discovery tests (#387).
 
 
 ---
@@ -74,13 +73,11 @@ creep looks for `sqli`, `nosql_injection`, `command_injection`, `code_injection`
 
 ### With Go
 
-Needs Go 1.25 or later. From v0.7.0 on:
+Needs Go 1.25 or later:
 
 ```sh
 go install github.com/Ludocius/creep/cmd/creep@latest
 ```
-
-Until v0.7.0 is tagged, `@latest` on that path resolves v0.6.0, whose `go.mod` still names the old path, and fails; install the current release with `go install github.com/sneakercreepers/creep/cmd/creep@v0.6.0` instead.
 
 The module path has a capital `L`; the old path `github.com/sneakercreepers/creep` serves only v0.1.0 to v0.6.0 ([ADR 0040](docs/adr/0040-personal-project-move.md)). `go install` has no signature to check: for a verified binary, use the release archive.
 
