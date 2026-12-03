@@ -1,9 +1,9 @@
-// Package report turns a run's results into the three report formats: SARIF
+// Package report turns a run's results into the four report formats: SARIF
 // 2.1.0 (for GitHub code scanning), JSON (schema_version 1, published in
-// docs/schemas/report-v1.json) and Markdown.
+// docs/schemas/report-v1.json), Markdown and HTML.
 //
 // It exists because honesty about coverage is the product: one package owns
-// how covered, partial and not evaluated work is shown, so the three formats
+// how covered, partial and not evaluated work is shown, so the formats
 // cannot disagree about it.
 //
 // What it guarantees:
@@ -14,11 +14,12 @@
 //     unknown reason is an error, never dropped. Files left out by design
 //     (vendor, generated, minified, and unchanged files outside a --changed
 //     list: SkipReason.ByDesign) are also counted beside the class coverage
-//     in Markdown and SARIF (ByDesignSummary), so a covered class never
+//     in Markdown, HTML and SARIF (ByDesignSummary), so a covered class never
 //     reads as covering them (#213, #26). An incremental scan is also
-//     marked as one in Markdown and SARIF (Incremental), with counts only.
+//     marked as one in Markdown, HTML and SARIF (Incremental), with counts
+//     only. HTML has Markdown's sections.
 //   - An incomplete run (the scan stopped, or the run state did not end
-//     complete) is marked incomplete in all three formats, and no class of
+//     complete) is marked incomplete in every format, and no class of
 //     it reads as covered: covered becomes partial. Callers map it to
 //     exitcode.Incomplete through exitcode.ForReport, never to 0.
 //   - Strings that come from the scanned repository or from egress.log
@@ -26,7 +27,11 @@
 //     Markdown: each is printed as a code span with control, format and bidi
 //     runes shown as escapes and a literal backslash doubled, so no file
 //     name can inject markup, links or terminal sequences, or pass for a
-//     different name. SARIF URIs are percent-encoded. JSON and SARIF are
+//     different name. HTML (WriteHTML) is one self-contained page rendered
+//     by html/template: inline CSS, no script and no URL, a CSP meta that
+//     forbids every other source, and each value shown with the same rune
+//     escapes before the template escapes its markup (ADR 0009 amendment,
+//     #411). SARIF URIs are percent-encoded. JSON and SARIF are
 //     encoded by encoding/json and then passed through escapeInert, which
 //     also writes DEL, C1 controls and format runes (bidi included) as JSON
 //     escapes, so a printed report file holds none of them raw.
@@ -34,7 +39,7 @@
 //     backslash or drive letter (ValidPath), so no SARIF location resolves
 //     outside %SRCROOT%; New and ReadJSON refuse any other.
 //   - The sandbox's outcome (Verification: the app was built, or
-//     verification is unavailable and why, as IDs) is stated in Markdown,
+//     verification is unavailable and why, as IDs) is stated in Markdown, HTML,
 //     SARIF and the text summary, never in JSON v1, which is frozen (ADR
 //     0009), and never makes a run incomplete: findings stay probable.
 //   - A --stability run's label (Stability, ADR 0024) is only on a probable
@@ -50,7 +55,7 @@
 //
 // SARIF carries only verified (level error) and probable (level warning)
 // findings as results; discarded and not evaluated ones would read as open
-// alerts in code scanning, so they appear only in JSON and Markdown, and
+// alerts in code scanning, so they appear only in JSON, Markdown and HTML, and
 // not-evaluated files appear as SARIF tool notifications.
 //
 // The data-handling section is summarized from egress.log (SummarizeEgress):

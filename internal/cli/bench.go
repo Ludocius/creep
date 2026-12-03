@@ -39,8 +39,8 @@ func runBench(e env, args []string) int {
 		printError(e.stderr, "creep bench", fmt.Errorf("takes no arguments (got %d)", len(args)))
 		return exitcode.ConfigError
 	}
-	if e.opts.format == "sarif" {
-		printError(e.stderr, "creep bench", errors.New("prints text, markdown or json, not sarif"))
+	if e.opts.format == "sarif" || e.opts.format == "html" {
+		printError(e.stderr, "creep bench", fmt.Errorf("prints text, markdown or json, not %s", e.opts.format))
 		return exitcode.ConfigError
 	}
 	if e.opts.replay && e.opts.recalibrate {

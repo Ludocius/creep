@@ -18,7 +18,7 @@ import (
 )
 
 // reportNames are the files scan writes in .creep, per report.formats.
-var reportNames = map[string]string{"json": "report.json", "markdown": "report.md", "sarif": "report.sarif"}
+var reportNames = map[string]string{"json": "report.json", "markdown": "report.md", "sarif": "report.sarif", "html": "report.html"}
 
 // finish ends the run state, builds and writes the report, prints the
 // result and maps it to the exit code.
@@ -121,7 +121,7 @@ func writeReports(root *os.Root, formats []string, rep *report.Report) (written 
 
 func writeReport(root *os.Root, format string, rep *report.Report) (string, error) {
 	name, ok := reportNames[format]
-	if !ok {
+	if !ok || !report.ValidPath(name) {
 		return "", fmt.Errorf("unknown format %q", format)
 	}
 	var b bytes.Buffer
@@ -157,6 +157,8 @@ func renderReport(w io.Writer, format string, rep *report.Report) error {
 		return report.WriteMarkdown(w, rep)
 	case "sarif":
 		return report.WriteSARIF(w, rep)
+	case "html":
+		return report.WriteHTML(w, rep)
 	}
 	return fmt.Errorf("unknown report format %q", format)
 }

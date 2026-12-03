@@ -17,15 +17,19 @@ func TestDiscoveryInMarkdownOnly(t *testing.T) {
 		Batches:    []BatchNote{{Batch: 2, Files: 3, Cause: CauseCanaryMissed}, {Batch: 4, Files: 1, Cause: CauseInvalidReply}},
 	}
 	out := render(t, newTestReport(t, in))
-	md := string(out["md"])
-	for _, want := range []string{
+	batches := []string{
 		"Discovery sent 7 whole source files, each redacted",
-		"language `go` 5, manifest `gomod` 1",
 		"discovery canary not found in batch 2: the model did not follow the instructions for this batch (3 files)",
 		"discovery reply invalid for batch 4",
+	}
+	for ext, want := range map[string][]string{
+		"md":   append(batches, "language `go` 5, manifest `gomod` 1"),
+		"html": append(batches, "<h2>Inventory</h2>", "Files found: language go 5, manifest gomod 1."),
 	} {
-		if !strings.Contains(md, want) {
-			t.Errorf("Markdown lacks %q:\n%s", want, md)
+		for _, w := range want {
+			if !strings.Contains(string(out[ext]), w) {
+				t.Errorf("%s lacks %q:\n%s", ext, w, out[ext])
+			}
 		}
 	}
 	for _, leak := range []string{"gomod", "canary", "whole"} {
@@ -33,8 +37,10 @@ func TestDiscoveryInMarkdownOnly(t *testing.T) {
 			t.Errorf("JSON or SARIF carries %q", leak)
 		}
 	}
-	plain := string(render(t, newTestReport(t, sampleInput(t, true)))["md"])
-	if strings.Contains(plain, "## Inventory") || strings.Contains(plain, "whole source files") {
-		t.Errorf("Markdown names discovery for a report without it:\n%s", plain)
+	plain := render(t, newTestReport(t, sampleInput(t, true)))
+	for _, ext := range []string{"md", "html"} {
+		if strings.Contains(string(plain[ext]), "Inventory") || strings.Contains(string(plain[ext]), "whole source files") {
+			t.Errorf("%s names discovery for a report without it:\n%s", ext, plain[ext])
+		}
 	}
 }

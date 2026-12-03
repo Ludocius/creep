@@ -56,7 +56,7 @@ func TestVerificationInEveryFormat(t *testing.T) {
 		in := sampleInput(t, false)
 		in.Verification = tt.v
 		got := render(t, newTestReport(t, in))
-		for _, ext := range []string{"md", "sarif"} {
+		for _, ext := range []string{"md", "sarif", "html"} {
 			if !strings.Contains(string(got[ext]), tt.want) || !strings.Contains(string(got[ext]), "probable") {
 				t.Errorf("%s lacks %q:\n%s", ext, tt.want, got[ext])
 			}

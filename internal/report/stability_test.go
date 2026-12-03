@@ -49,6 +49,7 @@ func TestStabilityInFormats(t *testing.T) {
 	got := render(t, newTestReport(t, in))
 	for ext, want := range map[string][]string{
 		"md":    {"`verified in 3/5 runs, intermittent`, `unstable discovery: seen in 2 of 3 runs`"},
+		"html":  {"<td>verified in 3/5 runs, intermittent, unstable discovery: seen in 2 of 3 runs</td>"},
 		"sarif": {"(verified, verified in 3/5 runs, intermittent, unstable discovery: seen in 2 of 3 runs)", `"poc_runs": 5`, `"runs": 3`, `"seen": 2`, `"unstable": true`},
 		"json":  {`"stability": {`, `"runs": 3`, `"seen": 2`, `"unstable": true`},
 	} {

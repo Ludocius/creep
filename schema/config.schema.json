@@ -168,7 +168,8 @@
             "text",
             "json",
             "sarif",
-            "markdown"
+            "markdown",
+            "html"
           ],
           "type": "string"
         }
@@ -189,7 +190,8 @@
             "enum": [
               "json",
               "markdown",
-              "sarif"
+              "sarif",
+              "html"
             ],
             "type": "string"
           },

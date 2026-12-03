@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>creep report</title>
+<style>
+body{font:15px/1.5 system-ui,sans-serif;max-width:72rem;margin:0 auto;padding:1rem;color:#1b1b1b;background:#fff}
+h1,h2{line-height:1.2}
+table{border-collapse:collapse;margin:.5rem 0;display:block;overflow-x:auto}
+th,td{border:1px solid #c8c8c8;padding:.25rem .5rem;text-align:left;vertical-align:top}
+code{font:13px ui-monospace,monospace;overflow-wrap:anywhere;white-space:pre-wrap}
+.alert{border-left:4px solid #b00020;padding-left:.5rem}
+@media (prefers-color-scheme:dark){body{color:#e6e6e6;background:#151515}th,td{border-color:#444}.alert{border-color:#ff6b81}}
+</style>
+</head>
+<body>
+<h1>creep report</h1>
+<p>creep v0.0.0-test (commit 0000000) · report schema 1</p>
+<section>
+<p>Run complete. Every planned step and file was evaluated, except the files listed under Not evaluated.</p>
+</section>
+<section>
+<h2>Findings</h2>
+<table>
+<thead><tr><th>ID</th><th>Class</th><th>Status</th><th>Location</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>f1</code></td><td><code>sqli</code></td><td><code>verified</code></td><td><code>app/db.py:12</code></td><td>stable discovery: seen in 3 of 3 runs</td></tr>
+<tr><td><code>f2</code></td><td><code>path_traversal</code></td><td><code>probable</code></td><td><code>app/`tick`|pipe.py:7</code></td><td>unstable discovery: seen in 2 of 3 runs</td></tr>
+<tr><td><code>f5</code></td><td><code>command_injection</code></td><td><code>probable</code></td><td><code>bad\xffutf8 #?%.py</code></td><td></td></tr>
+<tr><td><code>f3</code></td><td><code>sqli</code></td><td><code>discarded</code></td><td><code>app/db.py:40</code></td><td>partial slice</td></tr>
+<tr><td><code>f4</code></td><td><code>ssrf</code></td><td><code>not evaluated</code></td><td><code>svc/fetch.js:9</code></td><td>step cap</td></tr>
+</tbody>
+</table>
+<p>Run creep why &lt;id&gt; for the evidence behind a finding.</p>
+</section>
+<section>
+<h2>Coverage by class</h2>
+<table>
+<thead><tr><th>Class</th><th>Status</th><th>Calibration detected / tasks</th><th>Recall 95% CI</th></tr></thead>
+<tbody>
+<tr><td><code>sqli</code></td><td><code>covered</code></td><td>9 / 10</td><td>0.596 – 0.982</td></tr>
+<tr><td><code>path_traversal</code></td><td><code>partial</code></td><td>3 / 6</td><td>0.188 – 0.812</td></tr>
+<tr><td><code>ssrf</code></td><td><code>not evaluated</code></td><td>0 / 0</td><td>0.000 – 1.000</td></tr>
+</tbody>
+</table>
+<p>The calibration measures following data from an input to a sink on language-neutral pseudocode tasks, not knowledge of the repository&#39;s languages.</p>
+</section>
+<section>
+<h2>Not looked for</h2>
+<p>creep does not look for these classes in any language, so this report says nothing about them:</p>
+<ul>
+<li>memory-safety bugs in C, C&#43;&#43; and unsafe Rust, such as buffer overflows, use after free and format strings (memory_safety, CWE-119)</li>
+<li>cross-site scripting (xss, CWE-79)</li>
+<li>XML external entities (xxe, CWE-611)</li>
+<li>cross-site request forgery (csrf, CWE-352)</li>
+<li>open redirects (open_redirect, CWE-601)</li>
+<li>insecure direct object references (idor, CWE-639)</li>
+<li>missing authentication on a route or function (missing_auth, CWE-306)</li>
+<li>broken authentication, such as weak session, token or password checks (broken_auth, CWE-287)</li>
+<li>prototype pollution (prototype_pollution, CWE-1321)</li>
+<li>weak or misused cryptography (weak_crypto, CWE-327)</li>
+<li>race conditions (race_condition, CWE-362)</li>
+<li>regular-expression denial of service (redos, CWE-1333)</li>
+<li>business-logic flaws (business_logic, CWE-840)</li>
+</ul>
+</section>
+<section>
+<h2>Not evaluated</h2>
+<p class="alert"><strong>No class covers the 3 files left out by design (vendor 2, generated 1), listed under Not evaluated.</strong></p>
+<p>vendor: 2 files, 48213 bytes listed without being read (ignored, untracked trees); each is listed under Not evaluated.</p>
+<p>10 files were not evaluated in full; do not read this report as covering them.</p>
+<table>
+<thead><tr><th>File</th><th>Reason</th></tr></thead>
+<tbody>
+<tr><td><code>www.evil.example/[link](http://x)&lt;script&gt;.js</code></td><td><code>too large</code></td></tr>
+<tr><td><code>ok\x1b[31mred\x0anewline.py</code></td><td><code>line too long</code></td></tr>
+<tr><td><code>bidi\u202egnp.exe</code></td><td><code>read failed</code></td></tr>
+<tr><td><code>c1\u009b31mcsi.py</code></td><td><code>redact failed</code></td></tr>
+<tr><td><code>del\x7fete.py</code></td><td><code>read failed</code></td></tr>
+<tr><td><code>tag\U000e00411.py</code></td><td><code>read failed</code></td></tr>
+<tr><td><code>lit\\u202egnp.exe</code></td><td><code>read failed</code></td></tr>
+<tr><td><code>node_modules/pkg/index.js</code></td><td><code>vendor</code></td></tr>
+<tr><td><code>node_modules/pkg/lib.js</code></td><td><code>vendor</code></td></tr>
+<tr><td><code>api_pb2.py</code></td><td><code>generated</code></td></tr>
+</tbody>
+</table>
+</section>
+<section>
+<h2>Data handling</h2>
+<p>3 requests, 2050 bytes after redaction, sent to 2 endpoints (from egress.log; each payload is in payloads/).</p>
+<table>
+<thead><tr><th>Endpoint</th><th>Models</th><th>Requests</th><th>Bytes</th><th>Tokens in / out</th><th>Outcomes</th></tr></thead>
+<tbody>
+<tr><td><code>http://127.0.0.1:8080/v1/chat/completions</code></td><td><code>local|model</code></td><td>1</td><td>50</td><td>0 / 0</td><td>http_error 1</td></tr>
+<tr><td><code>https://api.example.com/v1/messages</code></td><td><code>m-large, m-small</code></td><td>2</td><td>2000</td><td>300 / 40</td><td>no_result 1, ok 1</td></tr>
+</tbody>
+</table>
+<p>Redacted before sending: AWS_KEY 3, EMAIL 1.</p>
+</section>
+</body>
+</html>

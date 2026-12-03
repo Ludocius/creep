@@ -2,6 +2,7 @@ package report
 
 import (
 	"bytes"
+	"html"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -25,6 +26,7 @@ func TestUnreliableModelInFormats(t *testing.T) {
 	got := render(t, newTestReport(t, in))
 	for ext, want := range map[string][]string{
 		"md":    {", `unreliable_model`"},
+		"html":  {", unreliable_model</td>"},
 		"sarif": {", unreliable_model)", `"unreliable_model": true`},
 		"json":  {`"unreliable_model": true`},
 	} {
@@ -51,6 +53,7 @@ func TestUnreliableModelRunWithNoFindings(t *testing.T) {
 	got := render(t, newTestReport(t, in))
 	for ext, want := range map[string][]string{
 		"md":    {"> **" + UnreliableModelNote + "**"},
+		"html":  {`<p class="alert"><strong>` + html.EscapeString(UnreliableModelNote) + "</strong></p>"},
 		"sarif": {`"creep/unreliable-model"`, `"unreliable_model": true`},
 		"json":  {`"unreliable_model": true`},
 	} {
