@@ -124,7 +124,7 @@ probe_contents_write() {
 # delete_created deletes the branch the probe should never have created,
 # then fails: GitHub no longer refuses it, so the probe cannot be trusted.
 delete_created() {
-  gh api -X DELETE "repos/$repo/git/$probe_ref" --silent ||
+  gh api -X DELETE "repos/$repo/git/refs/$probe_ref" --silent ||
     fail "the probe created $probe_ref on $repo and deleting it failed; delete it by hand"
   fail "the probe created $probe_ref at the all-zero object on $repo (now deleted); GitHub no longer refuses it, so the preflight cannot be trusted"
 }

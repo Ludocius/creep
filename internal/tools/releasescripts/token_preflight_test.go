@@ -1,6 +1,7 @@
 package releasescripts
 
 import (
+	"encoding/json"
 	"os"
 	"strings"
 	"testing"
@@ -14,7 +15,7 @@ const (
 	probeCall       = "api --include -X POST repos/Ludocius/creep/pulls --input "
 	closeCall       = "api -X PATCH repos/Ludocius/creep/pulls/77 -f state=closed --silent"
 	refsCall        = "api --include -X POST repos/Ludocius/creep/git/refs --input "
-	deleteCall      = "api -X DELETE repos/Ludocius/creep/git/heads/creep-token-preflight-never-created --silent"
+	deleteCall      = "api -X DELETE repos/Ludocius/creep/git/refs/heads/creep-token-preflight-never-created --silent"
 	refsBody        = `{"ref":"refs/heads/creep-token-preflight-never-created","sha":"0000000000000000000000000000000000000000"}` + "\n"
 	pullBody        = `{"head":"main","base":"main","title":"creep token preflight (never opened)"}` + "\n"
 )
@@ -201,6 +202,9 @@ func checkPreflightWrites(t *testing.T, r run, tt preflightCase) {
 	if tt.closes != strings.Contains(r.calls, closeCall) || tt.deletes != strings.Contains(r.calls, deleteCall) {
 		t.Errorf("close %v and delete %v, got calls:\n%s", tt.closes, tt.deletes, r.calls)
 	}
+	if tt.deletes {
+		checkDeletePath(t, r.calls)
+	}
 	want := ""
 	if refsProbed {
 		want += refsBody
@@ -215,6 +219,30 @@ func checkPreflightWrites(t *testing.T, r run, tt preflightCase) {
 	probes := strings.Count(rest, probeCall) + strings.Count(rest, refsCall)
 	if strings.Count(rest, "-X") != probes || strings.Contains(rest, "graphql") || strings.Contains(rest, "-f ") {
 		t.Errorf("the preflight made a write other than the probes:\n%s", r.calls)
+	}
+}
+
+// checkDeletePath fails unless the delete targets the ref the branch probe
+// asked for, through GitHub's DELETE /repos/{owner}/{repo}/git/refs/{ref}
+// with {ref} written without its "refs/" prefix (v0.8 review, tester).
+func checkDeletePath(t *testing.T, calls string) {
+	t.Helper()
+	var body struct{ Ref string }
+	if err := json.Unmarshal([]byte(refsBody), &body); err != nil {
+		t.Fatal(err)
+	}
+	ref, ok := strings.CutPrefix(body.Ref, "refs/heads/")
+	if !ok {
+		t.Fatalf("the branch probe asks for %q, not a branch", body.Ref)
+	}
+	want := "api -X DELETE repos/Ludocius/creep/git/refs/heads/" + ref + " --silent\n"
+	for line := range strings.Lines(calls) {
+		if strings.Contains(line, "DELETE") && line != want {
+			t.Errorf("the delete asked for %q, want %q", line, want)
+		}
+	}
+	if !strings.Contains(calls, want) {
+		t.Errorf("no delete of %s in calls:\n%s", body.Ref, calls)
 	}
 }
 
