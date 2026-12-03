@@ -72,7 +72,7 @@ The maintainer verified the `gemini` preset with Gemini CLI 0.70.0 on Windows 11
 
 ## Amendment (#412, 2026-12-03)
 
-- **Status:** Proposed
+- **Status:** Accepted by the maintainer (2026-12-03)
 
 The developer re-ran the #272 check on Windows 11 with codex-cli 0.172.0 and the operator's existing ChatGPT login (no login file read or copied), in a copy of the gateway's private working directory, argv and environment, each probe three times with varied wording.
 

@@ -28,7 +28,7 @@ var hostileHTML = []string{
 // allowedTag is every tag the page template writes; anything else in the
 // output is markup that came from a value.
 var allowedTag = regexp.MustCompile(`^<(!DOCTYPE html|html lang="en"|/?(html|head|title|style|body|h1|h2|p|strong|section|table|thead|tbody|tr|th|td|code|ul|li)|` +
-	`p class="alert"|meta charset="utf-8"|meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"|` +
+	`p class="alert"|meta charset="utf-8"|meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"|` +
 	`meta name="referrer" content="no-referrer"|meta name="viewport" content="width=device-width, initial-scale=1")>$`)
 
 var anyTag = regexp.MustCompile(`<[^>]*>`)
@@ -91,7 +91,7 @@ func TestHTMLSelfContained(t *testing.T) {
 				t.Errorf("page holds %q", banned)
 			}
 		}
-		if !strings.Contains(out, `content="default-src 'none'; style-src 'unsafe-inline'"`) {
+		if !strings.Contains(out, `content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"`) {
 			t.Error("page lacks the CSP meta")
 		}
 	}

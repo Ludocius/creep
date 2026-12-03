@@ -4,7 +4,7 @@
 - **Date:** 2026-11-16
 - **Deciders:** @Ludocius
 - **Qualified by:** [ADR 0015](0015-model-presets.md). "Reading is bounded" (Consequences) holds only for a CLI with no tool that reads: an empty working directory does not stop a CLI that can still run read-only commands or read tools (codex, gemini) from reading files under HOME. Presets declare this as `host_reads`, and creep warns when it is `unbounded`.
-- **Amended by:** the Windows shim argument amendment below (Proposed, #418/#421)
+- **Amended by:** the Windows shim argument amendment below (Accepted, #418/#421)
 - **Changes:** the command model contract (architecture §4), the config schema (`model.run`, `model.env`, `model.timeout_seconds`, `model.max_output_bytes`), the CLI contract (`--model-run`, `creep doctor`), the `egress.log` line (command endpoints and three result outcomes), and which package may start a process
 
 ## Context
@@ -56,8 +56,8 @@ Model CLIs read files in the parents of their working directory: Gemini CLI load
 
 The Windows residual in Consequences narrows. A timeout or the output cap now kills the CLI's whole tree on Windows too: `internal/gateway/proc_windows.go` runs `%SystemRoot%\System32\taskkill.exe /T /F /PID <pid>` from `cmd.Cancel` (absolute path under a drive-letter `SystemRoot`, fixed arguments, empty environment, no shell, System32 as its working directory); then the CLI itself is killed. `os/exec` closes its process handle as soon as the CLI exits, which can be before `Cancel` runs (the cap fires while the pipe still drains), so `runGroup` opens a second handle right after the start and holds it until `Wait` returns; taskkill runs only while that pin is held, so a reused ID never sends it to an unrelated process. This reaches the `node.exe` an npm `.cmd` shim starts under `cmd.exe`. No job object and no new dependency (invariant 6). After a normal exit nothing is killed on Windows: taskkill finds no tree under an exited process. That, a helper whose parent exited before the timeout, and a process whose long-gone parent once had the CLI's ID (taskkill matches children by parent ID) remain the Windows residual (threat model C3). `make budget` now also checks that `os/exec` in the gateway's shipped code appears only in `internal/gateway/command*.go` and `proc_*.go`.
 
-## Amendment (Proposed, #418/#421, 2026-12-03): Windows shim arguments
+## Amendment (Accepted, #418/#421, 2026-12-03): Windows shim arguments
 
-- **Status:** Proposed. Only the maintainer accepts it.
+- **Status:** Accepted by the maintainer (2026-12-03).
 
 Consequences said only that a Windows `.cmd` or `.bat` shim is run through `cmd.exe`. cmd.exe reparses the shim's command line even after Go quotes it: `%VAR%` expanded, `^` was dropped, and `|`, `&`, `<` and `>` split the command, so an argument did not reach the CLI byte for byte. On Windows `NewCommand` now refuses, before anything runs, a `.cmd` or `.bat` program (trailing dots and spaces stripped first, as Windows does) whose path or any argument holds `%^&|<>!"` (`ErrCommand`, `checkBatchArgs`). `!` is refused although cmd.exe expands it only with delayed expansion on, which is off by default: an operator argument with `!` that used to pass now fails with a clear message, a conservative choice so the result does not depend on a registry setting. `"` is refused because it toggles cmd.exe's quoting. An `.exe` gets every argument unchanged. No preset argument holds these characters, and only operator layers set `model.run` and `model.name`, so this narrows what runs (fail-closed) and crosses no trust boundary. Tests: `internal/gateway/command_shim_windows_test.go` (`TestExecCmdShimKeepsPresetArgs`, `TestExecKillsCmdShimTree`, `TestNewCommandRefusesBatchSpecialArgs`, `TestNewCommandRefusesBatchShimSpellings`, `TestExecExeKeepsQuotesAndBackslashes`); threat model C1.

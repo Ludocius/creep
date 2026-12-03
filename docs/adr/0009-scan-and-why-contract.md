@@ -4,7 +4,7 @@
 - **Date:** 2026-11-16
 - **Deciders:** @Ludocius
 - **Changes:** the CLI contract (`scan`, `why`), the JSON report schema v1 (architecture §4), report file locations
-- **Amended by:** the HTML report amendment below (Proposed, #411), [ADR 0034](0034-classes-not-looked-for.md) (Accepted: `coverage.not_looked_for` and the classes `code_injection` and `insecure_deserialization`), [ADR 0032](0032-resume.md) (`creep resume` continues an interrupted scan), [ADR 0020](0020-poc-repetitions-and-bundle.md) (a PoC's rate in text, Markdown and SARIF; `creep reproduce`), [ADR 0022](0022-baseline-and-accepted-risks.md) (the gate skips suppressed findings; report v1 gains `fingerprint` and `suppression`; `creep accept`), [ADR 0021](0021-gate-per-mode.md) (a gate per scan mode; the sandbox runs only in a nightly scan), [ADR 0024](0024-discovery-stability.md) (`--stability N`; report v1 gains `stability` on a finding), [ADR 0039](0039-vendor-totals-and-vendortree.md) (Proposed: report v1 gains `coverage.vendor_skipped`, additive)
+- **Amended by:** the HTML report amendment below (Accepted, #411), [ADR 0034](0034-classes-not-looked-for.md) (Accepted: `coverage.not_looked_for` and the classes `code_injection` and `insecure_deserialization`), [ADR 0032](0032-resume.md) (`creep resume` continues an interrupted scan), [ADR 0020](0020-poc-repetitions-and-bundle.md) (a PoC's rate in text, Markdown and SARIF; `creep reproduce`), [ADR 0022](0022-baseline-and-accepted-risks.md) (the gate skips suppressed findings; report v1 gains `fingerprint` and `suppression`; `creep accept`), [ADR 0021](0021-gate-per-mode.md) (a gate per scan mode; the sandbox runs only in a nightly scan), [ADR 0024](0024-discovery-stability.md) (`--stability N`; report v1 gains `stability` on a finding), [ADR 0039](0039-vendor-totals-and-vendortree.md) (Accepted: report v1 gains `coverage.vendor_skipped`, additive)
 
 ## Context
 
@@ -191,9 +191,9 @@ Residual: the list is the operator's input. One that names the wrong files scans
 
 [ADR 0024](0024-discovery-stability.md) adds `--stability <n>` (1 to 5, scan and estimate). For this ADR: report v1 gains one optional finding field under the additive rule of the #26 amendment, `stability` (`runs` 2 to 5, `seen` 0 to `runs`, `unstable` true when `seen < runs`), only on a probable or verified finding; `report.ReadJSON` checks it as `report.New` does. Text, `creep why`, Markdown and SARIF print the label (`unstable discovery: seen in 2 of 3 runs`), which never shares a word with an intermittent PoC (`verified in 3/5 runs, intermittent`, ADR 0020). The gate, the incompleteness rules and the exit codes do not read it.
 
-## Amendment (Proposed, #411, 2026-12-03): an HTML report
+## Amendment (Accepted, #411, 2026-12-03): an HTML report
 
-- **Status:** Proposed. Only the maintainer accepts it.
+- **Status:** Accepted by the maintainer (2026-12-03).
 
 The HTML report was planned for v1.0 (architecture §7, design.md); the maintainer brought it forward to v0.8 on #411. It adds a public contract: a fourth value in `report.formats` and `output.format`.
 
@@ -201,7 +201,7 @@ The HTML report was planned for v1.0 (architecture §7, design.md); the maintain
 
 - `html` is a value of `report.formats` (it writes `.creep/report.html`) and of `output.format` (`--format html` prints the page on stdout, with the incomplete mark on stderr as for the other formats). The default formats stay `json`, `markdown` and `sarif`. `creep bench` refuses `--format html`, as it refuses `sarif`. Every report file name passes `report.ValidPath` before it is written, and `.creep/report.html` is removed at run start with the other reports (pentest P5).
 - The page is rendered from the same `report.Report` as Markdown, with Markdown's sections, by `html/template` (standard library, no new dependency). JSON v1 does not change.
-- It is one self-contained file: inline CSS, no script, no link, image, frame or URL, a `Content-Security-Policy` meta `default-src 'none'; style-src 'unsafe-inline'` and `referrer` `no-referrer`, so opening it makes no network call (invariant 5) and runs nothing.
+- It is one self-contained file: inline CSS, no script, no link, image, frame or URL, a `Content-Security-Policy` meta `default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'` (`base-uri` and `form-action` do not fall back to `default-src`; added by the v0.8 release review, pentest PT8-5; `frame-ancestors` is ignored in a meta CSP) and `referrer` `no-referrer`, so opening it makes no network call (invariant 5) and runs nothing.
 - Every repository, model or `egress.log` string is printed as text: control, format and bidi runes (U+202E included) and invalid UTF-8 are first shown as the Go escapes Markdown uses, a literal backslash doubled, and `html/template` then escapes the markup characters. No value is ever a URL, an attribute or CSS.
 
 **Consequences:** a reader can open the report in a browser without a Markdown renderer. A new section or a new report field must be added to both Markdown and HTML (`internal/report/htmlsections.go`); the goldens `testdata/golden/*.html` and `TestHTMLEscapesHostileValues` keep them in step and the page inert.
