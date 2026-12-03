@@ -97,10 +97,10 @@ const (
 var enums = map[string][]string{
 	"model.contract":   {"openai", "anthropic", "command"},
 	"model.tier":       {"small", "medium", "large"},
-	"report.formats":   {"json", "markdown", "sarif"},
+	"report.formats":   {"json", "markdown", "sarif", "html"},
 	"scanners.enabled": {"gitleaks", "osv-scanner", "semgrep"},
 	"sandbox.runtime":  {"docker", "podman"},
-	"output.format":    {"text", "json", "sarif", "markdown"},
+	"output.format":    {"text", "json", "sarif", "markdown", "html"},
 	"log.level":        {"debug", "info", "warn", "error"},
 }
 

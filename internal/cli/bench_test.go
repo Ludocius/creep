@@ -126,6 +126,7 @@ func TestBenchUsage(t *testing.T) {
 	for _, args := range [][]string{
 		{"bench", "extra"},
 		{"bench", "--replay", "--format", "sarif"},
+		{"bench", "--replay", "--format", "html"},
 		{"bench", "--replay", "--record"},
 	} {
 		code, stdout, stderr := runScanWith(noModelDeps, args...)

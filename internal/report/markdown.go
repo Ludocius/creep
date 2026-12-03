@@ -4,7 +4,8 @@ import (
 	"bufio"
 	"fmt"
 	"io"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -160,30 +161,39 @@ func writeDataHandling(w io.Writer, d DataHandling, wholeFiles int) {
 	fmt.Fprintf(w, "\nRedacted before sending: %s.\n", countList(d.Redactions))
 }
 
-// findingNotes says why a finding was not decided, that its verdict came
-// from a cut slice, how many PoC runs verified it, or how many stability
-// runs saw it: IDs and numbers, never repository text.
+// findingNotes is findingNoteList as Markdown code spans.
 func findingNotes(f Finding) string {
-	var notes []string
-	if f.Reason != "" {
-		notes = append(notes, statusText(f.Reason))
-	}
-	if f.Partial {
-		notes = append(notes, "`partial slice`")
-	}
-	if rate := f.PoC.Text(); rate != "" {
-		notes = append(notes, codeSpan(rate))
-	}
-	if f.Stability != nil {
-		notes = append(notes, codeSpan(f.Stability.Text()))
-	}
-	if f.Suppression != nil {
-		notes = append(notes, codeSpan(fmt.Sprintf("suppressed: %s until %s", f.Suppression.Kind, f.Suppression.Expires)))
-	}
-	if f.UnreliableModel {
-		notes = append(notes, codeSpan(LabelUnreliableModel))
+	notes := findingNoteList(f)
+	for i, n := range notes {
+		notes[i] = codeSpan(n)
 	}
 	return strings.Join(notes, ", ")
+}
+
+// findingNoteList says why a finding was not decided, that its verdict came
+// from a cut slice, how many PoC runs verified it, or how many stability
+// runs saw it: IDs and numbers, never repository text.
+func findingNoteList(f Finding) []string {
+	var notes []string
+	if f.Reason != "" {
+		notes = append(notes, strings.ReplaceAll(f.Reason, "_", " "))
+	}
+	if f.Partial {
+		notes = append(notes, "partial slice")
+	}
+	if rate := f.PoC.Text(); rate != "" {
+		notes = append(notes, rate)
+	}
+	if f.Stability != nil {
+		notes = append(notes, f.Stability.Text())
+	}
+	if f.Suppression != nil {
+		notes = append(notes, fmt.Sprintf("suppressed: %s until %s", f.Suppression.Kind, f.Suppression.Expires))
+	}
+	if f.UnreliableModel {
+		notes = append(notes, LabelUnreliableModel)
+	}
+	return notes
 }
 
 // statusText prints a closed-enum value; underscores read as spaces.
@@ -205,14 +215,9 @@ func countList(m map[string]int64) string {
 	if len(m) == 0 {
 		return "none"
 	}
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	out := make([]string, len(keys))
-	for i, k := range keys {
-		out[i] = fmt.Sprintf("%s %d", codeSpan(k), m[k])
+	out := make([]string, 0, len(m))
+	for _, k := range slices.Sorted(maps.Keys(m)) {
+		out = append(out, fmt.Sprintf("%s %d", codeSpan(k), m[k]))
 	}
 	return strings.Join(out, ", ")
 }

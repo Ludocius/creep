@@ -106,6 +106,7 @@ var formats = []format{
 	{"json", func(b *bytes.Buffer, r *Report) error { return WriteJSON(b, r) }},
 	{"sarif", func(b *bytes.Buffer, r *Report) error { return WriteSARIF(b, r) }},
 	{"md", func(b *bytes.Buffer, r *Report) error { return WriteMarkdown(b, r) }},
+	{"html", func(b *bytes.Buffer, r *Report) error { return WriteHTML(b, r) }},
 }
 
 func render(t *testing.T, r *Report) map[string][]byte {

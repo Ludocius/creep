@@ -33,14 +33,20 @@ func Visible(s string) string { return visible(s) }
 
 // visible escapes everything but printable runes and spaces, plus '|' and
 // the backslash that starts every escape.
-func visible(s string) string {
+func visible(s string) string { return escapeRunes(s, true) }
+
+// visibleHTML is visible without the '|' escape, which only a Markdown
+// table needs; html/template escapes the markup characters after it.
+func visibleHTML(s string) string { return escapeRunes(s, false) }
+
+func escapeRunes(s string, pipe bool) string {
 	var b strings.Builder
 	for len(s) > 0 {
 		r, size := utf8.DecodeRuneInString(s)
 		switch {
 		case r == utf8.RuneError && size == 1:
 			fmt.Fprintf(&b, `\x%02x`, s[0])
-		case r == '|':
+		case r == '|' && pipe:
 			b.WriteString(`\|`)
 		case r == '\\':
 			b.WriteString(`\\`)

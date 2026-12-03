@@ -33,7 +33,7 @@
 
 ## What it does
 
-`creep scan` **calibrates** your model per vulnerability class and refuses one that is unfit, **discovers** entry points and sinks (a file inventory, a lexical tripwire of known sink calls, and the model reading whole redacted files), **plans** deterministically with no model call, has the model **read** redacted code slices in a closed schema, in a nightly scan with the sandbox **verifies** findings by running a PoC 5 times against the app built offline, and **reports** in `.creep/` (SARIF, JSON, Markdown). Details: [Guarantees and limits](https://github.com/Ludocius/creep/wiki/Guarantees-and-limits).
+`creep scan` **calibrates** your model per vulnerability class and refuses one that is unfit, **discovers** entry points and sinks (a file inventory, a lexical tripwire of known sink calls, and the model reading whole redacted files), **plans** deterministically with no model call, has the model **read** redacted code slices in a closed schema, in a nightly scan with the sandbox **verifies** findings by running a PoC 5 times against the app built offline, and **reports** in `.creep/` (SARIF, JSON, Markdown, or HTML with `report.formats: [html]`). Details: [Guarantees and limits](https://github.com/Ludocius/creep/wiki/Guarantees-and-limits).
 
 **Guarantees** (no config key turns them off; the `codex` and `gemini` presets are the exception, see [Models and presets](https://github.com/Ludocius/creep/wiki/Models-and-presets)):
 
