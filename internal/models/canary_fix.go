@@ -42,11 +42,13 @@ func claudeFix(args []string) string {
 // codexOverrides are the codex preset's -c tools-off overrides, in its order.
 var codexOverrides = []string{
 	"features.shell_tool=false", "features.view_image=false", "features.apps=false",
-	"features.plugins=false", "features.image_generation=false", "web_search=disabled",
+	"features.plugins=false", "features.image_generation=false", "features.browser_use=false",
+	"features.computer_use=false", "features.in_app_browser=false", "web_search=disabled",
 }
 
 // codexFix names the codex preset's tools-off flags (#229, #272) missing
-// from a codex exec command line.
+// from a codex exec command line; #412 added the browser and computer-use
+// overrides.
 func codexFix(args []string) string {
 	var missing []string
 	if !hasValue(args, "read-only", "--sandbox", "-s") {
