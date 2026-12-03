@@ -2,6 +2,7 @@ package report
 
 import (
 	"bytes"
+	"html"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -16,6 +17,7 @@ func TestCalibrationScopeInEveryFormat(t *testing.T) {
 		got := render(t, newTestReport(t, sampleInput(t, incomplete)))
 		for ext, want := range map[string]string{
 			"md":    "The " + CalibrationScopeNote + ".",
+			"html":  "<p>The " + html.EscapeString(CalibrationScopeNote) + ".</p>",
 			"sarif": `"creep/calibration-scope"`,
 			"json":  `"calibration_scope": "language_neutral"`,
 		} {

@@ -81,6 +81,8 @@ func TestSuppressionInEveryFormat(t *testing.T) {
 	}{
 		{"json", []string{`"fingerprint": "` + testFingerprint + `"`, `"suppression": {`, `"kind": "accepted"`, `"expires": "2027-01-01"`}},
 		{"md", []string{"## Suppressed", line, "| `f1` | `sqli` | `app/db.py:12` | `accepted` | `2027-01-01` | ``a \\| b `c` [x](http://evil)`` |", "`suppressed: accepted until 2027-01-01`"}},
+		{"html", []string{"<h2>Suppressed</h2>", line, "<td><code>f1</code></td><td><code>sqli</code></td><td><code>app/db.py:12</code></td>" +
+			"<td><code>accepted</code></td><td><code>2027-01-01</code></td><td><code>a | b `c` [x](http://evil)</code></td>", "suppressed: accepted until 2027-01-01"}},
 		{"sarif", []string{`"creepFingerprint/v1": "` + testFingerprint + `"`, `"kind": "external"`, `"status": "accepted"`,
 			`"justification": "suppressed: accepted risk until 2027-01-01: a | b`, `"id": "creep/baseline"`, line}},
 	}

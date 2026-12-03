@@ -56,7 +56,7 @@ func incrementalInput(t *testing.T) Input {
 func TestIncrementalInEveryFormat(t *testing.T) {
 	const mark = "incremental scan (--changed): 1 listed file scanned, 1 listed path is no file creep reads"
 	out := render(t, newTestReport(t, incrementalInput(t)))
-	for _, ext := range []string{"md", "sarif"} {
+	for _, ext := range []string{"md", "sarif", "html"} {
 		if !strings.Contains(string(out[ext]), mark) || !strings.Contains(string(out[ext]), "2 unchanged files not evaluated (reason unchanged)") {
 			t.Errorf("%s lacks the incremental mark:\n%s", ext, out[ext])
 		}
@@ -64,8 +64,13 @@ func TestIncrementalInEveryFormat(t *testing.T) {
 	if !strings.Contains(string(out["md"]), "**Incremental scan.**") || !strings.Contains(string(out["sarif"]), `"creep/incremental"`) {
 		t.Errorf("Markdown banner or SARIF note missing:\n%s\n%s", out["md"], out["sarif"])
 	}
-	if !strings.Contains(string(out["md"]), "No class covers the 3 files left out by design (vendor 1, unchanged 2)") {
-		t.Errorf("Markdown lacks the by-design count beside the coverage:\n%s", out["md"])
+	for _, ext := range []string{"md", "html"} {
+		if !strings.Contains(string(out[ext]), "No class covers the 3 files left out by design (vendor 1, unchanged 2)") {
+			t.Errorf("%s lacks the by-design count beside the coverage:\n%s", ext, out[ext])
+		}
+	}
+	if !strings.Contains(string(out["html"]), `<p class="alert"><strong>Incremental scan. `) {
+		t.Errorf("HTML banner missing:\n%s", out["html"])
 	}
 	if got := bytes.Count(out["json"], []byte(`"reason": "unchanged"`)); got != 2 {
 		t.Errorf("JSON lists %d unchanged files, want 2:\n%s", got, out["json"])
