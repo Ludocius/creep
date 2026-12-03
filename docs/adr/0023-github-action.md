@@ -3,7 +3,7 @@
 - **Status:** Accepted (maintainer, 2026-11-22)
 - **Date:** 2026-11-21
 - **Deciders:** @Ludocius
-- **Amended by:** [ADR 0040](0040-personal-project-move.md) (Proposed): the repository is `Ludocius/creep`. `install.sh` verifies v0.1.0-rc.1 to v0.6.0 offline from the bundles committed in `attestations/<tag>.intoto.jsonl` with the old identity (`--repo sneakercreepers/creep`), and every other tag online with `--repo Ludocius/creep --signer-workflow Ludocius/creep/.github/workflows/release.yml`; users write `uses: Ludocius/creep@<sha>`. The verification text below describes the identity at acceptance.
+- **Amended by:** [ADR 0040](0040-personal-project-move.md) (Accepted): the repository is `Ludocius/creep`. `install.sh` verifies v0.1.0-rc.1 to v0.6.0 offline from the bundles committed in `attestations/<tag>.intoto.jsonl` with the old identity (`--repo sneakercreepers/creep`), and every other tag online with `--repo Ludocius/creep --signer-workflow Ludocius/creep/.github/workflows/release.yml`; users write `uses: Ludocius/creep@<sha>`. The verification text below describes the identity at acceptance.
 - **Changes:** a new stable contract, the Action at the repository root (`action.yml`: inputs, outputs, exit-code mapping, the PR comment marker); a new required CI check, `action`
 - **Fitness function:** the row "The Action fails closed" of [architecture.md §9](../architecture.md#9-fitness-functions)
 
