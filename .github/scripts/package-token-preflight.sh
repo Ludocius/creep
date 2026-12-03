@@ -8,13 +8,17 @@
 #
 # It fails on a missing token, one that is not fine-grained, one GitHub
 # rejects (401), one that expires within a day, one whose account cannot
-# write Ludocius/creep, or one without Pull requests write. GitHub has no
-# read-only call that reports a fine-grained token's own permissions, so the
-# last check asks to open a pull request from main into main (maintainer
-# decision, #413): GitHub checks the permission first, so 403 or 404 means no
-# Pull requests write and 422 "No commits between" means the token has it and
-# nothing was opened. A 201 should never happen; the script then closes that
-# pull request and fails. A rate limit is reported as one, not as a bad token.
+# write Ludocius/creep, one without Contents write or one without Pull
+# requests write. GitHub has no read-only call that reports a fine-grained
+# token's own permissions, and permissions.push reports the account's role,
+# not the token's (v0.8 pentest PT8-1). So the last two checks ask for writes
+# GitHub refuses after its permission check (maintainer decision, #413):
+# a branch at the all-zero object, where 422 "Object does not exist" means
+# Contents write, and a pull request from main into main, where 422 "No
+# commits between" means Pull requests write; 403 or 404 means the token
+# lacks the permission. A 201 should never happen; the script then deletes
+# that branch or closes that pull request and fails. A rate limit is
+# reported as one, not as a bad token.
 #
 # Usage: package-token-preflight.sh <tag>   (token in PACKAGE_REPOS_TOKEN)
 #        package-token-preflight.sh --stdin (token on stdin, never on argv)
@@ -23,6 +27,7 @@ set -euo pipefail
 shopt -s inherit_errexit
 
 repo=Ludocius/creep
+probe_ref=heads/creep-token-preflight-never-created
 warn_days=14
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -100,6 +105,30 @@ check_repo() {
     fail "PACKAGE_REPOS_TOKEN cannot write $repo; it needs Contents and Pull requests read and write on $repo (ADR 0040)"
 }
 
+# probe_contents_write asks to create a branch at the all-zero object, which
+# GitHub refuses with 422 "Object does not exist" only after the token passed
+# its Contents write check. The body goes in a file, never on argv.
+probe_contents_write() {
+  local request="$work/request" reply="$work/reply" errors="$work/errors"
+  printf '{"ref":"refs/%s","sha":"%040d"}\n' "$probe_ref" 0 >"$request"
+  if gh api --include -X POST "repos/$repo/git/refs" --input "$request" >"$reply" 2>"$errors"; then
+    delete_created
+  fi
+  fail_if_rate_limited "$reply" "$errors"
+  grep -qE '\(HTTP (403|404)\)' "$errors" &&
+    fail "PACKAGE_REPOS_TOKEN lacks Contents write on $repo; give it Contents read and write (ADR 0040) and rotate it"
+  grep -q '(HTTP 422)' "$errors" && grep -q 'Object does not exist' "$reply" && return 0
+  fail "cannot tell whether PACKAGE_REPOS_TOKEN has Contents write: $(head -c 200 "$errors" | tr -cd '[:print:] ')"
+}
+
+# delete_created deletes the branch the probe should never have created,
+# then fails: GitHub no longer refuses it, so the probe cannot be trusted.
+delete_created() {
+  gh api -X DELETE "repos/$repo/git/$probe_ref" --silent ||
+    fail "the probe created $probe_ref on $repo and deleting it failed; delete it by hand"
+  fail "the probe created $probe_ref at the all-zero object on $repo (now deleted); GitHub no longer refuses it, so the preflight cannot be trusted"
+}
+
 # probe_pull_write asks for a pull request from main into main, which GitHub
 # refuses with 422 "No commits between" only after the token passed its
 # Pull requests write check. The body goes in a file, never on argv.
@@ -145,5 +174,6 @@ test -n "${PACKAGE_REPOS_TOKEN:-}" || fail "no token on stdin"
 export GH_TOKEN="$PACKAGE_REPOS_TOKEN"
 unset PACKAGE_REPOS_TOKEN
 check_repo
+probe_contents_write
 probe_pull_write
-echo "PACKAGE_REPOS_TOKEN authenticates, its account can write $repo and it has Pull requests write"
+echo "PACKAGE_REPOS_TOKEN authenticates, its account can write $repo and it has Contents and Pull requests write"

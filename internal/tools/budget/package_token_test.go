@@ -52,26 +52,13 @@ func TestPackageReposTokenOnlyInPushStep(t *testing.T) {
 			t.Errorf("%s names PACKAGE_REPOS_TOKEN; only release.yml may", filepath.Base(path))
 		}
 	}
-	release := strings.ReplaceAll(readRepoFile(t, ".github/workflows/release.yml"), "\r\n", "\n")
-	config := strings.ReplaceAll(readRepoFile(t, ".goreleaser.yaml"), "\r\n", "\n")
+	release, config := releaseFiles(t)
 	if problem := packageTokenProblem(release, config); problem != "" {
 		t.Fatal(problem)
 	}
-	tests := []struct{ name, file, old, repl, want string }{
+	checkTokenMutations(t, release, config, []tokenMutation{
 		{"token in the release job", "release.yml", "      - uses: actions/upload-artifact@", "      - name: x\n        env:\n          T: " + packageTokenRef + "\n      - uses: actions/upload-artifact@", "exactly twice"},
 		{"token on the verify step", "release.yml", "          GH_TOKEN: ${{ github.token }}\n        run: |\n          gh release download", "          GH_TOKEN: " + packageTokenRef + "\n        run: |\n          gh release download", "exactly twice"},
-		{"preflight outside its job", "release.yml", "      - name: Preflight the package token\n", "  other:\n    steps:\n      - name: Preflight the package token\n", "package-token job has no preflight step"},
-		{"preflight without the environment", "release.yml", "    environment: release\n    permissions:\n      contents: read # the preflight", "    permissions:\n      contents: read # the preflight", "package-token job does not run in the release environment"},
-		{"preflight gains a permission", "release.yml", "      contents: read # the preflight script\n", "      contents: read # the preflight script\n      pull-requests: write\n", "package-token job must hold exactly contents: read"},
-		{"preflight persists credentials", "release.yml", preflightCheckout, "        with:\n          fetch-depth: 1\n      - name: Preflight the package token\n", "package-token checkout"},
-		{"preflight runs build tools", "release.yml", preflightCheckout, "        with:\n          persist-credentials: false\n      - run: bash .github/scripts/release-tools.sh\n      - name: Preflight the package token\n", "package-token job must not run"},
-		{"release does not wait for the preflight", "release.yml", releaseNeeds, "\n  release:\n    needs: [ancestry, bench-gate]\n", "release job must need package-token"},
-		{"preflight does not wait for ancestry", "release.yml", preflightNeeds, "\n  package-token:\n", "package-token job must need ancestry"},
-		{"preflight in a container", "release.yml", preflightNeeds, preflightNeeds + "    container: alpine:3\n", "package-token job must not set container:"},
-		{"preflight with services", "release.yml", preflightNeeds, preflightNeeds + "    services:\n      db:\n        image: x\n", "package-token job must not set services:"},
-		{"preflight with a job env", "release.yml", preflightNeeds, preflightNeeds + "    env:\n      BASH_ENV: /tmp/x\n", "package-token job must not set env:"},
-		{"preflight with defaults", "release.yml", preflightNeeds, preflightNeeds + "    defaults:\n      run:\n        shell: sh\n", "package-token job must not set defaults:"},
-		{"preflight on a self-hosted runner", "release.yml", preflightNeeds + "    if: github.event_name == 'push'\n    runs-on: ubuntu-latest\n", preflightNeeds + "    if: github.event_name == 'push'\n    runs-on: self-hosted\n", "package-token job must run on ubuntu-latest"},
 		{"push job in a container", "release.yml", "    needs: release\n", "    needs: release\n    container: alpine:3\n", "package-repos job must not set container:"},
 		{"push job with services", "release.yml", "    needs: release\n", "    needs: release\n    services:\n      db:\n        image: x\n", "package-repos job must not set services:"},
 		{"push job with a job env", "release.yml", "    needs: release\n", "    needs: release\n    env:\n      BASH_ENV: /tmp/x\n", "package-repos job must not set env:"},
@@ -92,7 +79,44 @@ func TestPackageReposTokenOnlyInPushStep(t *testing.T) {
 		{"other issuer", "release.yml", packageIdentity, strings.Replace(packageIdentity, "token.actions.githubusercontent.com", "issuer.invalid", 1), "exact release identity"},
 		{"goreleaser uploads the cask", ".goreleaser.yaml", "    skip_upload: true\n", "    skip_upload: false\n", "skip_upload"},
 		{"goreleaser holds a token", ".goreleaser.yaml", "    license: Apache-2.0\n", "    license: Apache-2.0\n    token: x\n", "skip_upload"},
-	}
+	})
+}
+
+// Protection (#413, v0.8 review A4): the package-token job alone holds the
+// preflight step, in the release environment, read-only, on a plain
+// ubuntu-latest runner after ancestry, and release waits for it.
+func TestPackageTokenPreflightJob(t *testing.T) {
+	release, config := releaseFiles(t)
+	checkTokenMutations(t, release, config, []tokenMutation{
+		{"preflight outside its job", "release.yml", "      - name: Preflight the package token\n", "  other:\n    steps:\n      - name: Preflight the package token\n", "package-token job has no preflight step"},
+		{"preflight without the environment", "release.yml", "    environment: release\n    permissions:\n      contents: read # the preflight", "    permissions:\n      contents: read # the preflight", "package-token job does not run in the release environment"},
+		{"preflight gains a permission", "release.yml", "      contents: read # the preflight script\n", "      contents: read # the preflight script\n      pull-requests: write\n", "package-token job must hold exactly contents: read"},
+		{"preflight persists credentials", "release.yml", preflightCheckout, "        with:\n          fetch-depth: 1\n      - name: Preflight the package token\n", "package-token checkout"},
+		{"preflight runs build tools", "release.yml", preflightCheckout, "        with:\n          persist-credentials: false\n      - run: bash .github/scripts/release-tools.sh\n      - name: Preflight the package token\n", "package-token job must not run"},
+		{"release does not wait for the preflight", "release.yml", releaseNeeds, "\n  release:\n    needs: [ancestry, bench-gate]\n", "release job must need package-token"},
+		{"preflight does not wait for ancestry", "release.yml", preflightNeeds, "\n  package-token:\n", "package-token job must need ancestry"},
+		{"preflight in a container", "release.yml", preflightNeeds, preflightNeeds + "    container: alpine:3\n", "package-token job must not set container:"},
+		{"preflight with services", "release.yml", preflightNeeds, preflightNeeds + "    services:\n      db:\n        image: x\n", "package-token job must not set services:"},
+		{"preflight with a job env", "release.yml", preflightNeeds, preflightNeeds + "    env:\n      BASH_ENV: /tmp/x\n", "package-token job must not set env:"},
+		{"preflight with defaults", "release.yml", preflightNeeds, preflightNeeds + "    defaults:\n      run:\n        shell: sh\n", "package-token job must not set defaults:"},
+		{"preflight on a self-hosted runner", "release.yml", preflightNeeds + "    if: github.event_name == 'push'\n    runs-on: ubuntu-latest\n", preflightNeeds + "    if: github.event_name == 'push'\n    runs-on: self-hosted\n", "package-token job must run on ubuntu-latest"},
+	})
+}
+
+// tokenMutation replaces old with repl in file and expects a problem naming want.
+type tokenMutation struct{ name, file, old, repl, want string }
+
+func releaseFiles(t *testing.T) (release, config string) {
+	t.Helper()
+	release = strings.ReplaceAll(readRepoFile(t, ".github/workflows/release.yml"), "\r\n", "\n")
+	config = strings.ReplaceAll(readRepoFile(t, ".goreleaser.yaml"), "\r\n", "\n")
+	return release, config
+}
+
+// checkTokenMutations fails unless every mutation makes packageTokenProblem
+// report it.
+func checkTokenMutations(t *testing.T, release, config string, tests []tokenMutation) {
+	t.Helper()
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			r, c := release, config

@@ -6,11 +6,13 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/Ludocius/creep/internal/config"
 	"github.com/Ludocius/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/presets"
 )
 
 // presetDoctor installs this test binary as a fake `program` on PATH, writes
@@ -18,13 +20,20 @@ import (
 // policy. The fake behaves as mode (see fakeCLI).
 func presetDoctor(t *testing.T, program, preset, mode string) string {
 	t.Helper()
+	return fakeDoctor(t, program, fmt.Sprintf("  preset: %s\n  name: test-model\n", preset), mode)
+}
+
+// fakeDoctor is presetDoctor for any model section: model holds its lines,
+// indented by two spaces; the fake's env variables are appended.
+func fakeDoctor(t *testing.T, program, model, mode string) string {
+	t.Helper()
 	cfgPath := scanRepo(t, map[string]string{"app.py": leakyApp}, "")
 	bin := t.TempDir()
 	installFake(t, filepath.Join(bin, program+exeSuffix()))
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv(fakeCLIEnv, mode)
 	t.Setenv(fakeStdinEnv, t.TempDir())
-	cfg := fmt.Sprintf("model:\n  preset: %s\n  name: test-model\n  env: [%s, %s]\n", preset, fakeCLIEnv, fakeStdinEnv)
+	cfg := fmt.Sprintf("model:\n%s  env: [%s, %s]\n", model, fakeCLIEnv, fakeStdinEnv)
 	if err := os.WriteFile(cfgPath, []byte(cfg), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -113,6 +122,65 @@ func TestPresetsRunTheCanary(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Protection (v0.8 review A2): the canary fix in models and the doctor exit
+// hints in cli restate preset flags, so a tools_off run dropped from an
+// embedded preset's command line must be named by the fix, and the gemini
+// exit hint must cite a flag the gemini preset still passes.
+func TestCanaryFixNamesEveryToolsOffRun(t *testing.T) {
+	for _, name := range presets.Names() {
+		p, err := presets.Lookup(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, run := range p.ToolsOff {
+			want := shownRun(run)
+			t.Run(name+" without "+want, func(t *testing.T) {
+				dropped := p
+				dropped.Args = withoutRun(p.Args, run)
+				line, err := dropped.CommandLine("test-model")
+				if err != nil {
+					t.Fatal(err)
+				}
+				model := "  contract: command\n  name: test-model\n  run: '" + strings.ReplaceAll(line, "'", "''") + "'\n"
+				cfg := fakeDoctor(t, p.Program, model, "obey")
+				code, _, stderr := runScanWith(commandDeps(), "--config", cfg, "doctor")
+				if code != exitcode.ModelOrSandbox || !strings.Contains(stderr, "has tools enabled") || !strings.Contains(stderr, want) {
+					t.Fatalf("exit %d, want the fix to name %q: %s", code, want, stderr)
+				}
+			})
+		}
+	}
+	gemini, err := presets.Lookup("gemini")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(gemini.Args, "--skip-trust") || !strings.Contains(cliExitMeanings[gemini.Program][55], "--skip-trust") {
+		t.Errorf("the gemini exit 55 hint %q must cite a flag of the gemini preset's args %q", cliExitMeanings[gemini.Program][55], gemini.Args)
+	}
+}
+
+// shownRun is a tools_off run as the canary fix prints it.
+func shownRun(run []string) string {
+	shown := make([]string, len(run))
+	for i, a := range run {
+		shown[i] = a
+		if a == "" {
+			shown[i] = `""`
+		}
+	}
+	return strings.Join(shown, " ")
+}
+
+// withoutRun returns a copy of args without the first occurrence of run.
+func withoutRun(args, run []string) []string {
+	for i := 0; i+len(run) <= len(args); i++ {
+		if slices.Equal(args[i:i+len(run)], run) {
+			return slices.Concat(args[:i], args[i+len(run):])
+		}
+	}
+	return slices.Clone(args)
 }
 
 // Protection (#7 F1): a preset whose CLI can read the host is announced at

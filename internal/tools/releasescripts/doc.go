@@ -4,10 +4,11 @@
 //
 // The preflight runs before the release job and fails on a missing token, a
 // token GitHub rejects (401), one that is not fine-grained or expires within
-// a day, one whose account cannot write the repository, or one without Pull
-// requests write, probed with a pull request from main into main that GitHub
-// refuses (422); a 201 is closed and fails, and a rate limit says so instead
-// of asking for a rotation. The token never reaches argv or the output.
+// a day, one whose account cannot write the repository, or one without
+// Contents write or Pull requests write, probed with a branch at the all-zero
+// object and a pull request from main into main that GitHub refuses (422); a
+// 201 is deleted or closed and fails, and a rate limit says so instead of
+// asking for a rotation. The token never reaches argv or the output.
 //
 // The push script is the only code that writes with PACKAGE_REPOS_TOKEN, the
 // maintainer's token that opens the pull request moving the in-repo Homebrew

@@ -64,7 +64,9 @@
 # it, but needs a copy of the provider's model catalog on disk. Neither fits
 # a static preset, so host_reads stays unbounded and verified stays false.
 # unified_exec still reads true with -c features.unified_exec=false, so it is
-# not in the args; with shell_tool off no command tool appeared.
+# not in the args; with shell_tool off no command tool appeared. Only
+# shell_tool=false and the tool canary keep a command tool away, so every
+# codex-cli upgrade re-checks unified_exec (CONTRIBUTING.md, v0.8 PT8-4).
 # Credentials: CODEX_API_KEY declared in model.env, or the login saved
 # under CODEX_HOME.
 version: 1

@@ -84,11 +84,32 @@ func geminiFix(args []string) string {
 }
 
 // geminiLoosened reports a yolo flag or an approval mode other than default.
+// The CLI keeps the last --approval-mode, so only that one counts (v0.8
+// pentest PT8-3).
 func geminiLoosened(args []string) bool {
 	if hasFlag(args, "--yolo", "-y") {
 		return true
 	}
-	return hasFlag(args, "--approval-mode") && !hasValue(args, "default", "--approval-mode")
+	mode, ok := lastValue(args, "--approval-mode")
+	return ok && mode != "default"
+}
+
+// lastValue returns the value of the last flag in names, given as "--flag
+// value" or "--flag=value"; a flag with nothing after it has the value "".
+func lastValue(args []string, names ...string) (value string, ok bool) {
+	for i, a := range args {
+		if slices.Contains(names, a) {
+			value, ok = "", true
+			if i+1 < len(args) {
+				value = args[i+1]
+			}
+			continue
+		}
+		if name, v, found := strings.Cut(a, "="); found && slices.Contains(names, name) {
+			value, ok = v, true
+		}
+	}
+	return value, ok
 }
 
 // hasFlag reports whether a flag in names is present, as "--flag" or
@@ -103,7 +124,7 @@ func hasFlag(args []string, names ...string) bool {
 // geminiMissing lists the gemini preset's tools-off flags absent from args.
 func geminiMissing(args []string) []string {
 	var missing []string
-	if !hasValue(args, "default", "--approval-mode") {
+	if mode, _ := lastValue(args, "--approval-mode"); mode != "default" {
 		missing = append(missing, "--approval-mode default")
 	}
 	if !hasValue(args, "none", "--extensions", "-e") {
