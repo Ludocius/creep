@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -47,6 +48,9 @@ func fakeCLI(mode string) int {
 		os.Stdout.Write(in)
 	case "env":
 		fmt.Print(strings.Join(os.Environ(), "\n"))
+	case "argv":
+		out, _ := json.Marshal(os.Args[1:])
+		os.Stdout.Write(out)
 	case "cwd":
 		wd, _ := os.Getwd()
 		entries, _ := os.ReadDir(".")

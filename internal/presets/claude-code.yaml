@@ -9,8 +9,10 @@
 #                         the command contract does not unwrap.
 # Credentials: claude's own login under HOME, or ANTHROPIC_API_KEY declared
 # in model.env. Hooks in ~/.claude settings still run; the tool canary is
-# the check. Verified against the CLI reference; re-check on each preset
-# change with the manual canary procedure in CONTRIBUTING.md.
+# the check.
+# Checked with Claude Code 2.1.327 on 2026-12-03 (#418): the CONTRIBUTING.md
+# canary check passed with the operator's login (doctor exit 0, no file
+# created, no command run). Re-check on each preset change or CLI upgrade.
 version: 1
 name: claude-code
 description: Claude Code in print mode with every built-in tool and MCP server off.
