@@ -14,6 +14,7 @@ on:
       - .github/scripts/release-tools.sh
       - .github/scripts/tag-ancestry.sh
       - .github/scripts/package-repos.sh
+      - .github/scripts/package-token-preflight.sh
   workflow_dispatch:
 
 permissions: {}
@@ -113,8 +114,34 @@ jobs:
       - name: Regression gate
         run: go run ./internal/tools/benchgate -results "$RUNNER_TEMP/bench/results.json"
 
+  # A bad PACKAGE_REPOS_TOKEN stops the run before anything is built or
+  # published (#413): v0.7.0's package pull request failed after the release
+  # was public, with 403 and then 401. The script fails on a missing token, a
+  # token GitHub rejects, one that is not fine-grained or expires within a
+  # day, one whose account cannot write this repository, or one without Pull
+  # requests write, which it probes by asking for a pull request from main
+  # into main: GitHub refuses that with 422 only after the permission check,
+  # so nothing opens. It needs ancestry, so only a tag on main reaches the
+  # token, and runs in the release environment, so it waits for the
+  # maintainer's approval like the release and package-repos jobs.
+  package-token:
+    needs: ancestry
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read # the preflight script
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Preflight the package token
+        env:
+          PACKAGE_REPOS_TOKEN: ${{ secrets.PACKAGE_REPOS_TOKEN }}
+        run: bash .github/scripts/package-token-preflight.sh "$GITHUB_REF_NAME"
+
   release:
-    needs: [ancestry, bench-gate]
+    needs: [ancestry, bench-gate, package-token]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     environment: release
@@ -183,8 +210,9 @@ jobs:
   # bucket/creep.json to this release; the install check runs on that pull
   # request and the maintainer merges it. GITHUB_TOKEN cannot open it: its
   # pull requests trigger no workflow, so the required checks never run.
-  # Without the token the script logs a warning and the release still
-  # succeeds. A failed run is finished by re-running this job.
+  # The package-token preflight has already failed the run on a missing or
+  # bad token (#413); the script still opens nothing without one. A failed
+  # run is finished by re-running this job.
   package-repos:
     needs: release
     if: github.event_name == 'push'

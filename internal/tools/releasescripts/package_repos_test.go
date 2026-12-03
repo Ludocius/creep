@@ -180,10 +180,18 @@ type run struct {
 	out    string
 	calls  string
 	commit string // the GraphQL createCommitOnBranch request, if any
+	probe  string // the preflight's pull request probe body, if any
 }
 
 // runScript runs package-repos.sh under bash with the fake gh first on PATH.
 func runScript(t *testing.T, env map[string]string, args ...string) run {
+	t.Helper()
+	return runBash(t, script, fakeGH, "", env, args...)
+}
+
+// runBash runs a release script under bash with fake as gh first on PATH and
+// stdin as its standard input.
+func runBash(t *testing.T, scriptPath, fake, stdin string, env map[string]string, args ...string) run {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("the release workflow runs on Linux runners; CI tests its scripts on Linux")
@@ -193,15 +201,16 @@ func runScript(t *testing.T, env map[string]string, args ...string) run {
 		t.Skip("bash not installed")
 	}
 	bin, logDir := t.TempDir(), t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(fakeGH), 0o700); err != nil { //nolint:gosec // G306: the fake must be executable
+	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(fake), 0o700); err != nil { //nolint:gosec // G306: the fake must be executable
 		t.Fatal(err)
 	}
-	path, err := filepath.Abs(script)
+	path, err := filepath.Abs(scriptPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	log := filepath.Join(logDir, "gh-calls")
 	cmd := exec.Command(bash, append([]string{path}, args...)...) //nolint:gosec // G204: the script under test, by fixed name
+	cmd.Stdin = strings.NewReader(stdin)
 	cmd.Env = []string{"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH"), "HOME=" + logDir, "GH_LOG=" + log}
 	for k, v := range env {
 		cmd.Env = append(cmd.Env, k+"="+v)
@@ -220,6 +229,9 @@ func runScript(t *testing.T, env map[string]string, args ...string) run {
 	}
 	if data, err := os.ReadFile(log + ".commit"); err == nil { //nolint:gosec // G304: the fake's own log
 		r.commit = string(data)
+	}
+	if data, err := os.ReadFile(log + ".probe"); err == nil { //nolint:gosec // G304: the fake's own log
+		r.probe = string(data)
 	}
 	return r
 }

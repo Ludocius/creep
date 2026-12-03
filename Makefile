@@ -17,7 +17,7 @@ EXE := .exe
 endif
 BIN := bin/creep$(EXE)
 
-.PHONY: build test check fmt-check lint tidy vet test386 budget map map-check protections rulesets repo-settings repo-settings-check clean
+.PHONY: build test check fmt-check lint tidy vet test386 budget map map-check protections rulesets repo-settings repo-settings-check package-token clean
 
 # VERSION and COMMIT reach the recipe through the environment, never as shell
 # text, and are filtered to SAFE_CHARS before use.
@@ -155,6 +155,14 @@ repo-settings:
 # cannot be read. Not in make check: it needs an admin gh token CI does not have.
 repo-settings-check:
 	@bash .github/scripts/settings-drift.sh "$(REPO)"
+
+# Checks a rotated PACKAGE_REPOS_TOKEN before it goes into the release
+# environment (#413). Paste it at the prompt (not echoed) or pipe it on stdin;
+# it never reaches argv, the output or a file. Its one write is a pull request
+# from main into main that GitHub refuses (422), which proves Pull requests
+# write; if GitHub ever opens it, the script closes it and fails.
+package-token:
+	@bash .github/scripts/package-token-preflight.sh --stdin
 
 clean:
 	rm -f bin/creep bin/creep.exe coverage.out

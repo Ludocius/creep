@@ -16,14 +16,27 @@ const (
 	packageIdentity = "            --certificate-identity \"https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@${GITHUB_REF}\" \\\n            --certificate-oidc-issuer https://token.actions.githubusercontent.com \\\n            " + packageVerifyRun
 	packagePerms    = "    permissions:\n      contents: read # the push script and the published checksums.txt\n    steps:\n"
 	packageCheckout = "        with:\n          persist-credentials: false\n      - uses: actions/download-artifact@"
+	// The preflight job (#413): read-only, no build tools, gating release.
+	preflightStep     = "      - name: Preflight the package token\n        env:\n          PACKAGE_REPOS_TOKEN: " + packageTokenRef + "\n        run: bash .github/scripts/package-token-preflight.sh \"$GITHUB_REF_NAME\"\n"
+	preflightPerms    = "    permissions:\n      contents: read # the preflight script\n    steps:\n"
+	preflightCheckout = "        with:\n          persist-credentials: false\n      - name: Preflight the package token\n"
+	releaseNeeds      = "\n  release:\n    needs: [ancestry, bench-gate, package-token]\n"
+	preflightNeeds    = "\n  package-token:\n    needs: ancestry\n"
+	// packageJobRunner is the only runner a job holding the token may use.
+	packageJobRunner = "    runs-on: ubuntu-latest\n"
 )
+
+// packageJobKeys are job keys that would run a token step in another image, with
+// an injected shell environment or next to other containers (v0.8 audit).
+var packageJobKeys = []string{"    container:", "    services:", "    env:", "    defaults:"}
 
 var jobHeader = regexp.MustCompile(`\n  [a-z][a-z0-9-]*:\n`)
 
-// Protection (#344, ADR 0033, ADR 0040, v0.5 release review R1, A2): the
-// token that opens the cask and manifest pull request lives only in the `release`
-// environment and reaches only the push step of its own job, on a runner
-// that never ran goreleaser, after that job re-verified checksums.txt.
+// Protection (#344, #413, ADR 0033, ADR 0040, v0.5 release review R1, A2):
+// the token that opens the cask and manifest pull request lives only in the
+// `release` environment and reaches only two steps, each in its own job on a
+// runner that never ran goreleaser: the preflight that release
+// needs, and the push step after its job re-verified checksums.txt.
 // goreleaser never gets it and never uploads the cask or the manifest.
 func TestPackageReposTokenOnlyInPushStep(t *testing.T) {
 	workflows, err := filepath.Glob(filepath.Join(repoRoot, ".github", "workflows", "*.y*ml"))
@@ -45,8 +58,25 @@ func TestPackageReposTokenOnlyInPushStep(t *testing.T) {
 		t.Fatal(problem)
 	}
 	tests := []struct{ name, file, old, repl, want string }{
-		{"token in the release job", "release.yml", "      - uses: actions/upload-artifact@", "      - name: x\n        env:\n          T: " + packageTokenRef + "\n      - uses: actions/upload-artifact@", "exactly once"},
-		{"token on the verify step", "release.yml", "          GH_TOKEN: ${{ github.token }}\n        run: |\n          gh release download", "          GH_TOKEN: " + packageTokenRef + "\n        run: |\n          gh release download", "exactly once"},
+		{"token in the release job", "release.yml", "      - uses: actions/upload-artifact@", "      - name: x\n        env:\n          T: " + packageTokenRef + "\n      - uses: actions/upload-artifact@", "exactly twice"},
+		{"token on the verify step", "release.yml", "          GH_TOKEN: ${{ github.token }}\n        run: |\n          gh release download", "          GH_TOKEN: " + packageTokenRef + "\n        run: |\n          gh release download", "exactly twice"},
+		{"preflight outside its job", "release.yml", "      - name: Preflight the package token\n", "  other:\n    steps:\n      - name: Preflight the package token\n", "package-token job has no preflight step"},
+		{"preflight without the environment", "release.yml", "    environment: release\n    permissions:\n      contents: read # the preflight", "    permissions:\n      contents: read # the preflight", "package-token job does not run in the release environment"},
+		{"preflight gains a permission", "release.yml", "      contents: read # the preflight script\n", "      contents: read # the preflight script\n      pull-requests: write\n", "package-token job must hold exactly contents: read"},
+		{"preflight persists credentials", "release.yml", preflightCheckout, "        with:\n          fetch-depth: 1\n      - name: Preflight the package token\n", "package-token checkout"},
+		{"preflight runs build tools", "release.yml", preflightCheckout, "        with:\n          persist-credentials: false\n      - run: bash .github/scripts/release-tools.sh\n      - name: Preflight the package token\n", "package-token job must not run"},
+		{"release does not wait for the preflight", "release.yml", releaseNeeds, "\n  release:\n    needs: [ancestry, bench-gate]\n", "release job must need package-token"},
+		{"preflight does not wait for ancestry", "release.yml", preflightNeeds, "\n  package-token:\n", "package-token job must need ancestry"},
+		{"preflight in a container", "release.yml", preflightNeeds, preflightNeeds + "    container: alpine:3\n", "package-token job must not set container:"},
+		{"preflight with services", "release.yml", preflightNeeds, preflightNeeds + "    services:\n      db:\n        image: x\n", "package-token job must not set services:"},
+		{"preflight with a job env", "release.yml", preflightNeeds, preflightNeeds + "    env:\n      BASH_ENV: /tmp/x\n", "package-token job must not set env:"},
+		{"preflight with defaults", "release.yml", preflightNeeds, preflightNeeds + "    defaults:\n      run:\n        shell: sh\n", "package-token job must not set defaults:"},
+		{"preflight on a self-hosted runner", "release.yml", preflightNeeds + "    if: github.event_name == 'push'\n    runs-on: ubuntu-latest\n", preflightNeeds + "    if: github.event_name == 'push'\n    runs-on: self-hosted\n", "package-token job must run on ubuntu-latest"},
+		{"push job in a container", "release.yml", "    needs: release\n", "    needs: release\n    container: alpine:3\n", "package-repos job must not set container:"},
+		{"push job with services", "release.yml", "    needs: release\n", "    needs: release\n    services:\n      db:\n        image: x\n", "package-repos job must not set services:"},
+		{"push job with a job env", "release.yml", "    needs: release\n", "    needs: release\n    env:\n      BASH_ENV: /tmp/x\n", "package-repos job must not set env:"},
+		{"push job with defaults", "release.yml", "    needs: release\n", "    needs: release\n    defaults:\n      run:\n        shell: sh\n", "package-repos job must not set defaults:"},
+		{"push job on a self-hosted runner", "release.yml", "    needs: release\n    if: github.event_name == 'push'\n    runs-on: ubuntu-latest\n", "    needs: release\n    if: github.event_name == 'push'\n    runs-on: [self-hosted, linux]\n", "package-repos job must run on ubuntu-latest"},
 		{"push step outside its job", "release.yml", "      - name: Open the cask and manifest pull request\n", "  other:\n    steps:\n      - name: Open the cask and manifest pull request\n", "package-repos job has no push step"},
 		{"all secrets elsewhere", "release.yml", "GITHUB_TOKEN: ${{ github.token }}", "GITHUB_TOKEN: ${{ toJSON(secrets) }}", "toJSON(secrets"},
 		{"indexed secret elsewhere", "release.yml", "GITHUB_TOKEN: ${{ github.token }}", "GITHUB_TOKEN: ${{ secrets['PACKAGE_REPOS_TOKEN'] }}", "secrets["},
@@ -85,8 +115,8 @@ func TestPackageReposTokenOnlyInPushStep(t *testing.T) {
 // token reach more than the push step, or "" when they do not.
 func packageTokenProblem(release, config string) string {
 	switch {
-	case strings.Count(release, "secrets.PACKAGE_REPOS_TOKEN") != 1 || strings.Count(release, "PACKAGE_REPOS_TOKEN: "+packageTokenRef) != 1:
-		return "release.yml must pass secrets.PACKAGE_REPOS_TOKEN exactly once, as a step env"
+	case strings.Count(release, "secrets.PACKAGE_REPOS_TOKEN") != 2 || strings.Count(release, "PACKAGE_REPOS_TOKEN: "+packageTokenRef) != 2:
+		return "release.yml must pass secrets.PACKAGE_REPOS_TOKEN exactly twice, as the step env of the preflight and of the push step"
 	case strings.Contains(strings.ToLower(release), "tojson(secrets"):
 		return "release.yml passes toJSON(secrets), which holds the token"
 	case strings.Contains(release, "secrets["):
@@ -94,20 +124,78 @@ func packageTokenProblem(release, config string) string {
 	case strings.Count(config, "    skip_upload: true\n") != 2 || strings.Contains(config, "token:"):
 		return ".goreleaser.yaml: the cask and the manifest must both set skip_upload: true and no token"
 	}
+	if problem := preflightJobProblem(release); problem != "" {
+		return problem
+	}
 	return pushJobProblem(release)
+}
+
+// jobBody returns the named job of release.yml, or "" when it has none.
+func jobBody(release, name string) string {
+	start := strings.Index(release, "\n  "+name+":\n")
+	if start < 0 {
+		return ""
+	}
+	job := release[start+1:]
+	if end := jobHeader.FindStringIndex(job); end != nil {
+		job = job[:end[0]+1]
+	}
+	return job
+}
+
+// preflightJobProblem checks the package-token job (#413): it alone holds the
+// preflight step, in the release environment, read-only, with nothing but
+// the checkout before it, and the release job waits for it.
+func preflightJobProblem(release string) string {
+	job := jobBody(release, "package-token")
+	if problem := packageJobShapeProblem(job, "package-token"); problem != "" {
+		return problem
+	}
+	switch {
+	case !strings.Contains(job, preflightStep):
+		return "release.yml: the package-token job has no preflight step holding PACKAGE_REPOS_TOKEN"
+	case !strings.Contains(job, "    environment: release\n"):
+		return "release.yml: the package-token job does not run in the release environment"
+	case !strings.Contains(job, preflightPerms):
+		return "release.yml: the package-token job must hold exactly contents: read"
+	case strings.Count(job, "      - ") != 2:
+		return "release.yml: the package-token job must not run anything but the checkout and the preflight"
+	case !strings.Contains(job, preflightCheckout):
+		return "release.yml: the package-token checkout must set persist-credentials: false"
+	case !strings.Contains(release, releaseNeeds):
+		return "release.yml: the release job must need package-token"
+	case !strings.Contains(release, preflightNeeds):
+		return "release.yml: the package-token job must need ancestry, so only a tag on main reaches the token"
+	}
+	return ""
+}
+
+// packageJobShapeProblem refuses a job holding the token that runs anywhere but
+// a fresh ubuntu-latest runner, or sets a container, services, a job-level env
+// or defaults, any of which could run the token step in another image or
+// with an injected shell environment.
+func packageJobShapeProblem(job, name string) string {
+	if !strings.Contains(job, packageJobRunner) || strings.Count(job, "runs-on:") != 1 {
+		return "release.yml: the " + name + " job must run on ubuntu-latest, and only there"
+	}
+	for _, key := range packageJobKeys {
+		if strings.Contains(job, "\n"+key) {
+			return "release.yml: the " + name + " job must not set " + strings.TrimSpace(key)
+		}
+	}
+	return ""
 }
 
 // pushJobProblem checks the package-repos job: it alone holds the push step,
 // in the release environment, after the release job, read-only, without
 // goreleaser, and only after it verified checksums.txt's signature.
 func pushJobProblem(release string) string {
-	start := strings.Index(release, "\n  package-repos:\n")
-	if start < 0 {
+	job := jobBody(release, "package-repos")
+	if job == "" {
 		return "release.yml: no package-repos job"
 	}
-	job := release[start+1:]
-	if end := jobHeader.FindStringIndex(job); end != nil {
-		job = job[:end[0]+1]
+	if problem := packageJobShapeProblem(job, "package-repos"); problem != "" {
+		return problem
 	}
 	at := strings.Index(job, packagePushStep)
 	switch {
