@@ -14,6 +14,7 @@ on:
       - .github/scripts/release-tools.sh
       - .github/scripts/tag-ancestry.sh
       - .github/scripts/package-repos.sh
+      - .github/scripts/package-token-preflight.sh
   workflow_dispatch:
 
 permissions: {}
@@ -113,8 +114,31 @@ jobs:
       - name: Regression gate
         run: go run ./internal/tools/benchgate -results "$RUNNER_TEMP/bench/results.json"
 
+  # A bad PACKAGE_REPOS_TOKEN stops the run before anything is built or
+  # published (#413): v0.7.0's package pull request failed after the release
+  # was public, with 403 and then 401. The script only reads (two GETs) and
+  # fails on a token GitHub rejects, one that is not fine-grained or expires
+  # within a day, or one whose account cannot write this repository. No
+  # read-only call reports Pull requests write; the wiki Release page's
+  # rotation steps cover it. In the release environment, so it waits for the
+  # maintainer's approval like the release and package-repos jobs.
+  package-token:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read # the preflight script
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Preflight the package token
+        env:
+          PACKAGE_REPOS_TOKEN: ${{ secrets.PACKAGE_REPOS_TOKEN }}
+        run: bash .github/scripts/package-token-preflight.sh "$GITHUB_REF_NAME"
+
   release:
-    needs: [ancestry, bench-gate]
+    needs: [ancestry, bench-gate, package-token]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     environment: release

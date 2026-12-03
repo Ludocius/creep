@@ -1,7 +1,13 @@
 // Package releasescripts tests the release workflow's shell scripts that
-// hold a secret, today .github/scripts/package-repos.sh (ADR 0033, ADR 0040).
+// hold a secret: .github/scripts/package-repos.sh (ADR 0033, ADR 0040) and
+// .github/scripts/package-token-preflight.sh (#413).
 //
-// That script is the only code that holds PACKAGE_REPOS_TOKEN, the
+// The preflight runs before the release job and fails on a token GitHub
+// rejects (401), one that is not fine-grained or expires within a day, or one
+// whose account cannot write the repository; it only reads, and the token
+// never reaches argv or the output.
+//
+// The push script is the only code that writes with PACKAGE_REPOS_TOKEN, the
 // maintainer's token that opens the pull request moving the in-repo Homebrew
 // cask and Scoop manifest every brew and scoop user installs from, so its
 // refusals are protections: no token or a prerelease opens nothing; a cask or
