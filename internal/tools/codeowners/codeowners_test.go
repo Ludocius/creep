@@ -70,6 +70,12 @@ func TestCovers(t *testing.T) {
 		{"Makefile", "sub/Makefile", true},
 		{".github/workflows/", ".github/workflows/ci.yml", true},
 		{".github/workflows/", "x/.github/workflows/ci.yml", false},
+		{"/Casks/", "casks/creep.rb", true},
+		{"/Casks/", "CASKS/creep.rb", true},
+		{"/internal/gateway/", "Internal/Gateway/call.go", true},
+		{"prompts/", "internal/reader/Prompts/s.txt", true},
+		{"/action.yml", "Action.YML", true},
+		{"/internal/gateway/", "internal/gateway\u212a/a.go", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.pattern+" "+tt.file, func(t *testing.T) {

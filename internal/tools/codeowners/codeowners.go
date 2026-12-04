@@ -84,9 +84,12 @@ func literal(pattern string) bool {
 // path, with gitignore anchoring: a leading or inner slash anchors the
 // pattern at the root, otherwise it names a file or directory at any depth;
 // a trailing slash matches directories only. It assumes a literal pattern.
+// Both sides are ASCII-folded: on a case-insensitive checkout `casks/` is
+// the same file as `Casks/`, so a case change must not skip the section.
 func (e Entry) Covers(file string) bool {
+	file = asciiLower(file)
 	dirOnly := strings.HasSuffix(e.Pattern, "/")
-	p := strings.TrimSuffix(e.Pattern, "/")
+	p := asciiLower(strings.TrimSuffix(e.Pattern, "/"))
 	if strings.Contains(p, "/") {
 		p = strings.TrimPrefix(p, "/")
 		return (!dirOnly && file == p) || strings.HasPrefix(file, p+"/")
@@ -99,6 +102,15 @@ func (e Entry) Covers(file string) bool {
 		}
 	}
 	return false
+}
+
+func asciiLower(s string) string {
+	return strings.Map(func(r rune) rune {
+		if 'A' <= r && r <= 'Z' {
+			return r + 'a' - 'A'
+		}
+		return r
+	}, s)
 }
 
 // Package reports whether the rule names exactly the directory dir, so a
