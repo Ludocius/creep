@@ -50,9 +50,9 @@ Every git-tracked top-level directory and the folders people and agents look for
 |---|---|
 | [`.github`](../.github) | GitHub configuration: issue, discussion and pull request templates, CODEOWNERS, dependabot. |
 | [`.github/rulesets`](../.github/rulesets) | Branch and tag rulesets as code, applied by `make rulesets`; `main.json` lists the required CI checks. |
-| [`.github/scripts`](../.github/scripts) | Shell steps the workflows run: release tools, tag ancestry, package PR, token preflight, bench, settings drift. |
+| [`.github/scripts`](../.github/scripts) | Shell scripts the workflows call as steps. |
 | [`.github/settings`](../.github/settings) | Repository, Actions and environment settings as code, checked for drift against the live repository. |
-| [`.github/workflows`](../.github/workflows) | CI, release, bench, CodeQL, Scorecard, package-check and live-record workflows. |
+| [`.github/workflows`](../.github/workflows) | GitHub Actions workflows: pull request checks, release, scheduled and manually dispatched jobs. |
 | [`Casks`](../Casks) | Homebrew cask for creep, written by the release workflow's package-repos job (ADR 0033, ADR 0040). |
 | [`action`](../action) | Shell steps of the GitHub Action defined in the root `action.yml` (ADR 0023). |
 | [`attestations`](../attestations) | Provenance bundles of the releases signed before the repository moved, verified offline by the Action (ADR 0040). |

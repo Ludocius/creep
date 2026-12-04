@@ -132,6 +132,46 @@ func TestRenderLayout(t *testing.T) {
 	}
 }
 
+func TestWithoutGitVars(t *testing.T) {
+	tests := []struct {
+		name string
+		env  []string
+		want []string
+	}{
+		{name: "none", env: []string{"PATH=/bin", "HOME=/h"}, want: []string{"PATH=/bin", "HOME=/h"}},
+		{name: "every GIT_ variable", env: []string{"GIT_DIR=/r/.git", "PATH=/bin", "GIT_INDEX_FILE=/r/.git/index", "GIT_WORK_TREE=/r"}, want: []string{"PATH=/bin"}},
+		{name: "Windows case", env: []string{"git_dir=/r/.git", "Git_Index_File=x", "PATH=/bin"}, want: []string{"PATH=/bin"}},
+		{name: "GIT without underscore kept", env: []string{"GITHUB_TOKEN=t", "MYGIT_DIR=x"}, want: []string{"GITHUB_TOKEN=t", "MYGIT_DIR=x"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			env := slices.Clone(tt.env)
+			if got := withoutGitVars(env); !slices.Equal(got, tt.want) {
+				t.Errorf("withoutGitVars = %q, want %q", got, tt.want)
+			}
+			if !slices.Equal(env, tt.env) {
+				t.Error("withoutGitVars changed its input")
+			}
+		})
+	}
+}
+
+// TestFixtureGitIgnoresHookEnv pins that a hook's GIT_DIR and
+// GIT_INDEX_FILE never reach the fixture's git: it must write the fixture's
+// own index, not the one the variables name.
+func TestFixtureGitIgnoresHookEnv(t *testing.T) {
+	decoy := t.TempDir()
+	t.Setenv("GIT_DIR", filepath.Join(decoy, "git"))
+	t.Setenv("GIT_INDEX_FILE", filepath.Join(decoy, "index"))
+	root := writeModule(t, map[string]string{"internal/a/doc.go": docGo("a")})
+	if _, err := os.Stat(filepath.Join(root, ".git", "index")); err != nil {
+		t.Errorf("fixture index: %v", err)
+	}
+	if entries, err := os.ReadDir(decoy); err != nil || len(entries) != 0 {
+		t.Errorf("git wrote where the hook variables point: %v, %v", entries, err)
+	}
+}
+
 // TestGenerateChecksLayout runs the layout check against a real git index:
 // only tracked directories need a row, and a bad layout fails the run
 // without writing the map.

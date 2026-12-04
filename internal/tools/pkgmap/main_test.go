@@ -52,9 +52,18 @@ func git(t *testing.T, dir string, args ...string) {
 	t.Helper()
 	cmd := exec.Command("git", args...)
 	cmd.Dir = dir
+	cmd.Env = withoutGitVars(os.Environ())
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git %v: %v\n%s", args, err, out)
 	}
+}
+
+// withoutGitVars drops every GIT_* variable: run from a hook, GIT_DIR or
+// GIT_INDEX_FILE would point the fixture's git at the real repository.
+func withoutGitVars(env []string) []string {
+	return slices.DeleteFunc(slices.Clone(env), func(kv string) bool {
+		return strings.HasPrefix(strings.ToUpper(kv), "GIT_")
+	})
 }
 
 // fixtureConfig is the config every generate test runs with.
