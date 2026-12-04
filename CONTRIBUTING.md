@@ -12,7 +12,7 @@ Thanks for helping. The most valuable contributions are often not code:
 
 1. Look for an existing issue. If none exists, open one before writing code that is larger than a typo fix.
 2. Changes that add a dependency, change a public contract (CLI flags, exit codes, JSON/SARIF output, config keys) or touch security-sensitive areas need an [ADR](docs/adr/0000-template.md) first.
-3. Security-sensitive areas: `internal/gateway` (including `egress.log`), `internal/redact`, `internal/models`, `internal/reader`, `internal/discover`, `internal/repofile`, `internal/planner`, `internal/sandbox` and `internal/verify` (v0.2), every `prompts/` directory and `.github/workflows`. PRs touching them get the `security-sensitive` label and require the threat-model checklist in the PR template: check the change against [docs/threat-model.md](docs/threat-model.md) and update it when a trust boundary, threat or mitigation changes.
+3. Security-sensitive areas: `internal/gateway` (including `egress.log`), `internal/redact`, `internal/models`, `internal/reader`, `internal/discover`, `internal/repofile`, `internal/planner`, `internal/sandbox` and `internal/verify`, every `prompts/` directory and `.github/workflows`. PRs touching them get the `security-sensitive` label and require the threat-model checklist in the PR template: check the change against [docs/threat-model.md](docs/threat-model.md) and update it when a trust boundary, threat or mitigation changes.
 4. Read [docs/map.md](docs/map.md) (one line per package, with its layer) and [docs/architecture.md](docs/architecture.md) before exploring the tree.
 
 ## Development setup
@@ -20,7 +20,7 @@ Thanks for helping. The most valuable contributions are often not code:
 You need Go, make and git. Nothing else: the dev tools are Go programs under `internal/tools`, run by make with `go run`.
 
 ```sh
-make check                          # fmt, tidy, vet, budget, map freshness and tests (CI also runs golangci-lint, govulncheck, gitleaks)
+make check                          # every PR check; the steps are the Makefile's `check` target
 make budget                         # dependency allowlist, import and layer rules, module/binary caps, file length, workflow pinning
 make test PKG=./internal/redact     # one package
 make map                            # regenerate docs/map.md after adding, removing or renaming a package or changing the first sentence of a doc.go

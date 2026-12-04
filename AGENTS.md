@@ -22,7 +22,7 @@ go test ./... -failfast           # tests replay recorded model responses; no ke
 1. Only `internal/gateway` may import `net/http` or open network connections. A linter enforces it.
 2. Every model call goes through the gateway, which redacts secrets first and writes `egress.log`.
 3. The planner receives only IDs, enums, booleans and bounded numbers — never text from the scanned repo.
-4. Model output is never executed on the host. PoCs run only in the sandbox (v0.2).
+4. Model output is never executed on the host. PoCs run only in the sandbox.
 5. No telemetry. No network calls except to configured model endpoints.
 6. No new direct dependency without an ADR in `docs/adr/`.
 
