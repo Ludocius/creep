@@ -21,7 +21,7 @@ Closes #
 
 ## Security-sensitive changes
 
-<!-- Required if this PR touches a path in the Security-sensitive section of .github/CODEOWNERS, the one list. Delete otherwise. -->
+<!-- Required if this PR touches a path between the Security-sensitive start and end lines of .github/CODEOWNERS, the one list; such a PR also needs the security-sensitive label. Delete otherwise. -->
 
 - [ ] Secrets and PII still never reach the gateway unredacted
 - [ ] The planner still receives only IDs, enums, booleans and bounded numbers

@@ -45,15 +45,17 @@ func newInputs(t *testing.T, event, files string) inputs {
 	t.Helper()
 	root := t.TempDir()
 	writeTree(t, root, rootAgents, baseAgentsText)
+	writeTree(t, root, ".github/CODEOWNERS", ownersText)
 	if err := os.MkdirAll(filepath.Join(root, "docs", "adr"), 0o750); err != nil {
 		t.Fatal(err)
 	}
 	return inputs{
-		event:      writeTemp(t, "event.json", event),
-		files:      writeTemp(t, "files", files),
-		commits:    writeTemp(t, "commits", signedCommit),
-		baseAgents: writeTemp(t, "base-agents.md", baseAgentsText),
-		root:       root,
+		event:          writeTemp(t, "event.json", event),
+		files:          writeTemp(t, "files", files),
+		commits:        writeTemp(t, "commits", signedCommit),
+		baseAgents:     writeTemp(t, "base-agents.md", baseAgentsText),
+		baseCodeowners: writeTemp(t, "base-codeowners", ownersText),
+		root:           root,
 	}
 }
 
@@ -117,6 +119,9 @@ func TestRunFailsClosedOnInputs(t *testing.T) {
 		{"no files flag", func(in *inputs) { in.files = "" }},
 		{"no base-agents flag", func(in *inputs) { in.baseAgents = "" }},
 		{"no commits flag", func(in *inputs) { in.commits = "" }},
+		{"no base-codeowners flag", func(in *inputs) { in.baseCodeowners = "" }},
+		{"missing base CODEOWNERS", func(in *inputs) { in.baseCodeowners = missing }},
+		{"base CODEOWNERS over the cap", func(in *inputs) { in.baseCodeowners = huge }},
 		{"missing commits", func(in *inputs) { in.commits = missing }},
 		{"commits over the cap", func(in *inputs) { in.commits = huge }},
 		{"commits not git log output", func(in *inputs) { in.commits = writeTemp(t, "commits", "fix: x\n\nSigned-off-by: A <a@b>") }},

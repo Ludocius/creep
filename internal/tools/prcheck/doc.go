@@ -31,6 +31,11 @@
 // over HEAD^1..HEAD^2 of the merge checkout; their count must equal the
 // event's, so a shallow or wrong range fails closed.
 //
+// A pull request that changes a path in the Security-sensitive section of
+// .github/CODEOWNERS, read from the base and from the head, must carry the
+// security-sensitive label, which only maintainers apply (#445); the job
+// runs again when a label changes.
+//
 // With -ci-scope it only classifies the changed files for CI (ADR 0018
 // amendment, 2026-11-23): it prints docs_only=true when every path fits the
 // shortcut, sits at the root or under docs/ and is read by no check
@@ -38,7 +43,7 @@
 // otherwise. The changes workflow runs it from the base commit.
 //
 // It reads only the event payload GitHub writes to disk, the changed-file
-// list, the commits and the base AGENTS.md from git, and the checked-out
+// list, the commits and the base AGENTS.md and CODEOWNERS from git, and the checked-out
 // tree, so it makes no network call. Inputs it cannot read, and an event
 // without a pull request, fail the check (exit 2). The box is found in the
 // raw body, comments and blockquotes included, so a parser mismatch with

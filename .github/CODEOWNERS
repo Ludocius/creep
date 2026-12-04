@@ -1,9 +1,12 @@
 # Default owner
 *                        @Ludocius
 
-# Security-sensitive: two approvals once there are two or more maintainers (see GOVERNANCE.md)
-# The one list of security-sensitive paths: every trust-boundary package in
-# docs/threat-model.md needs an entry here, and every entry must match a path (make budget, #434).
+# Security-sensitive: start
+# The one list of security-sensitive paths, up to the end line below (#434):
+# two approvals once there are two or more maintainers (see GOVERNANCE.md);
+# a pull request that changes one needs the security-sensitive label (#445).
+# Every trust-boundary package in docs/threat-model.md needs its exact entry
+# here, and every entry in this file must match a path (doclint).
 # egress.log lives in internal/gateway.
 /internal/gateway/       @Ludocius
 /internal/redact/        @Ludocius
@@ -37,6 +40,8 @@
 /internal/recipestore/   @Ludocius
 # The MCP server takes arguments from a calling agent (ADR 0027).
 /internal/mcp/           @Ludocius
+# A committed baseline can hide findings (threat model R24).
+/internal/baseline/      @Ludocius
 # Prompts sit next to each package that sends them (internal/reader/prompts, internal/calibrate/prompts).
 prompts/                 @Ludocius
 /.github/workflows/      @Ludocius
@@ -48,6 +53,11 @@ prompts/                 @Ludocius
 # The Action runs on users' runners with their keys and tokens (ADR 0023).
 /action.yml              @Ludocius
 /action/                 @Ludocius
+# What brew and scoop install from (ADR 0040, v0.7 release pentest L3)
+/Casks/                  @Ludocius
+/bucket/                 @Ludocius
+/.github/scripts/package-repos.sh @Ludocius
+# Security-sensitive: end
 
 # Guardrails: lint rules, build checks, dependency budget and ADRs
 /AGENTS.md               @Ludocius
@@ -65,7 +75,3 @@ prompts/                 @Ludocius
 /go.mod                  @Ludocius
 /go.sum                  @Ludocius
 /.github/CODEOWNERS      @Ludocius
-# What brew and scoop install from (ADR 0040, v0.7 release pentest L3)
-/Casks/                 @Ludocius
-/bucket/                @Ludocius
-/.github/scripts/package-repos.sh @Ludocius
