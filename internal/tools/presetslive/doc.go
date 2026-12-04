@@ -8,7 +8,11 @@
 // only in the env of a doctor step, by its own name, never on argv; and each
 // CLI is installed with npm ci, no install script, from a committed lockfile
 // in .github/presets-live/ that pins it at the version its preset header
-// says was checked, every package with a sha512 integrity. The
+// says was checked, every package with a sha512 integrity, under an exact
+// Node release. The codex tools-on control, where the model's tool calls
+// run, runs only as a throwaway user that cannot read the runner user's
+// files, with codex's sandbox network pinned off, and no doctor output
+// holding 8 characters of the key, raw or base64, is printed. The
 // script tests run it under bash with a fake creep on PATH in t.TempDir(),
 // so they need no key, network or CLI; they skip on Windows, where the
 // workflow does not run, and CI runs them on Linux. The package has no

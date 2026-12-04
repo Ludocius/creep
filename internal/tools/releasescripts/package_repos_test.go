@@ -21,14 +21,21 @@ const (
 	scoopPath = "scoop/creep.json"
 )
 
-// fakeHead is the commit the fake reports for main.
-const fakeHead = "0123456789abcdef0123456789abcdef01234567"
+// fakeHead is the commit the fake reports for main, fakeBranchHead the head
+// of the branch an earlier run left (FAKE_BRANCH_SHA overrides it).
+const (
+	fakeHead       = "0123456789abcdef0123456789abcdef01234567"
+	fakeBranchHead = "89abcdef0123456789abcdef0123456789abcdef"
+)
 
 // fakeGH logs every call and answers like the GitHub API. Contents: main
 // holds Casks/creep.rb when FAKE_TAP names a file and bucket/creep.json when
 // FAKE_BUCKET does; on the branch packages/creep-v0.5.0 it holds the files
 // under FAKE_BRANCH_DIST, is FAKE_BRANCH_DIFF ahead of main and its head
-// message is FAKE_BRANCH_MSG (default this run's); any other path is a 404 that, like the real gh (v0.5.0
+// message is FAKE_BRANCH_MSG (default this run's), all read at the head
+// fakeBranchHead; FAKE_PR is the open pull request's author, head
+// repository, branch, head sha and base (default the App's, at that head);
+// any other path is a 404 that, like the real gh (v0.5.0
 // release run), prints the error body on stdout and exits 1; "error" in
 // either variable fails the read with HTTP 502 instead. Creating the branch
 // fails with 422 "Reference already exists" when FAKE_BRANCH_TAKEN is set,
@@ -51,16 +58,19 @@ case "$*" in
   403) echo "gh: Resource not accessible by integration (HTTP 403)" >&2; exit 1 ;;
   *) echo "gh: Reference already exists (HTTP 422)" >&2; exit 1 ;;
   esac ;;
-*"api repos/Ludocius/creep/compare/main...packages/creep-v0.5.0 "*)
+*"api repos/Ludocius/creep/commits/packages/creep-v0.5.0 --jq .sha") echo "${FAKE_BRANCH_SHA:-` + fakeBranchHead + `}"; exit 0 ;;
+*"api repos/Ludocius/creep/compare/main...` + fakeBranchHead + ` "*)
   echo "${FAKE_BRANCH_DIFF:-1 Casks/creep.rb bucket/creep.json}"; exit 0 ;;
-*"api repos/Ludocius/creep/commits/packages/creep-v0.5.0 --jq .commit.message")
+*"api repos/Ludocius/creep/commits/` + fakeBranchHead + ` --jq .commit.message")
   printf '%s\n' "${FAKE_BRANCH_MSG:-chore(packages): creep v0.5.0
 
 Signed-off-by: creep-packages[bot] <41898282+creep-packages[bot]@users.noreply.github.com>}"; exit 0 ;;
-*"repos/Ludocius/creep/contents/Casks/creep.rb?ref=packages/creep-v0.5.0"*) cat "$FAKE_BRANCH_DIST/homebrew/Casks/creep.rb"; exit ;;
-*"repos/Ludocius/creep/contents/bucket/creep.json?ref=packages/creep-v0.5.0"*) cat "$FAKE_BRANCH_DIST/scoop/creep.json"; exit ;;
+*"repos/Ludocius/creep/contents/Casks/creep.rb?ref=` + fakeBranchHead + `"*) cat "$FAKE_BRANCH_DIST/homebrew/Casks/creep.rb"; exit ;;
+*"repos/Ludocius/creep/contents/bucket/creep.json?ref=` + fakeBranchHead + `"*) cat "$FAKE_BRANCH_DIST/scoop/creep.json"; exit ;;
 *"-X POST repos/Ludocius/creep/pulls "*) echo 7; exit 0 ;;
 *"api repos/Ludocius/creep/pulls?head=Ludocius:packages/creep-v0.5.0&base=main&state=open "*) echo "${FAKE_OPEN_PR:-}"; exit 0 ;;
+*"api repos/Ludocius/creep/pulls/"[0-9]*" --jq "*)
+  echo "${FAKE_PR:-creep-packages[bot] Ludocius/creep packages/creep-v0.5.0 ` + fakeBranchHead + ` main}"; exit 0 ;;
 *"-X POST repos/Ludocius/creep/issues/"*"/labels "*)
   if [ -n "${FAKE_LABEL_FAILS:-}" ]; then echo "gh: Forbidden (HTTP 403)" >&2; exit 1; fi
   exit 0 ;;

@@ -264,23 +264,39 @@ label_pull_request() { # number
   echo "pull request #$1 carries the security-sensitive label"
 }
 
-# branch_holds fails unless branch is exactly what this run would write: one
-# commit ahead of main, changing only the given paths, each with the dist/
-# bytes, under this run's message and sign-off (#452 review A4).
-branch_holds() { # branch signoff path=file...
-  local branch="$1" signoff="$2" paths="" pair remote
-  shift 2
+# branch_holds fails unless sha, the head of branch, is exactly what this
+# run would write: one commit ahead of main, changing only the given paths,
+# each with the dist/ bytes, under this run's message and sign-off (#452
+# review A4). Every read names sha, not the branch, so a push between two
+# reads cannot pass a mix of two commits.
+branch_holds() { # branch sha signoff path=file...
+  local branch="$1" sha="$2" signoff="$3" paths="" pair remote
+  shift 3
   for pair in "$@"; do paths+=" ${pair%%=*}"; done
-  test "$(gh api "repos/$repo/compare/main...$branch" --jq '"\(.ahead_by)\([.files[].filename] | sort | map(" " + .) | join(""))"')" = "1$paths" ||
+  test "$(gh api "repos/$repo/compare/main...$sha" --jq '"\(.ahead_by)\([.files[].filename] | sort | map(" " + .) | join(""))"')" = "1$paths" ||
     fail "$branch holds other commits or files than this run would write; delete it and re-run this job"
-  test "$(gh api "repos/$repo/commits/$branch" --jq .commit.message)" = "chore(packages): creep $tag"$'\n\n'"$signoff" ||
+  test "$(gh api "repos/$repo/commits/$sha" --jq .commit.message)" = "chore(packages): creep $tag"$'\n\n'"$signoff" ||
     fail "the head of $branch is not this run's commit message and sign-off; delete it and re-run this job"
   for pair in "$@"; do
     remote="$(mktemp)"
-    gh api -H 'Accept: application/vnd.github.raw' "repos/$repo/contents/${pair%%=*}?ref=$branch" >"$remote" ||
+    gh api -H 'Accept: application/vnd.github.raw' "repos/$repo/contents/${pair%%=*}?ref=$sha" >"$remote" ||
       fail "cannot read ${pair%%=*} on $branch"
     cmp -s "$remote" "${pair#*=}" || fail "${pair%%=*} on $branch is not this release's file; delete the branch and re-run this job"
   done
+}
+
+# pull_request_is_ours fails unless pull request number was opened by the
+# App's bot account from branch of this repository into main, with sha, the
+# commit branch_holds checked, still its head (v0.9.0 release pentest P4): a
+# writer who pushed to the branch or opened the pull request by hand gets no
+# label and no notice. It runs right before the label; the residual window
+# between this read and the label is in threat model P5.
+pull_request_is_ours() { # number branch sha
+  local want="${PACKAGE_APP_SLUG}[bot] $repo $2 $3 main" got
+  got="$(gh api "repos/$repo/pulls/$1" --jq '"\(.user.login) \(.head.repo.full_name) \(.head.ref) \(.head.sha) \(.base.ref)"')" ||
+    fail "cannot read pull request #$1"
+  test "$got" = "$want" ||
+    fail "pull request #$1 is not the App's pull request from $2 at the checked commit; delete the branch and re-run this job"
 }
 
 # resume_pull_request handles a branch an earlier run left: only when GitHub
@@ -289,15 +305,19 @@ branch_holds() { # branch signoff path=file...
 # re-run after a failed label finishes the job. Anything else fails, and the
 # maintainer deletes the branch and re-runs this job.
 resume_pull_request() { # branch signoff errors path=file...
-  local branch="$1" signoff="$2" number
+  local branch="$1" signoff="$2" sha number
   grep -q '(HTTP 422)' "$3" && grep -q 'Reference already exists' "$3" ||
     fail "cannot create $branch: $(head -c 200 "$3" | tr -cd '[:print:] ')"
   shift 3
-  branch_holds "$branch" "$signoff" "$@"
+  sha="$(gh api "repos/$repo/commits/$branch" --jq .sha)" || fail "cannot read the head of $branch"
+  [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || fail "the head of $branch is not a commit: '${sha//[^[:print:]]/}'"
+  branch_holds "$branch" "$sha" "$signoff" "$@"
   number="$(gh api "repos/$repo/pulls?head=${repo%%/*}:$branch&base=main&state=open" --jq '.[0].number // empty')" ||
     fail "cannot list the pull requests from $branch"
   test -n "$number" ||
     fail "cannot create $branch; if an earlier run left it without an open pull request, delete the branch and re-run this job"
+  [[ "$number" =~ ^[0-9]{1,10}$ ]] || fail "the pull request number is not a number: '${number//[^[:print:]]/}'"
+  pull_request_is_ours "$number" "$branch" "$sha"
   echo "::notice::an earlier run opened pull request #$number from $branch"
   label_pull_request "$number"
 }
