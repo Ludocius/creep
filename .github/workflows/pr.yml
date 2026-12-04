@@ -6,8 +6,8 @@ name: PR
 # not Conventional Commits or with a commit lacking Signed-off-by (#435). It
 # reads the title, body and commit count from the event payload on disk and
 # the changed files and commits from git: no API call. It runs again when the
-# title or body is edited, so ticking the box later is checked too. Never pull_request_target: PR code must not run with a write
-# token or secrets.
+# title or body is edited, so ticking the box later is checked too. Never
+# pull_request_target: PR code must not run with a write token or secrets.
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize]

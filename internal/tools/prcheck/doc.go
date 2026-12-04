@@ -38,10 +38,10 @@
 // otherwise. The changes workflow runs it from the base commit.
 //
 // It reads only the event payload GitHub writes to disk, the changed-file
-// list, the commits and the base AGENTS.md from git, and the checked-out tree, so it
-// makes no network call. Inputs it cannot read, and an event without a pull
-// request, fail the check (exit 2). The box is found in
-// the raw body, comments and blockquotes included, so a parser mismatch with
+// list, the commits and the base AGENTS.md from git, and the checked-out
+// tree, so it makes no network call. Inputs it cannot read, and an event
+// without a pull request, fail the check (exit 2). The box is found in the
+// raw body, comments and blockquotes included, so a parser mismatch with
 // GitHub can only fail the check.
 //
 // It is a static backstop for honest mistakes, not proof: a PR controls the

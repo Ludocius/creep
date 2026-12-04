@@ -37,8 +37,10 @@ func parseCommits(data string) ([]commit, error) {
 
 // signoffProblems names each commit without a Signed-off-by trailer. The
 // count must match the event's, so a shallow or wrong range fails closed
-// instead of checking fewer commits. Merge commits (GitHub's "Update branch")
-// carry no authored change of their own and are skipped.
+// instead of checking fewer commits. Merge commits are skipped because
+// GitHub's "Update branch" merges carry no sign-off. A conflict resolution
+// inside one is not signed off: a residual left to review; the squash merge
+// to main has the checked title and GitHub's signature.
 func signoffProblems(commits []commit, want int) ([]string, error) {
 	if want <= 0 {
 		return nil, errors.New("event has no commit count")

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 )
 
 // conventionalTypes is the standard Conventional Commits set. CONTRIBUTING.md
@@ -16,8 +17,12 @@ var conventionalTypes = []string{"build", "chore", "ci", "docs", "feat", "fix", 
 var titleFormat = regexp.MustCompile(`^([a-z]+)(?:\([A-Za-z0-9._/,-]+\))?!?: \S.*$`)
 
 // titleProblems checks the title a squash merge turns into the commit
-// subject on main.
+// subject on main. GitHub's Revert button titles the pull request
+// Revert "<title>", so that form passes when the quoted title does.
 func titleProblems(title string) []string {
+	if inner, ok := revertedTitle(title); ok {
+		return titleProblems(inner)
+	}
 	m := titleFormat.FindStringSubmatch(title)
 	if m == nil {
 		return []string{fmt.Sprintf("title %q is not a Conventional Commits title: want type(scope)!: subject, as in %q", title, "feat(redact): detect JWTs")}
@@ -26,4 +31,12 @@ func titleProblems(title string) []string {
 		return []string{fmt.Sprintf("title type %q is not one of %v", m[1], conventionalTypes)}
 	}
 	return nil
+}
+
+func revertedTitle(title string) (string, bool) {
+	inner, ok := strings.CutPrefix(title, `Revert "`)
+	if !ok {
+		return "", false
+	}
+	return strings.CutSuffix(inner, `"`)
 }
