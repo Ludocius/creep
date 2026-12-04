@@ -14,12 +14,12 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/Ludocius/creep.svg)](https://pkg.go.dev/github.com/Ludocius/creep)
 [![Go version](https://img.shields.io/github/go-mod/go-version/Ludocius/creep)](go.mod)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-![Status](https://img.shields.io/badge/status-v0.8.1%20released-green)
+![Status](https://img.shields.io/badge/status-v0.8.2%20released-green)
 
 </div>
 
 > [!NOTE]
-> **[`v0.8.1`](https://github.com/Ludocius/creep/releases/tag/v0.8.1) is released** (2026-12-04). New: an **HTML report** (`report.formats: [html]`, #415); release packages published with a short-lived GitHub App token (#438); `codex` re-checked on codex-cli 0.172.0, still unverified (#417); Scorecard advisories cleared (#427); release pentest fixed (#447). Every change: [v0.8 Progress](https://github.com/Ludocius/creep/wiki/v0.8-Progress).
+> **[`v0.8.2`](https://github.com/Ludocius/creep/releases/tag/v0.8.2) is released** (2026-12-04). New: an **HTML report** (`report.formats: [html]`, #415); release packages published with a short-lived GitHub App token (#438); `codex` re-checked on codex-cli 0.172.0, still unverified (#417); Scorecard advisories cleared (#427); release pentest fixed (#447). Every change: [v0.8 Progress](https://github.com/Ludocius/creep/wiki/v0.8-Progress).
 
 
 ---
