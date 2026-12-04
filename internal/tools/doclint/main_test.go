@@ -31,9 +31,8 @@ func TestRun(t *testing.T) {
 	good := map[string]string{
 		"README.md": "[a](AGENTS.md)\n", "AGENTS.md": "13 required CI jobs\n\n## Current state\n", "CONTRIBUTING.md": "",
 		"SECURITY.md": "", "GOVERNANCE.md": "", "docs/architecture.md": "## 9. Fitness functions\n\n## ADR index\n",
-		"docs/threat-model.md":       "## 4. Threats and mitigations\n",
+		"docs/threat-model.md":       "```trust-boundary-packages\ninternal/gateway\n```\n\n## 4. Threats and mitigations\n",
 		".github/rulesets/main.json": rulesetWith(13),
-		"docs/threat-model.md":       "```trust-boundary-packages\ninternal/gateway\n```\n",
 		".github/CODEOWNERS":         "* @o\n# Security-sensitive: start\n/internal/gateway/ @o\n# Security-sensitive: end\n",
 		"internal/gateway/doc.go":    "package gateway\n",
 	}
