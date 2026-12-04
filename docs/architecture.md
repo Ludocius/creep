@@ -189,7 +189,7 @@ The developer follows these and the auditor checks every PR against them ([ADR 0
 
 ## 9. Fitness functions
 
-Checks that guard an architectural property. A new property needs a row here, not only prose. A fitness function is objective: it passes or fails on evidence, not on taste; a judgment call is a principle and lives in §8. Most rows are automated; the manual ones are rows too: the per-PR auditor review and the per-version architecture review ([ADR 0005](adr/0005-auditor-architecture-review.md)) and the release pentest ([ADR 0004](adr/0004-pentester-per-release.md)). Every check is static or test-time, never a runtime or production signal, because creep sends no telemetry (invariant 5).
+Checks that guard an architectural property. A new property needs a row here, not only prose. A fitness function is objective: it passes or fails on evidence, not on taste; a judgment call is a principle and lives in §8. Most rows are automated; the manual ones are rows too: the per-PR auditor review and the per-version architecture review ([ADR 0005](adr/0005-auditor-architecture-review.md)) and the release pentest ([ADR 0004](adr/0004-pentester-per-release.md)). Every check is static or test-time, never a runtime or production signal, because creep sends no telemetry (invariant 5). No line in this section passes 2,000 characters: a row links the ADR or test instead of restating it (#436).
 
 Each row states its **Scope**: atomic (one property) or holistic (several properties in one check); its **Cadence**: triggered (by a PR, a push, a tag or the maintainer) or temporal (on a schedule), and never continual, for the same reason; and its **Invocation**: automated or manual. A **planned** row links the issue that will add it.
 
