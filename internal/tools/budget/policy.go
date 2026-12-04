@@ -63,6 +63,12 @@ const (
 
 var reviewerRules = []string{reviewerTools, untrustedInput, noWrites, noPrintRule, reviewShape}
 
+// testerHostRule keeps a contributor's tests off the maintainer's host,
+// where the admin gh login and the signing key live (v0.8.1 release pentest P1).
+const testerHostRule = "Never run an external contributor's code on the host: on a pull request from anyone who is not a maintainer in CODEOWNERS, take test results from CI (`gh pr checks`, the job logs) or run them only in a throwaway container with no network and no credentials"
+
+var testerRules = append(append([]string{}, reviewerRules...), testerHostRule)
+
 // developerRules keep the implementing agent from bending the loop to pass.
 var developerRules = []string{
 	"Never weaken the agent loop, a check or a test to make a change pass.",
@@ -92,7 +98,7 @@ var requiredPolicy = map[string][]string{
 	".github/PULL_REQUEST_TEMPLATE.md": {templateLoop, templateSkip},
 	"CLAUDE.md":                        {"@AGENTS.md"},
 	".claude/agents/developer.md":      developerRules,
-	".claude/agents/tester.md":         reviewerRules,
+	".claude/agents/tester.md":         testerRules,
 	".claude/agents/auditor.md":        reviewerRules,
 	".claude/agents/pentester.md":      append([]string{pentestNoCtx, pentestStatic}, reviewerRules...),
 	"docs/review-template.md":          {"| ID | Severity | Where | Finding | Fix |", "A confirmed Critical or High blocks the merge."},

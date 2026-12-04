@@ -57,21 +57,25 @@ prompts/                 @Ludocius
 /Casks/                  @Ludocius
 /bucket/                 @Ludocius
 /.github/scripts/package-repos.sh @Ludocius
+# The guards behind invariants 1, 5 and 6 (budget, linkcheck, prcheck,
+# codeowners), the dependency list and the agent configuration (v0.8.1
+# release pentest P4).
+/internal/tools/         @Ludocius
+/go.mod                  @Ludocius
+/go.sum                  @Ludocius
+/.claude/                @Ludocius
 # Security-sensitive: end
 
-# Guardrails: lint rules, build checks, dependency budget and ADRs
+# Guardrails: lint rules, build checks and ADRs
 /AGENTS.md               @Ludocius
 /CLAUDE.md               @Ludocius
 /CONTRIBUTING.md         @Ludocius
 /.github/PULL_REQUEST_TEMPLATE.md @Ludocius
 /.golangci.yml           @Ludocius
 /Makefile                @Ludocius
-/internal/tools/         @Ludocius
 /docs/adr/               @Ludocius
 # Public contracts: exit codes, report schemas and the config schema
 /internal/exitcode/      @Ludocius
 /docs/schemas/           @Ludocius
 /schema/                 @Ludocius
-/go.mod                  @Ludocius
-/go.sum                  @Ludocius
 /.github/CODEOWNERS      @Ludocius

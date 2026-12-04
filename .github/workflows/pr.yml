@@ -51,8 +51,20 @@ jobs:
         run: git show HEAD^1:.github/CODEOWNERS > "$RUNNER_TEMP/base-codeowners"
       - name: Pull request commits
         run: git log -z --format='%H %P%n%B' HEAD^1..HEAD^2 > "$RUNNER_TEMP/commits"
+      # prcheck is built from the base commit, not the pull request's head,
+      # so a pull request cannot edit a rule (the label, the ADR on policy,
+      # docs-only) to pass its own check (v0.8.1 release pentest P3, as
+      # changes.yml does for -ci-scope). A rule change takes effect once it
+      # is on main. Editing this file still can; review must catch that
+      # (threat model S6).
+      - name: Base commit checked out
+        run: git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
+      - name: Build prcheck from the base commit
+        working-directory: ${{ runner.temp }}/base
+        run: go build -o "$RUNNER_TEMP/prcheck" ./internal/tools/prcheck
       - name: Docs-only scope, ADR on policy changes, security label, title and sign-off
-        run: go run ./internal/tools/prcheck -event "$GITHUB_EVENT_PATH" -files "$RUNNER_TEMP/changed" -commits "$RUNNER_TEMP/commits" -base-agents "$RUNNER_TEMP/base-agents.md" -base-codeowners "$RUNNER_TEMP/base-codeowners"
+        run: |
+          "$RUNNER_TEMP/prcheck" -root . -event "$GITHUB_EVENT_PATH" -files "$RUNNER_TEMP/changed" -commits "$RUNNER_TEMP/commits" -base-agents "$RUNNER_TEMP/base-agents.md" -base-codeowners "$RUNNER_TEMP/base-codeowners"
       # A docs-only pull request skips ci.yml's budget job, so the doc lint
       # (#437) runs here, on every pull request (ADR 0018 amendment, 2026-12-04).
       - name: Doc lint

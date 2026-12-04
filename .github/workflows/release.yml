@@ -212,35 +212,18 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # The package token (an installation token of the maintainer's GitHub App,
-  # contents and pull requests write on this repository only, ADR 0040) is
-  # minted and used on a fresh runner that never ran goreleaser, syft or the
-  # Go toolchain, so nothing they wrote to $GITHUB_ENV or $GITHUB_PATH can
-  # reach it. It runs after the release is public, re-checks checksums.txt's
-  # signature from the published release and only then mints the token for
-  # the script, which checks every pin first and opens a pull request moving
-  # Casks/creep.rb and bucket/creep.json to this release; the install check
-  # runs on that pull request and the maintainer merges it. GITHUB_TOKEN
-  # cannot open it: its pull requests trigger no workflow, so the required
-  # checks never run; the App's do. The package-token preflight has already
-  # failed the run on a missing App or a bad token (#413, #429); the script
-  # still opens nothing without one. A failed run is finished by re-running
-  # this job.
-  package-repos:
+  # cosign-installer and the cosign binary it fetches are third-party code,
+  # so they run in this job, which holds no secret and never shares a runner
+  # with the App key (v0.8.1 release pentest P5). It runs after the release is
+  # public, re-checks checksums.txt's signature from the published release and
+  # hands only the verified file on.
+  package-verify:
     needs: release
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    environment: release
     permissions:
-      contents: read # the push script and the published checksums.txt
+      contents: read # the published checksums.txt
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: package-manifests
-          path: dist
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: v3.1.4
@@ -254,6 +237,46 @@ jobs:
             --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@${GITHUB_REF}" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             --bundle dist/checksums.txt.sigstore.json dist/checksums.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-checksums
+          path: dist/checksums.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  # The package token (an installation token of the maintainer's GitHub App,
+  # contents and pull requests write on this repository only, ADR 0040) is
+  # minted and used on a fresh runner that runs only GitHub's own actions:
+  # never goreleaser, syft, the Go toolchain or cosign, so nothing they wrote
+  # to $GITHUB_ENV or $GITHUB_PATH or left running can reach the App key. It
+  # takes the checksums.txt that package-verify checked and mints the token
+  # for the script, which checks every pin first and opens a pull request
+  # moving Casks/creep.rb and bucket/creep.json to this release; the install
+  # check runs on that pull request and the maintainer merges it. GITHUB_TOKEN
+  # cannot open it: its pull requests trigger no workflow, so the required
+  # checks never run; the App's do. The package-token preflight has already
+  # failed the run on a missing App or a bad token (#413, #429); the script
+  # still opens nothing without one. A failed run is finished by re-running
+  # this job.
+  package-repos:
+    needs: package-verify
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read # the push script
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-manifests
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-checksums
+          path: dist
       - name: Mint the package token
         id: package-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0

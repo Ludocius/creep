@@ -20,7 +20,7 @@ func readRepoFile(t *testing.T, name string) string {
 }
 
 // The check is only a gate when CI runs it on body edits and label changes, lists renames as
-// both paths, keeps a read-only job, and the main ruleset requires it.
+// both paths, keeps a read-only job, runs the base commit's rules and the main ruleset requires it.
 func TestDocsOnlyJobIsRequired(t *testing.T) {
 	wf := readRepoFile(t, ".github/workflows/pr.yml")
 	for _, want := range []string{
@@ -33,11 +33,17 @@ func TestDocsOnlyJobIsRequired(t *testing.T) {
 		`git show HEAD^1:AGENTS.md > "$RUNNER_TEMP/base-agents.md"`,
 		`git show HEAD^1:.github/CODEOWNERS > "$RUNNER_TEMP/base-codeowners"`,
 		`git log -z --format='%H %P%n%B' HEAD^1..HEAD^2 > "$RUNNER_TEMP/commits"`,
-		`go run ./internal/tools/prcheck -event "$GITHUB_EVENT_PATH" -files "$RUNNER_TEMP/changed" -commits "$RUNNER_TEMP/commits" -base-agents "$RUNNER_TEMP/base-agents.md" -base-codeowners "$RUNNER_TEMP/base-codeowners"`,
+		// The rules run from the base commit's build, not the head's (v0.8.1 P3).
+		`git worktree add --detach "$RUNNER_TEMP/base" HEAD^1`,
+		"        working-directory: ${{ runner.temp }}/base\n        run: go build -o \"$RUNNER_TEMP/prcheck\" ./internal/tools/prcheck\n",
+		`"$RUNNER_TEMP/prcheck" -root . -event "$GITHUB_EVENT_PATH" -files "$RUNNER_TEMP/changed" -commits "$RUNNER_TEMP/commits" -base-agents "$RUNNER_TEMP/base-agents.md" -base-codeowners "$RUNNER_TEMP/base-codeowners"`,
 	} {
 		if !strings.Contains(wf, want) {
 			t.Errorf(".github/workflows/pr.yml lacks %q", want)
 		}
+	}
+	if strings.Contains(wf, "go run ./internal/tools/prcheck") {
+		t.Error(".github/workflows/pr.yml runs the pull request's own prcheck; build it from the base commit")
 	}
 	if !requiredCheck(t, "docs-only") {
 		t.Error(".github/rulesets/main.json: docs-only is not a required status check")

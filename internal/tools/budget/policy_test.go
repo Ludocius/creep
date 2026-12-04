@@ -313,7 +313,7 @@ func TestReadPolicyFileRejectsNonRegular(t *testing.T) {
 // front-matter tools line, moving it to the body or adding a second one
 // fails the guard (ADR 0041).
 func TestCheckPolicyReviewerTools(t *testing.T) {
-	body := strings.Join(reviewerRules[1:], "\n")
+	body := strings.Join(testerRules[1:], "\n")
 	tests := []struct {
 		name    string
 		content string
