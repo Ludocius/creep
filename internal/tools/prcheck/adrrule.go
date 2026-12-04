@@ -20,10 +20,11 @@ const rootAgents = "AGENTS.md"
 // without an ADR: the loop, invariants and conventions do not.
 const stateHeading = "## Current state"
 
-// guardFiles are the policy guard's own code and the ADRs that set the loop,
+// guardFiles are the policy guard's own code, the agent definitions and review
+// template (ADR 0041) and the ADRs that set the loop,
 // lowercase prefixes.
 var guardFiles = []string{
-	"internal/tools/prcheck/",
+	"internal/tools/prcheck/", ".claude/agents/", "docs/review-template.md",
 	"docs/adr/0002-", "docs/adr/0004-", "docs/adr/0005-", "docs/adr/0006-", "docs/adr/0018-",
 }
 

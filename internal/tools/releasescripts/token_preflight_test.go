@@ -5,13 +5,12 @@ import (
 	"os"
 	"strings"
 	"testing"
-	"time"
 )
 
 const (
 	preflightScript = "../../../.github/scripts/package-token-preflight.sh"
-	validToken      = "github_pat_11AAvalidTOKENfortest_0123456789" //nolint:gosec // G101: a fake token the fake gh accepts
-	staleToken      = "github_pat_11AAstaleTOKENfortest_9876543210" //nolint:gosec // G101: a fake token the fake gh rejects
+	validToken      = "ghs_validTOKENfortest_0123456789" //nolint:gosec // G101: a fake token the fake gh accepts
+	staleToken      = "ghs_staleTOKENfortest_9876543210" //nolint:gosec // G101: a fake token the fake gh rejects
 	probeCall       = "api --include -X POST repos/Ludocius/creep/pulls --input "
 	closeCall       = "api -X PATCH repos/Ludocius/creep/pulls/77 -f state=closed --silent"
 	refsCall        = "api --include -X POST repos/Ludocius/creep/git/refs --input "
@@ -21,9 +20,8 @@ const (
 )
 
 // fakePreflightGH answers like the GitHub API for the token in FAKE_VALID
-// and with 401 for any other. The repository read with headers carries
-// FAKE_EXPIRY, or a rate-limit 403 when FAKE_REPO is "ratelimit";
-// permissions.push is FAKE_PUSH. The branch probe answers FAKE_REFS and the
+// and with 401 for any other. The repository read answers a rate-limit 403
+// when FAKE_REPO is "ratelimit". The branch probe answers FAKE_REFS and the
 // pull request probe FAKE_PROBE; both append their request body to
 // $GH_LOG.probe. FAKE_PROBE: 422 (default), 422other, 403, 404, 403rate
 // (x-ratelimit-remaining: 0), 403secondary, 201 (opens #77), 201nonum (no
@@ -47,17 +45,14 @@ case "$*" in
   if [ "${FAKE_REPO:-}" = ratelimit ]; then
     refuse 403 $'x-ratelimit-remaining: 0\r\n' '{"message":"API rate limit exceeded for user ID 1."}'
   fi
-  printf 'HTTP/2.0 200 OK\r\n'
-  if [ -n "${FAKE_EXPIRY:-}" ]; then printf 'Github-Authentication-Token-Expiration: %s\r\n' "$FAKE_EXPIRY"; fi
-  printf 'x-ratelimit-remaining: 4999\r\n\r\n{"full_name":"Ludocius/creep"}\n' ;;
-"api repos/Ludocius/creep --jq .permissions.push") echo "${FAKE_PUSH:-true}" ;;
+  printf 'HTTP/2.0 200 OK\r\nx-ratelimit-remaining: 4999\r\n\r\n{"full_name":"Ludocius/creep"}\n' ;;
 "` + refsCall + `"*)
   cat "$7" >> "$GH_LOG.probe"
   ok=$'x-ratelimit-remaining: 4997\r\n'
   case "${FAKE_REFS:-422}" in
   422) refuse 422 "$ok" '{"message":"Object does not exist","status":"422"}' ;;
   422other) refuse 422 "$ok" '{"message":"Reference already exists","status":"422"}' ;;
-  403) refuse 403 "$ok" '{"message":"Resource not accessible by personal access token"}' ;;
+  403) refuse 403 "$ok" '{"message":"Resource not accessible by integration"}' ;;
   404) refuse 404 "$ok" '{"message":"Not Found"}' ;;
   403rate) refuse 403 $'x-ratelimit-remaining: 0\r\n' '{"message":"API rate limit exceeded for user ID 1."}' ;;
   201*) printf 'HTTP/2.0 201 Created\r\n\r\n{"ref":"refs/heads/creep-token-preflight-never-created"}\n' ;;
@@ -70,7 +65,7 @@ case "$*" in
   case "${FAKE_PROBE:-422}" in
   422) refuse 422 "$ok" '{"message":"Validation Failed","errors":[{"resource":"PullRequest","code":"custom","message":"No commits between main and main"}]}' ;;
   422other) refuse 422 "$ok" '{"message":"Validation Failed","errors":[{"resource":"PullRequest","code":"invalid","field":"base"}]}' ;;
-  403) refuse 403 "$ok" '{"message":"Resource not accessible by personal access token"}' ;;
+  403) refuse 403 "$ok" '{"message":"Resource not accessible by integration"}' ;;
   404) refuse 404 "$ok" '{"message":"Not Found"}' ;;
   403rate) refuse 403 $'x-ratelimit-remaining: 0\r\n' '{"message":"API rate limit exceeded for user ID 1."}' ;;
   403secondary) refuse 403 "$ok" '{"message":"You have exceeded a secondary rate limit. Please wait a few minutes before you try again."}' ;;
@@ -83,17 +78,12 @@ case "$*" in
 esac
 `
 
-func expiresIn(d time.Duration) string {
-	return time.Now().UTC().Add(d).Format("2006-01-02 15:04:05 UTC")
-}
-
 type preflightCase struct {
 	name         string
 	arg          string // the tag, or --stdin
 	token, stdin string
-	expiry       string
 	repo         string // FAKE_REPO
-	push, probe  string
+	probe        string // FAKE_PROBE
 	refs         string // FAKE_REFS
 	code         int
 	want         string
@@ -102,61 +92,52 @@ type preflightCase struct {
 	deletes      bool // whether it deletes the branch the probe created
 }
 
-var later = expiresIn(60 * 24 * time.Hour)
-
 var preflightCases = []preflightCase{
-	{name: "valid token", arg: "v0.8.0", token: validToken, expiry: later, want: "it has Contents and Pull requests write", calls: 4},
-	{name: "valid token on stdin", arg: "--stdin", stdin: validToken + "\r\n", expiry: later, want: "it has Contents and Pull requests write", calls: 4},
-	{name: "expiry with a numeric zone", arg: "v0.8.0", token: validToken, expiry: time.Now().Add(60 * 24 * time.Hour).In(time.FixedZone("", -8*3600)).Format("2006-01-02 15:04:05 -0700"),
-		want: "it has Contents and Pull requests write", calls: 4},
-	{name: "unreadable expiry", arg: "v0.8.0", token: validToken, expiry: "next Tuesday", code: 1, want: "cannot read the token expiry", calls: 1},
+	{name: "valid token", arg: "v0.8.0", token: validToken, want: "has Contents and Pull requests write on Ludocius/creep", calls: 3},
+	{name: "valid token on stdin", arg: "--stdin", stdin: validToken + "\r\n", want: "has Contents and Pull requests write on Ludocius/creep", calls: 3},
 	{name: "stale secret is a 401", arg: "v0.8.0", token: staleToken, code: 1, want: "(HTTP 401)", calls: 1},
 	{name: "401 on stdin", arg: "--stdin", stdin: staleToken + "\n", code: 1, want: "(HTTP 401)", calls: 1},
 	{name: "rate limit on the repository read", arg: "v0.8.0", token: validToken, repo: "ratelimit", code: 1, want: "rate-limited", calls: 1},
-	{name: "token without contents write (403)", arg: "v0.8.0", token: validToken, expiry: later, refs: "403", code: 1,
-		want: "lacks Contents write", calls: 3},
-	{name: "branch probe 404", arg: "v0.8.0", token: validToken, expiry: later, refs: "404", code: 1,
-		want: "lacks Contents write", calls: 3},
-	{name: "rate limit on the branch probe", arg: "v0.8.0", token: validToken, expiry: later, refs: "403rate", code: 1,
+	{name: "token without contents write (403)", arg: "v0.8.0", token: validToken, refs: "403", code: 1,
+		want: "lacks Contents write", calls: 2},
+	{name: "branch probe 404", arg: "v0.8.0", token: validToken, refs: "404", code: 1,
+		want: "lacks Contents write", calls: 2},
+	{name: "rate limit on the branch probe", arg: "v0.8.0", token: validToken, refs: "403rate", code: 1,
+		want: "rate-limited", calls: 2},
+	{name: "branch probe 422 for another reason", arg: "v0.8.0", token: validToken, refs: "422other", code: 1,
+		want: "cannot tell whether the package token has Contents write", calls: 2},
+	{name: "probe created a branch", arg: "v0.8.0", token: validToken, refs: "201", code: 1,
+		want: "(now deleted); GitHub no longer refuses it", calls: 3, deletes: true},
+	{name: "deleting the created branch fails", arg: "v0.8.0", token: validToken, refs: "201deletefail", code: 1,
+		want: "deleting it failed; delete it by hand", calls: 3, deletes: true},
+	{name: "token without pull request write (403)", arg: "v0.8.0", token: validToken, probe: "403", code: 1,
+		want: "lacks Pull requests write", calls: 3},
+	{name: "pull request probe 404", arg: "v0.8.0", token: validToken, probe: "404", code: 1,
+		want: "lacks Pull requests write", calls: 3},
+	{name: "primary rate limit is not a missing permission", arg: "v0.8.0", token: validToken, probe: "403rate", code: 1,
 		want: "rate-limited", calls: 3},
-	{name: "branch probe 422 for another reason", arg: "v0.8.0", token: validToken, expiry: later, refs: "422other", code: 1,
-		want: "cannot tell whether PACKAGE_REPOS_TOKEN has Contents write", calls: 3},
-	{name: "probe created a branch", arg: "v0.8.0", token: validToken, expiry: later, refs: "201", code: 1,
-		want: "(now deleted); GitHub no longer refuses it", calls: 4, deletes: true},
-	{name: "deleting the created branch fails", arg: "v0.8.0", token: validToken, expiry: later, refs: "201deletefail", code: 1,
-		want: "deleting it failed; delete it by hand", calls: 4, deletes: true},
-	{name: "token without pull request write (403)", arg: "v0.8.0", token: validToken, expiry: later, probe: "403", code: 1,
-		want: "lacks Pull requests write", calls: 4},
-	{name: "pull request probe 404", arg: "v0.8.0", token: validToken, expiry: later, probe: "404", code: 1,
-		want: "lacks Pull requests write", calls: 4},
-	{name: "primary rate limit is not a missing permission", arg: "v0.8.0", token: validToken, expiry: later, probe: "403rate", code: 1,
-		want: "rate-limited", calls: 4},
-	{name: "secondary rate limit is not a missing permission", arg: "v0.8.0", token: validToken, expiry: later, probe: "403secondary", code: 1,
-		want: "rate-limited", calls: 4},
-	{name: "422 for another reason", arg: "v0.8.0", token: validToken, expiry: later, probe: "422other", code: 1,
-		want: "cannot tell whether", calls: 4},
-	{name: "probe opened a pull request", arg: "v0.8.0", token: validToken, expiry: later, probe: "201", code: 1,
-		want: "opened pull request #77 from main into main", calls: 5, closes: true},
-	{name: "probe opened a pull request without a number", arg: "v0.8.0", token: validToken, expiry: later, probe: "201nonum", code: 1,
-		want: "whose number is unknown; close it by hand", calls: 4},
-	{name: "closing the opened pull request fails", arg: "v0.8.0", token: validToken, expiry: later, probe: "201closefail", code: 1,
-		want: "closing it failed; close it by hand", calls: 5, closes: true},
-	{name: "account without write", arg: "v0.8.0", token: validToken, expiry: later, push: "false", code: 1,
-		want: "cannot write Ludocius/creep", calls: 2},
-	{name: "expires within a day", arg: "v0.8.0", token: validToken, expiry: expiresIn(time.Hour), code: 1, want: "expires within a day", calls: 1},
-	{name: "expires soon warns", arg: "v0.8.0", token: validToken, expiry: expiresIn(5 * 24 * time.Hour), want: "rotate it before the next release", calls: 4},
-	{name: "no expiry warns", arg: "v0.8.0", token: validToken, want: "has no expiry", calls: 4},
-	{name: "classic token refused before any call", arg: "v0.8.0", token: "ghp_classicTOKEN0123456789", code: 1, want: "not a fine-grained"},
-	{name: "token with a newline refused", arg: "v0.8.0", token: validToken + "\nx", code: 1, want: "not a fine-grained"},
+	{name: "secondary rate limit is not a missing permission", arg: "v0.8.0", token: validToken, probe: "403secondary", code: 1,
+		want: "rate-limited", calls: 3},
+	{name: "422 for another reason", arg: "v0.8.0", token: validToken, probe: "422other", code: 1,
+		want: "cannot tell whether", calls: 3},
+	{name: "probe opened a pull request", arg: "v0.8.0", token: validToken, probe: "201", code: 1,
+		want: "opened pull request #77 from main into main", calls: 4, closes: true},
+	{name: "probe opened a pull request without a number", arg: "v0.8.0", token: validToken, probe: "201nonum", code: 1,
+		want: "whose number is unknown; close it by hand", calls: 3},
+	{name: "closing the opened pull request fails", arg: "v0.8.0", token: validToken, probe: "201closefail", code: 1,
+		want: "closing it failed; close it by hand", calls: 4, closes: true},
+	{name: "fine-grained PAT refused before any call", arg: "v0.8.0", token: "github_pat_11AATOKEN0123456789", code: 1, want: "not a GitHub App installation token"}, //nolint:gosec // G101: a fake token the script must refuse
+	{name: "classic token refused before any call", arg: "v0.8.0", token: "ghp_classicTOKEN0123456789", code: 1, want: "not a GitHub App installation token"},
+	{name: "token with a newline refused", arg: "v0.8.0", token: validToken + "\nx", code: 1, want: "not a GitHub App installation token"},
 	{name: "empty stdin", arg: "--stdin", code: 1, want: "no token on stdin"},
-	{name: "missing secret fails the release", arg: "v0.8.0", code: 1, want: "is not set in the release environment"},
+	{name: "missing secret fails the release", arg: "v0.8.0", code: 1, want: "the App token step minted none"},
 	{name: "prerelease is not checked", arg: "v0.8.0-rc1", token: staleToken, want: "is a prerelease"},
 }
 
-// Protection (#413): the preflight that gates the release fails on a missing
-// token, a token GitHub rejects, a token that is not fine-grained or expires
-// within a day, a token whose account cannot write the repository and a
-// token without Contents write (v0.8 pentest PT8-1) or Pull requests write,
+// Protection (#413, #429): the preflight that gates the release fails on a
+// missing token, a token that is not a GitHub App installation token (a PAT
+// included), a token GitHub rejects and a token without Contents write
+// (v0.8 pentest PT8-1) or Pull requests write,
 // and says when a rate limit, not the token, stopped it. Its only writes are
 // the probes, a branch at the all-zero object and a pull request from main
 // into main, which GitHub refuses; if GitHub ever creates either, the script
@@ -165,7 +146,7 @@ var preflightCases = []preflightCase{
 func TestPackageTokenPreflight(t *testing.T) {
 	for _, tt := range preflightCases {
 		t.Run(tt.name, func(t *testing.T) {
-			env := map[string]string{"FAKE_VALID": validToken, "FAKE_EXPIRY": tt.expiry, "FAKE_REPO": tt.repo, "FAKE_PUSH": tt.push, "FAKE_PROBE": tt.probe, "FAKE_REFS": tt.refs}
+			env := map[string]string{"FAKE_VALID": validToken, "FAKE_REPO": tt.repo, "FAKE_PROBE": tt.probe, "FAKE_REFS": tt.refs}
 			if tt.token != "" {
 				env["PACKAGE_REPOS_TOKEN"] = tt.token
 			}
@@ -176,8 +157,8 @@ func TestPackageTokenPreflight(t *testing.T) {
 			if got := strings.Count(r.calls, "\n"); got != tt.calls {
 				t.Errorf("%d gh calls, want %d:\n%s", got, tt.calls, r.calls)
 			}
-			if tt.want == "rate-limited" && strings.Contains(r.out, "rotate it") {
-				t.Errorf("a rate limit asked for a rotation: %q", r.out)
+			if tt.want == "rate-limited" && strings.Contains(r.out, "App's installation and key") {
+				t.Errorf("a rate limit blamed the App: %q", r.out)
 			}
 			checkPreflightWrites(t, r, tt)
 			for _, secret := range []string{validToken, staleToken, "TOKEN0123"} {
@@ -194,8 +175,8 @@ func TestPackageTokenPreflight(t *testing.T) {
 // first created and the close of a pull request the second opened.
 func checkPreflightWrites(t *testing.T, r run, tt preflightCase) {
 	t.Helper()
-	refsProbed := tt.calls >= 3
-	pullProbed := tt.calls >= 4 && tt.refs == ""
+	refsProbed := tt.calls >= 2
+	pullProbed := tt.calls >= 3 && tt.refs == ""
 	if refsProbed != strings.Contains(r.calls, refsCall) || pullProbed != strings.Contains(r.calls, probeCall) {
 		t.Errorf("branch probe %v and pull request probe %v, got calls:\n%s", refsProbed, pullProbed, r.calls)
 	}
@@ -251,7 +232,7 @@ func checkDeletePath(t *testing.T, calls string) {
 func TestPackageTokenPreflightCleansUp(t *testing.T) {
 	for _, probe := range []string{"422", "403"} {
 		tmp := t.TempDir()
-		env := map[string]string{"FAKE_VALID": validToken, "FAKE_EXPIRY": later, "FAKE_PROBE": probe, "TMPDIR": tmp, "PACKAGE_REPOS_TOKEN": validToken}
+		env := map[string]string{"FAKE_VALID": validToken, "FAKE_PROBE": probe, "TMPDIR": tmp, "PACKAGE_REPOS_TOKEN": validToken}
 		runBash(t, preflightScript, fakePreflightGH, "", env, "v0.8.0")
 		left, err := os.ReadDir(tmp)
 		if err != nil {

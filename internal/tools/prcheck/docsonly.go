@@ -15,6 +15,7 @@ var policyNames = map[string]bool{
 	"claude.md":                true,
 	"contributing.md":          true,
 	"pull_request_template.md": true,
+	"review-template.md":       true, // ADR 0041
 }
 
 // policyDir holds GitHub's multiple PR templates.

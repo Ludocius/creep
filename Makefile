@@ -156,8 +156,8 @@ repo-settings:
 repo-settings-check:
 	@bash .github/scripts/settings-drift.sh "$(REPO)"
 
-# Checks a rotated PACKAGE_REPOS_TOKEN before it goes into the release
-# environment (#413). Paste it at the prompt (not echoed) or pipe it on stdin;
+# Checks a hand-minted installation token of the package GitHub App (#413,
+# #429). Paste it at the prompt (not echoed) or pipe it on stdin;
 # it never reaches argv, the output or a file. Its two writes, a branch at the
 # all-zero object and a pull request from main into main, are refused by
 # GitHub (422), which proves Contents and Pull requests write; if GitHub ever
