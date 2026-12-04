@@ -162,7 +162,7 @@ Evidence from 2026-12-03, re-measured for #414 and again in the v0.8 review at `
 | `recipe` | 1033 / 1349 (1033 / 1349) | 1 | 0 | none | **Keep.** Formats only, no file I/O. |
 | `recipestore` | 410 / 173 (410 / 173) | 1 | 0 | none | **Keep.** |
 | `bench` | 761 / 503 (761 / 503) | 0 | 0 | none | **Keep.** It owns the rate formulas; `tools/benchgate` reads them through `TierResult.Totals` (A6). |
-| `tools/doclint` | 762 / 468 (new in v0.8; 597 / 356 before #434) | 1 | 0 | GitHub's heading-slug rule | **Keep.** Doc-consistency checks (#437) live here, not in `tools/budget`, which is over its cap; each new doc rule is one more entry in `checks`. |
+| `tools/doclint` | 856 / 542 (new in v0.8) | 1 | 0 | GitHub's heading-slug rule | **Keep.** Doc-consistency checks (#437) live here, not in `tools/budget`, which is over its cap; each new doc rule is one more entry in `checks`. |
 | `tools/codeowners` | 132 / 105 (new in v0.8) | 0 | 0 | GitHub's CODEOWNERS pattern rules (literal paths only) | **Keep.** One parser and matcher for the Security-sensitive section, shared by `tools/doclint` and `tools/prcheck` (#434, #445). |
 | `tools/linkcheck` | 581 / 277 (581 / 277) | 1 | 0 | the Go linker's `-dumpdep` output | **Keep.** It replaces the budget's import-graph checks for the SDK only, so it must grow with what the SDK could link (release review L1). |
 | presets (#7) | — | — | 1 (#419 scheduled live doctor run; #272, #412 and #418 closed, `codex` stays unverified) | CLI flags change often | **Defer to the community.** The core keeps only the two contracts. |
