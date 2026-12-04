@@ -22,7 +22,8 @@
 # trailer on each commit and, since the cask and the manifest are
 # security-sensitive paths, for the security-sensitive label (#441, #445).
 # So the commit is signed off by the App's bot account, and the script
-# labels the pull request it opens, or the one an earlier run opened (#452).
+# labels the pull request it opens, or the one an earlier run opened from a
+# branch that holds exactly this run's commit (#452).
 # Adding a label to a pull request needs only the Pull requests write the
 # token already holds.
 #
@@ -263,27 +264,52 @@ label_pull_request() { # number
   echo "pull request #$1 carries the security-sensitive label"
 }
 
-# resume_pull_request handles a branch an earlier run left: the open pull
-# request from it into main gets the label, so a re-run after a failed label
-# finishes the job; without one the maintainer deletes the branch and
-# re-runs this job.
-resume_pull_request() { # branch
-  local number
-  number="$(gh api "repos/$repo/pulls?head=${repo%%/*}:$1&base=main&state=open" --jq '.[0].number // empty')" ||
-    fail "cannot list the pull requests from $1"
+# branch_holds fails unless branch is exactly what this run would write: one
+# commit ahead of main, changing only the given paths, each with the dist/
+# bytes, under this run's message and sign-off (#452 review A4).
+branch_holds() { # branch signoff path=file...
+  local branch="$1" signoff="$2" paths="" pair remote
+  shift 2
+  for pair in "$@"; do paths+=" ${pair%%=*}"; done
+  test "$(gh api "repos/$repo/compare/main...$branch" --jq '"\(.ahead_by)\([.files[].filename] | sort | map(" " + .) | join(""))"')" = "1$paths" ||
+    fail "$branch holds other commits or files than this run would write; delete it and re-run this job"
+  test "$(gh api "repos/$repo/commits/$branch" --jq .commit.message)" = "chore(packages): creep $tag"$'\n\n'"$signoff" ||
+    fail "the head of $branch is not this run's commit message and sign-off; delete it and re-run this job"
+  for pair in "$@"; do
+    remote="$(mktemp)"
+    gh api -H 'Accept: application/vnd.github.raw' "repos/$repo/contents/${pair%%=*}?ref=$branch" >"$remote" ||
+      fail "cannot read ${pair%%=*} on $branch"
+    cmp -s "$remote" "${pair#*=}" || fail "${pair%%=*} on $branch is not this release's file; delete the branch and re-run this job"
+  done
+}
+
+# resume_pull_request handles a branch an earlier run left: only when GitHub
+# refused the branch because it exists, and it holds exactly what this run
+# would write, the open pull request from it into main gets the label, so a
+# re-run after a failed label finishes the job. Anything else fails, and the
+# maintainer deletes the branch and re-runs this job.
+resume_pull_request() { # branch signoff errors path=file...
+  local branch="$1" signoff="$2" number
+  grep -q '(HTTP 422)' "$3" && grep -q 'Reference already exists' "$3" ||
+    fail "cannot create $branch: $(head -c 200 "$3" | tr -cd '[:print:] ')"
+  shift 3
+  branch_holds "$branch" "$signoff" "$@"
+  number="$(gh api "repos/$repo/pulls?head=${repo%%/*}:$branch&base=main&state=open" --jq '.[0].number // empty')" ||
+    fail "cannot list the pull requests from $branch"
   test -n "$number" ||
-    fail "cannot create $1; if an earlier run left it without an open pull request, delete the branch and re-run this job"
-  echo "::notice::an earlier run opened pull request #$number from $1"
+    fail "cannot create $branch; if an earlier run left it without an open pull request, delete the branch and re-run this job"
+  echo "::notice::an earlier run opened pull request #$number from $branch"
   label_pull_request "$number"
 }
 
 open_pull_request() { # path=file...
-  local branch="packages/creep-$tag" head request signoff number
+  local branch="packages/creep-$tag" head request signoff number errors
   signoff="$(bot_signoff)"
   head="$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)" || fail "cannot read main of $repo"
   [[ "$head" =~ ^[0-9a-f]{40}$ ]] || fail "main of $repo is not a commit: $head"
-  if ! gh api -X POST "repos/$repo/git/refs" -f "ref=refs/heads/$branch" -f "sha=$head" --silent; then
-    resume_pull_request "$branch"
+  errors="$(mktemp)"
+  if ! gh api -X POST "repos/$repo/git/refs" -f "ref=refs/heads/$branch" -f "sha=$head" --silent 2>"$errors"; then
+    resume_pull_request "$branch" "$signoff" "$errors" "$@"
     return
   fi
   request="$(mktemp)"

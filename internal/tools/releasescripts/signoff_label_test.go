@@ -25,12 +25,22 @@ type signoffLabelCase struct {
 var signoffLabelCases = []signoffLabelCase{
 	{name: "new pull request is signed off and labeled", code: 0, commit: true, labeled: "7", anyWrite: true,
 		want: "pull request #7 carries the security-sensitive label"},
-	{name: "re-run finds the open pull request and labels it", env: map[string]string{"FAKE_BRANCH_TAKEN": "1", "FAKE_OPEN_PR": "9"},
+	{name: "re-run finds the open pull request and labels it", env: map[string]string{"FAKE_BRANCH_TAKEN": "1", "FAKE_BRANCH_DIST": "dist", "FAKE_OPEN_PR": "9"},
 		labeled: "9", anyWrite: true, want: "an earlier run opened pull request #9"},
-	{name: "re-run without an open pull request", env: map[string]string{"FAKE_BRANCH_TAKEN": "1"}, code: 1, anyWrite: true,
+	{name: "re-run without an open pull request", env: map[string]string{"FAKE_BRANCH_TAKEN": "1", "FAKE_BRANCH_DIST": "dist"}, code: 1, anyWrite: true,
 		want: "without an open pull request, delete the branch"},
-	{name: "found pull request number is not a number", env: map[string]string{"FAKE_BRANCH_TAKEN": "1", "FAKE_OPEN_PR": "9 x"}, code: 1,
+	{name: "found pull request number is not a number", env: map[string]string{"FAKE_BRANCH_TAKEN": "1", "FAKE_BRANCH_DIST": "dist", "FAKE_OPEN_PR": "9 x"}, code: 1,
 		anyWrite: true, want: "is not a number"},
+	{name: "branch refused for another reason", env: map[string]string{"FAKE_BRANCH_TAKEN": "403", "FAKE_OPEN_PR": "9"}, code: 1,
+		anyWrite: true, want: "cannot create packages/creep-v0.5.0: gh: Resource not accessible"},
+	{name: "left branch with another commit", env: resumeEnv("FAKE_BRANCH_DIFF", "2 Casks/creep.rb bucket/creep.json"), code: 1,
+		anyWrite: true, want: "holds other commits or files"},
+	{name: "left branch with another file", env: resumeEnv("FAKE_BRANCH_DIFF", "1 Casks/creep.rb Formula/x.rb bucket/creep.json"), code: 1,
+		anyWrite: true, want: "holds other commits or files"},
+	{name: "left branch without the sign-off", env: resumeEnv("FAKE_BRANCH_MSG", "chore(packages): creep v0.5.0"), code: 1,
+		anyWrite: true, want: "is not this run's commit message and sign-off"},
+	{name: "left branch with another release's file", env: resumeEnv("FAKE_BRANCH_DIST", "other"), code: 1,
+		anyWrite: true, want: "Casks/creep.rb on packages/creep-v0.5.0 is not this release's file"},
 	{name: "label refused", env: map[string]string{"FAKE_LABEL_FAILS": "1"}, code: 1, commit: true, labeled: "7", anyWrite: true,
 		want: "cannot add the security-sensitive label to pull request #7"},
 	{name: "no slug opens nothing", env: map[string]string{"PACKAGE_APP_SLUG": ""}, code: 1, want: "is not a GitHub App slug"},
@@ -41,10 +51,35 @@ var signoffLabelCases = []signoffLabelCase{
 	{name: "bot id is not a number", env: map[string]string{"FAKE_BOT_ID": `1"}`}, code: 1, want: "has no numeric id"},
 }
 
+// resumeEnv is a re-run whose branch an earlier run left with an open pull
+// request, with key changed to value.
+func resumeEnv(key, value string) map[string]string {
+	env := map[string]string{"FAKE_BRANCH_TAKEN": "1", "FAKE_BRANCH_DIST": "dist", "FAKE_OPEN_PR": "9"}
+	env[key] = value
+	return env
+}
+
+// branchDist resolves FAKE_BRANCH_DIST: "dist" is this run's files, "other"
+// those of another release.
+func branchDist(t *testing.T, dist, value string) string {
+	t.Helper()
+	switch value {
+	case "dist":
+		return dist
+	case "other":
+		other := t.TempDir()
+		writeDist(t, other, "v0.4.0")
+		return other
+	}
+	return value
+}
+
 // Protection (#452): the App's commit carries a Signed-off-by trailer for
 // its bot account in the last paragraph of the message, where the required
 // docs-only check reads it, and the pull request it opens, or the open one
-// a re-run finds, gets the security-sensitive label. A slug or id that
+// a re-run finds, gets the security-sensitive label. A re-run resumes only
+// when GitHub refused the branch with 422 "Reference already exists" and the
+// branch holds exactly this run's one commit (#452 review A4). A slug or id that
 // could inject JSON or a second trailer stops the run before any write.
 func TestPackageReposSignsOffAndLabels(t *testing.T) {
 	for _, tt := range signoffLabelCases {
@@ -54,6 +89,9 @@ func TestPackageReposSignsOffAndLabels(t *testing.T) {
 			env := map[string]string{"PACKAGE_REPOS_TOKEN": "t", "PACKAGE_APP_SLUG": botSlug}
 			for k, v := range tt.env {
 				env[k] = v
+			}
+			if v, ok := env["FAKE_BRANCH_DIST"]; ok {
+				env["FAKE_BRANCH_DIST"] = branchDist(t, dist, v)
 			}
 			r := runScript(t, env, "v0.5.0", dist)
 			if r.code != tt.code || !strings.Contains(r.out, tt.want) {

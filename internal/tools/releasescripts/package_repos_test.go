@@ -26,10 +26,13 @@ const fakeHead = "0123456789abcdef0123456789abcdef01234567"
 
 // fakeGH logs every call and answers like the GitHub API. Contents: main
 // holds Casks/creep.rb when FAKE_TAP names a file and bucket/creep.json when
-// FAKE_BUCKET does; any other path is a 404 that, like the real gh (v0.5.0
+// FAKE_BUCKET does; on the branch packages/creep-v0.5.0 it holds the files
+// under FAKE_BRANCH_DIST, is FAKE_BRANCH_DIFF ahead of main and its head
+// message is FAKE_BRANCH_MSG (default this run's); any other path is a 404 that, like the real gh (v0.5.0
 // release run), prints the error body on stdout and exits 1; "error" in
 // either variable fails the read with HTTP 502 instead. Creating the branch
-// fails when FAKE_BRANCH_TAKEN is set. The GraphQL request body is appended
+// fails with 422 "Reference already exists" when FAKE_BRANCH_TAKEN is set,
+// with 403 when it is "403". The GraphQL request body is appended
 // to $GH_LOG.commit. The bot account's id is FAKE_BOT_ID (default 41898282),
 // a new pull request is #7, the open one an earlier run left is
 // FAKE_OPEN_PR, and labeling fails when FAKE_LABEL_FAILS is set.
@@ -43,8 +46,19 @@ case "$*" in
 *"git/ref/heads/main"*) echo ` + fakeHead + `; exit 0 ;;
 *"api users/creep-packages%5Bbot%5D --jq .id") echo "${FAKE_BOT_ID:-41898282}"; exit 0 ;;
 *"-X POST repos/Ludocius/creep/git/refs "*)
-  if [ -n "${FAKE_BRANCH_TAKEN:-}" ]; then echo '{"message":"Reference already exists"}'; exit 1; fi
-  exit 0 ;;
+  case "${FAKE_BRANCH_TAKEN:-}" in
+  "") exit 0 ;;
+  403) echo "gh: Resource not accessible by integration (HTTP 403)" >&2; exit 1 ;;
+  *) echo "gh: Reference already exists (HTTP 422)" >&2; exit 1 ;;
+  esac ;;
+*"api repos/Ludocius/creep/compare/main...packages/creep-v0.5.0 "*)
+  echo "${FAKE_BRANCH_DIFF:-1 Casks/creep.rb bucket/creep.json}"; exit 0 ;;
+*"api repos/Ludocius/creep/commits/packages/creep-v0.5.0 --jq .commit.message")
+  printf '%s\n' "${FAKE_BRANCH_MSG:-chore(packages): creep v0.5.0
+
+Signed-off-by: creep-packages[bot] <41898282+creep-packages[bot]@users.noreply.github.com>}"; exit 0 ;;
+*"repos/Ludocius/creep/contents/Casks/creep.rb?ref=packages/creep-v0.5.0"*) cat "$FAKE_BRANCH_DIST/homebrew/Casks/creep.rb"; exit ;;
+*"repos/Ludocius/creep/contents/bucket/creep.json?ref=packages/creep-v0.5.0"*) cat "$FAKE_BRANCH_DIST/scoop/creep.json"; exit ;;
 *"-X POST repos/Ludocius/creep/pulls "*) echo 7; exit 0 ;;
 *"api repos/Ludocius/creep/pulls?head=Ludocius:packages/creep-v0.5.0&base=main&state=open "*) echo "${FAKE_OPEN_PR:-}"; exit 0 ;;
 *"-X POST repos/Ludocius/creep/issues/"*"/labels "*)

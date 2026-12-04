@@ -33,8 +33,9 @@
 //
 // A pull request that changes a path in the Security-sensitive section of
 // .github/CODEOWNERS, read from the base and from the head, must carry the
-// security-sensitive label, which only maintainers apply (#445); the job
-// runs again when a label changes.
+// security-sensitive label, which only maintainers apply, or the release
+// App on its own package pull request (#445, #452); the job runs again when
+// a label changes.
 //
 // With -ci-scope it only classifies the changed files for CI (ADR 0018
 // amendment, 2026-11-23): it prints docs_only=true when every path fits the

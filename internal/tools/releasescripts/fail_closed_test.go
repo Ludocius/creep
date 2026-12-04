@@ -106,6 +106,7 @@ func scriptEnv(t *testing.T, dist string, tt failClosedCase) map[string]string {
 	}
 	if tt.taken {
 		env["FAKE_BRANCH_TAKEN"] = "1"
+		env["FAKE_BRANCH_DIST"] = dist
 	}
 	return env
 }
