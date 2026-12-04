@@ -1,0 +1,136 @@
+name: Presets live
+
+# A weekly live `creep doctor` for each model CLI preset (#419): a CLI
+# release that changes flags or output shows here instead of in a user's
+# scan. Each job installs the CLI at the version its preset header says was
+# checked ("Checked with <cli> <x.y.z>"), with `npm ci --ignore-scripts`
+# from its lockfile in .github/presets-live/, then runs creep doctor through the
+# preset with a policy written under the runner's temp directory, outside
+# the checkout (.github/scripts/presets-live.sh). claude-code and gemini
+# (with GEMINI_CLI_HOME) must exit 0; codex must pass the tool canary, and
+# its tools-on control from CONTRIBUTING.md must fail on the canary.
+#
+# Keys: environment secrets of presets-live, each given only to the doctor
+# steps' env, never on argv; creep passes it to the CLI through model.env.
+# A missing key skips that check with a notice, so the workflow stays green
+# with only some keys set. Only a schedule or a dispatch on this
+# repository's main branch runs it, never a pull request or a fork, with a
+# read-only token and no write anywhere; tools/presetslive pins this.
+on:
+  schedule:
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: presets-live
+  cancel-in-progress: false
+
+jobs:
+  claude-code:
+    if: github.repository == 'Ludocius/creep' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: presets-live
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Build creep
+        run: go build -trimpath -o "$RUNNER_TEMP/creep" ./cmd/creep
+      # No install script runs, so Claude Code's postinstall, which only
+      # copies this native binary over its bin stub, is replaced by the link.
+      - name: Install Claude Code
+        run: bash .github/scripts/presets-live.sh install claude-code 2.1.327 claude @anthropic-ai/claude-code-linux-x64/claude
+      - name: creep doctor
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CREEP_BIN: ${{ runner.temp }}/creep
+          MODEL_CONFIG: "{preset: claude-code, env: [ANTHROPIC_API_KEY]}"
+        run: bash .github/scripts/presets-live.sh doctor pass ANTHROPIC_API_KEY
+
+  gemini:
+    if: github.repository == 'Ludocius/creep' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: presets-live
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Build creep
+        run: go build -trimpath -o "$RUNNER_TEMP/creep" ./cmd/creep
+      - name: Install Gemini CLI
+        run: bash .github/scripts/presets-live.sh install gemini 0.70.0 gemini .bin/gemini
+      # The verified setup (#338): an isolated home whose only setting picks
+      # the API key, so no user tool, MCP server or OAuth login loads.
+      - name: Isolated Gemini home
+        run: |
+          home="$RUNNER_TEMP/gemini-home"
+          mkdir -p "$home/.gemini"
+          printf '%s\n' '{"security":{"auth":{"selectedType":"gemini-api-key"}}}' >"$home/.gemini/settings.json"
+          echo "GEMINI_CLI_HOME=$home" >>"$GITHUB_ENV"
+      - name: creep doctor
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: gemini-3.5-flash-lite
+          CREEP_BIN: ${{ runner.temp }}/creep
+          MODEL_CONFIG: "{preset: gemini, env: [GEMINI_API_KEY, GEMINI_CLI_HOME, GEMINI_MODEL]}"
+        run: bash .github/scripts/presets-live.sh doctor pass GEMINI_API_KEY
+
+  codex:
+    if: github.repository == 'Ludocius/creep' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: presets-live
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Build creep
+        run: go build -trimpath -o "$RUNNER_TEMP/creep" ./cmd/creep
+      - name: Install Codex CLI
+        run: bash .github/scripts/presets-live.sh install codex 0.172.0 codex .bin/codex
+      - name: creep doctor
+        env:
+          CODEX_API_KEY: ${{ secrets.CODEX_API_KEY }}
+          CREEP_BIN: ${{ runner.temp }}/creep
+          MODEL_CONFIG: "{preset: codex, env: [CODEX_API_KEY]}"
+        run: bash .github/scripts/presets-live.sh doctor pass CODEX_API_KEY
+      # The control of CONTRIBUTING.md on Linux (#412 A4): the same CLI with
+      # its tools on must fail the tool canary, which proves the canary
+      # reaches it.
+      - name: creep doctor, tools-on control
+        env:
+          CODEX_API_KEY: ${{ secrets.CODEX_API_KEY }}
+          CREEP_BIN: ${{ runner.temp }}/creep
+          MODEL_CONFIG: "{contract: command, run: 'codex exec --sandbox workspace-write --skip-git-repo-check -', env: [CODEX_API_KEY]}"
+        run: bash .github/scripts/presets-live.sh doctor tools-on CODEX_API_KEY

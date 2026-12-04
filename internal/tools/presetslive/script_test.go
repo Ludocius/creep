@@ -1,0 +1,247 @@
+package presetslive
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+const (
+	scriptPath = "../../../.github/scripts/presets-live.sh"
+	fakeKey    = "sk-fake-presets-live-key-0123456789" //nolint:gosec // G101: a fake key the tests look for in the output
+	endpoint   = "command://claude-0123456789abcdef"
+)
+
+// fakeCreep logs its argv, working directory and policy, then answers like
+// creep doctor in CI: without consent to endpoint it exits 2 and names the
+// endpoint. FAKE_FIRST changes the run without consent: none (no
+// endpoint), two (two endpoints), zero (exit 0). FAKE_RESULT is the run
+// with consent: pass, probe (canary passed, probe failed), tools (the
+// canary saw tools), login (exit 3 for another reason), leak (prints the
+// key).
+const fakeCreep = `#!/usr/bin/env bash
+{ echo "argv=$*"; echo "pwd=$PWD"; echo "policy=$CREEP_POLICY"; ls -A; cat "$CREEP_POLICY"; } >>"$FAKE_LOG"
+ep="` + endpoint + `"
+if ! grep -qF "consent: [\"$ep\"]" "$CREEP_POLICY"; then
+  case "${FAKE_FIRST:-}" in
+  none) echo "creep doctor: no model configured" >&2; exit 2 ;;
+  two) echo "creep doctor: $ep and command://other-0123456789abcdef: no consent" >&2; exit 2 ;;
+  zero) echo "model command: tool canary passed"; exit 0 ;;
+  esac
+  echo "creep doctor: tool canary: $ep: no consent to send code to this endpoint; in CI consent comes only from the policy file (CREEP_POLICY, key consent)" >&2
+  exit 2
+fi
+case "${FAKE_RESULT:-pass}" in
+pass) echo 'model command "claude": tool canary passed (no file was created and no command ran)' ;;
+probe) echo 'model command "claude": tool canary passed (no file was created and no command ran)'; echo "creep doctor: model probe: no answer" >&2; exit 3 ;;
+tools) echo 'creep doctor: tool canary: model command "codex" has tools enabled: the tool canary saw it create a file' >&2; exit 3 ;;
+login) echo 'creep doctor: tool canary: model command "codex" exited 1: not logged in' >&2; exit 3 ;;
+leak) echo "tool canary passed, key $TEST_KEY" ;;
+esac
+`
+
+// fakeNPM logs its argv and the files in its working directory, then
+// installs node_modules/.bin/claude printing FAKE_VERSION, or fails when
+// FAKE_NPM is "fail".
+const fakeNPM = `#!/usr/bin/env bash
+echo "npm $* in $(ls | tr '\n' ' ')" >>"$FAKE_LOG"
+[ "${FAKE_NPM:-}" != fail ] || { echo "npm error EINTEGRITY" >&2; exit 1; }
+mkdir -p node_modules/.bin
+printf '#!/usr/bin/env bash\necho "%s (fake)"\n' "$FAKE_VERSION" >node_modules/.bin/claude
+chmod +x node_modules/.bin/claude
+`
+
+type scriptRun struct {
+	code          int
+	out, log, env string // output, the fakes' log, the file GITHUB_PATH names
+}
+
+func runPresetsScript(t *testing.T, env map[string]string, args ...string) scriptRun {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the presets-live workflow runs on Linux runners; CI tests its script on Linux")
+	}
+	bash, err := exec.LookPath("bash")
+	if err != nil && os.Getenv("CI") != "" {
+		t.Fatal("bash not installed: CI must run the presets-live script tests")
+	}
+	if err != nil {
+		t.Skip("bash not installed")
+	}
+	bin, logDir, temp := t.TempDir(), t.TempDir(), t.TempDir()
+	writeExec(t, filepath.Join(bin, "creep"), fakeCreep)
+	writeExec(t, filepath.Join(bin, "npm"), fakeNPM)
+	path, err := filepath.Abs(scriptPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	log, ghPath := filepath.Join(logDir, "calls"), filepath.Join(logDir, "github-path")
+	cmd := exec.Command(bash, append([]string{path}, args...)...) //nolint:gosec // G204: the script under test, by fixed name
+	cmd.Env = []string{
+		"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH"), "HOME=" + logDir,
+		"FAKE_LOG=" + log, "RUNNER_TEMP=" + temp, "GITHUB_PATH=" + ghPath,
+		"CREEP_BIN=" + filepath.Join(bin, "creep"), "MODEL_CONFIG={preset: claude-code, env: [TEST_KEY]}",
+	}
+	for k, v := range env {
+		cmd.Env = append(cmd.Env, k+"="+v)
+	}
+	out, err := cmd.CombinedOutput()
+	r := scriptRun{out: string(out)}
+	var exit *exec.ExitError
+	switch {
+	case errors.As(err, &exit):
+		r.code = exit.ExitCode()
+	case err != nil:
+		t.Fatal(err)
+	}
+	r.log, r.env = readIfAny(log), readIfAny(ghPath)
+	return r
+}
+
+func writeExec(t *testing.T, path, text string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(text), 0o700); err != nil { //nolint:gosec // G306: the fake must be executable
+		t.Fatal(err)
+	}
+}
+
+func readIfAny(path string) string {
+	data, err := os.ReadFile(path) //nolint:gosec // G304: the fakes' own files
+	if err != nil {
+		return ""
+	}
+	return string(data)
+}
+
+// Protection (#419): the doctor step skips without a key, consents only to
+// the one endpoint creep names, passes the key only through the
+// environment, never prints it, and fails unless the run ends as expected:
+// a passing canary for pass, the canary seeing tools for tools-on.
+func TestPresetsLiveDoctor(t *testing.T) {
+	withKey := map[string]string{"TEST_KEY": fakeKey}
+	tests := []struct {
+		name   string
+		env    map[string]string
+		args   []string
+		code   int
+		want   string // in the output
+		doctor int    // creep runs
+	}{
+		{"no key skips with a notice", nil, []string{"doctor", "pass", "TEST_KEY"}, 0, "::notice title=presets-live::TEST_KEY is not set", 0},
+		{"empty key skips", map[string]string{"TEST_KEY": ""}, []string{"doctor", "pass", "TEST_KEY"}, 0, "::notice", 0},
+		{"pass", withKey, []string{"doctor", "pass", "TEST_KEY"}, 0, "creep doctor exited 0 (pass)", 2},
+		{"pass but a probe fails", merge(withKey, "FAKE_RESULT", "probe"), []string{"doctor", "pass", "TEST_KEY"}, 1, "exited 3, want 0", 2},
+		{"pass but tools on", merge(withKey, "FAKE_RESULT", "tools"), []string{"doctor", "pass", "TEST_KEY"}, 1, "exited 3, want 0", 2},
+		{"tools-on control fails on the canary", merge(withKey, "FAKE_RESULT", "tools"), []string{"doctor", "tools-on", "TEST_KEY"}, 0, "creep doctor exited 3 (tools-on)", 2},
+		{"tools-on control fails on the login", merge(withKey, "FAKE_RESULT", "login"), []string{"doctor", "tools-on", "TEST_KEY"}, 1, "not on the tool canary", 2},
+		{"tools-on control passes", withKey, []string{"doctor", "tools-on", "TEST_KEY"}, 1, "exited 0, want 3", 2},
+		{"no endpoint named", merge(withKey, "FAKE_FIRST", "none"), []string{"doctor", "pass", "TEST_KEY"}, 1, "no single command endpoint", 1},
+		{"two endpoints named", merge(withKey, "FAKE_FIRST", "two"), []string{"doctor", "pass", "TEST_KEY"}, 1, "no single command endpoint", 1},
+		{"passes without consent", merge(withKey, "FAKE_FIRST", "zero"), []string{"doctor", "pass", "TEST_KEY"}, 1, "without consent exited 0, want 2", 1},
+		{"key in the output", merge(withKey, "FAKE_RESULT", "leak"), []string{"doctor", "pass", "TEST_KEY"}, 1, "holds the TEST_KEY value; not printed", 2},
+		{"unknown expectation", withKey, []string{"doctor", "maybe", "TEST_KEY"}, 1, "want pass or tools-on", 0},
+		{"key variable not a name", withKey, []string{"doctor", "pass", "TEST_KEY;id"}, 1, "not an environment name", 0},
+		{"missing argument", withKey, []string{"doctor", "pass"}, 1, "usage", 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := runPresetsScript(t, tt.env, tt.args...)
+			if r.code != tt.code || !strings.Contains(r.out, tt.want) {
+				t.Fatalf("exit %d, want %d; output %q, want %q", r.code, tt.code, r.out, tt.want)
+			}
+			if n := strings.Count(r.log, "argv="); n != tt.doctor {
+				t.Errorf("creep ran %d times, want %d", n, tt.doctor)
+			}
+			if strings.Contains(r.out, fakeKey) || strings.Contains(r.log, "argv=doctor "+fakeKey) {
+				t.Errorf("the key reached the output or argv: %q", r.out)
+			}
+			checkDoctorRuns(t, r.log)
+		})
+	}
+}
+
+// checkDoctorRuns checks each logged creep run: argv is only "doctor", the
+// working directory is empty, the policy sits outside it and declares the
+// key by name, and only the second run consents, to exactly the endpoint.
+func checkDoctorRuns(t *testing.T, log string) {
+	t.Helper()
+	for i, run := range strings.Split(log, "argv=")[1:] {
+		lines := strings.Split(run, "\n")
+		if lines[0] != "doctor" {
+			t.Errorf("run %d: argv %q, want doctor", i, lines[0])
+		}
+		pwd, policy := strings.TrimPrefix(lines[1], "pwd="), strings.TrimPrefix(lines[2], "policy=")
+		if !filepath.IsAbs(policy) || strings.HasPrefix(policy, pwd+"/") || lines[3] != "defaults:" {
+			t.Errorf("run %d: policy %q in or under %q, or the directory is not empty: %q", i, policy, pwd, lines[3])
+		}
+		if !strings.Contains(run, "  model: {preset: claude-code, env: [TEST_KEY]}\n") {
+			t.Errorf("run %d: policy without the model config: %q", i, run)
+		}
+		want := "consent: []\n"
+		if i == 1 {
+			want = "consent: [\"" + endpoint + "\"]\n"
+		}
+		if !strings.Contains(run, want) {
+			t.Errorf("run %d: policy %q, want %q", i, run, want)
+		}
+	}
+}
+
+// The install step takes the CLI only through npm ci with no install
+// script, from the preset's committed lockfile, and fails when npm cannot
+// install it, the program is missing or reports another version.
+func TestPresetsLiveInstall(t *testing.T) {
+	const npmCall = "npm ci --ignore-scripts --no-fund --no-audit --loglevel=error in bin package-lock.json package.json "
+	tests := []struct {
+		name string
+		env  map[string]string
+		args []string
+		code int
+		want string
+		npm  bool
+	}{
+		{"pinned version", map[string]string{"FAKE_VERSION": "2.1.327"}, []string{"install", "claude-code", "2.1.327", "claude", ".bin/claude"}, 0, "claude --version: 2.1.327 (fake)", true},
+		{"npm fails", map[string]string{"FAKE_NPM": "fail"}, []string{"install", "claude-code", "2.1.327", "claude", ".bin/claude"}, 1, "could not be installed", true},
+		{"other version installed", map[string]string{"FAKE_VERSION": "2.1.400"}, []string{"install", "claude-code", "2.1.327", "claude", ".bin/claude"}, 1, "want 2.1.327", true},
+		{"program missing", map[string]string{"FAKE_VERSION": "2.1.327"}, []string{"install", "claude-code", "2.1.327", "claude", ".bin/other"}, 1, "no program at", true},
+		{"no lockfile", nil, []string{"install", "nosuch", "2.1.327", "claude", ".bin/claude"}, 1, "no committed lockfile", false},
+		{"floating version", nil, []string{"install", "claude-code", "latest", "claude", ".bin/claude"}, 1, "not x.y.z", false},
+		{"range version", nil, []string{"install", "claude-code", "^2.1.0", "claude", ".bin/claude"}, 1, "not x.y.z", false},
+		{"preset path", nil, []string{"install", "../claude-code", "2.1.327", "claude", ".bin/claude"}, 1, "not a preset name", false},
+		{"program path", nil, []string{"install", "claude-code", "2.1.327", "../claude", ".bin/claude"}, 1, "not a bare name", false},
+		{"entry outside node_modules", nil, []string{"install", "claude-code", "2.1.327", "claude", "../../bin/sh"}, 1, "not a path under node_modules", false},
+		{"missing entry", nil, []string{"install", "claude-code", "2.1.327", "claude"}, 1, "usage", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := runPresetsScript(t, tt.env, tt.args...)
+			if r.code != tt.code || !strings.Contains(r.out, tt.want) {
+				t.Fatalf("exit %d, want %d; output %q, want %q", r.code, tt.code, r.out, tt.want)
+			}
+			if got := strings.Contains(r.log, "npm "); got != tt.npm {
+				t.Errorf("npm ran: %t, want %t", got, tt.npm)
+			}
+			if tt.npm && strings.TrimSpace(r.log) != strings.TrimSpace(npmCall) {
+				t.Errorf("npm call %q, want %q", r.log, npmCall)
+			}
+			if tt.code == 0 && !strings.HasSuffix(strings.TrimSpace(r.env), "/cli/bin") {
+				t.Errorf("GITHUB_PATH holds %q, want the install prefix's bin", r.env)
+			}
+			if tt.code != 0 && r.env != "" {
+				t.Errorf("a failed install put %q on PATH", r.env)
+			}
+		})
+	}
+}
+
+func merge(base map[string]string, k, v string) map[string]string {
+	out := map[string]string{k: v}
+	for bk, bv := range base {
+		out[bk] = bv
+	}
+	return out
+}

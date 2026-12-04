@@ -1,0 +1,8 @@
+{
+  "name": "creep-presets-live-codex",
+  "private": true,
+  "description": "The CLI the presets-live workflow installs with npm ci (#419); the version is the one the preset header names.",
+  "dependencies": {
+    "@openai/codex": "0.172.0"
+  }
+}
