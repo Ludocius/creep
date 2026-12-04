@@ -21,7 +21,7 @@ Closes #
 
 ## Security-sensitive changes
 
-<!-- Required if this PR touches internal/gateway (egress.log included), redact, models, reader, discover, repofile, planner, sandbox, verify, prompts/ or .github/workflows. Delete otherwise. -->
+<!-- Required if this PR touches a path between the Security-sensitive start and end lines of .github/CODEOWNERS, the one list; such a PR also needs the security-sensitive label. Delete otherwise. -->
 
 - [ ] Secrets and PII still never reach the gateway unredacted
 - [ ] The planner still receives only IDs, enums, booleans and bounded numbers

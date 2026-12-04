@@ -31,8 +31,10 @@ func TestRun(t *testing.T) {
 	good := map[string]string{
 		"README.md": "[a](AGENTS.md)\n", "AGENTS.md": "13 required CI jobs\n\n## Current state\n", "CONTRIBUTING.md": "",
 		"SECURITY.md": "", "GOVERNANCE.md": "", "docs/architecture.md": "## 9. Fitness functions\n\n## ADR index\n",
-		"docs/threat-model.md":       "## 4. Threats and mitigations\n",
+		"docs/threat-model.md":       "```trust-boundary-packages\ninternal/gateway\n```\n\n## 4. Threats and mitigations\n",
 		".github/rulesets/main.json": rulesetWith(13),
+		".github/CODEOWNERS":         "* @o\n# Security-sensitive: start\n/internal/gateway/ @o\n# Security-sensitive: end\n",
+		"internal/gateway/doc.go":    "package gateway\n",
 	}
 	tests := []struct {
 		name string
@@ -46,6 +48,8 @@ func TestRun(t *testing.T) {
 		{"missing root doc", func(f map[string]string) { delete(f, "GOVERNANCE.md") }, "doclint: read GOVERNANCE.md", 2},
 		{"oversized doc", func(f map[string]string) { f["docs/big.md"] = strings.Repeat("x", maxDocBytes+1) }, "over 1048576 bytes", 2},
 		{"missing ruleset", func(f map[string]string) { delete(f, ".github/rulesets/main.json") }, "main.json", 2},
+		{"unlisted trust-boundary package", func(f map[string]string) { f[".github/CODEOWNERS"] = "* @o\n" }, "needs one", 1},
+		{"missing CODEOWNERS", func(f map[string]string) { delete(f, ".github/CODEOWNERS") }, "doclint: read .github/CODEOWNERS", 2},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

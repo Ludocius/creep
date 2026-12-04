@@ -14,10 +14,10 @@ import (
 const maxInputBytes = 32 << 20
 
 // inputs name what the check reads: the event payload, the changed paths,
-// the pull request's commits, AGENTS.md as it was on the base, and the
-// checked-out tree.
+// the pull request's commits, AGENTS.md and CODEOWNERS as they were on the
+// base, and the checked-out tree.
 type inputs struct {
-	event, files, commits, baseAgents, root string
+	event, files, commits, baseAgents, baseCodeowners, root string
 }
 
 func main() {
@@ -26,6 +26,7 @@ func main() {
 	flag.StringVar(&in.files, "files", "", "changed paths, NUL-separated (git diff --name-only -z)")
 	flag.StringVar(&in.commits, "commits", "", "pull request commits (git log -z --format='%H %P%n%B' HEAD^1..HEAD^2)")
 	flag.StringVar(&in.baseAgents, "base-agents", "", "AGENTS.md on the base commit (git show HEAD^1:AGENTS.md)")
+	flag.StringVar(&in.baseCodeowners, "base-codeowners", "", "CODEOWNERS on the base commit (git show HEAD^1:.github/CODEOWNERS)")
 	flag.StringVar(&in.root, "root", ".", "checked-out pull request tree")
 	ciScope := flag.Bool("ci-scope", false, "print docs_only=true|false for $GITHUB_OUTPUT: whether CI may skip its heavy jobs (needs only -files)")
 	flag.Parse()
@@ -54,8 +55,8 @@ func run(in inputs, out io.Writer) int {
 }
 
 func check(in inputs) ([]string, error) {
-	if in.event == "" || in.files == "" || in.commits == "" || in.baseAgents == "" {
-		return nil, errors.New("-event, -files, -commits and -base-agents are required")
+	if in.event == "" || in.files == "" || in.commits == "" || in.baseAgents == "" || in.baseCodeowners == "" {
+		return nil, errors.New("-event, -files, -commits, -base-agents and -base-codeowners are required")
 	}
 	pr, err := readEvent(in.event)
 	if err != nil {
@@ -69,11 +70,25 @@ func check(in inputs) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	adr, err := policyProblems(in, files)
+	rest, err := fileProblems(in, pr, files)
 	if err != nil {
 		return nil, err
 	}
-	problems = append(problems, adr...)
+	return append(problems, rest...), nil
+}
+
+// fileProblems checks the changed paths: ADR on policy, the security label
+// and the docs-only claim.
+func fileProblems(in inputs, pr pullRequest, files []string) ([]string, error) {
+	problems, err := policyProblems(in, files)
+	if err != nil {
+		return nil, err
+	}
+	label, err := labelProblems(in, pr, files)
+	if err != nil {
+		return nil, err
+	}
+	problems = append(problems, label...)
 	if docsOnlyClaimed(pr.body) {
 		problems = append(problems, docsOnlyProblems(files)...)
 	}
@@ -109,6 +124,7 @@ func policyProblems(in inputs, files []string) ([]string, error) {
 type pullRequest struct {
 	title, body string
 	commits     int
+	labels      []string
 }
 
 // readEvent reads the pull request from a GitHub event payload. A payload
@@ -125,6 +141,9 @@ func readEvent(name string) (pullRequest, error) {
 			Title   string  `json:"title"`
 			Body    *string `json:"body"`
 			Commits int     `json:"commits"`
+			Labels  []struct {
+				Name string `json:"name"`
+			} `json:"labels"`
 		} `json:"pull_request"`
 	}
 	if err := json.Unmarshal(data, &ev); err != nil {
@@ -136,6 +155,9 @@ func readEvent(name string) (pullRequest, error) {
 	pr := pullRequest{title: ev.PullRequest.Title, commits: ev.PullRequest.Commits}
 	if ev.PullRequest.Body != nil {
 		pr.body = *ev.PullRequest.Body
+	}
+	for _, l := range ev.PullRequest.Labels {
+		pr.labels = append(pr.labels, l.Name)
 	}
 	return pr, nil
 }

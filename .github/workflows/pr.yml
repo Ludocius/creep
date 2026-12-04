@@ -3,14 +3,16 @@ name: PR
 # The docs-only check (#57) fails a PR whose body ticks the
 # Documentation-only box but changes more than documentation, and one that
 # changes the agent-loop policy without an ADR (#56), and one whose title is
-# not Conventional Commits or with a commit lacking Signed-off-by (#435). It
-# reads the title, body and commit count from the event payload on disk and
-# the changed files and commits from git: no API call. It runs again when the
-# title or body is edited, so ticking the box later is checked too. Never
+# not Conventional Commits or with a commit lacking Signed-off-by (#435), and
+# one that changes a Security-sensitive CODEOWNERS path without the
+# security-sensitive label (#445). It reads the title, body, labels and commit
+# count from the event payload on disk and the changed files and commits from
+# git: no API call. It runs again when the title or body is edited or a label
+# changes, so ticking the box or adding the label later is checked too. Never
 # pull_request_target: PR code must not run with a write token or secrets.
 on:
   pull_request:
-    types: [opened, edited, reopened, synchronize]
+    types: [opened, edited, reopened, synchronize, labeled, unlabeled]
 
 permissions: {}
 
@@ -43,10 +45,14 @@ jobs:
       # the base.
       - name: Base AGENTS.md
         run: git show HEAD^1:AGENTS.md > "$RUNNER_TEMP/base-agents.md"
+      # The label rule (#445) reads the Security-sensitive section from the
+      # base too, so a pull request cannot drop an entry to skip it.
+      - name: Base CODEOWNERS
+        run: git show HEAD^1:.github/CODEOWNERS > "$RUNNER_TEMP/base-codeowners"
       - name: Pull request commits
         run: git log -z --format='%H %P%n%B' HEAD^1..HEAD^2 > "$RUNNER_TEMP/commits"
-      - name: Docs-only scope, ADR on policy changes, title and sign-off
-        run: go run ./internal/tools/prcheck -event "$GITHUB_EVENT_PATH" -files "$RUNNER_TEMP/changed" -commits "$RUNNER_TEMP/commits" -base-agents "$RUNNER_TEMP/base-agents.md"
+      - name: Docs-only scope, ADR on policy changes, security label, title and sign-off
+        run: go run ./internal/tools/prcheck -event "$GITHUB_EVENT_PATH" -files "$RUNNER_TEMP/changed" -commits "$RUNNER_TEMP/commits" -base-agents "$RUNNER_TEMP/base-agents.md" -base-codeowners "$RUNNER_TEMP/base-codeowners"
       # A docs-only pull request skips ci.yml's budget job, so the doc lint
       # (#437) runs here, on every pull request (ADR 0018 amendment, 2026-12-04).
       - name: Doc lint
