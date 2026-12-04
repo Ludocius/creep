@@ -47,3 +47,7 @@ jobs:
         run: git log -z --format='%H %P%n%B' HEAD^1..HEAD^2 > "$RUNNER_TEMP/commits"
       - name: Docs-only scope, ADR on policy changes, title and sign-off
         run: go run ./internal/tools/prcheck -event "$GITHUB_EVENT_PATH" -files "$RUNNER_TEMP/changed" -commits "$RUNNER_TEMP/commits" -base-agents "$RUNNER_TEMP/base-agents.md"
+      # A docs-only pull request skips ci.yml's budget job, so the doc lint
+      # (#437) runs here, on every pull request (ADR 0018 amendment, 2026-12-04).
+      - name: Doc lint
+        run: go run ./internal/tools/doclint

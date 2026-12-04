@@ -1,0 +1,18 @@
+// Command doclint checks that the facts the documentation states about the
+// repository still hold, so docs cannot drift from the code unnoticed.
+//
+// It reads README.md, AGENTS.md, CONTRIBUTING.md, SECURITY.md,
+// GOVERNANCE.md and docs/**/*.md, each only as a plain file of at most
+// 1 MiB, and checks (#437): relative links and #anchors resolve the way
+// GitHub renders them; every backticked Test, Fuzz or Benchmark name is
+// declared in a _test.go (superseded ADRs aside); the ADR index in
+// docs/architecture.md has one row per ADR file, with the ADR's own status
+// when it has a Status column; and every "N required checks" in AGENTS.md
+// equals the required status checks of .github/rulesets/main.json.
+//
+// It lives apart from internal/tools/budget, which is over its size cap
+// (architecture §6), and is the home for further doc-consistency rules: each
+// is one more entry in checks. `make budget` runs it, and so does the
+// always-run docs-only job in pr.yml, because a docs-only pull request skips
+// the budget job (ADR 0018 amendment, 2026-12-04).
+package main

@@ -77,6 +77,7 @@ test386:
 budget:
 	go run ./internal/tools/budget
 	go run ./internal/tools/linkcheck
+	go run ./internal/tools/doclint
 
 # docs/map.md: every package with its doc.go first sentence and its layer.
 map:
