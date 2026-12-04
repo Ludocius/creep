@@ -27,8 +27,17 @@ const (
 	// The verify job (v0.8.1 release pentest P5): cosign runs there, after
 	// the release, read-only and with no secret, never next to the App key.
 	verifyNeeds = "\n  package-verify:\n    needs: release\n"
-	verifyPerms = "    permissions:\n      contents: read # the published checksums.txt\n    steps:\n"
-	verifyHand  = "        with:\n          name: package-checksums\n          path: dist/checksums.txt\n"
+	verifyPerms = "    permissions:\n      contents: read # the published checksums.txt\n    outputs:\n" +
+		"      checksums-sha256: ${{ steps.checksums.outputs.sha256 }}\n    steps:\n"
+	verifyHash = "      - name: Hash the verified checksums.txt\n        id: checksums\n" +
+		"        run: echo \"sha256=$(sha256sum dist/checksums.txt | cut -d ' ' -f 1)\" >> \"$GITHUB_OUTPUT\"\n"
+	verifyHand = "        with:\n          name: package-checksums\n          path: dist/checksums.txt\n"
+	// hashCheck binds the downloaded artifact to the hash package-verify
+	// took after verify-blob, before the App key is read (#447 T1).
+	hashCheck = "      - name: Check checksums.txt against the verified sha256\n        env:\n" +
+		"          VERIFIED_SHA256: ${{ needs.package-verify.outputs.checksums-sha256 }}\n        run: |\n" +
+		"          [[ \"$VERIFIED_SHA256\" =~ ^[0-9a-f]{64}$ ]] || { echo \"::error::package-verify handed on no sha256\"; exit 1; }\n" +
+		"          echo \"$VERIFIED_SHA256  dist/checksums.txt\" | sha256sum --check --strict\n"
 	// cosignStep is the third-party installer the key's job must never run.
 	cosignStep      = "      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4\n"
 	packageCheckout = "        with:\n          persist-credentials: false\n      - uses: actions/download-artifact@"
@@ -117,6 +126,11 @@ func TestPackageReposTokenOnlyInPushStep(t *testing.T) {
 		{"verify job writes", "release.yml", "      contents: read # the published checksums.txt\n", "      contents: write # the published checksums.txt\n", "package-verify job must hold exactly contents: read"},
 		{"verify job in a container", "release.yml", verifyNeeds, verifyNeeds + "    container: alpine:3\n", "package-verify job must not set container:"},
 		{"verify job hands on another file", "release.yml", verifyHand, "        with:\n          name: package-checksums\n          path: dist/other\n", "hand on the verified checksums.txt"},
+		{"verify job hashes before verifying", "release.yml", verifyHash, "", "hash checksums.txt after verify-blob"},
+		{"verify job drops its output", "release.yml", "    outputs:\n      checksums-sha256: ${{ steps.checksums.outputs.sha256 }}\n", "", "exactly contents: read"},
+		{"push job skips the hash check", "release.yml", hashCheck, "", "verified sha256 before the mint"},
+		{"push job checks without --strict", "release.yml", "sha256sum --check --strict\n", "sha256sum --check\n", "verified sha256 before the mint"},
+		{"push job checks after the mint", "release.yml", hashCheck + mintStep, mintStep + hashCheck, "verified sha256 before the mint"},
 		{"push job runs goreleaser", "release.yml", "          path: dist\n", "          path: dist\n      - run: bash .github/scripts/release-tools.sh\n", "goreleaser"},
 		{"push without re-verifying", "release.yml", packageVerifyRun, "--help\n", "verify-blob"},
 		{"push job writes", "release.yml", "      contents: read # the push script", "      contents: write # the push script", "exactly contents: read"},
@@ -278,6 +292,8 @@ func pushJobProblem(release string) string {
 		return problem
 	}
 	switch {
+	case !strings.Contains(job, hashCheck+mintStep):
+		return "release.yml: the package-repos job must check checksums.txt against the verified sha256 before the mint"
 	case !strings.Contains(job, packagePushStep):
 		return "release.yml: the package-repos job has no push step holding PACKAGE_REPOS_TOKEN"
 	case !strings.Contains(job, packageNeeds):
@@ -333,6 +349,8 @@ func verifyJobProblem(release string) string {
 		return "release.yml: the package-verify job must hand on the verified checksums.txt as package-checksums"
 	case !strings.Contains(job[:at], packageVerifyRun):
 		return "release.yml: the package-verify job must cosign verify-blob checksums.txt before handing it on"
+	case !strings.Contains(job[strings.Index(job, packageVerifyRun):at], verifyHash):
+		return "release.yml: the package-verify job must hash checksums.txt after verify-blob, before handing it on"
 	case !strings.Contains(job[:at], packageIdentity) || strings.Contains(job, "-regexp"):
 		return "release.yml: the package-verify verify-blob must name the exact release identity and OIDC issuer"
 	}

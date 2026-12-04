@@ -216,13 +216,16 @@ jobs:
   # so they run in this job, which holds no secret and never shares a runner
   # with the App key (v0.8.1 release pentest P5). It runs after the release is
   # public, re-checks checksums.txt's signature from the published release and
-  # hands only the verified file on.
+  # hands on only the verified file and its sha256, which package-repos checks
+  # before it mints the token.
   package-verify:
     needs: release
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: read # the published checksums.txt
+    outputs:
+      checksums-sha256: ${{ steps.checksums.outputs.sha256 }}
     steps:
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
@@ -237,6 +240,9 @@ jobs:
             --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@${GITHUB_REF}" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             --bundle dist/checksums.txt.sigstore.json dist/checksums.txt
+      - name: Hash the verified checksums.txt
+        id: checksums
+        run: echo "sha256=$(sha256sum dist/checksums.txt | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package-checksums
@@ -277,6 +283,14 @@ jobs:
         with:
           name: package-checksums
           path: dist
+      # The artifact must be the file package-verify checked, byte for byte,
+      # before the App key is read.
+      - name: Check checksums.txt against the verified sha256
+        env:
+          VERIFIED_SHA256: ${{ needs.package-verify.outputs.checksums-sha256 }}
+        run: |
+          [[ "$VERIFIED_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::package-verify handed on no sha256"; exit 1; }
+          echo "$VERIFIED_SHA256  dist/checksums.txt" | sha256sum --check --strict
       - name: Mint the package token
         id: package-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0

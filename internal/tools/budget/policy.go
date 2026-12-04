@@ -65,7 +65,7 @@ var reviewerRules = []string{reviewerTools, untrustedInput, noWrites, noPrintRul
 
 // testerHostRule keeps a contributor's tests off the maintainer's host,
 // where the admin gh login and the signing key live (v0.8.1 release pentest P1).
-const testerHostRule = "Never run an external contributor's code on the host: on a pull request from anyone who is not a maintainer in CODEOWNERS, take test results from CI (`gh pr checks`, the job logs) or run them only in a throwaway container with no network and no credentials"
+const testerHostRule = "Never run an external contributor's code on the host: on a pull request from anyone who is not a maintainer in CODEOWNERS on `main`, take test results from CI (`gh pr checks`, the job logs) or run them only in a throwaway container with no network and no credentials"
 
 var testerRules = append(append([]string{}, reviewerRules...), testerHostRule)
 
