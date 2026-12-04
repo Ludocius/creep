@@ -22,6 +22,10 @@ var checks = []check{
 	func(fsys fs.FS, docs map[string]string) ([]string, error) {
 		return requiredCountProblems(fsys, docs["AGENTS.md"])
 	},
+	func(_ fs.FS, docs map[string]string) ([]string, error) {
+		return currentStateProblems(docs["AGENTS.md"]), nil
+	},
+	func(_ fs.FS, docs map[string]string) ([]string, error) { return docLineProblems(docs), nil },
 }
 
 func main() {
