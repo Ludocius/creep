@@ -3,11 +3,11 @@
 # (Casks/creep.rb) and Scoop manifest (bucket/creep.json) to the release
 # goreleaser wrote into dist/ (#344, ADR 0033, ADR 0040). The release
 # workflow's package-repos job runs it on a fresh runner, after the release is
-# public and the job has checked checksums.txt's cosign signature, so a
-# manifest never names a draft or unverified asset. brew and scoop install
-# from main, so nothing reaches users until the maintainer merges the pull
-# request after its checks, package-check included, pass. Without
-# PACKAGE_REPOS_TOKEN (the App token minted by that job), or for a prerelease
+# public and the package-verify job has checked checksums.txt's cosign
+# signature, so a manifest never names a draft or unverified asset. brew and
+# scoop install from main, so nothing reaches users until the maintainer
+# merges the pull request after its checks, package-check included, pass.
+# Without PACKAGE_REPOS_TOKEN (the App token minted by package-repos), or for a prerelease
 # tag, it opens nothing and says why, and the release still succeeds. It
 # never moves a file back to an older version, and skips a file main already
 # holds for this release.

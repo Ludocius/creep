@@ -22,7 +22,24 @@ const (
 	packageVerifyRun = "--bundle dist/checksums.txt.sigstore.json dist/checksums.txt\n"
 	// The same signer the release job verifies: this workflow at this tag.
 	packageIdentity = "            --certificate-identity \"https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@${GITHUB_REF}\" \\\n            --certificate-oidc-issuer https://token.actions.githubusercontent.com \\\n            " + packageVerifyRun
-	packagePerms    = "    permissions:\n      contents: read # the push script and the published checksums.txt\n    steps:\n"
+	packagePerms    = "    permissions:\n      contents: read # the push script\n    steps:\n"
+	packageNeeds    = "    needs: package-verify\n"
+	// The verify job (v0.8.1 release pentest P5): cosign runs there, after
+	// the release, read-only and with no secret, never next to the App key.
+	verifyNeeds = "\n  package-verify:\n    needs: release\n"
+	verifyPerms = "    permissions:\n      contents: read # the published checksums.txt\n    outputs:\n" +
+		"      checksums-sha256: ${{ steps.checksums.outputs.sha256 }}\n    steps:\n"
+	verifyHash = "      - name: Hash the verified checksums.txt\n        id: checksums\n" +
+		"        run: echo \"sha256=$(sha256sum dist/checksums.txt | cut -d ' ' -f 1)\" >> \"$GITHUB_OUTPUT\"\n"
+	verifyHand = "        with:\n          name: package-checksums\n          path: dist/checksums.txt\n"
+	// hashCheck binds the downloaded artifact to the hash package-verify
+	// took after verify-blob, before the App key is read (#447 T1).
+	hashCheck = "      - name: Check checksums.txt against the verified sha256\n        env:\n" +
+		"          VERIFIED_SHA256: ${{ needs.package-verify.outputs.checksums-sha256 }}\n        run: |\n" +
+		"          [[ \"$VERIFIED_SHA256\" =~ ^[0-9a-f]{64}$ ]] || { echo \"::error::package-verify handed on no sha256\"; exit 1; }\n" +
+		"          echo \"$VERIFIED_SHA256  dist/checksums.txt\" | sha256sum --check --strict\n"
+	// cosignStep is the third-party installer the key's job must never run.
+	cosignStep      = "      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4\n"
 	packageCheckout = "        with:\n          persist-credentials: false\n      - uses: actions/download-artifact@"
 	// The preflight job (#413): read-only, no build tools, gating release.
 	preflightStep     = mintStep + "      - name: Preflight the package token\n        env:\n          PACKAGE_REPOS_TOKEN: " + packageTokenRef + "\n        run: bash .github/scripts/package-token-preflight.sh \"$GITHUB_REF_NAME\"\n"
@@ -40,12 +57,25 @@ var packageJobKeys = []string{"    container:", "    services:", "    env:", "  
 
 var jobHeader = regexp.MustCompile(`\n  [a-z][a-z0-9-]*:\n`)
 
+// workflowKeys are top-level release.yml keys that reach every job's steps,
+// the token steps included (v0.8.1 release pentest P6).
+var workflowKeys = regexp.MustCompile(`(?m)^(env|defaults):`)
+
+// usesLine is any action reference; githubAction is the only kind the job
+// holding the App key may run: GitHub's own, pinned by SHA (v0.8.1 release
+// pentest P5).
+var (
+	usesLine     = regexp.MustCompile(`(?m)^[ -]*uses:.*$`)
+	githubAction = regexp.MustCompile(`^ *(- )?uses: actions/[a-z-]+@[0-9a-f]{40} `)
+)
+
 // Protection (#344, #413, #429, ADR 0033, ADR 0040, v0.5 release review R1,
 // A2): the token that opens the cask and manifest pull request is minted from
 // the App key in the `release` environment, scoped to this repository with
 // Contents and Pull requests write, and reaches only two steps, each in its
 // own job on a runner that never ran goreleaser: the preflight that release
-// needs, and the push step after its job re-verified checksums.txt. No
+// needs, and the push step after package-verify re-verified checksums.txt on
+// another runner, so cosign never runs next to the key (v0.8.1 P5). No
 // long-lived token remains. goreleaser never gets it and never uploads the
 // cask or the manifest.
 func TestPackageReposTokenOnlyInPushStep(t *testing.T) {
@@ -75,20 +105,36 @@ func TestPackageReposTokenOnlyInPushStep(t *testing.T) {
 		{"token for every repository", "release.yml", "          repositories: creep\n          permission-contents: write\n          permission-pull-requests: write\n      - name: Open", "          permission-contents: write\n          permission-pull-requests: write\n      - name: Open", "exactly twice"},
 		{"token with every App permission", "release.yml", "          permission-pull-requests: write\n      - name: Open", "      - name: Open", "exactly twice"},
 		{"unpinned mint action", "release.yml", "actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0\n        with:\n          client-id: ${{ vars.PACKAGE_APP_ID }}\n          private-key: " + appKeyRef + "\n          owner: ${{ github.repository_owner }}\n          repositories: creep\n          permission-contents: write\n          permission-pull-requests: write\n      - name: Open", "actions/create-github-app-token@v3\n        with:\n          client-id: ${{ vars.PACKAGE_APP_ID }}\n          private-key: " + appKeyRef + "\n          owner: ${{ github.repository_owner }}\n          repositories: creep\n          permission-contents: write\n          permission-pull-requests: write\n      - name: Open", "exactly twice"},
-		{"push job in a container", "release.yml", "    needs: release\n", "    needs: release\n    container: alpine:3\n", "package-repos job must not set container:"},
-		{"push job with services", "release.yml", "    needs: release\n", "    needs: release\n    services:\n      db:\n        image: x\n", "package-repos job must not set services:"},
-		{"push job with a job env", "release.yml", "    needs: release\n", "    needs: release\n    env:\n      BASH_ENV: /tmp/x\n", "package-repos job must not set env:"},
-		{"push job with defaults", "release.yml", "    needs: release\n", "    needs: release\n    defaults:\n      run:\n        shell: sh\n", "package-repos job must not set defaults:"},
-		{"push job on a self-hosted runner", "release.yml", "    needs: release\n    if: github.event_name == 'push'\n    runs-on: ubuntu-latest\n", "    needs: release\n    if: github.event_name == 'push'\n    runs-on: [self-hosted, linux]\n", "package-repos job must run on ubuntu-latest"},
+		{"push job in a container", "release.yml", packageNeeds, packageNeeds + "    container: alpine:3\n", "package-repos job must not set container:"},
+		{"push job with services", "release.yml", packageNeeds, packageNeeds + "    services:\n      db:\n        image: x\n", "package-repos job must not set services:"},
+		{"push job with a job env", "release.yml", packageNeeds, packageNeeds + "    env:\n      BASH_ENV: /tmp/x\n", "package-repos job must not set env:"},
+		{"push job with defaults", "release.yml", packageNeeds, packageNeeds + "    defaults:\n      run:\n        shell: sh\n", "package-repos job must not set defaults:"},
+		{"workflow env", "release.yml", "\njobs:\n", "\nenv:\n  BASH_ENV: /tmp/x\n\njobs:\n", "workflow-level env: or defaults:"},
+		{"workflow defaults", "release.yml", "\njobs:\n", "\ndefaults:\n  run:\n    shell: sh\n\njobs:\n", "workflow-level env: or defaults:"},
+		{"push job on a self-hosted runner", "release.yml", packageNeeds + "    if: github.event_name == 'push'\n    runs-on: ubuntu-latest\n", packageNeeds + "    if: github.event_name == 'push'\n    runs-on: [self-hosted, linux]\n", "package-repos job must run on ubuntu-latest"},
 		{"push step outside its job", "release.yml", "      - name: Open the cask and manifest pull request\n", "  other:\n    steps:\n      - name: Open the cask and manifest pull request\n", "package-repos job has no push step"},
 		{"all secrets elsewhere", "release.yml", "GITHUB_TOKEN: ${{ github.token }}", "GITHUB_TOKEN: ${{ toJSON(secrets) }}", "toJSON(secrets"},
 		{"indexed secret elsewhere", "release.yml", "GITHUB_TOKEN: ${{ github.token }}", "GITHUB_TOKEN: ${{ secrets['PACKAGE_APP_PRIVATE_KEY'] }}", "secrets["},
-		{"push job without the environment", "release.yml", "    needs: release\n    if: github.event_name == 'push'\n    runs-on: ubuntu-latest\n    environment: release\n", "    needs: release\n    if: github.event_name == 'push'\n    runs-on: ubuntu-latest\n", "release environment"},
-		{"push job before the release", "release.yml", "    needs: release\n", "    needs: ancestry\n", "needs: release"},
+		{"push job without the environment", "release.yml", packageNeeds + "    if: github.event_name == 'push'\n    runs-on: ubuntu-latest\n    environment: release\n", packageNeeds + "    if: github.event_name == 'push'\n    runs-on: ubuntu-latest\n", "release environment"},
+		{"push job before the verify", "release.yml", packageNeeds, "    needs: release\n", "needs: package-verify"},
+		{"push job installs cosign", "release.yml", "          name: package-checksums\n          path: dist\n", "          name: package-checksums\n          path: dist\n" + cosignStep, "only GitHub's own actions"},
+		{"push job runs a tag-pinned action", "release.yml", "          name: package-checksums\n          path: dist\n", "          name: package-checksums\n          path: dist\n      - uses: actions/cache@v4\n", "only GitHub's own actions"},
+		{"push job runs cosign", "release.yml", "          name: package-checksums\n          path: dist\n", "          name: package-checksums\n          path: dist\n      - run: cosign version\n", "must not run cosign"},
+		{"push job without the verified checksums", "release.yml", "          name: package-checksums\n          path: dist\n", "          name: package-manifests\n          path: dist\n", "package-checksums"},
+		{"verify job before the release", "release.yml", verifyNeeds, "\n  package-verify:\n    needs: ancestry\n", "package-verify job must need release"},
+		{"verify job holds a secret", "release.yml", verifyNeeds, verifyNeeds + "    environment: release\n", "package-verify job must hold no secret"},
+		{"verify job writes", "release.yml", "      contents: read # the published checksums.txt\n", "      contents: write # the published checksums.txt\n", "package-verify job must hold exactly contents: read"},
+		{"verify job in a container", "release.yml", verifyNeeds, verifyNeeds + "    container: alpine:3\n", "package-verify job must not set container:"},
+		{"verify job hands on another file", "release.yml", verifyHand, "        with:\n          name: package-checksums\n          path: dist/other\n", "hand on the verified checksums.txt"},
+		{"verify job hashes before verifying", "release.yml", verifyHash, "", "hash checksums.txt after verify-blob"},
+		{"verify job drops its output", "release.yml", "    outputs:\n      checksums-sha256: ${{ steps.checksums.outputs.sha256 }}\n", "", "exactly contents: read"},
+		{"push job skips the hash check", "release.yml", hashCheck, "", "verified sha256 before the mint"},
+		{"push job checks without --strict", "release.yml", "sha256sum --check --strict\n", "sha256sum --check\n", "verified sha256 before the mint"},
+		{"push job checks after the mint", "release.yml", hashCheck + mintStep, mintStep + hashCheck, "verified sha256 before the mint"},
 		{"push job runs goreleaser", "release.yml", "          path: dist\n", "          path: dist\n      - run: bash .github/scripts/release-tools.sh\n", "goreleaser"},
 		{"push without re-verifying", "release.yml", packageVerifyRun, "--help\n", "verify-blob"},
 		{"push job writes", "release.yml", "      contents: read # the push script", "      contents: write # the push script", "exactly contents: read"},
-		{"push job gains a permission", "release.yml", "      contents: read # the push script and the published checksums.txt\n", "      contents: read # the push script and the published checksums.txt\n      id-token: write\n", "exactly contents: read"},
+		{"push job gains a permission", "release.yml", "      contents: read # the push script\n", "      contents: read # the push script\n      id-token: write\n", "exactly contents: read"},
 		{"push job persists credentials", "release.yml", packageCheckout, "        with:\n          fetch-depth: 1\n      - uses: actions/download-artifact@", "persist-credentials"},
 		{"any signer accepted", "release.yml", packageIdentity, "            --certificate-identity-regexp \".*\" \\\n            --certificate-oidc-issuer https://token.actions.githubusercontent.com \\\n            " + packageVerifyRun, "exact release identity"},
 		{"identity regexp added", "release.yml", packageVerifyRun, "--certificate-identity-regexp x " + packageVerifyRun, "exact release identity"},
@@ -166,8 +212,13 @@ func packageTokenProblem(release, config string) string {
 		return "release.yml indexes secrets[...], which can name the token"
 	case strings.Count(config, "    skip_upload: true\n") != 2 || strings.Contains(config, "token:"):
 		return ".goreleaser.yaml: the cask and the manifest must both set skip_upload: true and no token"
+	case workflowKeys.MatchString(release):
+		return "release.yml must not set a workflow-level env: or defaults:, which reach the token steps"
 	}
 	if problem := preflightJobProblem(release); problem != "" {
+		return problem
+	}
+	if problem := verifyJobProblem(release); problem != "" {
 		return problem
 	}
 	return pushJobProblem(release)
@@ -230,8 +281,8 @@ func packageJobShapeProblem(job, name string) string {
 }
 
 // pushJobProblem checks the package-repos job: it alone holds the push step,
-// in the release environment, after the release job, read-only, without
-// goreleaser, and only after it verified checksums.txt's signature.
+// in the release environment, after package-verify, read-only, running only
+// GitHub's own actions: no goreleaser and no cosign next to the App key.
 func pushJobProblem(release string) string {
 	job := jobBody(release, "package-repos")
 	if job == "" {
@@ -240,24 +291,68 @@ func pushJobProblem(release string) string {
 	if problem := packageJobShapeProblem(job, "package-repos"); problem != "" {
 		return problem
 	}
-	at := strings.Index(job, packagePushStep)
 	switch {
-	case at < 0:
+	case !strings.Contains(job, hashCheck+mintStep):
+		return "release.yml: the package-repos job must check checksums.txt against the verified sha256 before the mint"
+	case !strings.Contains(job, packagePushStep):
 		return "release.yml: the package-repos job has no push step holding PACKAGE_REPOS_TOKEN"
-	case !strings.Contains(job, "    needs: release\n"):
-		return "release.yml: the package-repos job must declare needs: release"
+	case !strings.Contains(job, packageNeeds):
+		return "release.yml: the package-repos job must declare needs: package-verify"
 	case !strings.Contains(job, "    environment: release\n"):
 		return "release.yml: the package-repos job does not run in the release environment"
 	case !strings.Contains(job, packagePerms):
 		return "release.yml: the package-repos job must hold exactly contents: read"
 	case !strings.Contains(job, packageCheckout):
 		return "release.yml: the package-repos checkout must set persist-credentials: false"
+	case !strings.Contains(job, "          name: package-checksums\n          path: dist\n"):
+		return "release.yml: the package-repos job must take checksums.txt from package-checksums, the file package-verify checked"
 	case strings.Contains(job, "goreleaser") || strings.Contains(job, "release-tools.sh") || strings.Contains(job, "setup-go"):
 		return "release.yml: the package-repos job must not run goreleaser or its tools"
+	case !onlyGitHubActions(job):
+		return "release.yml: the package-repos job must run only GitHub's own actions, pinned by SHA, next to the App key"
+	case strings.Contains(job, "cosign"):
+		return "release.yml: the package-repos job must not run cosign; package-verify does"
+	}
+	return ""
+}
+
+// onlyGitHubActions reports whether every action job uses is GitHub's own.
+func onlyGitHubActions(job string) bool {
+	for _, line := range usesLine.FindAllString(job, -1) {
+		if !githubAction.MatchString(line) {
+			return false
+		}
+	}
+	return true
+}
+
+// verifyJobProblem checks the package-verify job (v0.8.1 release pentest P5):
+// after the release, read-only and holding no secret, it cosign verify-blobs
+// checksums.txt against the exact release identity and hands on that file.
+func verifyJobProblem(release string) string {
+	job := jobBody(release, "package-verify")
+	if job == "" {
+		return "release.yml: no package-verify job"
+	}
+	if problem := packageJobShapeProblem(job, "package-verify"); problem != "" {
+		return problem
+	}
+	at := strings.Index(job, verifyHand)
+	switch {
+	case !strings.Contains(release, verifyNeeds):
+		return "release.yml: the package-verify job must need release"
+	case strings.Contains(job, "secrets.") || strings.Contains(job, "environment:"):
+		return "release.yml: the package-verify job must hold no secret and no environment"
+	case !strings.Contains(job, verifyPerms):
+		return "release.yml: the package-verify job must hold exactly contents: read"
+	case at < 0:
+		return "release.yml: the package-verify job must hand on the verified checksums.txt as package-checksums"
 	case !strings.Contains(job[:at], packageVerifyRun):
-		return "release.yml: the package-repos job must cosign verify-blob checksums.txt before the push step"
+		return "release.yml: the package-verify job must cosign verify-blob checksums.txt before handing it on"
+	case !strings.Contains(job[strings.Index(job, packageVerifyRun):at], verifyHash):
+		return "release.yml: the package-verify job must hash checksums.txt after verify-blob, before handing it on"
 	case !strings.Contains(job[:at], packageIdentity) || strings.Contains(job, "-regexp"):
-		return "release.yml: the package-repos verify-blob must name the exact release identity and OIDC issuer"
+		return "release.yml: the package-verify verify-blob must name the exact release identity and OIDC issuer"
 	}
 	return ""
 }

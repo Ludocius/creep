@@ -313,7 +313,7 @@ func TestReadPolicyFileRejectsNonRegular(t *testing.T) {
 // front-matter tools line, moving it to the body or adding a second one
 // fails the guard (ADR 0041).
 func TestCheckPolicyReviewerTools(t *testing.T) {
-	body := strings.Join(reviewerRules[1:], "\n")
+	body := strings.Join(testerRules[1:], "\n")
 	tests := []struct {
 		name    string
 		content string
@@ -344,5 +344,29 @@ func TestCheckPolicyReviewerTools(t *testing.T) {
 				t.Fatalf("problems %v, want reported %v", problems, tt.want)
 			}
 		})
+	}
+}
+
+// The tester's rule for external pull requests (v0.8.1 release pentest P1,
+// #447 A2, A3): the maintainer list is the one on main, not the pull
+// request's own CODEOWNERS, and the container it names is pinned by digest,
+// so a moved tag cannot swap the image.
+func TestTesterHostRule(t *testing.T) {
+	if !strings.Contains(testerHostRule, "not a maintainer in CODEOWNERS on `main`") {
+		t.Error("testerHostRule must name the CODEOWNERS on main")
+	}
+	old := strings.Replace(testerHostRule, " on `main`", "", 1)
+	body := strings.Join(append(append([]string{}, reviewerRules[1:]...), old), "\n")
+	if !policyReports(t, ".claude/agents/tester.md", "---\n"+reviewerTools+"\n---\n"+body, ".claude/agents/tester.md") {
+		t.Error("a tester rule without \"on `main`\" passed the guard")
+	}
+	tester := readRepoFile(t, ".claude/agents/tester.md")
+	for _, line := range strings.Split(tester, "\n") {
+		if strings.Contains(line, "docker run") && !strings.Contains(line, "golang:1.27.4@sha256:") {
+			t.Errorf("tester.md runs a container not pinned by digest: %q", line)
+		}
+	}
+	if !strings.Contains(tester, "docker run --rm --network none") {
+		t.Error("tester.md must name the no-network container")
 	}
 }
