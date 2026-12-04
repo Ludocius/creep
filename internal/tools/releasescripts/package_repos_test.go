@@ -30,7 +30,9 @@ const fakeHead = "0123456789abcdef0123456789abcdef01234567"
 // release run), prints the error body on stdout and exits 1; "error" in
 // either variable fails the read with HTTP 502 instead. Creating the branch
 // fails when FAKE_BRANCH_TAKEN is set. The GraphQL request body is appended
-// to $GH_LOG.commit.
+// to $GH_LOG.commit. The bot account's id is FAKE_BOT_ID (default 41898282),
+// a new pull request is #7, the open one an earlier run left is
+// FAKE_OPEN_PR, and labeling fails when FAKE_LABEL_FAILS is set.
 const fakeGH = `#!/usr/bin/env bash
 echo "$*" >> "$GH_LOG"
 case "$*" in
@@ -39,10 +41,15 @@ case "$*" in
   cat "$2" >> "$GH_LOG.commit"
   echo oid; exit 0 ;;
 *"git/ref/heads/main"*) echo ` + fakeHead + `; exit 0 ;;
+*"api users/creep-packages%5Bbot%5D --jq .id") echo "${FAKE_BOT_ID:-41898282}"; exit 0 ;;
 *"-X POST repos/Ludocius/creep/git/refs "*)
   if [ -n "${FAKE_BRANCH_TAKEN:-}" ]; then echo '{"message":"Reference already exists"}'; exit 1; fi
   exit 0 ;;
-*"-X POST repos/Ludocius/creep/pulls "*) echo https://github.invalid/pull/1; exit 0 ;;
+*"-X POST repos/Ludocius/creep/pulls "*) echo 7; exit 0 ;;
+*"api repos/Ludocius/creep/pulls?head=Ludocius:packages/creep-v0.5.0&base=main&state=open "*) echo "${FAKE_OPEN_PR:-}"; exit 0 ;;
+*"-X POST repos/Ludocius/creep/issues/"*"/labels "*)
+  if [ -n "${FAKE_LABEL_FAILS:-}" ]; then echo "gh: Forbidden (HTTP 403)" >&2; exit 1; fi
+  exit 0 ;;
 *"repos/Ludocius/creep/contents/Casks/creep.rb?ref=main"*) f="${FAKE_TAP:-}" ;;
 *"repos/Ludocius/creep/contents/bucket/creep.json?ref=main"*) f="${FAKE_BUCKET:-}" ;;
 *) echo "unexpected call: $*" >&2; exit 2 ;;
