@@ -96,6 +96,7 @@ var preflightCases = []preflightCase{
 	{name: "valid token", arg: "v0.8.0", token: validToken, want: "has Contents and Pull requests write on Ludocius/creep", calls: 3},
 	{name: "valid token on stdin", arg: "--stdin", stdin: validToken + "\r\n", want: "has Contents and Pull requests write on Ludocius/creep", calls: 3},
 	{name: "stale secret is a 401", arg: "v0.8.0", token: staleToken, code: 1, want: "(HTTP 401)", calls: 1},
+	{name: "installation token with dots, dashes and slashes reaches GitHub", arg: "v0.8.0", token: "ghs_v2.new-FORMAT/token+x=", code: 1, want: "(HTTP 401)", calls: 1}, //nolint:gosec // G101: a fake token in the newer format
 	{name: "401 on stdin", arg: "--stdin", stdin: staleToken + "\n", code: 1, want: "(HTTP 401)", calls: 1},
 	{name: "rate limit on the repository read", arg: "v0.8.0", token: validToken, repo: "ratelimit", code: 1, want: "rate-limited", calls: 1},
 	{name: "token without contents write (403)", arg: "v0.8.0", token: validToken, refs: "403", code: 1,
@@ -128,6 +129,8 @@ var preflightCases = []preflightCase{
 		want: "closing it failed; close it by hand", calls: 4, closes: true},
 	{name: "fine-grained PAT refused before any call", arg: "v0.8.0", token: "github_pat_11AATOKEN0123456789", code: 1, want: "not a GitHub App installation token"}, //nolint:gosec // G101: a fake token the script must refuse
 	{name: "classic token refused before any call", arg: "v0.8.0", token: "ghp_classicTOKEN0123456789", code: 1, want: "not a GitHub App installation token"},
+	{name: "token with a space refused", arg: "v0.8.0", token: "ghs_two words", code: 1, want: "not a GitHub App installation token"}, //nolint:gosec // G101: a fake token the script must refuse
+	{name: "bare prefix refused", arg: "v0.8.0", token: "ghs_", code: 1, want: "not a GitHub App installation token"},
 	{name: "token with a newline refused", arg: "v0.8.0", token: validToken + "\nx", code: 1, want: "not a GitHub App installation token"},
 	{name: "empty stdin", arg: "--stdin", code: 1, want: "no token on stdin"},
 	{name: "missing secret fails the release", arg: "v0.8.0", code: 1, want: "the App token step minted none"},
@@ -161,7 +164,11 @@ func TestPackageTokenPreflight(t *testing.T) {
 				t.Errorf("a rate limit blamed the App: %q", r.out)
 			}
 			checkPreflightWrites(t, r, tt)
-			for _, secret := range []string{validToken, staleToken, "TOKEN0123"} {
+			secrets := []string{validToken, staleToken, "TOKEN0123"}
+			if len(tt.token) > len("ghs_") { // the refusal message itself names the bare prefix
+				secrets = append(secrets, tt.token)
+			}
+			for _, secret := range secrets {
 				if strings.Contains(r.out+r.calls+r.probe, secret) {
 					t.Errorf("the token reached the output, gh's argv or the probe body:\n%s\n%s", r.out, r.calls)
 				}
