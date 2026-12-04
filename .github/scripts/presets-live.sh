@@ -2,10 +2,13 @@
 # Steps of .github/workflows/presets-live.yml (#419): the scheduled live
 # `creep doctor` run for each model CLI preset.
 #
-#   presets-live.sh install PACKAGE VERSION PROGRAM
-#     installs the CLI from npm at exactly VERSION under $RUNNER_TEMP/cli,
-#     puts it on PATH for later steps and fails unless `PROGRAM --version`
-#     names VERSION. It runs with no key in its environment.
+#   presets-live.sh install PRESET VERSION PROGRAM ENTRY
+#     installs the CLI under $RUNNER_TEMP/cli with `npm ci --ignore-scripts`
+#     from the committed .github/presets-live/PRESET lockfile (exact versions
+#     and sha512 integrity; tools/presetslive checks it pins VERSION), links
+#     node_modules/ENTRY as PROGRAM on PATH for later steps and fails unless
+#     `PROGRAM --version` names VERSION. It runs with no key in its
+#     environment.
 #
 #   presets-live.sh doctor EXPECT KEY_VAR
 #     runs `$CREEP_BIN doctor` with a policy file written outside the
@@ -29,12 +32,22 @@ die() {
 }
 
 install_cli() {
-  local package="$1" version="$2" program="$3" prefix="$RUNNER_TEMP/cli"
-  [[ "$package" =~ ^@[a-z0-9-]+/[a-z0-9-]+$ ]] || die "package $package: not a scoped npm name"
+  local preset="$1" version="$2" program="$3" entry="$4" prefix="$RUNNER_TEMP/cli"
+  [[ "$preset" =~ ^[a-z][a-z0-9-]*$ ]] || die "preset $preset: not a preset name"
   [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "version $version: not x.y.z"
   [[ "$program" =~ ^[a-z][a-z0-9-]*$ ]] || die "program $program: not a bare name"
-  npm install --global --prefix "$prefix" --no-fund --no-audit --loglevel=error "$package@$version" ||
-    die "$package@$version could not be installed"
+  [[ "$entry" =~ ^[@.a-z0-9-]+(/[a-z0-9-]+)+$ && "$entry" != *..* ]] || die "entry $entry: not a path under node_modules"
+  local lock
+  lock="$(dirname "${BASH_SOURCE[0]}")/../presets-live/$preset"
+  [ -f "$lock/package.json" ] && [ -f "$lock/package-lock.json" ] || die "no committed lockfile for $preset"
+  mkdir -p "$prefix/bin"
+  cp "$lock/package.json" "$lock/package-lock.json" "$prefix/"
+  # npm ci installs exactly the lockfile, each tarball checked against its
+  # sha512 integrity; no install script runs.
+  (cd "$prefix" && npm ci --ignore-scripts --no-fund --no-audit --loglevel=error) ||
+    die "$preset $version could not be installed from its lockfile"
+  [ -x "$prefix/node_modules/$entry" ] || die "no program at node_modules/$entry"
+  ln -s "$prefix/node_modules/$entry" "$prefix/bin/$program"
   local reported
   reported="$("$prefix/bin/$program" --version)" || die "$program --version failed"
   echo "$program --version: $reported"
@@ -54,9 +67,12 @@ write_policy() { # CONSENT
   printf 'defaults:\n  model: %s\nconsent: [%s]\n' "$MODEL_CONFIG" "$1" >"$work/policy.yaml"
 }
 
-# show OUT: prints doctor's output, unless it holds the key.
+# show OUT: prints doctor's output, unless it holds the key. The match is a
+# bash pattern, so the key is never an argument of another program.
 show() {
-  if grep -qF -- "${!key_var}" "$1"; then
+  local out
+  out="$(<"$1")"
+  if [[ "$out" == *"${!key_var}"* ]]; then
     die "doctor output holds the $key_var value; not printed"
   fi
   cat "$1"
@@ -102,9 +118,9 @@ check_result() { # CODE OUT
 
 case "${1:-}" in
 install)
-  [ "$#" = 4 ] || die "usage: presets-live.sh install PACKAGE VERSION PROGRAM"
+  [ "$#" = 5 ] || die "usage: presets-live.sh install PRESET VERSION PROGRAM ENTRY"
   : "${RUNNER_TEMP:?}" "${GITHUB_PATH:?}"
-  install_cli "$2" "$3" "$4"
+  install_cli "$2" "$3" "$4" "$5"
   ;;
 doctor)
   [ "$#" = 3 ] || die "usage: presets-live.sh doctor EXPECT KEY_VAR"

@@ -3,7 +3,8 @@ name: Presets live
 # A weekly live `creep doctor` for each model CLI preset (#419): a CLI
 # release that changes flags or output shows here instead of in a user's
 # scan. Each job installs the CLI at the version its preset header says was
-# checked ("Checked with <cli> <x.y.z>"), then runs creep doctor through the
+# checked ("Checked with <cli> <x.y.z>"), with `npm ci --ignore-scripts`
+# from its lockfile in .github/presets-live/, then runs creep doctor through the
 # preset with a policy written under the runner's temp directory, outside
 # the checkout (.github/scripts/presets-live.sh). claude-code and gemini
 # (with GEMINI_CLI_HOME) must exit 0; codex must pass the tool canary, and
@@ -47,8 +48,10 @@ jobs:
           node-version: "22"
       - name: Build creep
         run: go build -trimpath -o "$RUNNER_TEMP/creep" ./cmd/creep
+      # No install script runs, so Claude Code's postinstall, which only
+      # copies this native binary over its bin stub, is replaced by the link.
       - name: Install Claude Code
-        run: bash .github/scripts/presets-live.sh install @anthropic-ai/claude-code 2.1.327 claude
+        run: bash .github/scripts/presets-live.sh install claude-code 2.1.327 claude @anthropic-ai/claude-code-linux-x64/claude
       - name: creep doctor
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -77,7 +80,7 @@ jobs:
       - name: Build creep
         run: go build -trimpath -o "$RUNNER_TEMP/creep" ./cmd/creep
       - name: Install Gemini CLI
-        run: bash .github/scripts/presets-live.sh install @google/gemini-cli 0.70.0 gemini
+        run: bash .github/scripts/presets-live.sh install gemini 0.70.0 gemini .bin/gemini
       # The verified setup (#338): an isolated home whose only setting picks
       # the API key, so no user tool, MCP server or OAuth login loads.
       - name: Isolated Gemini home
@@ -115,7 +118,7 @@ jobs:
       - name: Build creep
         run: go build -trimpath -o "$RUNNER_TEMP/creep" ./cmd/creep
       - name: Install Codex CLI
-        run: bash .github/scripts/presets-live.sh install @openai/codex 0.172.0 codex
+        run: bash .github/scripts/presets-live.sh install codex 0.172.0 codex .bin/codex
       - name: creep doctor
         env:
           CODEX_API_KEY: ${{ secrets.CODEX_API_KEY }}

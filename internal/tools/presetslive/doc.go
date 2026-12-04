@@ -6,7 +6,9 @@
 // protection: it runs only on a schedule or a dispatch, never on a pull
 // request; every job runs in the presets-live environment; a secret appears
 // only in the env of a doctor step, by its own name, never on argv; and each
-// CLI is installed at the version its preset header says was checked. The
+// CLI is installed with npm ci, no install script, from a committed lockfile
+// in .github/presets-live/ that pins it at the version its preset header
+// says was checked, every package with a sha512 integrity. The
 // script tests run it under bash with a fake creep on PATH in t.TempDir(),
 // so they need no key, network or CLI; they skip on Windows, where the
 // workflow does not run, and CI runs them on Linux. The package has no

@@ -102,15 +102,15 @@ Delete the temporary directory and the two config files afterwards.
 
 ### Scheduled live check
 
-[`presets-live.yml`](.github/workflows/presets-live.yml) runs the check above every week and on dispatch, on `main` only, never on a pull request (#419). One job per preset installs the CLI from npm at the version its header names (`Checked with <cli> <x.y.z>`; a header that names a newer version fails `make check` until the workflow installs it, and a version npm cannot install fails the job), then runs `creep doctor` through the preset from an empty directory, with a policy file under the runner's temp directory that consents only to the command endpoint creep names. `claude-code` and `gemini` (with an isolated `GEMINI_CLI_HOME`) must exit 0; `codex` must pass the tool canary, and its tools-on control above must fail on the canary (Linux). The log shows the CLI version and the doctor output, never a key.
+[`presets-live.yml`](.github/workflows/presets-live.yml) runs the check above every week and on dispatch, on `main` only, never on a pull request (#419). One job per preset installs the CLI with `npm ci --ignore-scripts` from its committed lockfile in `.github/presets-live/<preset>/`, which pins the version its header names (`Checked with <cli> <x.y.z>`) with a sha512 integrity for every package; a header that names a newer version fails `make check` until the lockfile and the workflow install it (regenerate the lockfile with `npm install --package-lock-only --ignore-scripts` in that directory), and an install npm cannot verify fails the job; then runs `creep doctor` through the preset from an empty directory, with a policy file under the runner's temp directory that consents only to the command endpoint creep names. `claude-code` and `gemini` (with an isolated `GEMINI_CLI_HOME`) must exit 0; `codex` must pass the tool canary, and its tools-on control above must fail on the canary (Linux). The log shows the CLI version and the doctor output, never a key.
 
 The keys are secrets of the `presets-live` environment, never on a contributor's machine: each reaches only the doctor step's env and the CLI through `model.env`, never argv (`internal/tools/presetslive` pins this). A job whose key is missing skips the doctor with a notice, so the workflow stays green with only some keys set. One-time setup by a maintainer:
 
 1. Create a key with a low spend limit in each provider's console: Anthropic (`ANTHROPIC_API_KEY`, claude-code), Google AI Studio (`GEMINI_API_KEY`, gemini), and optionally OpenAI (`CODEX_API_KEY`, codex). A weekly doctor run is a few calls.
-2. Repository Settings → Environments → **New environment** `presets-live`; restrict deployments to `main`. A required reviewer would hold every scheduled run, so leave it unreviewed.
+2. Create the `presets-live` environment with `make repo-settings` (`.github/settings/presets-live-environment.json`: deployments from `main` only, no required reviewer, which would hold every scheduled run); `make repo-settings-check` reports drift.
 3. Add the keys as secrets of that environment.
 
-A red run after a CLI release means the preset needs the manual check again: rerun it, then update the header and the workflow's version in one PR.
+A red run after a CLI release means the preset needs the manual check again: rerun it, then update the header, the lockfile and the workflow's version in one PR.
 
 ## Pull requests
 

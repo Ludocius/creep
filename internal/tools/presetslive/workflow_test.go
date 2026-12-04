@@ -23,15 +23,17 @@ const (
 )
 
 // cliJob is one job of the workflow: the preset it checks, the CLI name
-// its header uses in "Checked with <cli> <x.y.z>" and the npm package.
+// its header uses in "Checked with <cli> <x.y.z>", the npm package, and the
+// program's path under node_modules (Claude Code's native binary, since its
+// postinstall does not run).
 type cliJob struct {
-	job, cli, pkg, program, key string
+	job, cli, pkg, program, entry, key string
 }
 
 var cliJobs = []cliJob{
-	{"claude-code", "Claude Code", "@anthropic-ai/claude-code", "claude", "ANTHROPIC_API_KEY"},
-	{"gemini", "Gemini CLI", "@google/gemini-cli", "gemini", "GEMINI_API_KEY"},
-	{"codex", "codex-cli", "@openai/codex", "codex", "CODEX_API_KEY"},
+	{"claude-code", "Claude Code", "@anthropic-ai/claude-code", "claude", "@anthropic-ai/claude-code-linux-x64/claude", "ANTHROPIC_API_KEY"},
+	{"gemini", "Gemini CLI", "@google/gemini-cli", "gemini", ".bin/gemini", "GEMINI_API_KEY"},
+	{"codex", "codex-cli", "@openai/codex", "codex", ".bin/codex", "CODEX_API_KEY"},
 }
 
 var (
@@ -67,7 +69,7 @@ func TestPresetsLiveKeysOnlyInDoctorSteps(t *testing.T) {
 		{"any branch", "  codex:\n" + jobHead, "  codex:\n" + strings.Replace(jobHead, " && github.ref == 'refs/heads/main'", "", 1), "main"},
 		{"a fork", "  gemini:\n" + jobHead, "  gemini:\n" + strings.Replace(jobHead, "github.repository == 'Ludocius/creep' && ", "", 1), "main"},
 		{"extra job without environment", "\njobs:\n", "\njobs:\n  leak:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n", "environment"},
-		{"secret in the build step", "        run: go build -trimpath -o \"$RUNNER_TEMP/creep\" ./cmd/creep\n      - name: Install Claude Code", "        env:\n          K: ${{ secrets.ANTHROPIC_API_KEY }}\n        run: go build -trimpath -o \"$RUNNER_TEMP/creep\" ./cmd/creep\n      - name: Install Claude Code", "secret outside"},
+		{"secret in the build step", "        run: go build -trimpath -o \"$RUNNER_TEMP/creep\" ./cmd/creep\n", "        env:\n          K: ${{ secrets.ANTHROPIC_API_KEY }}\n        run: go build -trimpath -o \"$RUNNER_TEMP/creep\" ./cmd/creep\n", "secret outside"},
 		{"secret in the install step", "      - name: Install Codex CLI\n", "      - name: Install Codex CLI\n        env:\n          CODEX_API_KEY: ${{ secrets.CODEX_API_KEY }}\n", "secret outside"},
 		{"secret in the job env", "      contents: read\n    steps:\n", "      contents: read\n    env:\n      K: ${{ secrets.GEMINI_API_KEY }}\n    steps:\n", "secret outside"},
 		{"secret on argv", "doctor pass ANTHROPIC_API_KEY\n", "doctor pass ${{ secrets.ANTHROPIC_API_KEY }}\n", "secret outside"},
@@ -79,8 +81,9 @@ func TestPresetsLiveKeysOnlyInDoctorSteps(t *testing.T) {
 		{"inherited secrets", "      contents: read\n    steps:\n", "      contents: read\n    secrets: inherit\n    steps:\n", "secret outside"},
 		{"github token", "          CREEP_BIN: ${{ runner.temp }}/creep\n          MODEL_CONFIG: \"{preset: claude-code", "          GH_TOKEN: ${{ github.token }}\n          CREEP_BIN: ${{ runner.temp }}/creep\n          MODEL_CONFIG: \"{preset: claude-code", "github.token"},
 		{"credentials persisted", checkout, "        with:\n          persist-credentials: true\n      - uses: actions/setup-go", "persist-credentials"},
-		{"other version", "@anthropic-ai/claude-code 2.1.327 claude", "@anthropic-ai/claude-code 2.1.400 claude", "install"},
-		{"latest version", "@openai/codex 0.172.0 codex", "@openai/codex 0.171.0 codex", "install"},
+		{"other version", "install claude-code 2.1.327 claude", "install claude-code 2.1.400 claude", "install"},
+		{"latest version", "install codex 0.172.0 codex", "install codex 0.171.0 codex", "install"},
+		{"other entry", "codex .bin/codex\n", "codex .bin/other\n", "install"},
 		{"no tools-on control", "doctor tools-on CODEX_API_KEY", "doctor pass CODEX_API_KEY", "tools-on"},
 		{"gemini without its home", "          MODEL_CONFIG: \"{preset: gemini, env: [GEMINI_API_KEY, GEMINI_CLI_HOME, GEMINI_MODEL]}\"", "          MODEL_CONFIG: \"{preset: gemini, env: [GEMINI_API_KEY, GEMINI_MODEL]}\"", "GEMINI_CLI_HOME"},
 	}
@@ -179,7 +182,7 @@ func jobProblems(wf string, versions map[string]string) []string {
 
 func cliJobProblems(c cliJob, body, version string) []string {
 	var problems []string
-	if want := installRun + c.pkg + " " + version + " " + c.program + "\n"; version == "" || !strings.Contains(body, want) {
+	if want := installRun + c.job + " " + version + " " + c.program + " " + c.entry + "\n"; version == "" || !strings.Contains(body, want) {
 		problems = append(problems, fmt.Sprintf("job %s: no step %q (the version its preset header names)", c.job, want))
 	}
 	if !strings.Contains(body, "presets-live.sh doctor pass "+c.key+"\n") {

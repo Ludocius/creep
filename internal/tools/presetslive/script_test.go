@@ -44,19 +44,15 @@ leak) echo "tool canary passed, key $TEST_KEY" ;;
 esac
 `
 
-// fakeNPM installs a fake CLI under --prefix that prints FAKE_VERSION, or
-// fails when FAKE_NPM is "fail".
+// fakeNPM logs its argv and the files in its working directory, then
+// installs node_modules/.bin/claude printing FAKE_VERSION, or fails when
+// FAKE_NPM is "fail".
 const fakeNPM = `#!/usr/bin/env bash
-echo "npm $*" >>"$FAKE_LOG"
-[ "${FAKE_NPM:-}" != fail ] || { echo "npm error 404 Not Found" >&2; exit 1; }
-prefix=""
-while [ "$#" -gt 0 ]; do
-  if [ "$1" = --prefix ]; then prefix="$2"; fi
-  shift
-done
-mkdir -p "$prefix/bin"
-printf '#!/usr/bin/env bash\necho "%s (fake)"\n' "$FAKE_VERSION" >"$prefix/bin/claude"
-chmod +x "$prefix/bin/claude"
+echo "npm $* in $(ls | tr '\n' ' ')" >>"$FAKE_LOG"
+[ "${FAKE_NPM:-}" != fail ] || { echo "npm error EINTEGRITY" >&2; exit 1; }
+mkdir -p node_modules/.bin
+printf '#!/usr/bin/env bash\necho "%s (fake)"\n' "$FAKE_VERSION" >node_modules/.bin/claude
+chmod +x node_modules/.bin/claude
 `
 
 type scriptRun struct {
@@ -70,6 +66,9 @@ func runPresetsScript(t *testing.T, env map[string]string, args ...string) scrip
 		t.Skip("the presets-live workflow runs on Linux runners; CI tests its script on Linux")
 	}
 	bash, err := exec.LookPath("bash")
+	if err != nil && os.Getenv("CI") != "" {
+		t.Fatal("bash not installed: CI must run the presets-live script tests")
+	}
 	if err != nil {
 		t.Skip("bash not installed")
 	}
@@ -192,9 +191,11 @@ func checkDoctorRuns(t *testing.T, log string) {
 	}
 }
 
-// The install step takes the CLI at exactly the pinned version and fails
-// when npm cannot install it or the CLI reports another version.
+// The install step takes the CLI only through npm ci with no install
+// script, from the preset's committed lockfile, and fails when npm cannot
+// install it, the program is missing or reports another version.
 func TestPresetsLiveInstall(t *testing.T) {
+	const npmCall = "npm ci --ignore-scripts --no-fund --no-audit --loglevel=error in bin package-lock.json package.json "
 	tests := []struct {
 		name string
 		env  map[string]string
@@ -203,14 +204,17 @@ func TestPresetsLiveInstall(t *testing.T) {
 		want string
 		npm  bool
 	}{
-		{"pinned version", map[string]string{"FAKE_VERSION": "2.1.327"}, []string{"install", "@anthropic-ai/claude-code", "2.1.327", "claude"}, 0, "claude --version: 2.1.327 (fake)", true},
-		{"npm fails", map[string]string{"FAKE_NPM": "fail"}, []string{"install", "@anthropic-ai/claude-code", "2.1.327", "claude"}, 1, "could not be installed", true},
-		{"other version installed", map[string]string{"FAKE_VERSION": "2.1.400"}, []string{"install", "@anthropic-ai/claude-code", "2.1.327", "claude"}, 1, "want 2.1.327", true},
-		{"floating version", nil, []string{"install", "@anthropic-ai/claude-code", "latest", "claude"}, 1, "not x.y.z", false},
-		{"range version", nil, []string{"install", "@anthropic-ai/claude-code", "^2.1.0", "claude"}, 1, "not x.y.z", false},
-		{"unscoped package", nil, []string{"install", "claude-code", "2.1.327", "claude"}, 1, "not a scoped npm name", false},
-		{"package with a tag", nil, []string{"install", "@anthropic-ai/claude-code@next", "2.1.327", "claude"}, 1, "not a scoped npm name", false},
-		{"program path", nil, []string{"install", "@anthropic-ai/claude-code", "2.1.327", "../claude"}, 1, "not a bare name", false},
+		{"pinned version", map[string]string{"FAKE_VERSION": "2.1.327"}, []string{"install", "claude-code", "2.1.327", "claude", ".bin/claude"}, 0, "claude --version: 2.1.327 (fake)", true},
+		{"npm fails", map[string]string{"FAKE_NPM": "fail"}, []string{"install", "claude-code", "2.1.327", "claude", ".bin/claude"}, 1, "could not be installed", true},
+		{"other version installed", map[string]string{"FAKE_VERSION": "2.1.400"}, []string{"install", "claude-code", "2.1.327", "claude", ".bin/claude"}, 1, "want 2.1.327", true},
+		{"program missing", map[string]string{"FAKE_VERSION": "2.1.327"}, []string{"install", "claude-code", "2.1.327", "claude", ".bin/other"}, 1, "no program at", true},
+		{"no lockfile", nil, []string{"install", "nosuch", "2.1.327", "claude", ".bin/claude"}, 1, "no committed lockfile", false},
+		{"floating version", nil, []string{"install", "claude-code", "latest", "claude", ".bin/claude"}, 1, "not x.y.z", false},
+		{"range version", nil, []string{"install", "claude-code", "^2.1.0", "claude", ".bin/claude"}, 1, "not x.y.z", false},
+		{"preset path", nil, []string{"install", "../claude-code", "2.1.327", "claude", ".bin/claude"}, 1, "not a preset name", false},
+		{"program path", nil, []string{"install", "claude-code", "2.1.327", "../claude", ".bin/claude"}, 1, "not a bare name", false},
+		{"entry outside node_modules", nil, []string{"install", "claude-code", "2.1.327", "claude", "../../bin/sh"}, 1, "not a path under node_modules", false},
+		{"missing entry", nil, []string{"install", "claude-code", "2.1.327", "claude"}, 1, "usage", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -220,6 +224,9 @@ func TestPresetsLiveInstall(t *testing.T) {
 			}
 			if got := strings.Contains(r.log, "npm "); got != tt.npm {
 				t.Errorf("npm ran: %t, want %t", got, tt.npm)
+			}
+			if tt.npm && strings.TrimSpace(r.log) != strings.TrimSpace(npmCall) {
+				t.Errorf("npm call %q, want %q", r.log, npmCall)
 			}
 			if tt.code == 0 && !strings.HasSuffix(strings.TrimSpace(r.env), "/cli/bin") {
 				t.Errorf("GITHUB_PATH holds %q, want the install prefix's bin", r.env)
