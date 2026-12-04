@@ -114,14 +114,16 @@ jobs:
       - name: Regression gate
         run: go run ./internal/tools/benchgate -results "$RUNNER_TEMP/bench/results.json"
 
-  # A bad PACKAGE_REPOS_TOKEN stops the run before anything is built or
-  # published (#413): v0.7.0's package pull request failed after the release
-  # was public, with 403 and then 401. The script fails on a missing token, a
-  # token GitHub rejects, one that is not fine-grained or expires within a
-  # day, one whose account cannot write this repository, or one without Pull
-  # requests write, which it probes by asking for a pull request from main
-  # into main: GitHub refuses that with 422 only after the permission check,
-  # so nothing opens. It needs ancestry, so only a tag on main reaches the
+  # A bad package token stops the run before anything is built or published
+  # (#413): v0.7.0's package pull request failed after the release was
+  # public, with 403 and then 401, and v0.8.0 stopped here on an expired PAT
+  # (#429). Both token jobs mint a one-hour installation token of the
+  # maintainer's GitHub App (ADR 0040), scoped to this repository with
+  # Contents and Pull requests write; a missing App ID or key fails the mint
+  # step. The script fails on a token GitHub rejects, one that is not an
+  # installation token, or one without Contents or Pull requests write, which
+  # it probes with writes GitHub refuses with 422 after the permission check,
+  # so nothing is created. It needs ancestry, so only a tag on main reaches the
   # token, and runs in the release environment, so it waits for the
   # maintainer's approval like the release and package-repos jobs.
   package-token:
@@ -135,9 +137,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Mint the package token
+        id: package-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.PACKAGE_APP_ID }}
+          private-key: ${{ secrets.PACKAGE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: creep
+          permission-contents: write
+          permission-pull-requests: write
       - name: Preflight the package token
         env:
-          PACKAGE_REPOS_TOKEN: ${{ secrets.PACKAGE_REPOS_TOKEN }}
+          PACKAGE_REPOS_TOKEN: ${{ steps.package-token.outputs.token }}
         run: bash .github/scripts/package-token-preflight.sh "$GITHUB_REF_NAME"
 
   release:
@@ -200,19 +212,20 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # The package token (the maintainer's fine-grained token, contents and pull
-  # requests write on this repository only, ADR 0040) is used on a fresh
-  # runner that never ran goreleaser, syft or the Go toolchain, so nothing
-  # they wrote to $GITHUB_ENV or $GITHUB_PATH can reach it. It runs after the
-  # release is public, re-checks checksums.txt's signature from the published
-  # release and only then gives the token to the script, which checks every
-  # pin first and opens a pull request moving Casks/creep.rb and
-  # bucket/creep.json to this release; the install check runs on that pull
-  # request and the maintainer merges it. GITHUB_TOKEN cannot open it: its
-  # pull requests trigger no workflow, so the required checks never run.
-  # The package-token preflight has already failed the run on a missing or
-  # bad token (#413); the script still opens nothing without one. A failed
-  # run is finished by re-running this job.
+  # The package token (an installation token of the maintainer's GitHub App,
+  # contents and pull requests write on this repository only, ADR 0040) is
+  # minted and used on a fresh runner that never ran goreleaser, syft or the
+  # Go toolchain, so nothing they wrote to $GITHUB_ENV or $GITHUB_PATH can
+  # reach it. It runs after the release is public, re-checks checksums.txt's
+  # signature from the published release and only then mints the token for
+  # the script, which checks every pin first and opens a pull request moving
+  # Casks/creep.rb and bucket/creep.json to this release; the install check
+  # runs on that pull request and the maintainer merges it. GITHUB_TOKEN
+  # cannot open it: its pull requests trigger no workflow, so the required
+  # checks never run; the App's do. The package-token preflight has already
+  # failed the run on a missing App or a bad token (#413, #429); the script
+  # still opens nothing without one. A failed run is finished by re-running
+  # this job.
   package-repos:
     needs: release
     if: github.event_name == 'push'
@@ -241,7 +254,17 @@ jobs:
             --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@${GITHUB_REF}" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             --bundle dist/checksums.txt.sigstore.json dist/checksums.txt
+      - name: Mint the package token
+        id: package-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.PACKAGE_APP_ID }}
+          private-key: ${{ secrets.PACKAGE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: creep
+          permission-contents: write
+          permission-pull-requests: write
       - name: Open the cask and manifest pull request
         env:
-          PACKAGE_REPOS_TOKEN: ${{ secrets.PACKAGE_REPOS_TOKEN }}
+          PACKAGE_REPOS_TOKEN: ${{ steps.package-token.outputs.token }}
         run: bash .github/scripts/package-repos.sh "$GITHUB_REF_NAME" dist
