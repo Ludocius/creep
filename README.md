@@ -6,7 +6,7 @@
 `creep` measures what your model can actually do, plans around it, sends it only redacted code, and tells you plainly what it did *not* check.
 
 [![Release](https://img.shields.io/github/v/release/Ludocius/creep?include_prereleases&sort=semver)](https://github.com/Ludocius/creep/releases)
-[![v0.7 progress](https://img.shields.io/github/milestones/progress-percent/Ludocius/creep/10?label=v0.8)](https://github.com/Ludocius/creep/milestone/10)
+[![v0.8 progress](https://img.shields.io/github/milestones/progress-percent/Ludocius/creep/10?label=v0.8)](https://github.com/Ludocius/creep/milestone/10)
 [![Open issues](https://img.shields.io/github/issues/Ludocius/creep)](https://github.com/Ludocius/creep/issues)
 [![CI](https://github.com/Ludocius/creep/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Ludocius/creep/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/Ludocius/creep/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/Ludocius/creep/actions/workflows/codeql.yml)
