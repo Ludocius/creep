@@ -64,7 +64,7 @@ The canary only sees writes, so `host_reads` is declared, not tested: say `unbou
 
 ### Manual canary check and `verified`
 
-CI cannot run real model CLIs. A preset ships with `verified: false` until someone runs this check with the real CLI (installed and logged in); until then `creep doctor` and every scan print a one-line warning that it is unverified. The automatic tool canary runs on every scan either way.
+Pull request CI cannot run real model CLIs (only the weekly [scheduled live check](#scheduled-live-check) does). A preset ships with `verified: false` until someone runs this check with the real CLI (installed and logged in); until then `creep doctor` and every scan print a one-line warning that it is unverified. The automatic tool canary runs on every scan either way.
 
 To verify a preset:
 
@@ -97,8 +97,20 @@ Delete the temporary directory and the two config files afterwards.
 |---|---|---|
 | `claude-code` | `true` | |
 | `gemini` | `true` (with `GEMINI_CLI_HOME` in `model.env`) | re-run the check after a Gemini CLI upgrade (verified with 0.70.0, an AI Studio key and an empty `GEMINI_CLI_HOME`, #338) |
-| `codex` | `false` | `apply_patch` cannot be switched off and opens host paths (codex-cli 0.172.0, #412). With 0.172.0 the tools-on control fails as it should on Windows; run the check with Codex CLI on Linux or macOS too, where the control must also fail (not yet run, #412). After every codex-cli upgrade, also check `unified_exec`: `-c features.unified_exec=false` has no effect with 0.172.0, so it is not in the args and only `features.shell_tool=false` and the tool canary keep a command tool away; run `codex features list` with the preset's `-c` overrides and the preset's `doctor` check, and confirm the canary still passes with no command tool in the list (v0.8 pentest PT8-4) |
+| `codex` | `false` | `apply_patch` cannot be switched off and opens host paths (codex-cli 0.172.0, #412). With 0.172.0 the tools-on control fails as it should on Windows; on Linux the [scheduled live check](#scheduled-live-check) runs the control once `CODEX_API_KEY` is set, and it must fail there too; macOS is not yet run (#412). After every codex-cli upgrade, also check `unified_exec`: `-c features.unified_exec=false` has no effect with 0.172.0, so it is not in the args and only `features.shell_tool=false` and the tool canary keep a command tool away; run `codex features list` with the preset's `-c` overrides and the preset's `doctor` check, and confirm the canary still passes with no command tool in the list (v0.8 pentest PT8-4) |
 | `ollama` | `false` | run the check with Ollama and a local model |
+
+### Scheduled live check
+
+[`presets-live.yml`](.github/workflows/presets-live.yml) runs the check above every week and on dispatch, on `main` only, never on a pull request (#419). One job per preset installs the CLI from npm at the version its header names (`Checked with <cli> <x.y.z>`; a header that names a newer version fails `make check` until the workflow installs it, and a version npm cannot install fails the job), then runs `creep doctor` through the preset from an empty directory, with a policy file under the runner's temp directory that consents only to the command endpoint creep names. `claude-code` and `gemini` (with an isolated `GEMINI_CLI_HOME`) must exit 0; `codex` must pass the tool canary, and its tools-on control above must fail on the canary (Linux). The log shows the CLI version and the doctor output, never a key.
+
+The keys are secrets of the `presets-live` environment, never on a contributor's machine: each reaches only the doctor step's env and the CLI through `model.env`, never argv (`internal/tools/presetslive` pins this). A job whose key is missing skips the doctor with a notice, so the workflow stays green with only some keys set. One-time setup by a maintainer:
+
+1. Create a key with a low spend limit in each provider's console: Anthropic (`ANTHROPIC_API_KEY`, claude-code), Google AI Studio (`GEMINI_API_KEY`, gemini), and optionally OpenAI (`CODEX_API_KEY`, codex). A weekly doctor run is a few calls.
+2. Repository Settings → Environments → **New environment** `presets-live`; restrict deployments to `main`. A required reviewer would hold every scheduled run, so leave it unreviewed.
+3. Add the keys as secrets of that environment.
+
+A red run after a CLI release means the preset needs the manual check again: rerun it, then update the header and the workflow's version in one PR.
 
 ## Pull requests
 
