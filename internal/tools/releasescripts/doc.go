@@ -3,17 +3,17 @@
 // .github/scripts/package-token-preflight.sh (#413).
 //
 // The preflight runs before the release job and fails on a missing token, a
-// token GitHub rejects (401), one that is not fine-grained or expires within
-// a day, one whose account cannot write the repository, or one without
-// Contents write or Pull requests write, probed with a branch at the all-zero
-// object and a pull request from main into main that GitHub refuses (422); a
-// 201 is deleted or closed and fails, and a rate limit says so instead of
-// asking for a rotation. The token never reaches argv or the output.
+// token GitHub rejects (401), one that is not a GitHub App installation
+// token (#429), or one without Contents write or Pull requests write,
+// probed with a branch at the all-zero object and a pull request from main
+// into main that GitHub refuses (422); a 201 is deleted or closed and fails,
+// and a rate limit says so instead of blaming the token. The token never
+// reaches argv or the output.
 //
 // The push script is the only code that writes with PACKAGE_REPOS_TOKEN, the
-// maintainer's token that opens the pull request moving the in-repo Homebrew
-// cask and Scoop manifest every brew and scoop user installs from, so its
-// refusals are protections: no token or a prerelease opens nothing; a cask or
+// App installation token that opens the pull request moving the in-repo
+// Homebrew cask and Scoop manifest every brew and scoop user installs from,
+// so its refusals are protections: no token or a prerelease opens nothing; a cask or
 // manifest that is not byte for byte its canonical render from checksums.txt
 // (v0.7 release pentest H1), so any pin checksums.txt does not list, any URL
 // outside the tag's release and any hook, stops it before any call; a failed

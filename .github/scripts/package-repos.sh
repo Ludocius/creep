@@ -7,14 +7,16 @@
 # manifest never names a draft or unverified asset. brew and scoop install
 # from main, so nothing reaches users until the maintainer merges the pull
 # request after its checks, package-check included, pass. Without
-# PACKAGE_REPOS_TOKEN, or for a prerelease tag, it opens nothing and says why,
-# and the release still succeeds. It never moves a file back to an older
-# version, and skips a file main already holds for this release.
+# PACKAGE_REPOS_TOKEN (the App token minted by that job), or for a prerelease
+# tag, it opens nothing and says why, and the release still succeeds. It
+# never moves a file back to an older version, and skips a file main already
+# holds for this release.
 #
 # The commit comes from the GraphQL createCommitOnBranch mutation, so GitHub
-# signs it. The token is the maintainer's, not GITHUB_TOKEN: a pull request
-# opened with GITHUB_TOKEN triggers no workflow, so its required checks would
-# never run and it could never be merged.
+# signs it. The token is an installation token of the maintainer's GitHub
+# App (ADR 0040), not GITHUB_TOKEN: a pull request opened with GITHUB_TOKEN
+# triggers no workflow, so its required checks would never run and it could
+# never be merged.
 #
 # Usage: package-repos.sh <tag> <dist dir>
 #        package-repos.sh --check-pins <tag> <version> <dist dir> [<base dir>]
@@ -260,7 +262,7 @@ tag="$1"
 dist="$2"
 
 if [ -z "${PACKAGE_REPOS_TOKEN:-}" ]; then
-  echo "::warning::PACKAGE_REPOS_TOKEN is not set in the release environment; no pull request moves the cask and the manifest to $tag"
+  echo "::warning::PACKAGE_REPOS_TOKEN is empty (no App token was minted); no pull request moves the cask and the manifest to $tag"
   exit 0
 fi
 if [[ "$tag" == *-* ]]; then
