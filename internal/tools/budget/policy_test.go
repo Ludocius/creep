@@ -297,3 +297,32 @@ func TestReadPolicyFileRejectsNonRegular(t *testing.T) {
 		t.Fatalf("a regular file under plain directories: %v", err)
 	}
 }
+
+// A reviewer that reads untrusted diffs stays read-only: widening its tools
+// line, even by appending to it, fails the guard (ADR 0041).
+func TestCheckPolicyReviewerTools(t *testing.T) {
+	tests := []struct {
+		name  string
+		tools string
+		want  bool
+	}{
+		{"read-only", reviewerTools, false},
+		{"edit appended", reviewerTools + ", Edit, Write", true},
+		{"indented", "  " + reviewerTools, true},
+		{"dropped", "tools: Read", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := writePolicy(t)
+			rest := strings.Join(reviewerRules[1:], "\n")
+			writeFile(t, root, ".claude/agents/tester.md", tt.tools+"\n"+rest)
+			problems, err := checkPolicy(root, readPolicyFile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := len(problems) > 0; got != tt.want {
+				t.Fatalf("problems %v, want reported %v", problems, tt.want)
+			}
+		})
+	}
+}

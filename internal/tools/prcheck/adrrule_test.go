@@ -30,6 +30,10 @@ func TestIsPolicyPath(t *testing.T) {
 		{"docs/adr/0005-auditor-architecture-review.md", true},
 		{"docs/adr/0006-three-features-in-flight.md", true},
 		{"AGENTS.md", true}, // policyChanges compares the root one without its Current state first
+		{".claude/agents/pentester.md", true},
+		{".Claude/Agents/tester.md", true},
+		{"docs/review-template.md", true},
+		{".claude/settings.json", false},
 		{"README.md", false},
 		{"Makefile", false},
 		{"internal/tools/budget/main.go", false},
