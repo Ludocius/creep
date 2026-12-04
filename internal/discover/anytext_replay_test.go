@@ -33,7 +33,7 @@ func TestAnyTextReplay(t *testing.T) {
 		Redactor: newRedactor(t), Model: replayClient(t, send), Tier: replayTier, Seed: testSeed,
 		Read: func(p string) ([]byte, error) { return fs.ReadFile(files, p) },
 	}
-	wheel := "wheels/flask-3.1.2-py3-none-any.whl"
+	wheel := "wheels/flask-3.1.3-py3-none-any.whl"
 	paths := []string{app.file, "Dockerfile", "compose.yaml", "requirements.txt", wheel}
 	res, err := d.Run(context.Background(), paths)
 	if err != nil || !res.Complete() {

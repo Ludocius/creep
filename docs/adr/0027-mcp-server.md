@@ -51,7 +51,7 @@ Transitive modules the SDK adds (`go list -m all`), with the packages creep's bu
 | `github.com/google/jsonschema-go` | v0.4.3 | MIT | tool input and output schemas |
 | `github.com/segmentio/encoding` | v0.5.4 | MIT | the SDK's case-sensitive JSON decoding |
 | `github.com/segmentio/asm` | v1.1.3 | MIT | SIMD helpers of `segmentio/encoding`; its assembly holds no `SYSCALL`, `SVC` or `INT 0x80` |
-| `golang.org/x/sys` | v0.41.0 | BSD-3-Clause | `cpu` only (feature detection) |
+| `golang.org/x/sys` | v0.44.0 | BSD-3-Clause | `cpu` only (feature detection) |
 | `github.com/yosida95/uritemplate/v3` | v3.0.2 | BSD-3-Clause | resource templates (unused by creep, linked by the `mcp` package) |
 | `golang.org/x/oauth2` | v0.35.0 | BSD-3-Clause | imported by the SDK's `auth`; its network code is not linked (`linkcheck`) |
 | `golang.org/x/sync` | v0.20.0 | BSD-3-Clause | `errgroup` |
