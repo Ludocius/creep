@@ -14,15 +14,17 @@ import (
 const maxInputBytes = 32 << 20
 
 // inputs name what the check reads: the event payload, the changed paths,
-// AGENTS.md as it was on the base, and the checked-out tree.
+// the pull request's commits, AGENTS.md as it was on the base, and the
+// checked-out tree.
 type inputs struct {
-	event, files, baseAgents, root string
+	event, files, commits, baseAgents, root string
 }
 
 func main() {
 	var in inputs
 	flag.StringVar(&in.event, "event", "", "pull_request event payload ($GITHUB_EVENT_PATH)")
 	flag.StringVar(&in.files, "files", "", "changed paths, NUL-separated (git diff --name-only -z)")
+	flag.StringVar(&in.commits, "commits", "", "pull request commits (git log -z --format='%H %P%n%B' HEAD^1..HEAD^2)")
 	flag.StringVar(&in.baseAgents, "base-agents", "", "AGENTS.md on the base commit (git show HEAD^1:AGENTS.md)")
 	flag.StringVar(&in.root, "root", ".", "checked-out pull request tree")
 	ciScope := flag.Bool("ci-scope", false, "print docs_only=true|false for $GITHUB_OUTPUT: whether CI may skip its heavy jobs (needs only -files)")
@@ -52,10 +54,10 @@ func run(in inputs, out io.Writer) int {
 }
 
 func check(in inputs) ([]string, error) {
-	if in.event == "" || in.files == "" || in.baseAgents == "" {
-		return nil, errors.New("-event, -files and -base-agents are required")
+	if in.event == "" || in.files == "" || in.commits == "" || in.baseAgents == "" {
+		return nil, errors.New("-event, -files, -commits and -base-agents are required")
 	}
-	body, err := readBody(in.event)
+	pr, err := readEvent(in.event)
 	if err != nil {
 		return nil, err
 	}
@@ -63,44 +65,79 @@ func check(in inputs) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	base, err := readBounded(in.baseAgents)
-	if err != nil {
-		return nil, fmt.Errorf("read base AGENTS.md: %w", err)
-	}
-	problems, err := adrProblems(files, in.root, string(base))
+	problems, err := commitProblems(in.commits, pr)
 	if err != nil {
 		return nil, err
 	}
-	if docsOnlyClaimed(body) {
+	adr, err := policyProblems(in, files)
+	if err != nil {
+		return nil, err
+	}
+	problems = append(problems, adr...)
+	if docsOnlyClaimed(pr.body) {
 		problems = append(problems, docsOnlyProblems(files)...)
 	}
 	return problems, nil
 }
 
-// readBody returns the pull request body from a GitHub event payload. A
-// payload without a pull request (another event) fails rather than passing
-// unchecked; a pull request with no body claims nothing.
-func readBody(name string) (string, error) {
+// commitProblems checks the title and every commit's sign-off.
+func commitProblems(name string, pr pullRequest) ([]string, error) {
 	data, err := readBounded(name)
 	if err != nil {
-		return "", fmt.Errorf("read event: %w", err)
+		return nil, fmt.Errorf("read commits: %w", err)
+	}
+	commits, err := parseCommits(string(data))
+	if err != nil {
+		return nil, err
+	}
+	unsigned, err := signoffProblems(commits, pr.commits)
+	if err != nil {
+		return nil, err
+	}
+	return append(titleProblems(pr.title), unsigned...), nil
+}
+
+func policyProblems(in inputs, files []string) ([]string, error) {
+	base, err := readBounded(in.baseAgents)
+	if err != nil {
+		return nil, fmt.Errorf("read base AGENTS.md: %w", err)
+	}
+	return adrProblems(files, in.root, string(base))
+}
+
+// pullRequest is what the check reads from the event payload.
+type pullRequest struct {
+	title, body string
+	commits     int
+}
+
+// readEvent reads the pull request from a GitHub event payload. A payload
+// without a pull request (another event) fails rather than passing
+// unchecked; a pull request with no body claims nothing.
+func readEvent(name string) (pullRequest, error) {
+	data, err := readBounded(name)
+	if err != nil {
+		return pullRequest{}, fmt.Errorf("read event: %w", err)
 	}
 	var ev struct {
 		PullRequest *struct {
-			Number int     `json:"number"`
-			Body   *string `json:"body"`
+			Number  int     `json:"number"`
+			Title   string  `json:"title"`
+			Body    *string `json:"body"`
+			Commits int     `json:"commits"`
 		} `json:"pull_request"`
 	}
 	if err := json.Unmarshal(data, &ev); err != nil {
-		return "", fmt.Errorf("decode event: %w", err)
+		return pullRequest{}, fmt.Errorf("decode event: %w", err)
 	}
 	if ev.PullRequest == nil || ev.PullRequest.Number <= 0 {
-		return "", errors.New("event has no pull request")
+		return pullRequest{}, errors.New("event has no pull request")
 	}
-	if ev.PullRequest.Body == nil {
-		return "", nil
+	pr := pullRequest{title: ev.PullRequest.Title, commits: ev.PullRequest.Commits}
+	if ev.PullRequest.Body != nil {
+		pr.body = *ev.PullRequest.Body
 	}
-	return *ev.PullRequest.Body, nil
+	return pr, nil
 }
 
 // readFiles splits git's NUL-separated path list; -z keeps odd names intact.

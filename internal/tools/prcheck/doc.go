@@ -24,6 +24,13 @@
 // differs from the base, so the update after each merge needs no ADR. Which
 // ADR, and whether it records the change, stays with review.
 //
+// Every pull request title must be Conventional Commits, type(scope)!:
+// subject with a standard type, because a squash merge makes it the commit
+// subject on main, and every non-merge commit must carry a Signed-off-by
+// trailer (DCO, #435, ADR 0018 amendment). The commits come from git log
+// over HEAD^1..HEAD^2 of the merge checkout; their count must equal the
+// event's, so a shallow or wrong range fails closed.
+//
 // With -ci-scope it only classifies the changed files for CI (ADR 0018
 // amendment, 2026-11-23): it prints docs_only=true when every path fits the
 // shortcut, sits at the root or under docs/ and is read by no check
@@ -31,10 +38,10 @@
 // otherwise. The changes workflow runs it from the base commit.
 //
 // It reads only the event payload GitHub writes to disk, the changed-file
-// list and the base AGENTS.md from git, and the checked-out tree, so it
-// makes no network call. Inputs it cannot read, and an event without a pull
-// request, fail the check (exit 2). The box is found in
-// the raw body, comments and blockquotes included, so a parser mismatch with
+// list, the commits and the base AGENTS.md from git, and the checked-out
+// tree, so it makes no network call. Inputs it cannot read, and an event
+// without a pull request, fail the check (exit 2). The box is found in the
+// raw body, comments and blockquotes included, so a parser mismatch with
 // GitHub can only fail the check.
 //
 // It is a static backstop for honest mistakes, not proof: a PR controls the
