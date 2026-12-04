@@ -20,12 +20,20 @@ func writeTemp(t *testing.T, name, content string) string {
 
 func eventJSON(t *testing.T, body any) string {
 	t.Helper()
-	data, err := json.Marshal(map[string]any{"pull_request": map[string]any{"number": 7, "body": body}})
+	return prEventJSON(t, "fix(ci): check titles", body, 1)
+}
+
+func prEventJSON(t *testing.T, title string, body any, commits int) string {
+	t.Helper()
+	data, err := json.Marshal(map[string]any{"pull_request": map[string]any{"number": 7, "title": title, "body": body, "commits": commits}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return string(data)
 }
+
+// signedCommit is one git log -z record with a sign-off.
+const signedCommit = sha1 + " " + sha2 + "\nfix(ci): check titles\n\nSigned-off-by: A <a@example.com>\n\x00"
 
 // baseAgentsText is an AGENTS.md with a loop, a Current state and a section after it.
 const baseAgentsText = "# AGENTS.md\n\n## Workflow (spec-driven)\n\n- developer → tester\n\n" +
@@ -43,6 +51,7 @@ func newInputs(t *testing.T, event, files string) inputs {
 	return inputs{
 		event:      writeTemp(t, "event.json", event),
 		files:      writeTemp(t, "files", files),
+		commits:    writeTemp(t, "commits", signedCommit),
 		baseAgents: writeTemp(t, "base-agents.md", baseAgentsText),
 		root:       root,
 	}
@@ -80,6 +89,10 @@ func TestRun(t *testing.T) {
 		{"body of the wrong type", `{"pull_request":{"number":7,"body":5}}`, "", 2, "decode event"},
 		{"policy change without an ADR", eventJSON(t, "no boxes"), "CLAUDE.md\x00", 1, `"CLAUDE.md" changes the agent-loop policy`},
 		{"docs-only and policy without an ADR", eventJSON(t, docsLine), "CLAUDE.md\x00", 1, `"CLAUDE.md" is a policy file`},
+		{"title not conventional", prEventJSON(t, "Update things", nil, 1), "Makefile\x00", 1, `title "Update things" is not a Conventional Commits title`},
+		{"dependabot title", prEventJSON(t, "build(deps): Bump github.com/x/y from 1.8.0 to 1.9.0", nil, 1), "go.mod\x00", 0, "prcheck: ok"},
+		{"commit count differs", prEventJSON(t, "fix: x", nil, 2), "Makefile\x00", 2, "listed 1 commits, the pull request has 2"},
+		{"no commit count", prEventJSON(t, "fix: x", nil, 0), "Makefile\x00", 2, "no commit count"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -103,6 +116,10 @@ func TestRunFailsClosedOnInputs(t *testing.T) {
 		{"no event flag", func(in *inputs) { in.event = "" }},
 		{"no files flag", func(in *inputs) { in.files = "" }},
 		{"no base-agents flag", func(in *inputs) { in.baseAgents = "" }},
+		{"no commits flag", func(in *inputs) { in.commits = "" }},
+		{"missing commits", func(in *inputs) { in.commits = missing }},
+		{"commits over the cap", func(in *inputs) { in.commits = huge }},
+		{"commits not git log output", func(in *inputs) { in.commits = writeTemp(t, "commits", "fix: x\n\nSigned-off-by: A <a@b>") }},
 		{"missing event", func(in *inputs) { in.event = missing }},
 		{"missing files", func(in *inputs) { in.files = missing }},
 		{"missing base AGENTS.md", func(in *inputs) { in.baseAgents = missing }},
