@@ -2,6 +2,8 @@
 *                        @Ludocius
 
 # Security-sensitive: two approvals once there are two or more maintainers (see GOVERNANCE.md)
+# The one list of security-sensitive paths: every trust-boundary package in
+# docs/threat-model.md needs an entry here, and every entry must match a path (make budget, #434).
 # egress.log lives in internal/gateway.
 /internal/gateway/       @Ludocius
 /internal/redact/        @Ludocius
@@ -25,6 +27,16 @@
 /internal/config/        @Ludocius
 # Presets pick the program that reads scanned code and the flags that turn its tools off.
 /internal/presets/       @Ludocius
+# Scanners run as other programs on the scanned repository (ADR 0013).
+/internal/scanrun/       @Ludocius
+# Vendor and the root .git/index decide what discovery skips (ADR 0039).
+/internal/vendortree/    @Ludocius
+/internal/gitindex/      @Ludocius
+# Recipes are third-party data that reach the reader prompt (ADR 0025, 0028).
+/internal/recipe/        @Ludocius
+/internal/recipestore/   @Ludocius
+# The MCP server takes arguments from a calling agent (ADR 0027).
+/internal/mcp/           @Ludocius
 # Prompts sit next to each package that sends them (internal/reader/prompts, internal/calibrate/prompts).
 prompts/                 @Ludocius
 /.github/workflows/      @Ludocius
