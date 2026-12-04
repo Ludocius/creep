@@ -29,8 +29,9 @@ func writeTree(t *testing.T, files map[string]string) string {
 // doc or a missing ruleset exits 2, never a silent pass.
 func TestRun(t *testing.T) {
 	good := map[string]string{
-		"README.md": "[a](AGENTS.md)\n", "AGENTS.md": "13 required CI jobs\n", "CONTRIBUTING.md": "",
-		"SECURITY.md": "", "GOVERNANCE.md": "", "docs/architecture.md": "## ADR index\n",
+		"README.md": "[a](AGENTS.md)\n", "AGENTS.md": "13 required CI jobs\n\n## Current state\n", "CONTRIBUTING.md": "",
+		"SECURITY.md": "", "GOVERNANCE.md": "", "docs/architecture.md": "## 9. Fitness functions\n\n## ADR index\n",
+		"docs/threat-model.md":       "## 4. Threats and mitigations\n",
 		".github/rulesets/main.json": rulesetWith(13),
 	}
 	tests := []struct {
