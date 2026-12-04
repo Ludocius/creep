@@ -18,6 +18,15 @@
 # triggers no workflow, so its required checks would never run and it could
 # never be merged.
 #
+# The required docs-only check asks every pull request for a Signed-off-by
+# trailer on each commit and, since the cask and the manifest are
+# security-sensitive paths, for the security-sensitive label (#441, #445).
+# So the commit is signed off by the App's bot account, and the script
+# labels the pull request it opens, or the one an earlier run opened from a
+# branch that holds exactly this run's commit (#452).
+# Adding a label to a pull request needs only the Pull requests write the
+# token already holds.
+#
 # Usage: package-repos.sh <tag> <dist dir>
 #        package-repos.sh --check-pins <tag> <version> <dist dir> [<base dir>]
 # The second form only checks the pins, for the snapshot in the PR dry-run,
@@ -216,36 +225,102 @@ check_base_versions() { # base dir
   done
 }
 
+# bot_signoff prints the Signed-off-by trailer for the App's bot account,
+# the author GitHub gives the commit: the slug the mint step reports and the
+# id the public users API returns, both validated, so the trailer needs no
+# JSON escaping.
+bot_signoff() {
+  local slug="${PACKAGE_APP_SLUG:-}" id
+  [[ "$slug" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || fail "PACKAGE_APP_SLUG is not a GitHub App slug: '${slug//[^[:print:]]/}'"
+  id="$(gh api "users/$slug%5Bbot%5D" --jq .id)" || fail "cannot read the bot account of $slug"
+  [[ "$id" =~ ^[0-9]{1,20}$ ]] || fail "the bot account of $slug has no numeric id"
+  echo "Signed-off-by: $slug[bot] <$id+$slug[bot]@users.noreply.github.com>"
+}
+
 # commit_request prints the createCommitOnBranch request that writes each
-# path=file pair on branch, whose head must still be head. Every value is
-# fixed or validated (tag, 40-hex head) and the contents are base64, so the
+# path=file pair on branch, whose head must still be head, with signoff as
+# the message body, where prcheck reads trailers. Every value is fixed or
+# validated (tag, 40-hex head, signoff) and the contents are base64, so the
 # JSON needs no escaping.
-commit_request() { # branch head path=file...
-  local branch="$1" head="$2" sep="" additions="" pair
-  shift 2
+commit_request() { # branch head signoff path=file...
+  local branch="$1" head="$2" signoff="$3" sep="" additions="" pair
+  shift 3
   for pair in "$@"; do
     additions+="$sep{\"path\":\"${pair%%=*}\",\"contents\":\"$(base64 -w0 "${pair#*=}")\"}"
     sep=,
   done
   printf '{"query":"mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }",'
   printf '"variables":{"input":{"branch":{"repositoryNameWithOwner":"%s","branchName":"%s"},' "$repo" "$branch"
-  printf '"expectedHeadOid":"%s","message":{"headline":"chore(packages): creep %s"},' "$head" "$tag"
+  printf '"expectedHeadOid":"%s","message":{"headline":"chore(packages): creep %s","body":"%s"},' "$head" "$tag" "$signoff"
   printf '"fileChanges":{"additions":[%s]}}}}\n' "$additions"
 }
 
+# label_pull_request adds the security-sensitive label to pull request
+# number; adding a label it already carries changes nothing.
+label_pull_request() { # number
+  [[ "$1" =~ ^[0-9]{1,10}$ ]] || fail "the pull request number is not a number: '${1//[^[:print:]]/}'"
+  gh api -X POST "repos/$repo/issues/$1/labels" -f "labels[]=security-sensitive" --silent ||
+    fail "cannot add the security-sensitive label to pull request #$1; re-run this job"
+  echo "pull request #$1 carries the security-sensitive label"
+}
+
+# branch_holds fails unless branch is exactly what this run would write: one
+# commit ahead of main, changing only the given paths, each with the dist/
+# bytes, under this run's message and sign-off (#452 review A4).
+branch_holds() { # branch signoff path=file...
+  local branch="$1" signoff="$2" paths="" pair remote
+  shift 2
+  for pair in "$@"; do paths+=" ${pair%%=*}"; done
+  test "$(gh api "repos/$repo/compare/main...$branch" --jq '"\(.ahead_by)\([.files[].filename] | sort | map(" " + .) | join(""))"')" = "1$paths" ||
+    fail "$branch holds other commits or files than this run would write; delete it and re-run this job"
+  test "$(gh api "repos/$repo/commits/$branch" --jq .commit.message)" = "chore(packages): creep $tag"$'\n\n'"$signoff" ||
+    fail "the head of $branch is not this run's commit message and sign-off; delete it and re-run this job"
+  for pair in "$@"; do
+    remote="$(mktemp)"
+    gh api -H 'Accept: application/vnd.github.raw' "repos/$repo/contents/${pair%%=*}?ref=$branch" >"$remote" ||
+      fail "cannot read ${pair%%=*} on $branch"
+    cmp -s "$remote" "${pair#*=}" || fail "${pair%%=*} on $branch is not this release's file; delete the branch and re-run this job"
+  done
+}
+
+# resume_pull_request handles a branch an earlier run left: only when GitHub
+# refused the branch because it exists, and it holds exactly what this run
+# would write, the open pull request from it into main gets the label, so a
+# re-run after a failed label finishes the job. Anything else fails, and the
+# maintainer deletes the branch and re-runs this job.
+resume_pull_request() { # branch signoff errors path=file...
+  local branch="$1" signoff="$2" number
+  grep -q '(HTTP 422)' "$3" && grep -q 'Reference already exists' "$3" ||
+    fail "cannot create $branch: $(head -c 200 "$3" | tr -cd '[:print:] ')"
+  shift 3
+  branch_holds "$branch" "$signoff" "$@"
+  number="$(gh api "repos/$repo/pulls?head=${repo%%/*}:$branch&base=main&state=open" --jq '.[0].number // empty')" ||
+    fail "cannot list the pull requests from $branch"
+  test -n "$number" ||
+    fail "cannot create $branch; if an earlier run left it without an open pull request, delete the branch and re-run this job"
+  echo "::notice::an earlier run opened pull request #$number from $branch"
+  label_pull_request "$number"
+}
+
 open_pull_request() { # path=file...
-  local branch="packages/creep-$tag" head request
+  local branch="packages/creep-$tag" head request signoff number errors
+  signoff="$(bot_signoff)"
   head="$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)" || fail "cannot read main of $repo"
   [[ "$head" =~ ^[0-9a-f]{40}$ ]] || fail "main of $repo is not a commit: $head"
-  gh api -X POST "repos/$repo/git/refs" -f "ref=refs/heads/$branch" -f "sha=$head" --silent ||
-    fail "cannot create $branch; if an earlier run left it, close its pull request, delete the branch and re-run this job"
+  errors="$(mktemp)"
+  if ! gh api -X POST "repos/$repo/git/refs" -f "ref=refs/heads/$branch" -f "sha=$head" --silent 2>"$errors"; then
+    resume_pull_request "$branch" "$signoff" "$errors" "$@"
+    return
+  fi
   request="$(mktemp)"
-  commit_request "$branch" "$head" "$@" >"$request"
+  commit_request "$branch" "$head" "$signoff" "$@" >"$request"
   gh api graphql --input "$request" --jq .data.createCommitOnBranch.commit.oid
-  gh api -X POST "repos/$repo/pulls" -f "head=$branch" -f base=main \
+  number="$(gh api -X POST "repos/$repo/pulls" -f "head=$branch" -f base=main \
     -f "title=chore(packages): creep $tag in the Homebrew cask and Scoop manifest" \
     -f "body=The release workflow verified checksums.txt of $tag with cosign and checked that every pin is an archive of $tag it lists. Merge after the checks, package-check included, pass (ADR 0040)." \
-    --jq .html_url
+    --jq .number)" || fail "cannot open the pull request from $branch"
+  echo "opened https://github.com/$repo/pull/$number"
+  label_pull_request "$number"
 }
 
 if [ "${1:-}" = --check-pins ]; then

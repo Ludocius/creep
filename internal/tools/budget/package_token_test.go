@@ -18,7 +18,10 @@ const (
 		"        with:\n          client-id: ${{ vars.PACKAGE_APP_ID }}\n          private-key: " + appKeyRef + "\n" +
 		"          owner: ${{ github.repository_owner }}\n          repositories: creep\n" +
 		"          permission-contents: write\n          permission-pull-requests: write\n"
-	packagePushStep  = mintStep + "      - name: Open the cask and manifest pull request\n        env:\n          PACKAGE_REPOS_TOKEN: " + packageTokenRef + "\n        run: bash .github/scripts/package-repos.sh \"$GITHUB_REF_NAME\" dist\n"
+	// The push step also gets the App's slug, for the bot's Signed-off-by
+	// trailer (#452); the token still reaches only these two steps.
+	packagePushStep = mintStep + "      - name: Open the cask and manifest pull request\n        env:\n          PACKAGE_REPOS_TOKEN: " + packageTokenRef +
+		"\n          PACKAGE_APP_SLUG: ${{ steps.package-token.outputs.app-slug }}\n        run: bash .github/scripts/package-repos.sh \"$GITHUB_REF_NAME\" dist\n"
 	packageVerifyRun = "--bundle dist/checksums.txt.sigstore.json dist/checksums.txt\n"
 	// The same signer the release job verifies: this workflow at this tag.
 	packageIdentity = "            --certificate-identity \"https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@${GITHUB_REF}\" \\\n            --certificate-oidc-issuer https://token.actions.githubusercontent.com \\\n            " + packageVerifyRun
@@ -101,7 +104,8 @@ func TestPackageReposTokenOnlyInPushStep(t *testing.T) {
 	checkTokenMutations(t, release, config, []tokenMutation{
 		{"key in the release job", "release.yml", "      - uses: actions/upload-artifact@", "      - name: x\n        env:\n          T: " + appKeyRef + "\n      - uses: actions/upload-artifact@", "exactly twice"},
 		{"token on the verify step", "release.yml", "          GH_TOKEN: ${{ github.token }}\n        run: |\n          gh release download", "          GH_TOKEN: " + packageTokenRef + "\n        run: |\n          gh release download", "exactly twice"},
-		{"long-lived token back", "release.yml", "PACKAGE_REPOS_TOKEN: " + packageTokenRef + "\n        run: bash .github/scripts/package-repos.sh", "PACKAGE_REPOS_TOKEN: ${{ secrets.PACKAGE_REPOS_TOKEN }}\n        run: bash .github/scripts/package-repos.sh", "secrets.PACKAGE_REPOS_TOKEN"},
+		{"long-lived token back", "release.yml", "PACKAGE_REPOS_TOKEN: " + packageTokenRef + "\n          PACKAGE_APP_SLUG:", "PACKAGE_REPOS_TOKEN: ${{ secrets.PACKAGE_REPOS_TOKEN }}\n          PACKAGE_APP_SLUG:", "secrets.PACKAGE_REPOS_TOKEN"},
+		{"push step without the App slug", "release.yml", "\n          PACKAGE_APP_SLUG: ${{ steps.package-token.outputs.app-slug }}\n", "\n", "no push step"},
 		{"token for every repository", "release.yml", "          repositories: creep\n          permission-contents: write\n          permission-pull-requests: write\n      - name: Open", "          permission-contents: write\n          permission-pull-requests: write\n      - name: Open", "exactly twice"},
 		{"token with every App permission", "release.yml", "          permission-pull-requests: write\n      - name: Open", "      - name: Open", "exactly twice"},
 		{"unpinned mint action", "release.yml", "actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0\n        with:\n          client-id: ${{ vars.PACKAGE_APP_ID }}\n          private-key: " + appKeyRef + "\n          owner: ${{ github.repository_owner }}\n          repositories: creep\n          permission-contents: write\n          permission-pull-requests: write\n      - name: Open", "actions/create-github-app-token@v3\n        with:\n          client-id: ${{ vars.PACKAGE_APP_ID }}\n          private-key: " + appKeyRef + "\n          owner: ${{ github.repository_owner }}\n          repositories: creep\n          permission-contents: write\n          permission-pull-requests: write\n      - name: Open", "exactly twice"},

@@ -97,7 +97,7 @@ func TestPackageReposFailsClosed(t *testing.T) {
 
 func scriptEnv(t *testing.T, dist string, tt failClosedCase) map[string]string {
 	t.Helper()
-	env := map[string]string{"PACKAGE_REPOS_TOKEN": tt.token}
+	env := map[string]string{"PACKAGE_REPOS_TOKEN": tt.token, "PACKAGE_APP_SLUG": botSlug}
 	if tt.tap != "" {
 		env["FAKE_TAP"] = remote(t, dist, tt.tap, caskPath)
 	}
@@ -106,6 +106,7 @@ func scriptEnv(t *testing.T, dist string, tt failClosedCase) map[string]string {
 	}
 	if tt.taken {
 		env["FAKE_BRANCH_TAKEN"] = "1"
+		env["FAKE_BRANCH_DIST"] = dist
 	}
 	return env
 }

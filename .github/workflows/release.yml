@@ -304,4 +304,5 @@ jobs:
       - name: Open the cask and manifest pull request
         env:
           PACKAGE_REPOS_TOKEN: ${{ steps.package-token.outputs.token }}
+          PACKAGE_APP_SLUG: ${{ steps.package-token.outputs.app-slug }}
         run: bash .github/scripts/package-repos.sh "$GITHUB_REF_NAME" dist
