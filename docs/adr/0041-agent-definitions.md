@@ -3,7 +3,7 @@
 - **Status:** Accepted (maintainer, 2026-12-04)
 - **Date:** 2026-12-04
 - **Deciders:** @Ludocius
-- **Fitness function:** the policy guard (`internal/tools/budget/policy.go`, `TestCheckPolicyEachPhrase`, `TestCheckPolicyReviewerTools`; `internal/tools/prcheck` `TestIsPolicyPath`)
+- **Fitness function:** the row "Agent loop cannot erode" of [architecture.md §9](../architecture.md#9-fitness-functions) (`TestCheckPolicyEachPhrase`, `TestCheckPolicyReviewerTools`, `prcheck` `TestIsPolicyPath`)
 
 ## Context
 

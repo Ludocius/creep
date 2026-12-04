@@ -18,7 +18,7 @@ Scope: PR #<n>, head <sha>, issue #<n>. Ran: <commands>.
 Not verified: <what could not be checked and why, or "none">.
 ```
 
-- **Role:** Tester (PASS/FAIL), Pentester (lists findings; no verdict word), Auditor (ALLOW/BLOCK).
+- **Heading:** `## Tester verdict: PASS|FAIL`, `## Pentester review` (no verdict word; findings decide), `## Auditor verdict: ALLOW|BLOCK`.
 - **IDs:** `T` tester, `P` pentester, `A` auditor, numbered per PR.
 - **Severity** is real impact: exploitability, who can trigger it, existing mitigations. A confirmed Critical or High blocks the merge.
 - No findings: write `No findings.` instead of the second table.
