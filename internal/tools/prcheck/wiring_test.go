@@ -28,9 +28,11 @@ func TestDocsOnlyJobIsRequired(t *testing.T) {
 		"\npermissions: {}\n",
 		"\n  docs-only:\n    runs-on: ubuntu-latest\n    permissions:\n      contents: read\n    steps:\n",
 		"persist-credentials: false",
+		"fetch-depth: 0",
 		"git diff --no-renames --name-only -z HEAD^1 HEAD",
 		`git show HEAD^1:AGENTS.md > "$RUNNER_TEMP/base-agents.md"`,
-		`go run ./internal/tools/prcheck -event "$GITHUB_EVENT_PATH" -files "$RUNNER_TEMP/changed" -base-agents "$RUNNER_TEMP/base-agents.md"`,
+		`git log -z --format='%H %P%n%B' HEAD^1..HEAD^2 > "$RUNNER_TEMP/commits"`,
+		`go run ./internal/tools/prcheck -event "$GITHUB_EVENT_PATH" -files "$RUNNER_TEMP/changed" -commits "$RUNNER_TEMP/commits" -base-agents "$RUNNER_TEMP/base-agents.md"`,
 	} {
 		if !strings.Contains(wf, want) {
 			t.Errorf(".github/workflows/pr.yml lacks %q", want)

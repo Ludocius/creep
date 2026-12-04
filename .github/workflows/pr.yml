@@ -2,10 +2,11 @@ name: PR
 
 # The docs-only check (#57) fails a PR whose body ticks the
 # Documentation-only box but changes more than documentation, and one that
-# changes the agent-loop policy without an ADR (#56). It reads the
-# body from the event payload on disk and the changed files from git: no API
-# call. It runs again when the body is edited, so ticking the box later is
-# checked too. Never pull_request_target: PR code must not run with a write
+# changes the agent-loop policy without an ADR (#56), and one whose title is
+# not Conventional Commits or with a commit lacking Signed-off-by (#435). It
+# reads the title, body and commit count from the event payload on disk and
+# the changed files and commits from git: no API call. It runs again when the
+# title or body is edited, so ticking the box later is checked too. Never pull_request_target: PR code must not run with a write
 # token or secrets.
 on:
   pull_request:
@@ -23,10 +24,12 @@ jobs:
     permissions:
       contents: read
     steps:
-      # Depth 2 holds the merge commit and both parents: HEAD^1 is the base.
+      # HEAD is the merge commit: HEAD^1 is the base, HEAD^2 the PR head. The
+      # whole history lets HEAD^1..HEAD^2 list every PR commit; prcheck fails
+      # when the count differs from the event's.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -40,5 +43,7 @@ jobs:
       # the base.
       - name: Base AGENTS.md
         run: git show HEAD^1:AGENTS.md > "$RUNNER_TEMP/base-agents.md"
-      - name: Docs-only scope and ADR on policy changes
-        run: go run ./internal/tools/prcheck -event "$GITHUB_EVENT_PATH" -files "$RUNNER_TEMP/changed" -base-agents "$RUNNER_TEMP/base-agents.md"
+      - name: Pull request commits
+        run: git log -z --format='%H %P%n%B' HEAD^1..HEAD^2 > "$RUNNER_TEMP/commits"
+      - name: Docs-only scope, ADR on policy changes, title and sign-off
+        run: go run ./internal/tools/prcheck -event "$GITHUB_EVENT_PATH" -files "$RUNNER_TEMP/changed" -commits "$RUNNER_TEMP/commits" -base-agents "$RUNNER_TEMP/base-agents.md"
