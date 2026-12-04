@@ -75,15 +75,15 @@ func TestDocsOnlyMatchesAgents(t *testing.T) {
 	}
 	for _, want := range []string{
 		"only `*.md` files or `docs/`",
-		"not code, workflows, settings (including `docs/adr/dependencies.txt`, which `make budget` reads), Makefile, the policy files (AGENTS.md, CLAUDE.md, CONTRIBUTING.md, PR template), GOVERNANCE.md, SECURITY.md or anything under `docs/adr/`",
+		"not code, workflows, settings (including `docs/adr/dependencies.txt`, which `make budget` reads), Makefile, the policy files (AGENTS.md, CLAUDE.md, CONTRIBUTING.md, PR template, review template), GOVERNANCE.md, SECURITY.md or anything under `docs/adr/`",
 		"The required `docs-only` CI check",
 	} {
 		if !strings.Contains(rule, want) {
 			t.Errorf("AGENTS.md docs-only rule changed (lacks %q): update prcheck to match", want)
 		}
 	}
-	if len(policyNames) != 4 {
-		t.Errorf("policyNames has %d entries, AGENTS.md names 4 policy files", len(policyNames))
+	if len(policyNames) != 5 {
+		t.Errorf("policyNames has %d entries, AGENTS.md names 5 policy files", len(policyNames))
 	}
 	if len(settingsFiles) != 1 || !settingsFiles["docs/adr/dependencies.txt"] {
 		t.Errorf("settingsFiles %v differs from the one file AGENTS.md names", settingsFiles)
