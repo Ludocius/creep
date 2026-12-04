@@ -163,7 +163,7 @@ func TestRender(t *testing.T) {
 		{dir: "internal/a", layer: "0", purpose: "Package a | pipes\nand lines."},
 		{dir: "internal/0", layer: "0", purpose: "Package zero sorts by path."},
 	}
-	got := string(render(pkgs))
+	got := string(render(pkgs, nil))
 	if !strings.HasPrefix(got, mapHeader) {
 		t.Fatal("render lost the header")
 	}
@@ -175,10 +175,10 @@ func TestRender(t *testing.T) {
 		"| - | [`internal/tools/z`](../internal/tools/z/doc.go) | Command z is tooling. |",
 		"",
 	}, "\n")
-	if rows := strings.TrimPrefix(got, mapHeader); rows != want {
+	if rows := strings.TrimPrefix(got, mapHeader); rows != want+layoutHeader {
 		t.Errorf("rows:\n%s\nwant:\n%s", rows, want)
 	}
-	if again := string(render(pkgs)); again != got {
+	if again := string(render(pkgs, nil)); again != got {
 		t.Error("render is not deterministic")
 	}
 }

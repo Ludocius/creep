@@ -1,0 +1,27 @@
+# Repository layout rows for docs/map.md, one per line:
+#   <path> <one-line purpose>
+# `make map` renders them sorted by path. `make check` fails when a
+# git-tracked top-level directory has no row, a row's path is not a
+# directory, or two rows name the same path. Only paths under internal/
+# may use a "*" segment (internal/*/<dir>), and it must match a directory.
+.github GitHub configuration: issue, discussion and pull request templates, CODEOWNERS, dependabot.
+.github/rulesets Branch and tag rulesets as code, applied by `make rulesets`; `main.json` lists the required CI checks.
+.github/scripts Shell steps the workflows run: release tools, tag ancestry, package PR, token preflight, bench, settings drift.
+.github/settings Repository, Actions and environment settings as code, checked for drift against the live repository.
+.github/workflows CI, release, bench, CodeQL, Scorecard, package-check and live-record workflows.
+Casks Homebrew cask for creep, written by the release workflow's package-repos job (ADR 0033, ADR 0040).
+action Shell steps of the GitHub Action defined in the root `action.yml` (ADR 0023).
+attestations Provenance bundles of the releases signed before the repository moved, verified offline by the Action (ADR 0040).
+bucket Scoop manifest for creep, written by the release workflow's package-repos job (ADR 0033, ADR 0040).
+cmd Entrypoints: only the `creep` binary.
+cmd/creep The `creep` main package; see the package table above.
+docs Architecture, design, threat model, this map and an example Action workflow.
+docs/adr Architecture decision records; `dependencies.txt` lists the allowed direct dependencies.
+docs/bench Published creep-bench results (ADR 0030).
+docs/schemas JSON Schemas of the public contracts: report v1 and recipe v1.
+internal Every Go package but the entrypoint; see the package table above.
+internal/*/prompts Versioned model prompts kept as data, with a token-budget test.
+internal/*/testdata/replay Recorded model responses replayed by tests; large generated data, do not read.
+schema JSON Schema of `creep.yaml`, kept in sync with internal/config by a test.
+testdata Shared test inputs.
+testdata/apps Small vulnerable and safe web apps with `expected.json`, used by replay fixtures, PoC tests and CI end to end.
