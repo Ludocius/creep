@@ -18,6 +18,7 @@ type config struct {
 	root         string
 	out          string // map file, slash-separated and relative to root
 	architecture string // holds the layers block
+	layout       string // holds the Repository layout rows
 	check        bool
 }
 
@@ -26,6 +27,7 @@ func main() {
 	flag.StringVar(&cfg.root, "root", ".", "module root")
 	flag.StringVar(&cfg.out, "out", "docs/map.md", "map file, relative to the root")
 	flag.StringVar(&cfg.architecture, "architecture", "docs/architecture.md", "document holding the layers table")
+	flag.StringVar(&cfg.layout, "layout", "internal/tools/pkgmap/layout.txt", "Repository layout rows, relative to the root")
 	flag.BoolVar(&cfg.check, "check", false, "fail when the map file is stale instead of writing it")
 	flag.Parse()
 	os.Exit(run(cfg, os.Stdout))
@@ -87,7 +89,46 @@ func generate(cfg config) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return render(pkgs), nil
+	layout, err := readLayout(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return render(pkgs, layout), nil
+}
+
+// readLayout reads the layout rows and checks them against the directories
+// git tracks, so an untracked build output (bin/, dist/) needs no row.
+func readLayout(cfg config) ([]layoutRow, error) {
+	text, err := os.ReadFile(cfg.path(cfg.layout))
+	if err != nil {
+		return nil, fmt.Errorf("read layout rows: %w", err)
+	}
+	rows, err := parseLayout(string(text))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", cfg.layout, err)
+	}
+	tracked, err := gitLsFiles(cfg.root)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkLayout(os.DirFS(cfg.root), rows, topDirs(tracked)); err != nil {
+		return nil, fmt.Errorf("%s: %w", cfg.layout, err)
+	}
+	return rows, nil
+}
+
+// gitLsFiles prints every path the index of the repository at root tracks,
+// NUL-separated so no name is quoted.
+func gitLsFiles(root string) ([]byte, error) {
+	cmd := exec.Command("git", "ls-files", "-z")
+	cmd.Dir = root
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("git ls-files: %w\n%s", err, bytes.TrimSpace(stderr.Bytes()))
+	}
+	return out, nil
 }
 
 // mapPlatforms are the GOOS/GOARCH pairs the map lists packages for: the

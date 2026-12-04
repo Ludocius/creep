@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -24,16 +26,55 @@ func writeModule(t *testing.T, files map[string]string) string {
 	for name, data := range files {
 		all[name] = data
 	}
-	for name, data := range all {
-		p := filepath.Join(root, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(data), 0o600); err != nil {
-			t.Fatal(err)
-		}
+	if _, ok := all["layout.txt"]; !ok {
+		all["layout.txt"] = fixtureLayout(all)
 	}
+	for name, data := range all {
+		writeFile(t, filepath.Join(root, filepath.FromSlash(name)), data)
+	}
+	git(t, root, "init", "-q")
+	git(t, root, "add", "-A")
 	return root
+}
+
+// fixtureLayout gives every top-level directory of files a layout row.
+func fixtureLayout(files map[string]string) string {
+	var b strings.Builder
+	for _, dir := range topDirs([]byte(strings.Join(slices.Sorted(maps.Keys(files)), "\x00"))) {
+		b.WriteString(dir + " Holds " + dir + ".\n")
+	}
+	return b.String()
+}
+
+// git runs git in dir; the fixtures are tracked so the layout check sees
+// their top-level directories.
+func git(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	cmd.Env = withoutGitVars(os.Environ())
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+}
+
+// withoutGitVars drops every GIT_* variable: run from a hook, GIT_DIR or
+// GIT_INDEX_FILE would point the fixture's git at the real repository.
+func withoutGitVars(env []string) []string {
+	return slices.DeleteFunc(slices.Clone(env), func(kv string) bool {
+		return strings.HasPrefix(strings.ToUpper(kv), "GIT_")
+	})
+}
+
+// fixtureConfig is the config every generate test runs with.
+func fixtureConfig(root string) config {
+	return config{root: root, out: "docs/map.md", architecture: "docs/architecture.md", layout: "layout.txt"}
+}
+
+// packageTable is the map up to the layout section.
+func packageTable(out []byte) string {
+	table, _, _ := strings.Cut(string(out), layoutHeader)
+	return table
 }
 
 func docGo(pkg string) string { return "// Package " + pkg + " exists.\npackage " + pkg + "\n" }
@@ -56,11 +97,11 @@ func TestGenerateListsOnlyModulePackages(t *testing.T) {
 		"internal/tools/gen/doc.go":           docGo("main"),
 		"internal/tools/gen/testdata/h/h.go":  "package h\n",
 	})
-	out, err := generate(config{root: root, out: "docs/map.md", architecture: "docs/architecture.md"})
+	out, err := generate(fixtureConfig(root))
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows := strings.TrimPrefix(string(out), mapHeader)
+	rows := strings.TrimPrefix(packageTable(out), mapHeader)
 	want := "| 0 | [`internal/a`](../internal/a/doc.go) | Package a exists. |\n" +
 		"| 1 | [`internal/b`](../internal/b/doc.go) | Package b exists. |\n" +
 		"| - | [`internal/tools/gen`](../internal/tools/gen/doc.go) | Package main exists. |\n"
@@ -97,7 +138,7 @@ func TestGenerateIsTheSameOnEveryHost(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			tt.files["internal/a/doc.go"] = docGo("a")
-			out, err := generate(config{root: writeModule(t, tt.files), out: "docs/map.md", architecture: "docs/architecture.md"})
+			out, err := generate(fixtureConfig(writeModule(t, tt.files)))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -105,7 +146,7 @@ func TestGenerateIsTheSameOnEveryHost(t *testing.T) {
 			for _, p := range tt.want {
 				want += "| - | [`internal/tools/" + p + "`](../internal/tools/" + p + "/doc.go) | Package " + p + " exists. |\n"
 			}
-			if string(out) != want {
+			if packageTable(out) != want {
 				t.Errorf("map:\n%s\nwant:\n%s", out, want)
 			}
 		})
@@ -129,7 +170,7 @@ func TestGenerateFailsClosed(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			root := writeModule(t, tt.files)
 			var out bytes.Buffer
-			code := run(config{root: root, out: "docs/map.md", architecture: "docs/architecture.md"}, &out)
+			code := run(fixtureConfig(root), &out)
 			if code != 2 || !strings.Contains(out.String(), tt.wantErr) {
 				t.Fatalf("run = %d, %q; want 2 and %q", code, out.String(), tt.wantErr)
 			}
@@ -142,7 +183,7 @@ func TestGenerateFailsClosed(t *testing.T) {
 
 func TestCheckDetectsStaleMap(t *testing.T) {
 	root := writeModule(t, map[string]string{"internal/a/doc.go": docGo("a")})
-	cfg := config{root: root, out: "docs/map.md", architecture: "docs/architecture.md"}
+	cfg := fixtureConfig(root)
 	mapFile := filepath.Join(root, "docs", "map.md")
 	check := func(t *testing.T, want int) {
 		t.Helper()
@@ -169,6 +210,10 @@ func TestCheckDetectsStaleMap(t *testing.T) {
 		{name: "regenerated again", change: func(t *testing.T) { mustRun(t, cfg) }, want: 0},
 		{name: "changed purpose", change: func(t *testing.T) {
 			writeFile(t, filepath.Join(root, "internal", "a", "doc.go"), "// Package a changed.\npackage a\n")
+		}, want: 1},
+		{name: "regenerated once more", change: func(t *testing.T) { mustRun(t, cfg) }, want: 0},
+		{name: "changed layout purpose", change: func(t *testing.T) {
+			rewrite(t, filepath.Join(root, "layout.txt"), func(s string) string { return strings.Replace(s, "Holds docs.", "Keeps docs.", 1) })
 		}, want: 1},
 	}
 	for _, s := range steps {

@@ -10,6 +10,13 @@
 // package comment, or a package with no row in the layers table is an error,
 // so the map can never skip a package quietly.
 //
+// After the packages comes a Repository layout table read from layout.txt
+// (#430): one row per git-tracked top-level directory, from `git ls-files`,
+// plus the folders people and agents look for. A tracked top-level
+// directory without a row, a row naming no directory and a duplicated row
+// are errors. Only internal/*/<dir> may use a wildcard, since every package
+// may keep the same kind of folder (prompts/, testdata/replay/).
+//
 // `make map` writes the file. `make check` runs it with -check, which fails
 // when docs/map.md differs from what it would write, so adding, removing or
 // renaming a package, or changing the first sentence of a doc.go, fails CI
