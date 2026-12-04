@@ -195,12 +195,26 @@ func toolsLineProblem(name, text string) string {
 	if !strings.HasPrefix(name, ".claude/agents/") || !slices.Contains(requiredPolicy[name], reviewerTools) {
 		return ""
 	}
-	lines := strings.Split(strings.ReplaceAll(text, "\n", "\n"), "\n")
+	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
 	front, ok := frontMatter(lines)
-	if ok && toolsLines(lines) == 1 && slices.Contains(front, reviewerTools) {
+	if ok && plainFrontMatter(front) && toolsLines(lines) == 1 && slices.Contains(front, reviewerTools) {
 		return ""
 	}
 	return fmt.Sprintf("policy: %s must grant tools in exactly one front-matter line %q", name, reviewerTools)
+}
+
+// frontMatterKey is the only front-matter line shape accepted: an unquoted,
+// unindented known key. YAML continuations, quoted keys or "tools :" could
+// otherwise widen the tools a reader sees while this check sees the pinned line.
+var frontMatterKey = regexp.MustCompile(`^(name|description|tools): \S`)
+
+func plainFrontMatter(front []string) bool {
+	for _, line := range front {
+		if !frontMatterKey.MatchString(line) {
+			return false
+		}
+	}
+	return true
 }
 
 // frontMatter returns the lines between an opening "---" on the first line

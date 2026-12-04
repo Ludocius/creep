@@ -325,6 +325,11 @@ func TestCheckPolicyReviewerTools(t *testing.T) {
 		{"body copy, widened front", "---\ntools: Read, Edit\n---\n" + reviewerTools + "\n" + body, true},
 		{"second tools line", "---\n" + reviewerTools + "\ntools: Write\n---\n" + body, true},
 		{"no front matter", reviewerTools + "\n" + body, true},
+		{"indented continuation", "---\n" + reviewerTools + "\n  , Edit\n---\n" + body, true},
+		{"space before colon", "---\n" + reviewerTools + "\ntools : Edit\n---\n" + body, true},
+		{"quoted key", "---\n" + reviewerTools + "\n\"tools\": Edit\n---\n" + body, true},
+		{"unknown key", "---\n" + reviewerTools + "\nallowed-tools: Edit\n---\n" + body, true},
+		{"crlf", "---\r\n" + reviewerTools + "\r\n---\r\n" + body, false},
 		{"unclosed front matter", "---\n" + reviewerTools + "\n" + body, true},
 	}
 	for _, tt := range tests {
