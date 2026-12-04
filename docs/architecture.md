@@ -9,7 +9,7 @@ This is the source of truth for what each part of `creep` does, which way depend
  developer ─┤              │◄──────────────────────────────
  or CI      │  creep (one  │
  (flags,    │  Go binary)  │──HTTPS──► model endpoints (allowlisted, consented)
-  config,   │              │──CLI────► docker/podman, local socket only (v0.2)
+  config,   │              │──CLI────► docker/podman, local socket only
   policy)   └──────┬───────┘
                    ▼
    reports (SARIF/JSON/MD/HTML) · run state (JSONL) · egress.log · payloads/
@@ -315,46 +315,46 @@ Not adopted, one line each:
 
 ## ADR index
 
-| ADR | Decision |
-|---|---|
-| [0001](adr/0001-yaml-parser.md) | `go.yaml.in/yaml/v3` for config |
-| [0002](adr/0002-agent-loop-scope.md) | Shared context in the agent loop; pentester independent |
-| [0003](adr/0003-architecture-layers.md) | Layers, stable contracts, maintainability decisions, module path |
-| [0004](adr/0004-pentester-per-release.md) | Pentester once per version and on external PRs |
-| [0005](adr/0005-auditor-architecture-review.md) | Auditor reviews PRs against this document; per-version architecture review |
-| [0006](adr/0006-three-features-in-flight.md) | Up to three features in flight, each with its own loop |
-| [0007](adr/0007-exit-code-incomplete.md) | Exit code 4 for incomplete runs |
-| [0008](adr/0008-wazero-tree-sitter.md) | **Superseded by ADR 0017 (#265).** wazero ran tree-sitter grammars built to WebAssembly; pinned artifacts and sandbox limits |
-| [0009](adr/0009-scan-and-why-contract.md) | `creep scan` and `creep why` contract: report location, incompleteness rules, gate severities, report v1 additions; amendment: the sandbox's verification outcome in text, Markdown and SARIF, never the exit code (#23); amendment: incremental scans with `--changed`, unchanged files listed by design, no report v2 (v1 additive only) (#26); amendment (Accepted): the HTML report format (#411) |
-| [0010](adr/0010-optional-scanners-detect-only.md) | Optional scanners are detected on `PATH`, not run; `coverage.scanners` lists each with its classes |
-| [0011](adr/0011-estimate-and-stats.md) | `creep estimate` (no model or network call), `--stats`, `--price-in`/`--price-out` |
-| [0012](adr/0012-language-kits.md) | **Superseded by ADR 0017.** Language kits as data: `.scm` queries in a Go matcher over the validated tree, closed sink tables, embedded-only loading; semantics and fail-closed rules stay in Go |
-| [0013](adr/0013-scanner-runner.md) | `internal/scanrun` alone may start scanners (model CLIs: ADR 0014): gitleaks and osv-scanner offline, fixed arguments, final path outside the repository; a failed scanner makes the run incomplete; the project file cannot set `scanners.enabled` (amended by #62) |
-| [0014](adr/0014-command-model-through-gateway.md) | Command models run only through the gateway (`EgressLog.Exec`); tool canary at `doctor` and scan start |
-| [0015](adr/0015-model-presets.md) | Model CLI presets are embedded data (`internal/presets`) resolved into `model.run`; closed schema with listed tools-off flags; never chosen by the project file |
-| [0016](adr/0016-sandbox-runtime.md) | `internal/sandbox` drives the docker or podman CLI through `os/exec` (exact exception, no `net`, no runtime socket from creep) with one hardened `run` builder; local endpoints only; per-run labels and `creep clean`; amendments: run network, canary and database (#22); offline app build from the repository's own build files (#23) |
-| [0017](adr/0017-language-agnostic-analysis.md) | Language-agnostic analysis: inventory by file name and bytes, a lexical tripwire table and model discovery over whole redacted files, combined by union only with worst-case planner flags; discovery canary; per-language static code removed after a 100% recall gate on the testdata apps (#265) |
-| [0018](adr/0018-docs-only-exclusions.md) | The documentation-only shortcut excludes GOVERNANCE.md, SECURITY.md and `docs/adr/`; amends ADR 0002 |
-| [0019](adr/0019-poc-templates.md) | PoC templates with closed parameters (`verify.Request`), rendered by creep to raw requests for the app and sent from a fixed BusyBox runner container through `RunBatch`; the model never picks a host; creep decides every oracle per template (its probe unescaped in HTML, a delay over two baselines, a canary file it plants in the app, its marker table), never a status alone; amends ADR 0016 |
-| [0020](adr/0020-poc-repetitions-and-bundle.md) | Each PoC runs 5 times from `creep scan`: 5/5 verified, 1-4/5 verified with its rate (text, Markdown, SARIF; JSON v1 unchanged), 0/5 leaves the finding probable; a redacted reproduction bundle per verified finding; `creep reproduce <id>` reruns it with no model; amends ADR 0009 and 0019 |
-| [0021](adr/0021-gate-per-mode.md) | A gate per scan mode: `--mode pr\|nightly` (nightly also for a GitHub Actions `schedule` event), never a config key; pr reads `gates.pr` and never builds or runs PoCs; nightly reads `gates.nightly` and `gates.pr`, so it never passes what pr fails, and, when verification did not run, reads `gates.nightly` at probable (exit 1, not 4), and reads a finding no PoC template can verify at probable in every nightly run; amends ADR 0009 and 0020 |
-| [0022](adr/0022-baseline-and-accepted-risks.md) | Baseline and accepted risks: a fingerprint from the class, path and redacted sink line; one strict JSON file read only through `--baseline`, every entry expiring within 365 days, accepted risks with a reason; suppressed findings stay listed in every format and only the gate skips them; never a not-evaluated finding, never exit 4; written only from a full run; a pull request scan reads the base commit's file |
-| [0023](adr/0023-github-action.md) | The GitHub Action contract: composite `action.yml` with scripts in `action/`; release verified by checksum and `gh attestation verify` against the release workflow at the tag before use; only listed events run and no model key on a fork pull request; every exit code but 0 fails the job, 4 like 1; one PR comment found by a hidden marker, holding only the escaped Markdown report; self-test through `creep-path` and the `internal/cli` stand-in |
-| [0024](adr/0024-discovery-stability.md) | `--stability N` (1 to 5): every discovery batch and hypothesis goes to N samples, each its own labeled call and recording; union only, the riskiest answer kept; a probable finding seen in fewer than N samples is an unstable discovery (JSON `stability`, text, Markdown, SARIF), distinct from an intermittent PoC; per-class counts fed into a signed, bounded record beside the calibration; replay exact and never writes the record; amends ADR 0009, 0011 and 0017 |
-| [0025](adr/0025-recipes.md) | Recipes are data: a closed JSON format (version 1) with fixtures that must pass through the reader before a recipe loads; the hint reaches only the reader, as redacted data in a HINT block, never the planner; recipes never come from the scanned repository or the project file; `creep recipe new`, `lint`, `test` |
-| [0026](adr/0026-signed-commits.md) | The `main` ruleset requires signed commits (`required_signatures`); GitHub signs its squash merges; tag signing stays out, releases rest on cosign keyless |
-| [0027](adr/0027-mcp-server.md) | `creep mcp`: read-only MCP tools `scan` (changed files only, pr mode), `findings` and `why` over stdio on `github.com/modelcontextprotocol/go-sdk` v1.9.0 (v1.8.0 at acceptance); no network transport; no tool writes outside `.creep/`, starts a container or applies a fix (fixes only as diffs); `internal/tools/linkcheck` proves on every release binary that no third-party code links a network or process-start function |
-| [0028](adr/0028-recipe-install-and-lock.md) | Recipes are installed from the operator's own git clone at a full 40-hex commit (`creep recipe add`), never fetched by creep, so invariants 1 and 5 hold; `~/.creep/recipes/creep.lock` pins each file by SHA-256; a scan verifies every file, the policy-only `recipe_sources` allowlist and each recipe's fixtures before using any hint, and fails closed (exit 2) otherwise; the scanned repository and the project file never add a source; amends ADR 0025 |
-| [0029](adr/0029-build-mirror.md) | Build mirror: the operator runs a registry mirror or allowlisting proxy on an internal network they created and names it in `sandbox.mirror.bridge` (and `sandbox.mirror.proxy`), never from `./creep.yaml`; creep opens no connection to it; on rootless Podman only, after a fixed-format `network inspect` and a canary on it, RUN steps join it with the proxy build arguments; Docker (BuildKit cannot join a user-defined network), rootful Podman and a failed check are `mirror_refused`; offline stays the default and the run phase never joins it |
-| [0030](adr/0030-creep-bench.md) | creep-bench: `creep bench` runs an embedded corpus of vulnerable cases and safe twins, disjoint from calibration, through discovery, planner and reader at tiers S, M and L, and publishes recall, false-positive rate and honesty per class as results JSON v1 (`docs/bench/results.json`) that `--replay` reproduces offline; the published fixture is a live recording of the pinned `qwen2.5-coder:1.5b` since #356 (the nightly bench runs the 7B since #355) ([ADR 0038](adr/0038-live-replay-fixtures.md)), synthesized before |
-| [0031](adr/0031-creep-init.md) | `creep init` writes the embedded, versioned project template (v1) create-exclusive in the working directory's `os.Root`; every setting commented out at its default |
-| [0032](adr/0032-resume.md) | `creep resume` reruns the scan pipeline; finished steps are served only from their recordings and before anything new; keyed header digests refuse changed settings; the budget and deadline continue; amends ADR 0009 |
-| [0033](adr/0033-package-managers.md) | Accepted: a Homebrew cask and a Scoop manifest generated by goreleaser (`skip_upload`) and pushed by the release job after the release is verified and public, with a fine-grained token in the `release` environment; brew and scoop check only the pinned sha256; `homebrew-core` and winget deferred |
-| [0034](adr/0034-classes-not-looked-for.md) | Accepted: every report lists the classes creep does not look for (memory safety, XXE and others; JSON v1 `coverage.not_looked_for`, additive) from one list kept equal to the README; code eval and deserialization become their own sink kinds and classes (`code_injection`, `insecure_deserialization`) instead of `shell`/`command_injection`; amends ADR 0009 and 0017 |
-| [0035](adr/0035-doctor-model-probes.md) | Accepted: `creep doctor` sends two synthetic probes through the gateway (a discovery batch of only the canary, a context probe the size of the tier's discovery call); failed calls exit as a scan would, a bad reply or short context warns with exit 0; amends ADR 0014 |
-| [0036](adr/0036-model-fitness-floor.md) | Accepted: after calibration a model whose planned-class score is not above chance (Wilson lower bound under 1/2) or that flags most safe twins is refused with exit 3; `--allow-unfit-model` (flag only, `scan` and `resume`) scans anyway and labels every model finding `unreliable_model` in every format; the verdict is cached; the tier rule reads only planned classes; `--stats` and `creep bench --recalibrate` measure calibration cost |
-| [0037](adr/0037-language-neutral-calibration.md) | Accepted: calibration is one language-neutral pseudocode task set (two templates and 8 tasks for each of the eight read classes, 64 in all), with no language type, field or path; the tier measures data-flow reasoning, not language knowledge, and every report says so (JSON v1 `coverage.calibration_scope`, additive); `PromptVersion` 2 and the new task-set hash miss every v0.5 cache entry; supersedes ADR 0017 D5, amends ADR 0036 and 0009 |
-| [0038](adr/0038-live-replay-fixtures.md) | Accepted: live replay fixtures come from a digest-pinned Ollama model on the runner (`live-record.yml`, no key; the 1.5B of `ollama-e2e.yml`, not the nightly bench's 7B, by the #355 amendment): reader tier S, the small-model discovery batch, one calibration and the published bench fixture are live, normalized (no endpoint, response ID or provider field) and pinned by a `provenance.json` header with the outcomes they replay to; reader M and L stay synthesized and say so (amendment, Accepted, #385: recorded live from Claude models that calibrate at M and L through the `claude-code` preset, `gatewaytest` also imports `presets`); `gatewaytest` moves to layer 3 and is listed by `calibrate`, `reader` and `discover` (tests only) |
-| [0039](adr/0039-vendor-totals-and-vendortree.md) | Accepted: every report states the files and bytes listed vendor (JSON v1 `coverage.vendor_skipped`, additive; text, Markdown, SARIF `creep/vendor-skipped`); the vendor proof and bound move from `cli` to `internal/vendortree` (layer 5); one walk loads at most 2,048 patterns, 8,192 pattern names, 64 KiB of pattern names, 8 Ki wildcard units (a byte and a state per wildcard name, each file rounded up to 64), no name over 256 bytes, matched once per directory, past which nothing is vendor, every file is read and every report names the cap (`coverage.vendor_not_proven`) |
-| [0040](adr/0040-personal-project-move.md) | Accepted: creep is a personal project: module path `github.com/Ludocius/creep` (breaking for `go install` and importers); `checksums.txt` signed as `Ludocius/creep` from v0.7.0 on, v0.1.0 to v0.6.0 keep the `sneakercreepers` identity; the Homebrew cask and Scoop manifest live in this repository (`Casks/creep.rb`, `bucket/creep.json`), updated by a release pull request and gated by the required `package-check`, which compares each file byte for byte with the base branch's canonical render from the cosign-verified `checksums.txt` (v0.7 review H1); the package token is a one-hour installation token of the maintainer's GitHub App on `Ludocius/creep` (#429 amendment); the `sneakercreepers` organization is kept empty against repojacking |
-| [0041](adr/0041-agent-definitions.md) | Accepted: the loop roles live in `.claude/agents/`; reviewers are read-only, treat input as untrusted and post one comment shaped by `docs/review-template.md`; `make budget` pins the rules |
+| ADR | Title | Status |
+|---|---|---|
+| [0001](adr/0001-yaml-parser.md) | YAML parser for config files | Accepted |
+| [0002](adr/0002-agent-loop-scope.md) | Shared context in the agent loop, pentester only on security-sensitive issues | Accepted |
+| [0003](adr/0003-architecture-layers.md) | Architecture layers, stable contracts and maintainability decisions | Accepted |
+| [0004](adr/0004-pentester-per-release.md) | Pentester once per version and on external pull requests | Accepted |
+| [0005](adr/0005-auditor-architecture-review.md) | Auditor reviews architecture; per-version architecture review | Accepted |
+| [0006](adr/0006-three-features-in-flight.md) | Up to three features in flight | Accepted |
+| [0007](adr/0007-exit-code-incomplete.md) | Exit code 4 for incomplete runs | Accepted |
+| [0008](adr/0008-wazero-tree-sitter.md) | wazero and tree-sitter grammars compiled to WebAssembly | Superseded by ADR 0017 |
+| [0009](adr/0009-scan-and-why-contract.md) | `creep scan` and `creep why` contract, report v1 additions | Accepted |
+| [0010](adr/0010-optional-scanners-detect-only.md) | Optional scanners are detected, not run, and listed in the report | Accepted |
+| [0011](adr/0011-estimate-and-stats.md) | `creep estimate`, `--stats` and prices | Accepted |
+| [0012](adr/0012-language-kits.md) | Language kits as data | Superseded by ADR 0017 |
+| [0013](adr/0013-scanner-runner.md) | Run gitleaks and osv-scanner offline from one package | Accepted |
+| [0014](adr/0014-command-model-through-gateway.md) | Command models run through the gateway, with a tool canary | Accepted |
+| [0015](adr/0015-model-presets.md) | Model CLI presets as embedded data | Accepted |
+| [0016](adr/0016-sandbox-runtime.md) | Drive Docker or Podman through their CLI from one package | Accepted |
+| [0017](adr/0017-language-agnostic-analysis.md) | Language-agnostic analysis | Accepted |
+| [0018](adr/0018-docs-only-exclusions.md) | The docs-only shortcut excludes governance, security and ADR files | Accepted |
+| [0019](adr/0019-poc-templates.md) | PoC templates with closed parameters, sent from a runner container | Accepted |
+| [0020](adr/0020-poc-repetitions-and-bundle.md) | PoC repetitions, the reproduction bundle and `creep reproduce` | Accepted |
+| [0021](adr/0021-gate-per-mode.md) | A gate per scan mode, and a nightly scan without verification | Accepted |
+| [0022](adr/0022-baseline-and-accepted-risks.md) | Baseline and accepted risks with an expiry | Accepted |
+| [0023](adr/0023-github-action.md) | The GitHub Action contract | Accepted |
+| [0024](adr/0024-discovery-stability.md) | Discovery stability across model runs (`--stability N`) | Accepted |
+| [0025](adr/0025-recipes.md) | Recipes: format, loader and trust model | Accepted |
+| [0026](adr/0026-signed-commits.md) | Signed commits required on main | Accepted |
+| [0027](adr/0027-mcp-server.md) | Read-only MCP server on the official Go MCP SDK, stdio only | Accepted |
+| [0028](adr/0028-recipe-install-and-lock.md) | Installing recipes pinned by commit, with `creep.lock` | Accepted |
+| [0029](adr/0029-build-mirror.md) | Operator-provided mirror network for the app build | Accepted |
+| [0030](adr/0030-creep-bench.md) | creep-bench, its results JSON and published replay fixtures | Accepted |
+| [0031](adr/0031-creep-init.md) | `creep init` writes a versioned project file template | Accepted |
+| [0032](adr/0032-resume.md) | `creep resume` continues an interrupted scan | Accepted |
+| [0033](adr/0033-package-managers.md) | Homebrew tap and Scoop bucket as release channels | Accepted |
+| [0034](adr/0034-classes-not-looked-for.md) | Classes creep does not look for, and code eval and deserialization as their own classes | Accepted |
+| [0035](adr/0035-doctor-model-probes.md) | `creep doctor` probes the model with synthetic calls | Accepted |
+| [0036](adr/0036-model-fitness-floor.md) | Refuse a model calibration finds unfit, unless the user overrides | Accepted |
+| [0037](adr/0037-language-neutral-calibration.md) | Language-neutral calibration | Accepted |
+| [0038](adr/0038-live-replay-fixtures.md) | Live replay fixtures from the pinned local model | Accepted |
+| [0039](adr/0039-vendor-totals-and-vendortree.md) | Vendor totals in every report, and the vendor proof in its own package | Accepted |
+| [0040](adr/0040-personal-project-move.md) | Personal project: module path and repository move | Accepted |
+| [0041](adr/0041-agent-definitions.md) | Versioned agent definitions and one review template | Accepted |

@@ -29,8 +29,6 @@ We publish a GitHub Security Advisory and request a CVE for confirmed vulnerabil
 | Previous minor | ✅ security fixes only |
 | Older | ❌ |
 
-Before v1.0, only the latest minor release is supported.
-
 ## Verifying a release
 
 Releases are built by [`.github/workflows/release.yml`](.github/workflows/release.yml) from a `v*` tag, only in the `release` environment (maintainer approval) and only when the tagged commit is on `main` (a `release/*` branch needs its own ruleset first; see CONTRIBUTING.md). No signing key exists: the workflow signs with its short-lived GitHub OIDC identity (Sigstore keyless).

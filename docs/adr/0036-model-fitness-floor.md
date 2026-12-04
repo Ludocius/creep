@@ -3,7 +3,7 @@
 - **Status:** Accepted (maintainer, 2026-11-27)
 - **Date:** 2026-11-27
 - **Deciders:** @Ludocius
-- **Amended by:** [ADR 0037](0037-language-neutral-calibration.md) (Accepted: the planned classes are every calibrated class, 8 tasks each; see [Amendment](#amendment-358-adr-0037-proposed))
+- **Amended by:** [ADR 0037](0037-language-neutral-calibration.md) (Accepted: the planned classes are every calibrated class, 8 tasks each; see [Amendment](#amendment-358-adr-0037-accepted-by-the-maintainer-2026-11-27))
 - **Fitness function:** the row "An unfit model is refused or every finding is labeled" of [architecture.md §9](../architecture.md#9-fitness-functions)
 - **Changes:** exit code 3 gains a reason (a model the fitness floor refuses); a new CLI flag `--allow-unfit-model` (`scan`, `resume`); JSON v1 and SARIF gain an optional `unreliable_model` on a finding and on the run, Markdown and the text summary print the label; the calibration result (cache entry) gains `fitness` and per-class `safe_twins` and `safe_flagged`; the tier rules read only the classes the planner can plan; `creep bench --recalibrate` adds an optional `calibration` object to the bench results v1; `--stats` prints a `calibration:` line. All additive: no exit code, field or flag is removed or retyped, no new dependency, package or network path.
 
