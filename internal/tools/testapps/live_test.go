@@ -164,7 +164,7 @@ func checkWheel(fsys fs.FS, wheel string, e fs.DirEntry, pins map[string]string)
 func liveFS(extra fstest.MapFS) fstest.MapFS {
 	wheel := []byte("PK wheel bytes")
 	sum := sha256.Sum256(wheel)
-	pins := "# offline\nflask==3.1.2 --hash=sha256:" + hex.EncodeToString(sum[:]) + "\n"
+	pins := "# offline\nflask==3.1.3 --hash=sha256:" + hex.EncodeToString(sum[:]) + "\n"
 	fsys := fstest.MapFS{"flaskpg/expected.json": {Data: []byte(strings.Replace(goodExpected, `"app":"x"`, `"app":"flaskpg"`, 1))}}
 	for _, v := range variants {
 		dir := "flaskpg/" + v + "/"
@@ -172,7 +172,7 @@ func liveFS(extra fstest.MapFS) fstest.MapFS {
 		fsys[dir+buildFile] = &fstest.MapFile{Data: []byte(liveDockerfile)}
 		fsys[dir+composeFile] = &fstest.MapFile{Data: []byte(liveCompose)}
 		fsys[dir+requirementsFile] = &fstest.MapFile{Data: []byte(pins)}
-		fsys[dir+"wheels/flask-3.1.2-py3-none-any.whl"] = &fstest.MapFile{Data: wheel}
+		fsys[dir+"wheels/flask-3.1.3-py3-none-any.whl"] = &fstest.MapFile{Data: wheel}
 	}
 	for k, v := range extra {
 		if v == nil {
@@ -200,11 +200,11 @@ func TestCheckLiveApp(t *testing.T) {
 		{"compose that mounts the host", fstest.MapFS{v + composeFile: {Data: []byte(liveCompose + "    volumes: [\"/:/host\"]\n")}}, "exactly the pinned"},
 		{"unpinned requirement", fstest.MapFS{v + requirementsFile: {Data: []byte("flask\n")}}, "not a pinned"},
 		{"index option", fstest.MapFS{v + requirementsFile: {Data: []byte("--index-url https://example.invalid\n")}}, "not a pinned"},
-		{"altered wheel", fstest.MapFS{v + "wheels/flask-3.1.2-py3-none-any.whl": {Data: []byte("other bytes")}}, "not the pinned one"},
+		{"altered wheel", fstest.MapFS{v + "wheels/flask-3.1.3-py3-none-any.whl": {Data: []byte("other bytes")}}, "not the pinned one"},
 		{"unlisted wheel", fstest.MapFS{v + "wheels/evil-1.0-py3-none-any.whl": {Data: []byte("x")}}, "no requirements.txt pin"},
-		{"missing wheel", fstest.MapFS{v + "wheels/flask-3.1.2-py3-none-any.whl": nil, v + "wheels/README": {Data: []byte("x")}}, "only regular .whl"},
+		{"missing wheel", fstest.MapFS{v + "wheels/flask-3.1.3-py3-none-any.whl": nil, v + "wheels/README": {Data: []byte("x")}}, "only regular .whl"},
 		{"script in wheels", fstest.MapFS{v + "wheels/install.sh": {Data: []byte("x")}}, "only regular .whl"},
-		{"wheels as a file", fstest.MapFS{v + "wheels/flask-3.1.2-py3-none-any.whl": nil, v + wheelsDir: {Data: []byte("x")}}, "must be a directory"},
+		{"wheels as a file", fstest.MapFS{v + "wheels/flask-3.1.3-py3-none-any.whl": nil, v + wheelsDir: {Data: []byte("x")}}, "must be a directory"},
 		{"dockerfile link", fstest.MapFS{v + buildFile: {Data: []byte("app.py"), Mode: fs.ModeSymlink}}, "regular files"},
 		{"other manifest", fstest.MapFS{v + "pyproject.toml": {Data: []byte("x")}}, "only .py"},
 	}
