@@ -26,8 +26,9 @@ We publish a GitHub Security Advisory and request a CVE for confirmed vulnerabil
 | Version | Supported |
 |---|---|
 | Latest minor | ✅ |
-| Previous minor | ✅ security fixes only |
 | Older | ❌ |
+
+Only the latest minor release is supported: releases are tagged only from `main`, and the Homebrew cask and Scoop manifest hold only the latest version.
 
 ## Verifying a release
 
