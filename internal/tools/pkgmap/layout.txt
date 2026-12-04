@@ -4,6 +4,7 @@
 # git-tracked top-level directory has no row, a row's path is not a
 # directory, or two rows name the same path. Only paths under internal/
 # may use a "*" segment (internal/*/<dir>), and it must match a directory.
+.claude Agent definitions for the review loop in `.claude/agents/` (ADR 0041); local worktrees under it are not tracked.
 .github GitHub configuration: issue, discussion and pull request templates, CODEOWNERS, dependabot.
 .github/rulesets Branch and tag rulesets as code, applied by `make rulesets`; `main.json` lists the required CI checks.
 .github/scripts Shell scripts the workflows call as steps.

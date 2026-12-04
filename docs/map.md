@@ -48,6 +48,7 @@ Every git-tracked top-level directory and the folders people and agents look for
 
 | Path | Purpose |
 |---|---|
+| [`.claude`](../.claude) | Agent definitions for the review loop in `.claude/agents/` (ADR 0041); local worktrees under it are not tracked. |
 | [`.github`](../.github) | GitHub configuration: issue, discussion and pull request templates, CODEOWNERS, dependabot. |
 | [`.github/rulesets`](../.github/rulesets) | Branch and tag rulesets as code, applied by `make rulesets`; `main.json` lists the required CI checks. |
 | [`.github/scripts`](../.github/scripts) | Shell scripts the workflows call as steps. |
