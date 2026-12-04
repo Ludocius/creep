@@ -20,6 +20,13 @@
 #     (exit 0 and the tool canary passed) or tools-on (exit 3 and the tool
 #     canary saw tools: the control run of CONTRIBUTING.md).
 #
+#   presets-live.sh confined-doctor EXPECT KEY_VAR
+#     the same as doctor, run as a throwaway system user that cannot read
+#     the runner user's home or RUNNER_TEMP, from copies of creep and the
+#     CLI, with only KEY_VAR and MODEL_CONFIG kept from the environment
+#     (sudo needs no password on GitHub's runners). The codex tools-on
+#     control uses it, since there the model's tool calls run.
+#
 # Consent: in CI creep takes consent only from the policy, and the command
 # endpoint's key hashes the resolved program, args and model.env names. The
 # first doctor run has no consent, so it sends nothing, exits 2 and names the
@@ -47,7 +54,8 @@ install_cli() {
   (cd "$prefix" && npm ci --ignore-scripts --no-fund --no-audit --loglevel=error) ||
     die "$preset $version could not be installed from its lockfile"
   [ -x "$prefix/node_modules/$entry" ] || die "no program at node_modules/$entry"
-  ln -s "$prefix/node_modules/$entry" "$prefix/bin/$program"
+  # Relative, so a copy of the prefix (confined-doctor) still resolves it.
+  ln -s "../node_modules/$entry" "$prefix/bin/$program"
   local reported
   reported="$("$prefix/bin/$program" --version)" || die "$program --version failed"
   echo "$program --version: $reported"
@@ -67,26 +75,58 @@ write_policy() { # CONSENT
   printf 'defaults:\n  model: %s\nconsent: [%s]\n' "$MODEL_CONFIG" "$1" >"$work/policy.yaml"
 }
 
-# show OUT: prints doctor's output, unless it holds the key. The match is a
-# bash pattern, so the key is never an argument of another program.
+# holds_part TEXT VALUE: whether TEXT holds any 8 consecutive characters of
+# VALUE (all of VALUE when shorter). A bash function, not a program, so the
+# key is never on any process's argv.
+holds_part() {
+  local i n=8
+  [ -n "$2" ] || return 1
+  [ "${#2}" -ge "$n" ] || n=${#2}
+  for ((i = 0; i + n <= ${#2}; i++)); do
+    if [[ "$1" == *"${2:i:n}"* ]]; then return 0; fi
+  done
+  return 1
+}
+
+# show OUT: prints doctor's output, unless it holds part of the key past its
+# public provider prefix: any 8 characters of it, raw or base64 at any byte
+# alignment (v0.9.0 release pentest P3). printf is a builtin, so base64 reads
+# the key on stdin, never argv.
 show() {
-  local out
+  local out key="${!key_var}" k encoded
   out="$(<"$1")"
-  if [[ "$out" == *"${!key_var}"* ]]; then
-    die "doctor output holds the $key_var value; not printed"
+  # Every key of a provider starts with the same public prefix, which a
+  # CLI may print and which proves nothing; only the rest is secret.
+  if [[ "$key" =~ ^(sk-ant-[a-z]+[0-9]*-|sk-proj-|sk-svcacct-|sk-admin-|sk-|AIzaSy|AIza) ]]; then
+    key="${key:${#BASH_REMATCH[0]}}"
   fi
+  if holds_part "$out" "$key"; then
+    die "doctor output holds part of the $key_var value; not printed"
+  fi
+  for k in 0 1 2; do
+    encoded="$(printf '%s' "${key:k}" | base64 -w0)"
+    if holds_part "$out" "${encoded%%=*}"; then
+      die "doctor output holds the $key_var value in base64; not printed"
+    fi
+  done
   cat "$1"
 }
 
-doctor() {
+# doctor_args EXPECT KEY_VAR: validates both and returns 1 when the key is
+# empty, after a notice that the check is skipped.
+doctor_args() {
   expect="$1" key_var="$2"
   case "$expect" in pass | tools-on) ;; *) die "expect $expect: want pass or tools-on" ;; esac
   [[ "$key_var" =~ ^[A-Z][A-Z0-9_]*$ ]] || die "key variable $key_var: not an environment name"
   : "${CREEP_BIN:?}" "${MODEL_CONFIG:?}" "${RUNNER_TEMP:?}"
   if [ -z "${!key_var:-}" ]; then
     echo "::notice title=presets-live::$key_var is not set in the presets-live environment; creep doctor ($expect) skipped"
-    return 0
+    return 1
   fi
+}
+
+doctor() {
+  doctor_args "$1" "$2" || return 0
   work="$(mktemp -d "$RUNNER_TEMP/presets-live.XXXXXX")"
   mkdir "$work/check"
   write_policy ""
@@ -104,6 +144,57 @@ doctor() {
   show "$work/doctor.txt"
   echo "creep doctor exited $code ($expect)"
   check_result "$code" "$work/doctor.txt"
+}
+
+# lock_out_control_user makes sure $control_user exists and can read
+# neither the runner user's home, which holds the checkout and the
+# workflow's command files, nor RUNNER_TEMP. Processes of another uid cannot
+# read the runner's /proc environ either.
+lock_out_control_user() {
+  if ! id "$control_user" >/dev/null 2>&1; then
+    sudo useradd --system --no-create-home --shell /usr/sbin/nologin "$control_user" ||
+      die "cannot create the user $control_user"
+  fi
+  chmod o-rwx "$HOME" "$RUNNER_TEMP"
+  local d
+  for d in "$HOME" "$RUNNER_TEMP"; do
+    if sudo -u "$control_user" test -r "$d"; then
+      die "the user $control_user can read $d; the tools-on control does not run"
+    fi
+  done
+}
+
+# control_dir sets dir to a new directory outside the runner's home, owned
+# by $control_user, with copies of creep, this script and the installed
+# CLI, an empty home and an empty temp directory.
+control_dir() {
+  dir="$(mktemp -d /tmp/creep-control.XXXXXX)"
+  mkdir "$dir/home" "$dir/tmp"
+  cp "$CREEP_BIN" "$dir/creep"
+  cp "${BASH_SOURCE[0]}" "$dir/presets-live.sh"
+  [ -d "$RUNNER_TEMP/cli/bin" ] || die "no CLI installed under $RUNNER_TEMP/cli"
+  cp -a "$RUNNER_TEMP/cli" "$dir/cli"
+  sudo chown -R "$control_user:" "$dir" || die "cannot give $dir to $control_user"
+}
+
+# confined_doctor EXPECT KEY_VAR runs doctor as the throwaway system user
+# creep-control (v0.9.0 release pentest P1): the codex tools-on control
+# lets model-chosen tool calls run, and as that user they find nothing of
+# the runner's: not the checkout, RUNNER_TEMP or the runner's processes,
+# only copies of creep and the CLI. sudo resets the environment and keeps
+# only KEY_VAR and MODEL_CONFIG by name, so the key is never on argv; HOME
+# and RUNNER_TEMP are empty directories. The network stays open: the model
+# endpoint needs it.
+confined_doctor() {
+  doctor_args "$1" "$2" || return 0
+  control_user=creep-control
+  lock_out_control_user
+  local dir code=0
+  control_dir
+  sudo -u "$control_user" --preserve-env="$key_var,MODEL_CONFIG" -- env HOME="$dir/home" PATH="$dir/cli/bin:$PATH" \
+    RUNNER_TEMP="$dir/tmp" CREEP_BIN="$dir/creep" bash "$dir/presets-live.sh" doctor "$expect" "$key_var" || code=$?
+  sudo rm -rf -- "$dir"
+  return "$code"
 }
 
 check_result() { # CODE OUT
@@ -126,5 +217,10 @@ doctor)
   [ "$#" = 3 ] || die "usage: presets-live.sh doctor EXPECT KEY_VAR"
   doctor "$2" "$3"
   ;;
-*) die "usage: presets-live.sh install|doctor ..." ;;
+confined-doctor)
+  [ "$#" = 3 ] || die "usage: presets-live.sh confined-doctor EXPECT KEY_VAR"
+  : "${HOME:?}"
+  confined_doctor "$2" "$3"
+  ;;
+*) die "usage: presets-live.sh install|doctor|confined-doctor ..." ;;
 esac

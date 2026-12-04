@@ -6,14 +6,17 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 )
 
 const (
 	scriptPath = "../../../.github/scripts/presets-live.sh"
-	fakeKey    = "sk-fake-presets-live-key-0123456789" //nolint:gosec // G101: a fake key the tests look for in the output
-	endpoint   = "command://claude-0123456789abcdef"
+	// fakeKey shares no 8 characters with anything the script or the fakes
+	// print, so only a leak trips the guard.
+	fakeKey  = "sk-test-Qw7Rt2Yp9Lm4Xv8Nb3HcKz" //nolint:gosec // G101: a fake key the tests look for in the output; gitleaks:allow
+	endpoint = "command://claude-0123456789abcdef"
 )
 
 // fakeCreep logs its argv, working directory and policy, then answers like
@@ -22,9 +25,14 @@ const (
 // endpoint), two (two endpoints), zero (exit 0). FAKE_RESULT is the run
 // with consent: pass, probe (canary passed, probe failed), tools (the
 // canary saw tools), login (exit 3 for another reason), leak (prints the
-// key).
+// key), prefix (its first 11 characters: "sk-" and 8 more), suffix (its
+// last 8), public and secret8 (its first FAKE_PUBLIC characters, the
+// provider's public prefix, or the 8 after them), b64 and b64mid
+// (base64 of it, at two alignments), short (7 characters of it, which may
+// print). It also logs its HOME and the names in its environment.
 const fakeCreep = `#!/usr/bin/env bash
 { echo "argv=$*"; echo "pwd=$PWD"; echo "policy=$CREEP_POLICY"; ls -A; cat "$CREEP_POLICY"; } >>"$FAKE_LOG"
+{ echo "home=$HOME"; echo "env=$(compgen -e | tr '\n' ' ')"; } >>"$FAKE_LOG"
 ep="` + endpoint + `"
 if ! grep -qF "consent: [\"$ep\"]" "$CREEP_POLICY"; then
   case "${FAKE_FIRST:-}" in
@@ -41,7 +49,37 @@ probe) echo 'model command "claude": tool canary passed (no file was created and
 tools) echo 'creep doctor: tool canary: model command "codex" has tools enabled: the tool canary saw it create a file' >&2; exit 3 ;;
 login) echo 'creep doctor: tool canary: model command "codex" exited 1: not logged in' >&2; exit 3 ;;
 leak) echo "tool canary passed, key $TEST_KEY" ;;
+prefix) echo "tool canary passed, key ${TEST_KEY:0:11}..." ;;
+public) echo "tool canary passed, key ${TEST_KEY:0:$FAKE_PUBLIC}****" ;;
+secret8) echo "tool canary passed, key ...${TEST_KEY:$FAKE_PUBLIC:8}..." ;;
+suffix) echo "tool canary passed, key ...${TEST_KEY: -8}" ;;
+b64) echo "tool canary passed, key $(printf '%s' "$TEST_KEY" | base64 -w0)" ;;
+b64mid) echo "tool canary passed, $(printf 'k=%s' "$TEST_KEY" | base64 -w0)" ;;
+short) echo "tool canary passed, key ${TEST_KEY:9:7}" ;;
 esac
+`
+
+// fakeSudo logs its argv and acts like sudo on a GitHub runner: "-u USER
+// test" answers whether USER can read the path (FAKE_OTHER_READS), "-u USER
+// --preserve-env=LIST -- CMD" runs CMD with only LIST, PATH (sudo's
+// secure_path) and the fakes' FAKE_* variables, and anything else runs
+// only when it is rm, so the confined directory goes away.
+const fakeSudo = `#!/usr/bin/env bash
+echo "sudo $*" >>"$FAKE_LOG"
+if [ "$1" != -u ]; then
+  [ "$1" != rm ] || exec "$@"
+  exit 0
+fi
+shift 2
+if [ "$1" = test ]; then [ -n "${FAKE_OTHER_READS:-}" ]; exit; fi
+keep=",${1#--preserve-env=},PATH,"
+shift 2
+for name in $(compgen -e); do
+  case "$keep" in *",$name,"*) continue ;; esac
+  case "$name" in FAKE_*) continue ;; esac
+  unset "$name"
+done
+exec "$@"
 `
 
 // fakeNPM logs its argv and the files in its working directory, then
@@ -75,6 +113,10 @@ func runPresetsScript(t *testing.T, env map[string]string, args ...string) scrip
 	bin, logDir, temp := t.TempDir(), t.TempDir(), t.TempDir()
 	writeExec(t, filepath.Join(bin, "creep"), fakeCreep)
 	writeExec(t, filepath.Join(bin, "npm"), fakeNPM)
+	writeExec(t, filepath.Join(bin, "sudo"), fakeSudo)
+	if err := os.MkdirAll(filepath.Join(temp, "cli", "bin"), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	path, err := filepath.Abs(scriptPath)
 	if err != nil {
 		t.Fatal(err)
@@ -142,7 +184,12 @@ func TestPresetsLiveDoctor(t *testing.T) {
 		{"no endpoint named", merge(withKey, "FAKE_FIRST", "none"), []string{"doctor", "pass", "TEST_KEY"}, 1, "no single command endpoint", 1},
 		{"two endpoints named", merge(withKey, "FAKE_FIRST", "two"), []string{"doctor", "pass", "TEST_KEY"}, 1, "no single command endpoint", 1},
 		{"passes without consent", merge(withKey, "FAKE_FIRST", "zero"), []string{"doctor", "pass", "TEST_KEY"}, 1, "without consent exited 0, want 2", 1},
-		{"key in the output", merge(withKey, "FAKE_RESULT", "leak"), []string{"doctor", "pass", "TEST_KEY"}, 1, "holds the TEST_KEY value; not printed", 2},
+		{"key in the output", merge(withKey, "FAKE_RESULT", "leak"), []string{"doctor", "pass", "TEST_KEY"}, 1, "holds part of the TEST_KEY value; not printed", 2},
+		{"key prefix in the output", merge(withKey, "FAKE_RESULT", "prefix"), []string{"doctor", "pass", "TEST_KEY"}, 1, "holds part of the TEST_KEY value; not printed", 2},
+		{"key suffix in the output", merge(withKey, "FAKE_RESULT", "suffix"), []string{"doctor", "pass", "TEST_KEY"}, 1, "holds part of the TEST_KEY value; not printed", 2},
+		{"key in base64", merge(withKey, "FAKE_RESULT", "b64"), []string{"doctor", "pass", "TEST_KEY"}, 1, "TEST_KEY value in base64; not printed", 2},
+		{"key in base64 off alignment", merge(withKey, "FAKE_RESULT", "b64mid"), []string{"doctor", "pass", "TEST_KEY"}, 1, "TEST_KEY value in base64; not printed", 2},
+		{"7 characters of the key print", merge(withKey, "FAKE_RESULT", "short"), []string{"doctor", "pass", "TEST_KEY"}, 0, "key w7Rt2Yp", 2},
 		{"unknown expectation", withKey, []string{"doctor", "maybe", "TEST_KEY"}, 1, "want pass or tools-on", 0},
 		{"key variable not a name", withKey, []string{"doctor", "pass", "TEST_KEY;id"}, 1, "not an environment name", 0},
 		{"missing argument", withKey, []string{"doctor", "pass"}, 1, "usage", 0},
@@ -156,12 +203,48 @@ func TestPresetsLiveDoctor(t *testing.T) {
 			if n := strings.Count(r.log, "argv="); n != tt.doctor {
 				t.Errorf("creep ran %d times, want %d", n, tt.doctor)
 			}
-			if strings.Contains(r.out, fakeKey) || strings.Contains(r.log, "argv=doctor "+fakeKey) {
+			if keyPartIn(r.out) || strings.Contains(r.log, "argv=doctor "+fakeKey) {
 				t.Errorf("the key reached the output or argv: %q", r.out)
 			}
 			checkDoctorRuns(t, r.log)
 		})
 	}
+}
+
+// Protection (#456 review A2): every real key starts with its provider's
+// public prefix, which a CLI may print; the guard must not trip on it, or
+// every live run fails, but still trips on 8 characters past it.
+func TestPresetsLiveGuardSkipsPublicPrefix(t *testing.T) {
+	const secret = "Kq3vZ9wLp2Rt7Xn5Bm8Hc4Jd" //nolint:gosec // G101: fake; gitleaks:allow
+	prefixes := []string{"sk-proj-", "sk-ant-api03-", "sk-svcacct-", "sk-admin-", "sk-", "AIzaSy", "AIza"}
+	for _, prefix := range prefixes {
+		for _, tt := range []struct {
+			mode string
+			code int
+			want string
+		}{
+			{"public", 0, "key " + prefix + "****"},
+			{"secret8", 1, "holds part of the TEST_KEY value; not printed"},
+		} {
+			t.Run(prefix+" "+tt.mode, func(t *testing.T) {
+				env := map[string]string{"TEST_KEY": prefix + secret, "FAKE_RESULT": tt.mode, "FAKE_PUBLIC": strconv.Itoa(len(prefix))}
+				r := runPresetsScript(t, env, "doctor", "pass", "TEST_KEY")
+				if r.code != tt.code || !strings.Contains(r.out, tt.want) {
+					t.Fatalf("exit %d, want %d; output %q, want %q", r.code, tt.code, r.out, tt.want)
+				}
+			})
+		}
+	}
+}
+
+// keyPartIn reports whether text holds 8 consecutive characters of fakeKey.
+func keyPartIn(text string) bool {
+	for i := 0; i+8 <= len(fakeKey); i++ {
+		if strings.Contains(text, fakeKey[i:i+8]) {
+			return true
+		}
+	}
+	return false
 }
 
 // checkDoctorRuns checks each logged creep run: argv is only "doctor", the

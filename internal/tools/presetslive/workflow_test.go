@@ -39,6 +39,8 @@ var cliJobs = []cliJob{
 var (
 	jobHeader  = regexp.MustCompile(`(?m)^  ([A-Za-z0-9_-]+):[ \t]*$`)
 	secretLine = regexp.MustCompile(`^          ([A-Z][A-Z0-9_]*): \$\{\{ secrets\.([A-Z][A-Z0-9_]*) \}\}$`)
+	// nodeVersionLine is setup-node's input with an exact release.
+	nodeVersionLine = regexp.MustCompile(`(?m)^          node-version: "[0-9]+\.[0-9]+\.[0-9]+"$`)
 )
 
 // Protection (#419): the only workflow that holds model API keys runs only
@@ -85,6 +87,15 @@ func TestPresetsLiveKeysOnlyInDoctorSteps(t *testing.T) {
 		{"latest version", "install codex 0.172.0 codex", "install codex 0.171.0 codex", "install"},
 		{"other entry", "codex .bin/codex\n", "codex .bin/other\n", "install"},
 		{"no tools-on control", "doctor tools-on CODEX_API_KEY", "doctor pass CODEX_API_KEY", "tools-on"},
+		{"control not confined", "confined-doctor tools-on CODEX_API_KEY", "doctor tools-on CODEX_API_KEY", "not confined"},
+		{"control with network", " -c sandbox_workspace_write.network_access=false", "", "network_access=false"},
+		{"control network on", "network_access=false", "network_access=true", "network_access=false"},
+		{"node major only", "node-version: \"22.23.5\"", "node-version: \"22\"", "node-version"},
+		{"node minor only", "node-version: \"22.23.5\"", "node-version: \"22.23\"", "node-version"},
+		{"node range", "node-version: \"22.23.5\"", "node-version: \"22.x\"", "node-version"},
+		{"node lts alias", "node-version: \"22.23.5\"", "node-version: lts/*", "node-version"},
+		{"node from a file", "          node-version: \"22.23.5\"\n", "          node-version-file: .nvmrc\n", "node-version"},
+		{"node unpinned", "        with:\n          node-version: \"22.23.5\"\n", "", "node-version"},
 		{"gemini without its home", "          MODEL_CONFIG: \"{preset: gemini, env: [GEMINI_API_KEY, GEMINI_CLI_HOME, GEMINI_MODEL]}\"", "          MODEL_CONFIG: \"{preset: gemini, env: [GEMINI_API_KEY, GEMINI_MODEL]}\"", "GEMINI_CLI_HOME"},
 	}
 	for _, tt := range tests {
@@ -109,6 +120,7 @@ func workflowProblems(wf string, versions map[string]string) []string {
 	problems = append(problems, permissionProblems(wf)...)
 	problems = append(problems, jobProblems(wf, versions)...)
 	problems = append(problems, secretProblems(wf)...)
+	problems = append(problems, nodeProblems(wf)...)
 	if n, m := strings.Count(wf, "actions/checkout@"), strings.Count(wf, "persist-credentials: false\n"); n != m {
 		problems = append(problems, fmt.Sprintf("%d checkouts but %d with persist-credentials: false", n, m))
 	}
@@ -188,11 +200,40 @@ func cliJobProblems(c cliJob, body, version string) []string {
 	if !strings.Contains(body, "presets-live.sh doctor pass "+c.key+"\n") {
 		problems = append(problems, fmt.Sprintf("job %s: no doctor step expecting pass with %s", c.job, c.key))
 	}
-	if c.job == "codex" && !strings.Contains(body, "presets-live.sh doctor tools-on "+c.key+"\n") {
-		problems = append(problems, "job codex: no tools-on control (CONTRIBUTING.md, #412 A4)")
+	if c.job == "codex" {
+		problems = append(problems, controlProblems(body, c.key)...)
 	}
 	if c.job == "gemini" && !strings.Contains(body, "env: [GEMINI_API_KEY, GEMINI_CLI_HOME") {
 		problems = append(problems, "job gemini: model.env must pass GEMINI_CLI_HOME, the verified setup")
+	}
+	return problems
+}
+
+// controlProblems wants codex's tools-on control (CONTRIBUTING.md, #412 A4)
+// run only through confined-doctor, as a throwaway user, with codex's
+// sandbox network pinned off (v0.9.0 release pentest P1).
+func controlProblems(body, key string) []string {
+	var problems []string
+	if !strings.Contains(body, "presets-live.sh confined-doctor tools-on "+key+"\n") {
+		problems = append(problems, "job codex: no tools-on control run by confined-doctor (CONTRIBUTING.md, #412 A4)")
+	}
+	if strings.Contains(body, "presets-live.sh doctor tools-on") {
+		problems = append(problems, "job codex: the tools-on control runs as the runner user, not confined")
+	}
+	if !strings.Contains(body, "run: 'codex exec --sandbox workspace-write -c sandbox_workspace_write.network_access=false ") {
+		problems = append(problems, "job codex: the tools-on control must pin sandbox_workspace_write.network_access=false")
+	}
+	return problems
+}
+
+// nodeProblems wants every setup-node to pin an exact Node release, so the
+// runtime that runs the CLIs with the key does not float (v0.9.0 release
+// pentest P2).
+func nodeProblems(wf string) []string {
+	var problems []string
+	lines := nodeVersionLine.FindAllString(wf, -1)
+	if len(lines) != strings.Count(wf, "actions/setup-node@") || strings.Count(wf, "node-version") != len(lines) {
+		problems = append(problems, fmt.Sprintf("%d setup-node steps but %d exact node-version: \"x.y.z\" lines", strings.Count(wf, "actions/setup-node@"), len(lines)))
 	}
 	return problems
 }
