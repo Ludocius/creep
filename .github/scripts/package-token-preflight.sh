@@ -127,7 +127,9 @@ else
     fail "PACKAGE_REPOS_TOKEN is empty: the App token step minted none, so no pull request would move the cask and the manifest to $tag. Check PACKAGE_APP_ID and PACKAGE_APP_PRIVATE_KEY in the release environment (wiki Release page) and re-run"
 fi
 test -n "${PACKAGE_REPOS_TOKEN:-}" || fail "no token on stdin"
-[[ "$PACKAGE_REPOS_TOKEN" =~ ^ghs_[A-Za-z0-9_]+$ ]] ||
+# GitHub may change the installation token's length and characters; only the
+# ghs_ prefix is stable, and it alone tells an App token from a PAT.
+[[ "$PACKAGE_REPOS_TOKEN" =~ ^ghs_[!-~]+$ ]] ||
   fail "PACKAGE_REPOS_TOKEN is not a GitHub App installation token (ghs_...); ADR 0040 asks for one minted per run, scoped to $repo"
 
 export GH_TOKEN="$PACKAGE_REPOS_TOKEN"
