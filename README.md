@@ -20,7 +20,7 @@
 </div>
 
 > [!NOTE]
-> **[`v0.9.0`](https://github.com/Ludocius/creep/releases/tag/v0.9.0) is released** (2026-12-05). New: a **weekly live check** of the `claude-code`, `gemini` and `codex` presets (#454); the release package pull request arrives signed off and labeled (#453); release pentest fixed (#456); **OpenSSF Best Practices badge: passing** (#457). No CLI change. Every change: [v0.9 Progress](https://github.com/Ludocius/creep/wiki/v0.9-Progress).
+> **[`v0.9.0`](https://github.com/Ludocius/creep/releases/tag/v0.9.0) is released** (2026-12-05). New: a **weekly live check** of the `claude-code`, `gemini` and `codex` presets (#454); the release package pull request arrives signed off and labeled (#453); release pentest findings fixed (#456); **OpenSSF Best Practices badge: passing** (#457). No CLI change. Every change: [v0.9 Progress](https://github.com/Ludocius/creep/wiki/v0.9-Progress).
 
 
 ---
