@@ -6,7 +6,7 @@
 `creep` measures what your model can actually do, plans around it, sends it only redacted code, and tells you plainly what it did *not* check.
 
 [![Release](https://img.shields.io/github/v/release/Ludocius/creep?include_prereleases&sort=semver)](https://github.com/Ludocius/creep/releases)
-[![v0.9 progress](https://img.shields.io/github/milestones/progress-percent/Ludocius/creep/11?label=v0.9)](https://github.com/Ludocius/creep/milestone/11)
+[![v0.10 progress](https://img.shields.io/github/milestones/progress-percent/Ludocius/creep/12?label=v0.10)](https://github.com/Ludocius/creep/milestone/12)
 [![Open issues](https://img.shields.io/github/issues/Ludocius/creep)](https://github.com/Ludocius/creep/issues)
 [![CI](https://github.com/Ludocius/creep/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Ludocius/creep/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/Ludocius/creep/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/Ludocius/creep/actions/workflows/codeql.yml)
@@ -15,12 +15,12 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/Ludocius/creep.svg)](https://pkg.go.dev/github.com/Ludocius/creep)
 [![Go version](https://img.shields.io/github/go-mod/go-version/Ludocius/creep)](go.mod)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-![Status](https://img.shields.io/badge/status-v0.8.2%20released-green)
+![Status](https://img.shields.io/badge/status-v0.9.0%20released-green)
 
 </div>
 
 > [!NOTE]
-> **[`v0.8.2`](https://github.com/Ludocius/creep/releases/tag/v0.8.2) is released** (2026-12-04). New: an **HTML report** (`report.formats: [html]`, #415); release packages published with a short-lived GitHub App token (#438); `codex` re-checked on codex-cli 0.172.0, still unverified (#417); Scorecard advisories cleared (#427); release pentest fixed (#447). Every change: [v0.8 Progress](https://github.com/Ludocius/creep/wiki/v0.8-Progress).
+> **[`v0.9.0`](https://github.com/Ludocius/creep/releases/tag/v0.9.0) is released** (2026-12-05). New: a **weekly live check** of the `claude-code`, `gemini` and `codex` presets (#454); the release package pull request arrives signed off and labeled (#453); release pentest findings fixed (#456); **OpenSSF Best Practices badge: passing** (#457). No CLI change. Every change: [v0.9 Progress](https://github.com/Ludocius/creep/wiki/v0.9-Progress).
 
 
 ---
@@ -130,7 +130,7 @@ Exit codes: `0` nothing blocking, `1` gate exceeded, `2` usage, configuration or
 
 - **Wiki guides:** [Quickstart](https://github.com/Ludocius/creep/wiki/Quickstart) · [Install and verify](https://github.com/Ludocius/creep/wiki/Install-and-verify) · [Commands and flags](https://github.com/Ludocius/creep/wiki/Commands-and-flags) · [Output and exit codes](https://github.com/Ludocius/creep/wiki/Output-and-exit-codes) · [Configuration](https://github.com/Ludocius/creep/wiki/Configuration) · [Models and presets](https://github.com/Ludocius/creep/wiki/Models-and-presets) · [Local models](https://github.com/Ludocius/creep/wiki/Local-models) · [Calibration](https://github.com/Ludocius/creep/wiki/Calibration) · [Languages](https://github.com/Ludocius/creep/wiki/Languages) · [Guarantees and limits](https://github.com/Ludocius/creep/wiki/Guarantees-and-limits) · [CI with the Action](https://github.com/Ludocius/creep/wiki/CI-with-the-Action) · [Nightly scan](https://github.com/Ludocius/creep/wiki/Nightly-scan) · [Sandbox](https://github.com/Ludocius/creep/wiki/Sandbox) · [Verification statuses](https://github.com/Ludocius/creep/wiki/Verification-statuses) · [Using creep from an agent (MCP)](https://github.com/Ludocius/creep/wiki/Using-creep-from-an-agent) · [Writing recipes](https://github.com/Ludocius/creep/wiki/Writing-recipes) · [Sharing model results](https://github.com/Ludocius/creep/wiki/Sharing-model-results) · [FAQ](https://github.com/Ludocius/creep/wiki/FAQ). Where a guide and the ADRs disagree, the ADRs win.
 - **Design:** [docs/architecture.md](docs/architecture.md), [docs/design.md](docs/design.md), the [threat model](docs/threat-model.md) and the [ADRs](docs/adr/).
-- **Roadmap:** the [Roadmap project](https://github.com/users/Ludocius/projects/5), the [v0.9 milestone](https://github.com/Ludocius/creep/milestone/11) and [every version so far](https://github.com/Ludocius/creep/wiki/Roadmap).
+- **Roadmap:** the [Roadmap project](https://github.com/users/Ludocius/projects/5), the [v0.10 milestone](https://github.com/Ludocius/creep/milestone/12) and [every version so far](https://github.com/Ludocius/creep/wiki/Roadmap).
 - **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md), the [Code of Conduct](CODE_OF_CONDUCT.md) and, for AI-assisted contributions, [AGENTS.md](AGENTS.md). False positive and false negative reports are especially welcome: they become test cases. Commits on `main` must be signed (SSH or GPG) and carry `Signed-off-by` (`git commit -s`; [ADR 0026](docs/adr/0026-signed-commits.md)). To add or fix a preset, use the *Model preset* issue form ([CONTRIBUTING.md](CONTRIBUTING.md#model-presets)).
 - **Security:** do not open public issues for vulnerabilities in `creep`; see [SECURITY.md](SECURITY.md).
 - **License:** [Apache-2.0](LICENSE).
