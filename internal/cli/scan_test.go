@@ -148,7 +148,7 @@ func TestScanFailsBeforeReport(t *testing.T) {
 		wantCode int
 		wantErr  string
 	}{
-		{"no model configured", []string{"scan"}, nil, true, exitcode.ConfigError, "model.endpoint and model.name"},
+		{"no model configured", []string{"scan"}, nil, true, exitcode.ConfigError, "model.preset"},
 		{"other directory", []string{"scan", "/etc"}, nil, false, exitcode.ConfigError, "current directory"},
 		{"consent refused", []string{"scan"}, consent, false, exitcode.ConfigError, "consent"},
 		{"model failure", []string{"scan"}, errors.New("model said 500"), false, exitcode.ModelOrSandbox, "model said 500"},

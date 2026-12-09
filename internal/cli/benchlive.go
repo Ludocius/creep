@@ -80,7 +80,11 @@ func checkBenchModel(m config.Model) error {
 	if m.Contract == "command" {
 		return errors.New("model.contract command is not supported: a recorded run must rebuild its HTTP client; use openai or anthropic")
 	}
-	return checkModelConfig(m)
+	err := checkModelConfig(m)
+	if errors.Is(err, errNoModel) {
+		return errNoHTTPModel
+	}
+	return err
 }
 
 func (b *benchLive) open(e env, r *config.Resolved) error {

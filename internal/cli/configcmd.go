@@ -124,11 +124,21 @@ func readOptional(label, path, name string) (*config.File, error) {
 // readUserLayer skips the user file when there is no home directory, as in
 // some CI containers.
 func readUserLayer() (*config.File, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
+	path, ok := userConfigPath()
+	if !ok {
 		return nil, nil
 	}
-	return readOptional("user config", filepath.Join(home, filepath.FromSlash(userConfig)), "~/"+userConfig)
+	return readOptional("user config", path, "~/"+userConfig)
+}
+
+// userConfigPath is the user config file the loader reads, and false when
+// there is no home directory, so no user file is read.
+func userConfigPath() (string, bool) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", false
+	}
+	return filepath.Join(home, filepath.FromSlash(userConfig)), true
 }
 
 // requireAbsPolicy rejects a relative CREEP_POLICY: it would resolve against
