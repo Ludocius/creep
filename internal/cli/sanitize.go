@@ -14,8 +14,11 @@ import (
 // control characters are escaped to keep escape sequences off the terminal.
 func printError(w io.Writer, prefix string, err error) {
 	fmt.Fprintf(w, "%s: %s\n", prefix, escapeControl(err.Error()))
-	if errors.Is(err, errNoModel) {
-		printModelHint(w)
+	switch {
+	case errors.Is(err, errNoModel):
+		printModelHint(w, presetExample)
+	case errors.Is(err, errNoHTTPModel):
+		printModelHint(w, httpExample)
 	}
 }
 

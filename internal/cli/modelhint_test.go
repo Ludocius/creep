@@ -15,15 +15,20 @@ import (
 
 // With no model set, every command that needs one exits 2 and tells a
 // first-time user which file to write, what to write in it and that
-// `creep init` exists (#462). The message holds nothing from the repository.
+// `creep init` exists (#462). A live bench runs only HTTP contracts, so it
+// never suggests a preset. The message holds nothing from the repository.
 func TestNoModelHint(t *testing.T) {
 	tests := []struct {
-		name   string
-		args   []string
-		prefix string
+		name    string
+		args    []string
+		prefix  string
+		err     error
+		example string
+		notWant string
 	}{
-		{"scan", []string{"scan"}, "creep scan: "},
-		{"doctor", []string{"doctor"}, "creep doctor: "},
+		{"scan", []string{"scan"}, "creep scan: ", errNoModel, "\nmodel:\n  preset: claude-code\n", "contract:"},
+		{"doctor", []string{"doctor"}, "creep doctor: ", errNoModel, "\nmodel:\n  preset: claude-code\n", "contract:"},
+		{"bench live", []string{"bench"}, "creep bench: ", errNoHTTPModel, "\nmodel:\n  contract: openai\n  endpoint: http://127.0.0.1:11434/v1\n  name: ", "preset:"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -41,9 +46,9 @@ func TestNoModelHint(t *testing.T) {
 				t.Fatalf("exit %d, stdout %q; want 2 and none", code, out)
 			}
 			want := []string{
-				tt.prefix + errNoModel.Error(),
+				tt.prefix + tt.err.Error(),
 				filepath.Join(home, ".creep", "config.yaml") + " (YAML file content, not a shell command)",
-				"\nmodel:\n  preset: claude-code\n",
+				tt.example,
 				`"creep init"`,
 			}
 			for _, w := range want {
@@ -51,7 +56,7 @@ func TestNoModelHint(t *testing.T) {
 					t.Errorf("stderr lacks %q:\n%s", w, errOut)
 				}
 			}
-			for _, leak := range []string{repo, "marker-462"} {
+			for _, leak := range []string{repo, "marker-462", tt.notWant} {
 				if strings.Contains(errOut, leak) {
 					t.Errorf("stderr holds %q from the repository:\n%s", leak, errOut)
 				}
@@ -101,6 +106,7 @@ func TestPrintErrorHintOnlyForNoModel(t *testing.T) {
 	}{
 		{"no model", errNoModel, true},
 		{"wrapped no model", fmt.Errorf("resume: %w", errNoModel), true},
+		{"no HTTP model for a live bench", errNoHTTPModel, false},
 		{"command model without run", errors.New("model.run must be set for contract command"), false},
 	}
 	for _, tt := range tests {
