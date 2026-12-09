@@ -32,6 +32,17 @@ type tierEstimate struct {
 	skipped    map[string]int // sinks the plan or the slicer leaves out, by reason
 	partial    int            // slices cut to fit the tier's budget
 	incomplete string         // why the scan would end incomplete, or ""
+	unreadable int            // paths listed read_failed: directories the walk and files discovery could not read
+}
+
+// unreadable is the most paths any tier lists read_failed (#463): the
+// estimate then exits 4, as the scan would.
+func (est *estimateRun) unreadable() int {
+	n := 0
+	for _, t := range est.tiers {
+		n = max(n, t.unreadable)
+	}
+	return n
 }
 
 // estimateRun is one estimate: the walk, the calibration and, per tier,
@@ -72,6 +83,7 @@ func runEstimate(e env, args []string) int {
 	ctx, cancel := context.WithCancelCause(context.Background())
 	defer cancel(nil)
 	stop := startDeadline(ctx, cancel, time.Duration(est.cfg.Budget.MaxSeconds)*time.Second)
+	noteNotRepository(e.stderr, "creep estimate", est.repo)
 	err = est.run(ctx, e.deps)
 	cut := stop()
 	if err != nil {
@@ -84,6 +96,10 @@ func runEstimate(e env, args []string) int {
 	}
 	if cut {
 		fmt.Fprintf(e.stdout, "PARTIAL ESTIMATE: the deadline of %d s (budget.max_seconds) passed; files and sinks it did not reach are counted as not evaluated (reason %s), so the figures above are a lower bound\n", est.cfg.Budget.MaxSeconds, reasonDeadline)
+		return exitcode.Incomplete
+	}
+	if n := est.unreadable(); n > 0 {
+		fmt.Fprintf(e.stdout, "PARTIAL ESTIMATE: %d paths could not be read and are not evaluated (reason %s), so the figures above are a lower bound; creep scan lists them\n", n, report.SkipReadFailed)
 		return exitcode.Incomplete
 	}
 	return exitcode.OK
@@ -171,6 +187,7 @@ func (est *estimateRun) tier(ctx context.Context, tier calibrate.Tier) (tierEsti
 	if err != nil {
 		return t, err
 	}
+	t.unreadable = unreadableCount(rs.gaps)
 	ptier, rtier, err := planReadTiers(tier)
 	if err != nil {
 		return t, err

@@ -135,6 +135,7 @@ func (s *session) walk(ctx context.Context, stderr io.Writer) (all, scanned repo
 	if s.mode() != state.ModeReplay {
 		noteWholeFiles(stderr, wholeFileTarget(s.cfg.Model, s.link.command), scanned.sources(), s.opts.stability)
 	}
+	noteNotRepository(stderr, "creep scan", s.repo)
 	return all, scanned, nil
 }
 
