@@ -17,7 +17,7 @@ EXE := .exe
 endif
 BIN := bin/creep$(EXE)
 
-.PHONY: build test check fmt-check lint tidy vet test386 budget map map-check protections rulesets repo-settings repo-settings-check package-token clean
+.PHONY: build test check docs gifs fmt-check lint tidy vet test386 budget map map-check protections rulesets repo-settings repo-settings-check package-token clean
 
 # VERSION and COMMIT reach the recipe through the environment, never as shell
 # text, and are filtered to SAFE_CHARS before use.
@@ -173,5 +173,34 @@ repo-settings-check:
 package-token:
 	@bash .github/scripts/package-token-preflight.sh --stdin
 
+# The documentation site (website/, ADR 0042): exact versions from the
+# committed package-lock.json, install scripts off. The build fails on a
+# broken link (onBrokenLinks: 'throw').
+docs:
+	cd website && npm ci --ignore-scripts --no-audit --no-fund && npm run build
+
+# Re-records the site's GIFs from website/tapes/*.tape (ADR 0042): creep and
+# the stub model (internal/tools/stubmodel) built for Linux, then VHS from its
+# image pinned by digest, one container per tape with no network. Nothing is
+# installed on the host but the image. TAPES=website/tapes/doctor.tape
+# re-records one.
+VHS_IMAGE := ghcr.io/charmbracelet/vhs@sha256:7aeb3b71e4bb872e0177b6945a622c252ee9ced46b7a0007ede1b96c557799ca
+TAPES ?= $(filter-out website/tapes/common.tape,$(wildcard website/tapes/*.tape))
+gifs: export CREEP_VERSION = $(VERSION)
+gifs: export CREEP_COMMIT = $(COMMIT)
+gifs:
+	@v="$$(printf '%s' "$$CREEP_VERSION" | tr -cd '$(SAFE_CHARS)')"; \
+	c="$$(printf '%s' "$$CREEP_COMMIT" | tr -cd '$(SAFE_CHARS)')"; \
+	arch="$$(docker version --format '{{.Server.Arch}}')" || exit 1; \
+	set -x; \
+	CGO_ENABLED=0 GOOS=linux GOARCH="$$arch" go build -trimpath -ldflags "-s -w -X $(BUILDINFO).version=$${v:-dev} -X $(BUILDINFO).commit=$${c:-unknown}" -o website/tapes/.bin/creep ./cmd/creep && \
+	CGO_ENABLED=0 GOOS=linux GOARCH="$$arch" go build -trimpath -o website/tapes/.bin/stubmodel ./internal/tools/stubmodel
+	@for t in $(TAPES); do \
+		echo "vhs $$t"; \
+		MSYS_NO_PATHCONV=1 docker run --rm --network none -v "$(CURDIR)/website:/vhs" -v "$(CURDIR)/website/tapes/.bin:/opt/creep:ro" \
+			$(VHS_IMAGE) "tapes/$$(basename "$$t")" || exit 1; \
+	done
+
 clean:
 	rm -f bin/creep bin/creep.exe coverage.out
+	rm -rf website/tapes/.bin

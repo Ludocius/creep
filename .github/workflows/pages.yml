@@ -1,0 +1,65 @@
+name: Pages
+
+# The documentation site in website/ (#460, ADR 0042). The build job runs on
+# every pull request and push to main that touches the site and fails on a
+# broken link; only a push to main deploys it to GitHub Pages. No secret is
+# used. The deploy job alone holds pages: write and id-token: write (the OIDC
+# token GitHub Pages needs), and it runs nothing but deploy-pages on the
+# artifact the build job made from main. Threat model S11.
+on:
+  pull_request:
+    paths:
+      - "website/**"
+      - ".github/workflows/pages.yml"
+  push:
+    branches: [main]
+    paths:
+      - "website/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Install exact versions from package-lock.json, scripts off
+        working-directory: website
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Build, failing on a broken link
+        working-directory: website
+        run: npm run build
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          path: website/build
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

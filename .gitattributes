@@ -6,3 +6,5 @@ docs/map.md linguist-generated=true
 testdata/apps/** linguist-vendored=true
 internal/bench/corpus/** linguist-vendored=true
 internal/bench/fixtures/** linguist-generated=true
+website/package-lock.json linguist-generated=true -diff
+website/static/gifs/*.gif binary

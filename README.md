@@ -65,45 +65,7 @@ creep looks for `sqli`, `nosql_injection`, `command_injection`, `code_injection`
 
 ## Install
 
-### With Go
-
-Needs Go 1.25 or later:
-
-```sh
-go install github.com/Ludocius/creep/cmd/creep@latest
-```
-
-The module path has a capital `L`; the old path `github.com/sneakercreepers/creep` serves only v0.1.0 to v0.6.0 ([ADR 0040](docs/adr/0040-personal-project-move.md)). `go install` has no signature to check: for a verified binary, use the release archive.
-
-A `go install` build prints `commit: not embedded (go install, module h1:…)` in `creep version`: the module proxy embeds no commit, so the module checksum identifies the build. `go install` puts `creep` in `$(go env GOPATH)/bin`, and a Homebrew or Scoop copy can sit earlier or later on `PATH`, so one install can shadow the other: check which one runs with `which -a creep` (Windows: `where.exe creep`) and `creep version`, and remove the copy you do not use.
-
-### From the GitHub release
-
-Download your archive (linux, darwin, windows · amd64, arm64), `checksums.txt` and `checksums.txt.sigstore.json` from [Releases](https://github.com/Ludocius/creep/releases) and verify it before running it, with cosign v3+ and the GitHub CLI. For `vX.Y.Z` (v0.7.0 on) on linux/amd64:
-
-```sh
-cosign verify-blob \
-  --certificate-identity 'https://github.com/Ludocius/creep/.github/workflows/release.yml@refs/tags/vX.Y.Z' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --bundle checksums.txt.sigstore.json checksums.txt
-sha256sum --check --ignore-missing checksums.txt   # macOS: shasum -a 256 --check --ignore-missing checksums.txt
-gh attestation verify creep_X.Y.Z_linux_amd64.tar.gz \
-  --repo Ludocius/creep --signer-workflow Ludocius/creep/.github/workflows/release.yml
-```
-
-Any other workflow, ref or repository means the file was not built by the release workflow: do not run it. Each archive also ships an SPDX SBOM (`<archive>.sbom.json`). v0.1.0 to v0.6.0 carry the old `sneakercreepers` identity: [Install and verify](https://github.com/Ludocius/creep/wiki/Install-and-verify), [SECURITY.md](SECURITY.md#verifying-a-release).
-
-### With Homebrew or Scoop
-
-```sh
-brew tap Ludocius/creep https://github.com/Ludocius/creep
-brew install --cask Ludocius/creep/creep
-
-scoop bucket add creep https://github.com/Ludocius/creep
-scoop install creep/creep
-```
-
-Both check only the SHA-256 the release workflow pinned; for the signature and provenance, run the commands above on the archive they downloaded. Moving from the retired `sneakercreepers` tap or bucket, and Windows long paths: [Install and verify](https://github.com/Ludocius/creep/wiki/Install-and-verify).
+Homebrew (macOS, Linux), Scoop (Windows), `go install`, or a release archive verified with cosign and `gh attestation verify`: every step is on the **[Install](https://ludocius.github.io/creep/install/)** page of the [documentation site](https://ludocius.github.io/creep/). Then check it with `creep version`.
 
 ## Quick start
 
@@ -130,6 +92,7 @@ Exit codes: `0` nothing blocking, `1` gate exceeded, `2` usage, configuration or
 
 ## Documentation
 
+- **Documentation site:** [ludocius.github.io/creep](https://ludocius.github.io/creep/): what creep is and is not, install, a first scan, models, the report, exit codes, CI, MCP, privacy and every command, with recorded terminal sessions. Built from [`website/`](website/) ([ADR 0042](docs/adr/0042-docs-site-toolchain.md)).
 - **Wiki guides:** [Quickstart](https://github.com/Ludocius/creep/wiki/Quickstart) · [Install and verify](https://github.com/Ludocius/creep/wiki/Install-and-verify) · [Commands and flags](https://github.com/Ludocius/creep/wiki/Commands-and-flags) · [Output and exit codes](https://github.com/Ludocius/creep/wiki/Output-and-exit-codes) · [Configuration](https://github.com/Ludocius/creep/wiki/Configuration) · [Models and presets](https://github.com/Ludocius/creep/wiki/Models-and-presets) · [Local models](https://github.com/Ludocius/creep/wiki/Local-models) · [Calibration](https://github.com/Ludocius/creep/wiki/Calibration) · [Languages](https://github.com/Ludocius/creep/wiki/Languages) · [Guarantees and limits](https://github.com/Ludocius/creep/wiki/Guarantees-and-limits) · [CI with the Action](https://github.com/Ludocius/creep/wiki/CI-with-the-Action) · [Nightly scan](https://github.com/Ludocius/creep/wiki/Nightly-scan) · [Sandbox](https://github.com/Ludocius/creep/wiki/Sandbox) · [Verification statuses](https://github.com/Ludocius/creep/wiki/Verification-statuses) · [Using creep from an agent (MCP)](https://github.com/Ludocius/creep/wiki/Using-creep-from-an-agent) · [Writing recipes](https://github.com/Ludocius/creep/wiki/Writing-recipes) · [Sharing model results](https://github.com/Ludocius/creep/wiki/Sharing-model-results) · [FAQ](https://github.com/Ludocius/creep/wiki/FAQ). Where a guide and the ADRs disagree, the ADRs win.
 - **Design:** [docs/architecture.md](docs/architecture.md), [docs/design.md](docs/design.md), the [threat model](docs/threat-model.md) and the [ADRs](docs/adr/).
 - **Roadmap:** the [Roadmap project](https://github.com/users/Ludocius/projects/5), the [v0.10 milestone](https://github.com/Ludocius/creep/milestone/12) and [every version so far](https://github.com/Ludocius/creep/wiki/Roadmap).

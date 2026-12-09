@@ -1,0 +1,37 @@
+/* Site colors; everything else is the Docusaurus classic theme. */
+:root {
+  --ifm-color-primary: #6d28d9;
+  --ifm-color-primary-dark: #6223c3;
+  --ifm-color-primary-darker: #5d21b8;
+  --ifm-color-primary-darkest: #4c1b98;
+  --ifm-color-primary-light: #7c3aed;
+  --ifm-color-primary-lighter: #8344ee;
+  --ifm-color-primary-lightest: #9b6bf1;
+  --ifm-code-font-size: 95%;
+}
+
+[data-theme='dark'] {
+  --ifm-color-primary: #a78bfa;
+  --ifm-color-primary-dark: #8f6cf8;
+  --ifm-color-primary-darker: #845cf7;
+  --ifm-color-primary-darkest: #5f2ff4;
+  --ifm-color-primary-light: #bfaafc;
+  --ifm-color-primary-lighter: #cbbafc;
+  --ifm-color-primary-lightest: #ede7fe;
+}
+
+/* A recorded terminal session and its caption. */
+figure.gif {
+  margin: 1.5rem 0;
+}
+
+figure.gif img {
+  border-radius: 6px;
+  width: 100%;
+}
+
+figure.gif figcaption {
+  font-size: 0.9rem;
+  opacity: 0.8;
+  margin-top: 0.4rem;
+}
