@@ -16,6 +16,13 @@ const PagesWorkflow = ".github/workflows/pages.yml"
 // mainOnly is the condition every job that can publish must carry.
 const mainOnly = "github.event_name != 'pull_request' && github.ref == 'refs/heads/main'"
 
+// cancelPullRequestsOnly lets a newer pull request build cancel an older one
+// while a run on main waits, so a deploy is never cut off halfway.
+const cancelPullRequestsOnly = "${{ github.event_name == 'pull_request' }}"
+
+// pagesEnvironment is the main-only environment make repo-settings keeps.
+const pagesEnvironment = "github-pages"
+
 var (
 	pinnedUse       = regexp.MustCompile(`^[a-z0-9-]+/[a-z0-9._/-]+@[0-9a-f]{40}$`)
 	allowedTriggers = []string{"pull_request", "push", "workflow_dispatch"}
@@ -26,11 +33,15 @@ var (
 type workflow struct {
 	On          map[string]any `yaml:"on"`
 	Permissions map[string]any `yaml:"permissions"`
-	Jobs        map[string]job `yaml:"jobs"`
+	Concurrency struct {
+		Cancel any `yaml:"cancel-in-progress"`
+	} `yaml:"concurrency"`
+	Jobs map[string]job `yaml:"jobs"`
 }
 
 type job struct {
 	If          string            `yaml:"if"`
+	Environment any               `yaml:"environment"`
 	Permissions map[string]string `yaml:"permissions"`
 	Steps       []step            `yaml:"steps"`
 }
@@ -45,7 +56,8 @@ type step struct {
 // read-only token for every job but the one that deploys, which runs only
 // on main, holds exactly pages and id-token write and runs only
 // deploy-pages; every action pinned by commit SHA, every checkout without
-// persisted credentials, and no secret at all.
+// persisted credentials, no secret at all, the deploy job in the
+// github-pages environment, and no run on main canceled by the next.
 func PagesProblems(data []byte) []string {
 	var wf workflow
 	if err := yaml.Unmarshal(data, &wf); err != nil {
@@ -59,6 +71,9 @@ func PagesProblems(data []byte) []string {
 		problems = append(problems, "the workflow names a secret")
 	}
 	problems = append(problems, triggerProblems(wf.On)...)
+	if c := wf.Concurrency.Cancel; c != nil && c != false && c != cancelPullRequestsOnly {
+		problems = append(problems, "concurrency may cancel a deploy on main: cancel-in-progress must be false or "+cancelPullRequestsOnly)
+	}
 	if len(wf.Jobs) == 0 {
 		problems = append(problems, "no jobs")
 	}
@@ -95,10 +110,23 @@ func jobProblems(name string, j job) []string {
 	if deploys && strings.TrimSpace(j.If) != mainOnly {
 		problems = append(problems, fmt.Sprintf("job %s: deploys without if: %s", name, mainOnly))
 	}
+	if deploys && environmentName(j.Environment) != pagesEnvironment {
+		problems = append(problems, fmt.Sprintf("job %s: deploys outside the %s environment", name, pagesEnvironment))
+	}
 	for i, s := range j.Steps {
 		problems = append(problems, stepProblems(fmt.Sprintf("job %s step %d", name, i+1), s, deploys)...)
 	}
 	return problems
+}
+
+// environmentName reads a job's environment, written as a name or as a map
+// with a name.
+func environmentName(env any) string {
+	if m, ok := env.(map[string]any); ok {
+		env = m["name"]
+	}
+	name, _ := env.(string)
+	return name
 }
 
 func stepProblems(at string, s step, deploys bool) []string {

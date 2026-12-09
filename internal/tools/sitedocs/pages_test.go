@@ -34,6 +34,9 @@ func TestPagesWorkflowDeploysOnlyFromMain(t *testing.T) {
 		{"action on a tag", "actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346", "actions/deploy-pages@v5", "not pinned"},
 		{"other step on deploy", "      - id: deployment\n", "      - run: echo extra\n      - id: deployment\n", "runs only actions/deploy-pages"},
 		{"a secret", "          path: website/build\n", "          path: website/build\n          token: ${{ secrets.PAT }}\n", "names a secret"},
+		{"cancels a deploy on main", "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n", "  cancel-in-progress: true\n", "cancel a deploy"},
+		{"deploy outside github-pages", "      name: github-pages\n", "      name: production\n", "outside the github-pages"},
+		{"deploy without environment", "    environment:\n      name: github-pages\n      url: ${{ steps.deployment.outputs.page_url }}\n", "", "outside the github-pages"},
 		{"not YAML", "jobs:\n", "jobs: [\n", "pages.yml"},
 	}
 	for _, tc := range cases {

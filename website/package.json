@@ -19,6 +19,9 @@
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
+  "overrides": {
+    "tinypool": "2.2.0"
+  },
   "engines": {
     "node": ">=20.0"
   },

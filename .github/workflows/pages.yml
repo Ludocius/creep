@@ -20,9 +20,11 @@ on:
 
 permissions: {}
 
+# A newer pull request build cancels an older one; on main a run waits for the
+# one before it, so a deploy is never cut off halfway.
 concurrency:
   group: pages-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
