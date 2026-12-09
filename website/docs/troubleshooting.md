@@ -34,7 +34,7 @@ The run finished and wrote its report, but did not evaluate everything. The repo
 
 ## Do I need Docker?
 
-No. Docker or rootless Podman is needed only to **verify** findings in a nightly scan (`sandbox: { enabled: true }` in your config) and for `creep reproduce`. Without it, every finding the model confirms is `probable`. `creep clean` removes anything a killed run left behind.
+No. Docker or rootless Podman is needed only to **verify** findings in a nightly scan (`sandbox: { enabled: true }` in your config) and for `creep reproduce`. Without it, every finding the model confirms is `probable`. `creep clean` removes anything a killed run left behind. Setup, a scheduled workflow and the sandbox config: [Nightly scan with the sandbox](ci.md#nightly-scan-with-the-sandbox).
 
 ## Does creep run my code?
 

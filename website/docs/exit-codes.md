@@ -29,6 +29,15 @@ An incomplete run never exits `0`, even when the gate also trips: a verdict over
 
 A gate is `<status>:<severity>`: the scan fails on any finding with at least that status and severity. `probable` includes `verified`, and a lower severity is stricter. Severities are `critical`, `high`, `medium`, `low` and `info`.
 
+A finding's severity comes from its class, never from the model ([ADR 0009](https://github.com/Ludocius/creep/blob/main/docs/adr/0009-scan-and-why-contract.md)):
+
+| Severity | Classes |
+|---|---|
+| `critical` | `sqli`, `command_injection`, `code_injection`, `insecure_deserialization`, `nosql_injection` |
+| `high` | `path_traversal`, `ssrf`, `template_injection`, and the optional scanners' `hardcoded_secret` and `vulnerable_dependency` |
+
+No class is rated `medium`, `low` or `info` today. Those levels exist so a gate can say "this severity or worse": `probable:medium` fails on every critical and high finding, exactly like `probable:high`.
+
 | Mode | Gate (default) | Chosen by |
 |---|---|---|
 | `pr` | `gates.pr`: `probable:critical` | the default |
@@ -50,5 +59,10 @@ creep scan --baseline creep-baseline.json                    # every later scan
 ```
 
 A finding matches an entry by fingerprint (class, path and redacted sink line), so moving lines keeps the match; editing the sink line makes it new. Every entry expires: baseline entries after 90 days, accepted risks when you say, at most 365 days. A suppressed finding is still listed in every report with its expiry and reason; only the gate skips it. A `not_evaluated` finding is never suppressed, and an incomplete run still exits `4`.
+
+- **A missing file is created.** With `--baseline-write`, a `--baseline` file that does not exist yet starts empty and is written after the run; without `--baseline-write`, a missing file is an error. `creep accept` also creates `creep-baseline.json` (or the `--baseline` file) when it is missing.
+- **Only a complete run writes.** An incomplete run, or one that left files not evaluated (beyond vendor, generated, minified, non-code and binary files), writes nothing: a baseline from it would drop what it did not read.
+- **Entries expire, and CI fails again.** 90 days after `--baseline-write`, its entries stop suppressing: the same findings count again and the job exits `1`. That is on purpose, so old findings get a fresh look.
+- **To renew**, review the findings, then run `--baseline-write` again from a complete scan and commit the file. It rewrites every baseline entry from today's findings with a new 90-day expiry, drops the expired ones and the ones whose finding is gone, and keeps each unexpired accepted risk as it is. An expired accepted risk is renewed only by a new `creep accept`.
 
 In a pull request, read the baseline from the **base** commit so the pull request cannot suppress its own finding. The [GitHub Action](ci.md) does this for you.

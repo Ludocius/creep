@@ -22,7 +22,7 @@ If you were looking for a local vulnerability scanner, this page tells you wheth
 5. **Verify (optional).** In a nightly scan with the sandbox turned on, creep builds your app offline in a container and runs a proof of concept against it.
 6. **Report.** It writes reports to `.creep/` (JSON, Markdown, SARIF, optionally HTML) and exits with a code a CI job can act on.
 
-It looks for eight classes: `sqli`, `nosql_injection`, `command_injection`, `code_injection`, `insecure_deserialization`, `path_traversal`, `ssrf` and `template_injection`, plus what the optional `gitleaks` and `osv-scanner` find if you enable them.
+It looks for eight classes: `sqli`, `nosql_injection`, `command_injection`, `code_injection`, `insecure_deserialization`, `path_traversal`, `ssrf` and `template_injection`, plus hard-coded secrets and known-vulnerable dependencies when you [enable the optional `gitleaks` and `osv-scanner`](reading-results.md#optional-scanners).
 
 ## What it is not
 

@@ -52,6 +52,7 @@ What `creep scan` prints on stderr:
 - `findings:` how many are `verified`, `probable`, `discarded` and `not evaluated`, then one line per finding that counts: its ID (`sink-2`), status, class and `file:line`.
 - `coverage:` for each class, whether it was `covered`, `partial` or `not_evaluated`.
 - `not looked for in any language:` the classes no scan checks.
+- `scanner …: not_enabled; not evaluated: …`: the [optional scanners](reading-results.md#optional-scanners) you did not turn on, and the classes they would cover. semgrep is only detected, never run, so its `xss` and `weak_crypto` stay unchecked.
 - `reports:` the files it wrote under `.creep/`.
 
 ## 4. Look at one finding

@@ -96,4 +96,68 @@ git show "$BASE_SHA:creep-baseline.json" > "$RUNNER_TEMP/baseline.json"
 creep scan --changed changed.txt --baseline "$RUNNER_TEMP/baseline.json"
 ```
 
-An incremental scan's exit `0` means the listed files are clean, not the repository: keep a full scheduled scan too, with `--mode nightly` in that job. More: [Nightly scan](https://github.com/Ludocius/creep/wiki/Nightly-scan) and [Sandbox](https://github.com/Ludocius/creep/wiki/Sandbox) on the wiki.
+An incremental scan's exit `0` means the listed files are clean, not the repository: keep a full scheduled scan too, with `--mode nightly` in that job, as below.
+
+## Nightly scan with the sandbox
+
+A nightly scan reads the whole repository, and with the sandbox on it also **verifies**: it builds your app offline in a container and runs each proof of concept against it, so a confirmed finding becomes `verified`. Its gate is `gates.nightly` (`verified:high`) and `gates.pr`. A pull request scan never builds or runs anything, even with the sandbox on.
+
+What the sandbox needs:
+
+- **Docker, or rootless Podman**, on the machine or runner. `ubuntu-latest` has Docker.
+- **A root `Dockerfile` or compose file** in your repository. creep builds only from it, never from a generated one, with no network (`--network=none`), no build arguments and no secrets.
+- **Every image present locally**: your Dockerfile's base images and the few pinned images creep runs itself (a BusyBox runner, and Postgres for apps that need a database). creep never pulls; `creep doctor` lists each missing pinned image with the `docker pull` command for it.
+- **`sandbox.enabled: true` in your own config or the policy.** The repository's `creep.yaml` cannot turn it on.
+
+```yaml title=".github/workflows/creep-nightly.yml"
+name: creep nightly
+on:
+  schedule:
+    - cron: "17 3 * * *" # every night; creep picks --mode nightly on a schedule event
+  workflow_dispatch:
+permissions: {}
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Policy, outside the repository
+        run: |
+          cat >"$RUNNER_TEMP/creep-policy.yaml" <<'EOF'
+          defaults:
+            model: { contract: openai, endpoint: "https://<host>/v1", name: "<model>" }
+            egress: { allow: ["<host>"] }
+            sandbox: { enabled: true, runtime: docker }
+          consent: ["https://<host>"]
+          EOF
+      - name: Images the offline build needs, pulled before creep runs
+        run: |
+          docker pull <each FROM image of your Dockerfile, by digest>
+          docker pull <each pinned image that creep doctor lists as missing>
+      - uses: Ludocius/creep@<commit SHA of the release tag> # <release tag>
+        env:
+          CREEP_POLICY: ${{ runner.temp }}/creep-policy.yaml
+        with:
+          version: <release tag>
+          api-key: ${{ secrets.CREEP_API_KEY }}
+          mode: nightly # also for workflow_dispatch, which would otherwise be a pr scan
+          comment: "false"
+```
+
+On your own machine the same settings go in `~/.creep/config.yaml`:
+
+```yaml title="~/.creep/config.yaml"
+model:
+  preset: claude-code
+sandbox:
+  enabled: true
+  runtime: docker # or podman (rootless)
+```
+
+then `creep scan --mode nightly`. If the build cannot run (no runtime, a missing base image, a Dockerfile that would fetch something), the scan still finishes: the report gives the reason, findings stay `probable`, and the nightly gate is read at `probable`, so nothing slips through. A verified finding can be run again with [`creep reproduce`](commands/reproduce.md), and [`creep clean`](commands/clean.md) removes what a killed run left behind.

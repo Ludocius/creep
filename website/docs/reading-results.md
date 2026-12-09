@@ -42,6 +42,40 @@ Extra labels can appear on a finding:
 
 For each of the eight classes the report says `covered`, `partial` or `not_evaluated`, with the reason. Below it, every report lists the classes **no scan looks for** (`coverage.not_looked_for` in JSON), so that a clean report is never read as a clean bill of health. The `calibration scope:` line reminds you that calibration measured the model on language-neutral pseudocode, not on your repository's languages.
 
+## Optional scanners
+
+Every report ends with one `scanner` line per optional scanner and the classes it would cover:
+
+```output
+scanner gitleaks: not_enabled; not evaluated: hardcoded_secret
+scanner osv-scanner: not_enabled; not evaluated: vulnerable_dependency
+scanner semgrep: not_enabled; not evaluated: xss, insecure_deserialization, weak_crypto
+```
+
+`not evaluated` means nothing in this run looked for those classes; it is not a finding. creep runs two scanners, offline, when you enable them:
+
+| Scanner | Finds | Rated | Needs |
+|---|---|---|---|
+| [gitleaks](https://github.com/gitleaks/gitleaks) | `hardcoded_secret` | high | the `gitleaks` binary on your `PATH` |
+| [osv-scanner](https://github.com/google/osv-scanner) | `vulnerable_dependency` | high | the `osv-scanner` binary on your `PATH`, and an offline database |
+| semgrep | (never run) | | creep ships no semgrep rules, so it only detects the binary |
+
+To turn them on:
+
+1. Install the binary (for example `brew install gitleaks osv-scanner`, or a release from each project's GitHub page). It must be on your `PATH` and outside the repository and the current directory; a match there is refused. On Windows only an `.exe` runs.
+2. List it in your user file, a `--config` file or the policy. The repository's `creep.yaml` cannot, since a repository must not choose what programs run on your machine:
+
+   ```yaml title="~/.creep/config.yaml"
+   scanners:
+     enabled: [gitleaks, osv-scanner]
+   ```
+
+3. For osv-scanner, point `OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY` at a local database holding `osv-scanner/<ecosystem>/all.zip` for every lockfile ecosystem in the repository (see osv-scanner's [offline mode](https://google.github.io/osv-scanner/usage/offline-mode/)). Without the variable it is not run, because it would go online; with an ecosystem missing, it is `failed` and the run is incomplete (exit `4`).
+
+gitleaks runs on files only, with creep's own rules: a `.gitleaksignore` in the repository is never honored, so the repository cannot hide a secret. An enabled scanner that fails makes the run incomplete rather than quietly clean.
+
+So **cross-site scripting and weak cryptography are not looked for** by any scan, as the [introduction](intro.md#what-it-is-not) says: semgrep's line only names the classes it would cover if creep ran it. `insecure_deserialization` appears there too, but creep's own reader covers it.
+
 ## Files that were not read
 
 Some files are listed without being read, by design:

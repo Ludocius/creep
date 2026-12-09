@@ -30,7 +30,15 @@ creep will send redacted source code to <endpoint>.
 Allow this endpoint now and in later runs? [y/N]
 ```
 
-Only `y` or `yes` typed at a terminal allows it; piped input, a script or a closed stdin is a decline (exit `2`, nothing sent). The answer is stored in `consent.json` in your user configuration directory (`os.UserConfigDir()/creep`), so later runs do not ask again. A changed command line for a model CLI is a new endpoint and asks again.
+Only `y` or `yes` typed at a terminal allows it; piped input, a script or a closed stdin is a decline (exit `2`, nothing sent). The answer is stored in `consent.json` in creep's folder of your user configuration directory, so later runs do not ask again:
+
+| OS | Path |
+|---|---|
+| Linux | `$XDG_CONFIG_HOME/creep/consent.json`, or `~/.config/creep/consent.json` when `XDG_CONFIG_HOME` is unset |
+| macOS | `~/Library/Application Support/creep/consent.json` |
+| Windows | `%APPDATA%\creep\consent.json` (usually `C:\Users\<you>\AppData\Roaming\creep\consent.json`) |
+
+Delete the file to be asked again for every endpoint. This folder is not `~/.creep/`, which holds your config file. A changed command line for a model CLI is a new endpoint and asks again.
 
 **In CI nothing prompts.** Consent comes only from the policy file named by `CREEP_POLICY`, key `consent`. `creep doctor` prints the key for your model.
 

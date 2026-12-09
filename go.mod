@@ -4,6 +4,10 @@ go 1.25.0
 
 toolchain go1.27.5
 
+// website/ is the npm-built docs site: go list, go vet and go test ./...
+// never walk its node_modules tree.
+ignore ./website
+
 require go.yaml.in/yaml/v3 v3.0.6
 
 require (

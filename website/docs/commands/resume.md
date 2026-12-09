@@ -16,4 +16,26 @@ Continues a scan that stopped before writing its report (killed, or a calibratio
 - Live, `--record` or `--replay` comes from the run.
 - The budget and `budget.max_seconds` keep counting what the run already spent.
 
+**Use it when** a long scan was killed (a closed laptop, a CI timeout, Ctrl+C) and you do not want to pay again for the calls it already made. A run that wrote its report has ended and cannot be resumed (exit `2`, "run already ended"): start a new scan.
+
+## Example
+
+A scan killed during calibration, then resumed (output trimmed):
+
+```sh
+ls .creep/runs/
+creep resume 20261209T152923Z-1ec37171
+```
+
+```output
+20261209T152923Z-1ec37171
+creep resume: run 20261209T152923Z-1ec37171: 20 finished steps are served from .creep; what did not finish is sent again
+gate: pr mode (default): gates.pr "probable:critical" (default)
+calibration: model "command" · tier L · calibrated 2026-12-09 (seed 1, task set 924ab0b4c353, prompts v2)
+findings: 0 verified, 2 probable, 2 discarded, 0 not evaluated
+  sink-2  probable  sqli  app.py:15
+  sink-4  probable  command_injection  app.py:30
+reports: .creep/report.json .creep/report.md .creep/report.sarif
+```
+
 **Exit codes:** those of [`creep scan`](scan.md).
