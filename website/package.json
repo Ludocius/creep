@@ -20,7 +20,10 @@
     "react-dom": "19.3.1"
   },
   "overrides": {
-    "tinypool": "2.2.0"
+    "tinypool": "2.2.0",
+    "websocket-driver": "0.8.3",
+    "serialize-javascript": "7.1.5",
+    "uuid": "11.1.1"
   },
   "engines": {
     "node": ">=20.0"
