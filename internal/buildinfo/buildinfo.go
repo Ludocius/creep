@@ -55,6 +55,22 @@ func fillFromBuildInfo(info *Info, bi *debug.BuildInfo) {
 		return
 	}
 	info.Commit = vcsCommit(bi.Settings)
+	if info.Commit == "" {
+		info.Commit = moduleCommit(bi.Main)
+	}
+}
+
+// moduleCommit describes a build from the module proxy (go install
+// pkg@version), which embeds no vcs.revision but does carry the module
+// checksum, so a user can still tell which build they run.
+func moduleCommit(main debug.Module) string {
+	if main.Version == "" || main.Version == "(devel)" {
+		return ""
+	}
+	if main.Sum == "" {
+		return "not embedded (go install)"
+	}
+	return "not embedded (go install, module " + main.Sum + ")"
 }
 
 func vcsCommit(settings []debug.BuildSetting) string {
