@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -13,6 +14,9 @@ import (
 // control characters are escaped to keep escape sequences off the terminal.
 func printError(w io.Writer, prefix string, err error) {
 	fmt.Fprintf(w, "%s: %s\n", prefix, escapeControl(err.Error()))
+	if errors.Is(err, errNoModel) {
+		printModelHint(w)
+	}
 }
 
 // escapeControl replaces non-printable runes and invalid UTF-8 with Go escape

@@ -128,7 +128,7 @@ func checkModelConfig(m config.Model) error {
 	case m.Contract != "openai" && m.Contract != "anthropic":
 		return fmt.Errorf("model.contract %q is not supported by scan", m.Contract)
 	case m.Endpoint == "" || m.Name == "":
-		return errors.New("model.endpoint and model.name must be set (user config, --config or CREEP_POLICY)")
+		return errNoModel
 	}
 	return nil
 }
