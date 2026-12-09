@@ -55,3 +55,7 @@ This amendment corrects the record without rewriting it. The decision above stay
 ## Amendment: `--stability` (#37, ADR 0024)
 
 `creep estimate --stability N` builds and meters every discovery batch and reader request once per sample, each with the sample's own `-s<k>` label, so the cache lookup is the one the scan makes; the calls, cached calls, tokens, time and the budget warnings count every sample, and the output says `stability: N runs`. Without the flag nothing changes.
+
+## Amendment: unreadable paths (#463)
+
+`creep estimate` also prints `PARTIAL ESTIMATE` and exits 4 (ADR 0007) when any path is listed `read_failed`: a directory the walk may not read or a file discovery cannot read, as the scan would end incomplete. It prints the count only, never the paths.

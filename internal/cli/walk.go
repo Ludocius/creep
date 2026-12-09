@@ -47,9 +47,10 @@ func (f repoFiles) sources() int {
 // gives the same requests. Every regular file goes to discovery, which
 // decides from the name and bytes what it reads (ADR 0017, #366), except a
 // file listed by entryGap or, once the walk is over, by linkGap. A directory
-// it may not read is listed (unreadable); any other walk error stops it; past a deadline on ctx no vendor tree is proven
-// (vendortree.Proofs) and no link is read, so the files go to discovery, which
-// lists them unread, and the links are listed.
+// it may not read is listed (unreadable); any other walk error stops it.
+// Past a deadline on ctx no vendor tree is proven (vendortree.Proofs) and no
+// link is read, so the files go to discovery, which lists them unread, and
+// the links are listed.
 //
 // Vendor that leaves discovery no file it opens is not believed: an
 // archive can carry its own .git/index and an ignore file that would list
