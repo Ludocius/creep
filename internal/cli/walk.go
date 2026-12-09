@@ -173,9 +173,8 @@ func (w *repoWalk) unreadable(rel string, d fs.DirEntry, err error) error {
 	return fs.SkipDir
 }
 
-// unreadableCount is how many paths the walk could not read (unreadable).
-// The walk lists no other path read_failed: discovery's read failures are
-// its own gaps.
+// unreadableCount is how many gaps are read_failed: directories the walk
+// could not read (unreadable) and files discovery could not read.
 func unreadableCount(gaps []report.NotEvaluated) int {
 	n := 0
 	for _, g := range gaps {

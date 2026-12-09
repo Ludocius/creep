@@ -21,8 +21,9 @@ import (
 	"github.com/Ludocius/creep/internal/report"
 )
 
-// lockDir removes every permission on dir until the test ends. Windows has
-// no chmod for directories and root reads any directory, so both skip.
+// lockDir removes every permission on dir (or a file) until the test ends.
+// Windows has no chmod for directories and root reads anything, so both
+// skip.
 func lockDir(t *testing.T, dir string) {
 	t.Helper()
 	skipUnlessLockable(t)
@@ -155,17 +156,18 @@ func TestScanUnreadableDirectory(t *testing.T) {
 		dir  string
 		want string
 	}{
-		{"plain name", "secret", "secret  read_failed"},
-		{"name with terminal escapes", "x\x1b[2Jhidden", `x\x1b[2Jhidden  read_failed`},
+		{"plain name", "lockedq7x", "lockedq7x  read_failed"},
+		{"name with terminal escapes", "x\x1b[2Jhiddenq7x", `x\x1b[2Jhiddenq7x  read_failed`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			skipUnlessLockable(t)
 			cfg := scanRepo(t, map[string]string{"main.py": helloRoute, tt.dir + "/app.py": flaskRoute}, "")
 			lockDir(t, tt.dir)
-			deps, leaked := watchName(fakeDeps(&fakeModel{}, calibrate.TierM), "hidden")
+			deps, leaked := watchName(fakeDeps(&fakeModel{}, calibrate.TierM), tt.dir)
 			code, out, errOut := runScanWith(deps, "scan", "--config", cfg)
-			if code != exitcode.Incomplete || !strings.Contains(out, tt.want) || strings.Contains(out, "\x1b") {
+			heading := "files not evaluated in full: 1 (a read_failed path may be a whole directory the walk could not read)"
+			if code != exitcode.Incomplete || !strings.Contains(out, tt.want) || !strings.Contains(out, heading) || strings.Contains(out, "\x1b") {
 				t.Fatalf("exit %d, want %d and %q\n%s\n%s", code, exitcode.Incomplete, tt.want, out, errOut)
 			}
 			if !strings.Contains(errOut, "creep scan: no .git in the current directory") {
@@ -196,36 +198,38 @@ func watchName(deps scanDeps, name string) (scanDeps, *bool) {
 	return deps, leaked
 }
 
-// The estimate counts unreadable directories, prints no path (printEstimate)
-// and exits 4: its figures are a lower bound. A repository with .git gets
-// no hint.
-func TestEstimateUnreadableDirectory(t *testing.T) {
+// The estimate counts unreadable paths, directories the walk skips and
+// files discovery cannot read alike, prints no path (printEstimate) and
+// exits 4 as the scan would (tester T1): its figures are a lower bound. A
+// repository with .git gets no hint.
+func TestEstimateUnreadablePath(t *testing.T) {
 	tests := []struct {
 		name     string
-		lock     bool
+		lock     string // path made unreadable, or ""
 		git      bool
 		wantCode int
 		wantHint bool
 	}{
-		{"unreadable directory, no .git", true, false, exitcode.Incomplete, true},
-		{"unreadable directory in a repository", true, true, exitcode.Incomplete, false},
-		{"readable repository", false, true, exitcode.OK, false},
+		{"unreadable directory, no .git", "lockedq7x", false, exitcode.Incomplete, true},
+		{"unreadable directory in a repository", "lockedq7x", true, exitcode.Incomplete, false},
+		{"unreadable file in a repository", "lockedq7x/app.py", true, exitcode.Incomplete, false},
+		{"readable repository", "", true, exitcode.OK, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cfg := scanRepo(t, map[string]string{"app.py": "@flask", "secret/app.py": flaskRoute}, "")
+			cfg := scanRepo(t, map[string]string{"app.py": "@flask", "lockedq7x/app.py": flaskRoute}, "")
 			if tt.git {
 				if err := os.Mkdir(".git", 0o700); err != nil {
 					t.Fatal(err)
 				}
 			}
-			if tt.lock {
-				lockDir(t, "secret")
+			if tt.lock != "" {
+				lockDir(t, filepath.FromSlash(tt.lock))
 			}
 			code, out, errOut := runScanWith(offlineDeps(t, true), "estimate", "--config", cfg)
-			partial := strings.Contains(out, "PARTIAL ESTIMATE: 1 directories could not be read")
-			if code != tt.wantCode || partial != tt.lock || strings.Contains(out, "secret") {
-				t.Fatalf("exit %d, want %d (partial %v)\nstdout:\n%s\nstderr:\n%s", code, tt.wantCode, tt.lock, out, errOut)
+			partial := strings.Contains(out, "PARTIAL ESTIMATE: 1 paths could not be read")
+			if code != tt.wantCode || partial != (tt.lock != "") || strings.Contains(out, "lockedq7x") {
+				t.Fatalf("exit %d, want %d (partial %v)\nstdout:\n%s\nstderr:\n%s", code, tt.wantCode, tt.lock != "", out, errOut)
 			}
 			if strings.Contains(errOut, "no .git") != tt.wantHint {
 				t.Errorf("hint %v, want %v:\n%s", !tt.wantHint, tt.wantHint, errOut)

@@ -324,7 +324,11 @@ func printGaps(w io.Writer, gaps []report.NotEvaluated) {
 	if len(gaps) == 0 {
 		return
 	}
-	fmt.Fprintf(w, "files not evaluated in full: %d\n", len(gaps))
+	note := ""
+	if unreadableCount(gaps) > 0 {
+		note = " (a read_failed path may be a whole directory the walk could not read)"
+	}
+	fmt.Fprintf(w, "files not evaluated in full: %d%s\n", len(gaps), note)
 	for _, g := range gaps {
 		fmt.Fprintf(w, "  %s  %s\n", escapeControl(g.Path), g.Reason)
 	}
