@@ -366,4 +366,4 @@ Not adopted, one line each:
 | [0039](adr/0039-vendor-totals-and-vendortree.md) | Vendor totals in every report, and the vendor proof in its own package | Accepted |
 | [0040](adr/0040-personal-project-move.md) | Personal project: module path and repository move | Accepted |
 | [0041](adr/0041-agent-definitions.md) | Versioned agent definitions and one review template | Accepted |
-| [0042](adr/0042-docs-site-toolchain.md) | Documentation site with Docusaurus, GIFs recorded with VHS | Proposed |
+| [0042](adr/0042-docs-site-toolchain.md) | Documentation site with Docusaurus, GIFs recorded with VHS | Accepted |

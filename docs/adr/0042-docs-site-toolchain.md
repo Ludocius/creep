@@ -1,6 +1,6 @@
 # ADR 0042: Documentation site with Docusaurus, GIFs recorded with VHS
 
-- **Status:** Proposed
+- **Status:** Accepted (maintainer, 2026-12-09)
 - **Date:** 2026-12-09
 - **Deciders:** @Ludocius
 - **Fitness function:** [architecture.md §9](../architecture.md#9-fitness-functions), row "The site documents every command and flag"
