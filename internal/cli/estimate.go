@@ -72,6 +72,7 @@ func runEstimate(e env, args []string) int {
 	ctx, cancel := context.WithCancelCause(context.Background())
 	defer cancel(nil)
 	stop := startDeadline(ctx, cancel, time.Duration(est.cfg.Budget.MaxSeconds)*time.Second)
+	noteNotRepository(e.stderr, "creep estimate", est.repo)
 	err = est.run(ctx, e.deps)
 	cut := stop()
 	if err != nil {
@@ -84,6 +85,10 @@ func runEstimate(e env, args []string) int {
 	}
 	if cut {
 		fmt.Fprintf(e.stdout, "PARTIAL ESTIMATE: the deadline of %d s (budget.max_seconds) passed; files and sinks it did not reach are counted as not evaluated (reason %s), so the figures above are a lower bound\n", est.cfg.Budget.MaxSeconds, reasonDeadline)
+		return exitcode.Incomplete
+	}
+	if n := unreadableCount(est.files.gaps); n > 0 {
+		fmt.Fprintf(e.stdout, "PARTIAL ESTIMATE: %d directories could not be read (permission denied) and are not evaluated (reason %s), so the figures above are a lower bound; creep scan lists them\n", n, report.SkipReadFailed)
 		return exitcode.Incomplete
 	}
 	return exitcode.OK

@@ -2,7 +2,9 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -44,8 +46,8 @@ func (f repoFiles) sources() int {
 // walkRepo lists every file under root in lexical order, so the same tree
 // gives the same requests. Every regular file goes to discovery, which
 // decides from the name and bytes what it reads (ADR 0017, #366), except a
-// file listed by entryGap or, once the walk is over, by linkGap. Only a walk
-// error stops it; past a deadline on ctx no vendor tree is proven
+// file listed by entryGap or, once the walk is over, by linkGap. A directory
+// it may not read is listed (unreadable); any other walk error stops it; past a deadline on ctx no vendor tree is proven
 // (vendortree.Proofs) and no link is read, so the files go to discovery, which
 // lists them unread, and the links are listed.
 //
@@ -126,7 +128,7 @@ type repoWalk struct {
 
 func (w *repoWalk) visit(rel string, d fs.DirEntry, err error) error {
 	if err != nil {
-		return err
+		return w.unreadable(rel, d, err)
 	}
 	if skipDirs[rel] && d.IsDir() {
 		return fs.SkipDir
@@ -156,6 +158,42 @@ func (w *repoWalk) visit(rel string, d fs.DirEntry, err error) error {
 		w.tree.markRead(rel)
 	}
 	return nil
+}
+
+// unreadable lists a directory the walk may not read (an operating
+// system permission, #463) as read_failed and skips it, so one such
+// directory no longer stops the run, and the run is incomplete (exit 4,
+// ADR 0007) and names it: a planted unreadable directory cannot hide code
+// unreported. Any other error, or the root itself, stops the walk.
+func (w *repoWalk) unreadable(rel string, d fs.DirEntry, err error) error {
+	if rel == "." || d == nil || !d.IsDir() || !errors.Is(err, fs.ErrPermission) {
+		return err
+	}
+	w.files.gaps = append(w.files.gaps, report.NotEvaluated{Path: rel, Reason: report.SkipReadFailed})
+	return fs.SkipDir
+}
+
+// unreadableCount is how many paths the walk could not read (unreadable).
+// The walk lists no other path read_failed: discovery's read failures are
+// its own gaps.
+func unreadableCount(gaps []report.NotEvaluated) int {
+	n := 0
+	for _, g := range gaps {
+		if g.Reason == report.SkipReadFailed {
+			n++
+		}
+	}
+	return n
+}
+
+// noteNotRepository tells the operator when the walked directory has no
+// .git: creep walks everything under the current directory, so run from a
+// home directory it reads far more than one repository (#463).
+func noteNotRepository(w io.Writer, cmd string, root *os.Root) {
+	if _, err := root.Lstat(".git"); !errors.Is(err, fs.ErrNotExist) {
+		return
+	}
+	fmt.Fprintf(w, "%s: no .git in the current directory; creep expects to run from a repository root and walks everything under it\n", cmd)
 }
 
 // entryGap says whether a regular file goes to discovery or, when it does
