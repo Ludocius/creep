@@ -75,6 +75,8 @@ go install github.com/Ludocius/creep/cmd/creep@latest
 
 The module path has a capital `L`; the old path `github.com/sneakercreepers/creep` serves only v0.1.0 to v0.6.0 ([ADR 0040](docs/adr/0040-personal-project-move.md)). `go install` has no signature to check: for a verified binary, use the release archive.
 
+A `go install` build prints `commit: not embedded (go install, module h1:…)` in `creep version`: the module proxy embeds no commit, so the module checksum identifies the build. `go install` puts `creep` in `$(go env GOPATH)/bin`, and a Homebrew or Scoop copy can sit earlier or later on `PATH`, so one install can shadow the other: check which one runs with `which -a creep` (Windows: `where.exe creep`) and `creep version`, and remove the copy you do not use.
+
 ### From the GitHub release
 
 Download your archive (linux, darwin, windows · amd64, arm64), `checksums.txt` and `checksums.txt.sigstore.json` from [Releases](https://github.com/Ludocius/creep/releases) and verify it before running it, with cosign v3+ and the GitHub CLI. For `vX.Y.Z` (v0.7.0 on) on linux/amd64:

@@ -22,6 +22,12 @@ func TestResolve(t *testing.T) {
 			{Key: "vcs.modified", Value: "true"},
 		},
 	}
+	goInstall := &debug.BuildInfo{
+		GoVersion: "go1.99.0",
+		Main:      debug.Module{Version: "v0.9.0", Sum: "h1:abc="},
+	}
+	goInstallNoSum := &debug.BuildInfo{Main: debug.Module{Version: "v0.9.0"}}
+	devel := &debug.BuildInfo{Main: debug.Module{Version: "(devel)", Sum: "h1:ignored="}}
 	tests := []struct {
 		name      string
 		ldVersion string
@@ -34,6 +40,10 @@ func TestResolve(t *testing.T) {
 		{"devel and dirty", "", "", dirty, Info{"dev", "cafe-dirty", runtime.Version()}},
 		{"no build info", "", "", nil, Info{"dev", "unknown", runtime.Version()}},
 		{"partial ldflags", "v1.0.0", "", embedded, Info{"v1.0.0", "deadbeef", "go1.99.0"}},
+		{"release over go install info", "v0.9.0", "abc1234", goInstall, Info{"v0.9.0", "abc1234", "go1.99.0"}},
+		{"go install", "", "", goInstall, Info{"v0.9.0", "not embedded (go install, module h1:abc=)", "go1.99.0"}},
+		{"go install without sum", "", "", goInstallNoSum, Info{"v0.9.0", "not embedded (go install)", runtime.Version()}},
+		{"devel without revision", "", "", devel, Info{"dev", "unknown", runtime.Version()}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -54,6 +64,7 @@ func TestResolveWithoutRevision(t *testing.T) {
 	}{
 		{"no vcs settings", nil, unknown},
 		{"modified without revision", []debug.BuildSetting{{Key: "vcs.modified", Value: "true"}}, unknown},
+		{"empty revision", []debug.BuildSetting{{Key: "vcs.revision", Value: ""}}, unknown},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
