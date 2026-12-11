@@ -82,7 +82,8 @@ compare "environment release" .github/settings/release-environment.json
 # bench-cloud holds the cloud bench key (#36): reviewer approval, the main
 # branch only, by a custom deployment policy. presets-live holds the model CLI
 # keys of the weekly preset check (#419): the main branch only, no reviewer.
-for env in bench-cloud presets-live; do
+# github-pages publishes the docs site (#460): the main branch only, no reviewer.
+for env in bench-cloud presets-live github-pages; do
   fetch "environments/$env" "$env_shape"
   compare "environment $env" ".github/settings/$env-environment.json"
   policies="$(gh api --paginate "repos/$repo/environments/$env/deployment-branch-policies" \

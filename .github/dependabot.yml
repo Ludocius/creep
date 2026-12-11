@@ -11,6 +11,20 @@ updates:
     commit-message:
       prefix: "build(deps)"
 
+  # The documentation site's npm tree (ADR 0042); never reaches the binary.
+  - package-ecosystem: npm
+    directory: /website
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      docusaurus:
+        patterns: ["*"]
+    labels: [type/chore, area/ci]
+    commit-message:
+      prefix: "build(deps)"
+
   - package-ecosystem: github-actions
     directory: /
     schedule:

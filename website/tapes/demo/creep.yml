@@ -1,0 +1,24 @@
+# Trimmed from docs/examples/creep-action.yml; replace the <placeholders>.
+name: creep
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions: {}
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 2, persist-credentials: false }
+      - uses: Ludocius/creep@<commit SHA of the release tag> # <release tag>
+        env:
+          CREEP_POLICY: ${{ runner.temp }}/creep-policy.yaml
+        with:
+          version: <release tag>
+          api-key: ${{ secrets.CREEP_API_KEY }}
+          baseline: creep-baseline.json

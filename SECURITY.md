@@ -34,6 +34,8 @@ Only the latest minor release is supported: releases are tagged only from `main`
 
 Releases are built by [`.github/workflows/release.yml`](.github/workflows/release.yml) from a `v*` tag, only in the `release` environment (maintainer approval) and only when the tagged commit is on `main` (a `release/*` branch needs its own ruleset first; see CONTRIBUTING.md). No signing key exists: the workflow signs with its short-lived GitHub OIDC identity (Sigstore keyless).
 
+Step-by-step install and verification for Linux, macOS and Windows (PowerShell) is on the documentation site's [Install](https://ludocius.github.io/creep/install/) page; this section is the reference it follows.
+
 Each release has:
 
 - `checksums.txt`: the SHA-256 of every archive and SBOM.

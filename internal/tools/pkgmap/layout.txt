@@ -26,3 +26,4 @@ internal/*/testdata/replay Recorded model responses replayed by tests; large gen
 schema JSON Schema of `creep.yaml`, kept in sync with internal/config by a test.
 testdata Shared test inputs.
 testdata/apps Small vulnerable and safe web apps with `expected.json`, used by replay fixtures, PoC tests and CI end to end.
+website The documentation site (Docusaurus, ADR 0042): pages in `docs/`, the GIFs in `static/gifs/` and the VHS tapes that record them in `tapes/`; `make docs` builds it, `make gifs` re-records.
