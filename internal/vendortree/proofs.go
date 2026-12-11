@@ -116,12 +116,36 @@ func (p *Proofs) Proven(rel string) bool {
 	if !ok || p.off {
 		return false
 	}
+	return p.provenTree(tree)
+}
+
+// provenTree is installed, decided once per topmost ignored entry.
+func (p *Proofs) provenTree(tree string) bool {
 	found, done := p.trees[tree]
 	if !done {
 		found = p.installed(tree)
 		p.trees[tree] = found
 	}
 	return found
+}
+
+// ProvenDir reports whether dir is the topmost directory of an ignored,
+// untracked tree: then Proven holds for every file under it, so a caller
+// may list the tree once instead of walking it (#472). A tracked path at,
+// under or above dir, or an ignored directory above it, makes it false:
+// such a tree is decided where its files are.
+func (p *Proofs) ProvenDir(dir string) bool {
+	if dir == "." || p.ctx.Err() != nil {
+		return false
+	}
+	p.load()
+	if p.off || !p.indexOK || p.tracked.folded.touches(dir) {
+		return false
+	}
+	if p.topIgnored(dir) != dir || p.off {
+		return false
+	}
+	return p.provenTree(dir)
 }
 
 func (p *Proofs) load() {

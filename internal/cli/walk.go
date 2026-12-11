@@ -66,13 +66,30 @@ func (f repoFiles) sources() int {
 // #380): one decoy file cannot make a planted index pass. An index that
 // agrees with the tree, as git writes it, is not bounded.
 func walkRepo(ctx context.Context, root *os.Root) (repoFiles, error) {
+	return walkRepoWith(ctx, root, walkOptions{})
+}
+
+// walkOptions change how walkRepoWith walks; the zero value is walkRepo.
+type walkOptions struct {
+	// treeOnce lists each ignored, untracked tree (vendortree.Proofs.ProvenDir)
+	// as one vendor entry, its directory, instead of walking it, when the
+	// index agrees with the working tree (#472). Its bytes are then not
+	// summed, so only creep estimate, which prints no vendor totals, sets it:
+	// a scan's report lists each file and their bytes (ADR 0039). Under any
+	// other index every file is walked, as the vendor bound weighs them.
+	treeOnce bool
+	progress *walkProgress // nil prints nothing
+}
+
+// walkRepoWith is walkRepo with opts.
+func walkRepoWith(ctx context.Context, root *os.Root, opts walkOptions) (repoFiles, error) {
 	proofs := vendortree.New(ctx, scanTree{root})
-	files, weight, err := walkOnce(ctx, root, proofs)
+	files, weight, err := walkOnce(ctx, root, proofs, opts)
 	if err != nil {
 		return repoFiles{}, err
 	}
 	if capped := proofs.CapExceeded(); capped != "" || !readsCode(files.paths) && hasVendor(files.gaps) {
-		reread, err := withoutWeight(walkOnce(ctx, root, vendortree.None(ctx, scanTree{root})))
+		reread, err := withoutWeight(walkOnce(ctx, root, vendortree.None(ctx, scanTree{root}), opts))
 		reread.vendorCap = capped
 		return reread, err
 	}
@@ -99,8 +116,8 @@ func readsCode(paths []string) bool {
 	return false
 }
 
-func walkOnce(ctx context.Context, root *os.Root, proofs *vendortree.Proofs) (repoFiles, vendortree.Weight, error) {
-	w := repoWalk{proofs: proofs, tree: newWalkedTree()}
+func walkOnce(ctx context.Context, root *os.Root, proofs *vendortree.Proofs, opts walkOptions) (repoFiles, vendortree.Weight, error) {
+	w := repoWalk{proofs: proofs, tree: newWalkedTree(), opts: opts}
 	if err := fs.WalkDir(root.FS(), ".", w.visit); err != nil {
 		return repoFiles{}, vendortree.Weight{}, fmt.Errorf("walk repository: %w", err)
 	}
@@ -125,6 +142,7 @@ type repoWalk struct {
 	files  repoFiles
 	links  []pendingLink // gaps decided after the walk, in files.gaps order
 	weight vendortree.Weight
+	opts   walkOptions
 }
 
 func (w *repoWalk) visit(rel string, d fs.DirEntry, err error) error {
@@ -136,6 +154,14 @@ func (w *repoWalk) visit(rel string, d fs.DirEntry, err error) error {
 	}
 	if skipDirs[rel] {
 		return nil
+	}
+	w.opts.progress.entry(rel, d.IsDir())
+	if d.IsDir() && w.listTreeOnce(rel) {
+		// Recorded as reached, so a link to the tree itself is covered as
+		// when it is walked; a link into it reaches nothing and is listed.
+		w.tree.add(rel, true)
+		w.files.gaps = append(w.files.gaps, report.NotEvaluated{Path: rel, Reason: report.SkipVendor})
+		return fs.SkipDir
 	}
 	if !d.IsDir() && !d.Type().IsRegular() {
 		w.links = append(w.links, pendingLink{gap: len(w.files.gaps), rel: rel, mode: d.Type()})
@@ -159,6 +185,14 @@ func (w *repoWalk) visit(rel string, d fs.DirEntry, err error) error {
 		w.tree.markRead(rel)
 	}
 	return nil
+}
+
+// listTreeOnce reports whether the directory rel is an ignored, untracked
+// tree listed as one entry (walkOptions.treeOnce). Proofs.ProvenDir loads
+// the index first, so Trusted is known when it is asked. A name report.New
+// would refuse is walked, so its files keep their own reasons.
+func (w *repoWalk) listTreeOnce(rel string) bool {
+	return w.opts.treeOnce && report.ValidPath(rel) && w.proofs.ProvenDir(rel) && w.proofs.Trusted()
 }
 
 // unreadable lists a directory the walk may not read (an operating
