@@ -133,6 +133,34 @@ func TestWalkTreeOnceDoesNotEnterTheTree(t *testing.T) {
 	}
 }
 
+// TestWalkProgressCountsOnceAfterRewalk: vendor that leaves discovery no
+// code makes the walk run again with nothing proven; the counts are those
+// of that one walk, not the sum of both.
+func TestWalkProgressCountsOnceAfterRewalk(t *testing.T) {
+	tests := []struct {
+		name      string
+		files     map[string]string
+		installed []string
+		wantFiles int
+		wantTops  int
+	}{
+		{"only vendor: rewalked", map[string]string{".gitignore": "node_modules/\n", "node_modules/a.js": "a\n", "node_modules/b/c.js": "c\n"}, []string{"node_modules"}, 3, 1},
+		{"code beside vendor: one walk", map[string]string{".gitignore": "node_modules/\n", "main.js": "m\n", "node_modules/a.js": "a\n"}, []string{"node_modules"}, 2, 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := treeOnceRepo(t, withGitIndex(tt.files, tt.installed))
+			p := startWalkProgress(io.Discard, "creep estimate", 0, func() time.Time { return time.Time{} })
+			if _, err := walkRepoWith(context.Background(), root, walkOptions{treeOnce: true, progress: p}); err != nil {
+				t.Fatal(err)
+			}
+			if p.files != tt.wantFiles || p.top != tt.wantTops {
+				t.Errorf("counted %d files and %d top-level directories, want %d and %d", p.files, p.top, tt.wantFiles, tt.wantTops)
+			}
+		})
+	}
+}
+
 // TestWalkProgress: a line at most once per progressEvery, counts and
 // positions only, never a name from the repository; nil prints nothing.
 func TestWalkProgress(t *testing.T) {

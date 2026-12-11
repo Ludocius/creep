@@ -89,6 +89,7 @@ func walkRepoWith(ctx context.Context, root *os.Root, opts walkOptions) (repoFil
 		return repoFiles{}, err
 	}
 	if capped := proofs.CapExceeded(); capped != "" || !readsCode(files.paths) && hasVendor(files.gaps) {
+		opts.progress.restart()
 		reread, err := withoutWeight(walkOnce(ctx, root, vendortree.None(ctx, scanTree{root}), opts))
 		reread.vendorCap = capped
 		return reread, err

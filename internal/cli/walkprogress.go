@@ -87,6 +87,15 @@ func (p *walkProgress) entry(rel string, dir bool) {
 	fmt.Fprintf(p.w, "%s: walking, %d files seen, top-level directory %d of %d\n", p.cmd, p.files, p.top, max(p.tops, p.top))
 }
 
+// restart zeroes the counts before the walk runs again (the fail-closed
+// rewalk), so no entry is counted twice.
+func (p *walkProgress) restart() {
+	if p == nil {
+		return
+	}
+	p.files, p.top = 0, 0
+}
+
 // step prints the phase a run has reached, such as the tier it measures.
 func (p *walkProgress) step(what string) {
 	if p == nil {
