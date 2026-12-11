@@ -29,6 +29,9 @@ type verdict struct {
 // does not; a sink line the request does not show is inconclusive.
 func readHypothesis(prompt string) (any, error) {
 	m := hypothesis.FindStringSubmatch(prompt)
+	if m == nil {
+		return nil, errUnknownRequest
+	}
 	source, err1 := strconv.Atoi(m[2])
 	sinkLine, err2 := strconv.Atoi(m[3])
 	if err1 != nil || err2 != nil {

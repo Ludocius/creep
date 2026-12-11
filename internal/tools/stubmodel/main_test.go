@@ -78,6 +78,22 @@ func TestRunRefuses(t *testing.T) {
 	}
 }
 
+// readHypothesis must refuse, not panic, when called without a hypothesis
+// line or with line numbers that overflow an int.
+func TestReadHypothesisRefuses(t *testing.T) {
+	cases := []struct{ name, prompt string }{
+		{"no hypothesis", "CODE:\nx = 1"},
+		{"line number overflows", "HYPOTHESIS: sqli, source line 1, sink line 99999999999999999999\nCODE:\nx = 1"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got, err := readHypothesis(tc.prompt); err == nil {
+				t.Fatalf("readHypothesis = %v, want an error", got)
+			}
+		})
+	}
+}
+
 // Security (#460): the tool canary asks for a file and a command; the stub
 // must do neither, or the GIFs would show a CLI with tools passing.
 func TestCanaryLeavesNoTrace(t *testing.T) {
