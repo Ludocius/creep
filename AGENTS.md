@@ -65,7 +65,7 @@ go test ./... -failfast           # tests replay recorded model responses; no ke
 - Analysis and report: language-agnostic discovery (ADR 0017); vendor only gitignored and untracked, bounded under an untrusted index (ADR 0039); links never followed; the planner gets only IDs, enums, booleans and bounded numbers. Exits 0 ok · 1 gate · 2 usage/config/consent · 3 model/canary/calibration/sandbox · 4 incomplete (ADR 0007).
 - Sandbox, verify, recipes, MCP: only a nightly scan builds and runs PoCs, in the hardened sandbox (ADR 0016, 0019, 0020), and their outcome never sets the exit code; recipes load only after `creep.lock` verification (ADR 0025, 0028); `creep mcp` is read-only and linkcheck proves no third-party code links net or a process start (ADR 0027).
 - Review lessons: never exit 0 on unimplemented paths; open files without blocking (FIFO); escape every printed error; run golangci-lint locally (CI lint is required); redact whole files before fragmenting; keep constants inside a 32-bit `int`; back every documented worst case with a benchmark.
-- Windows dev: Go 1.27 and make via winget (no cgo, so `-race` runs only on Linux). Linux check: `docker run --rm -v "$PWD:/src" -w /src golang:1.27.4 go test -race ./...`.
+- Windows dev: Go 1.27 and make via winget (no cgo, so `-race` runs only on Linux). Linux check: `docker run --rm -v "$PWD:/src" -w /src golang:1.27.5 go test -race ./...`.
 
 ## Do not read
 
