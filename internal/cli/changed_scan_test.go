@@ -255,7 +255,7 @@ func TestChangedFlagRules(t *testing.T) {
 		{"empty value", []string{"scan", "--changed", "", "--config", cfg}, exitcode.ConfigError, "needs a file"},
 		{"missing list", []string{"scan", "--changed", list + ".none", "--config", cfg}, exitcode.ConfigError, "does not exist"},
 		{"estimate measures the listed file", []string{"estimate", "--changed", list, "--config", cfg}, exitcode.OK,
-			"walk: 1 files, up to 1 source files go to discovery whole and redacted; 1 files listed without reading"},
+			"walk: 1 files, up to 1 source files go to discovery whole and redacted; 1 paths listed without reading (an ignored, untracked tree counts once)"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -13,7 +13,7 @@ import (
 // scanned code can reach the terminal through it.
 func printEstimate(w io.Writer, est *estimateRun) {
 	fmt.Fprintln(w, "estimate: no model was called and no connection was opened")
-	fmt.Fprintf(w, "walk: %d files, up to %d source files go to discovery whole and redacted; %d files listed without reading\n",
+	fmt.Fprintf(w, "walk: %d files, up to %d source files go to discovery whole and redacted; %d paths listed without reading (an ignored, untracked tree counts once)\n",
 		len(est.files.paths), est.files.sources(), len(est.files.gaps))
 	fmt.Fprintf(w, "calibration: %s\n", est.calibrationLine())
 	if n := est.opts.stability; n > 1 {

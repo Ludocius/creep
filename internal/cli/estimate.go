@@ -58,6 +58,8 @@ type estimateRun struct {
 	seed  [32]byte // the stored discovery seed, so cached requests match
 	cal   calibrationEstimate
 	tiers []tierEstimate
+	// progress goes to stderr on a terminal, nil otherwise (#472).
+	progress *walkProgress
 
 	// changed is the --changed list, nil for a full scan, and incremental
 	// the scope the walk applied it with (#26).
@@ -84,6 +86,7 @@ func runEstimate(e env, args []string) int {
 	defer cancel(nil)
 	stop := startDeadline(ctx, cancel, time.Duration(est.cfg.Budget.MaxSeconds)*time.Second)
 	noteNotRepository(e.stderr, "creep estimate", est.repo)
+	est.progress = newWalkProgress(e.stderr, "creep estimate", est.repo)
 	err = est.run(ctx, e.deps)
 	cut := stop()
 	if err != nil {
@@ -155,7 +158,9 @@ func (est *estimateRun) run(ctx context.Context, deps scanDeps) error {
 	// redaction and each discovery or reader read stops with ctx.
 	setup := context.WithoutCancel(ctx)
 	var err error
-	if est.files, err = walkRepo(ctx, est.repo); err != nil {
+	// Each ignored, untracked tree is one entry: estimate prints no vendor
+	// totals, and walking a large install dominates its time (#472).
+	if est.files, err = walkRepoWith(ctx, est.repo, walkOptions{treeOnce: true, progress: est.progress}); err != nil {
 		return err
 	}
 	est.files, est.incremental = est.changed.scope(est.files)
@@ -166,6 +171,7 @@ func (est *estimateRun) run(ctx context.Context, deps scanDeps) error {
 		return err
 	}
 	for _, tier := range estimateTiers {
+		est.progress.step(fmt.Sprintf("walked %d files; measuring tier %s", len(est.files.paths), tier))
 		t, err := est.tier(ctx, tier)
 		if err != nil {
 			return err
