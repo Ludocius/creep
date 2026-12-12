@@ -157,8 +157,8 @@ func checkPlan(t *testing.T, in Input, p Plan) {
 		if !ok || seen[h.Sink] || h.ID != HypothesisID(i+1) || h.Route != s.Route || h.Class != classOf(s.Kind) || h.Risk < RiskLow || h.Risk > RiskHigh { //nolint:gosec // G115: small test counts
 			t.Fatalf("hypothesis %d = %+v does not match input sink %+v", i, h, s)
 		}
-		if i > 0 && h.Risk > p.Hypotheses[i-1].Risk {
-			t.Fatalf("hypothesis %d has risk %d above the one before it", i, h.Risk)
+		if i > 0 {
+			checkOrder(t, i, s.Role, sinks[p.Hypotheses[i-1].Sink].Role, h.Risk, p.Hypotheses[i-1].Risk)
 		}
 		seen[h.Sink] = true
 	}
@@ -170,6 +170,68 @@ func checkPlan(t *testing.T, in Input, p Plan) {
 	}
 	if len(seen) != len(sinks) {
 		t.Fatalf("plan covers %d of %d sinks", len(seen), len(sinks))
+	}
+}
+
+// checkOrder fails when hypothesis i comes back to an earlier file role,
+// or raises the risk within the same role.
+func checkOrder(t *testing.T, i int, role, prevRole FileRole, risk, prevRisk Risk) {
+	t.Helper()
+	if role < prevRole {
+		t.Fatalf("hypothesis %d has role %d after role %d", i, role, prevRole)
+	}
+	if role == prevRole && risk > prevRisk {
+		t.Fatalf("hypothesis %d has risk %d above the one before it", i, risk)
+	}
+}
+
+// TestBuildSpendsPartialBudgetOnProduction is the field case of #479: test,
+// build and generated sinks come first by ID (the walk's alphabetical
+// order) and the budget covers only part of the sinks. Production sinks
+// get the steps; the rest are skipped for budget, in role order.
+func TestBuildSpendsPartialBudgetOnProduction(t *testing.T) {
+	role := func(id SinkID, k SinkKind, r FileRole) Sink {
+		s := dyn(id, k)
+		s.Role = r
+		return s
+	}
+	field := []Sink{
+		role(1, SinkShell, RoleBuild), // gradlew
+		role(2, SinkSQL, RoleBuild),   // a migration
+		role(3, SinkSQL, RoleTest),    // src/test
+		role(4, SinkShell, RoleTest),
+		role(5, SinkSQL, RoleGenerated),
+		role(6, SinkFile, RoleProduction),
+		role(7, SinkSQL, RoleProduction),
+	}
+	literal := Sink{ID: 8, Route: 1, Kind: SinkFile} // RiskLow, production
+	tests := []struct {
+		name    string
+		in      Input
+		want    []SinkID // planned order
+		skipped []Skipped
+	}{
+		{"budget for the production sinks only", input(TierL, 2, field...), []SinkID{7, 6},
+			[]Skipped{{4, SkipBudget}, {3, SkipBudget}, {1, SkipBudget}, {2, SkipBudget}, {5, SkipBudget}}},
+		{"budget for one more goes to a test sink", input(TierL, 3, field...), []SinkID{7, 6, 4},
+			[]Skipped{{3, SkipBudget}, {1, SkipBudget}, {2, SkipBudget}, {5, SkipBudget}}},
+		{"low-risk production still above a high-risk test sink", input(TierL, 3, append(field, literal)...), []SinkID{7, 6, 8},
+			[]Skipped{{4, SkipBudget}, {3, SkipBudget}, {1, SkipBudget}, {2, SkipBudget}, {5, SkipBudget}}},
+		{"tier S still skips low risk, whatever the role", input(TierS, 1, literal, role(9, SinkSQL, RoleTest)), []SinkID{9},
+			[]Skipped{{8, SkipLowRisk}}},
+		{"full budget plans every role", input(TierL, 100, field...), []SinkID{7, 6, 4, 3, 1, 2, 5}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := mustBuild(t, tt.in)
+			checkPlan(t, tt.in, p)
+			if got := planned(p); !slices.Equal(got, tt.want) {
+				t.Errorf("planned %v, want %v", got, tt.want)
+			}
+			if !slices.Equal(p.Skipped, tt.skipped) {
+				t.Errorf("skipped %v, want %v", p.Skipped, tt.skipped)
+			}
+		})
 	}
 }
 

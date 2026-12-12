@@ -35,6 +35,8 @@ func checkFinding(f Finding, seen map[string]bool) error {
 		return fmt.Errorf("%w: finding %s: line %d", ErrInvalid, f.ID, f.Line)
 	case f.Reason != "" && !idPattern.MatchString(f.Reason):
 		return fmt.Errorf("%w: finding %s: reason %q", ErrInvalid, f.ID, f.Reason)
+	case !fileRoles[f.FileRole]:
+		return fmt.Errorf("%w: finding %s: file role %q", ErrInvalid, f.ID, f.FileRole)
 	case f.Confidence < 0 || f.Confidence > maxConfidence:
 		return fmt.Errorf("%w: finding %s: confidence %d", ErrInvalid, f.ID, f.Confidence)
 	}

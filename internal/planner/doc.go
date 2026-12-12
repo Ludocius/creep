@@ -6,8 +6,8 @@
 // §3). Text from the repository can fool the reader; it must never reach
 // the planner. The package is built so that it cannot:
 //
-//   - Input holds route and sink IDs, method bits, sink kinds, auth and
-//     argument booleans, the calibration tier and token counts. No type
+//   - Input holds route and sink IDs, method bits, sink kinds, file roles,
+//     auth and argument booleans, the calibration tier and token counts. No type
 //     reachable from Input can carry text (no string, byte or rune
 //     sequence, map, interface, func, chan or float); text_test.go walks
 //     the types by reflection and fails the build's tests if one appears,
@@ -26,7 +26,10 @@
 //
 // Ranking is deterministic and needs no model: the discovered facts already say
 // what matters, and a model call here would add cost and an output to
-// trust without adding information. Sinks are ordered by Risk (High: an
+// trust without adding information. Sinks are ordered by file role first
+// (production, then test, build and generated code: the CLI derives the role
+// from the path and passes only the enum, so a partial budget is spent on
+// the code the application runs, #479), then by Risk (High: an
 // argument that can carry input on a route with no auth seen and no bound
 // parameters; Medium: input with auth or bound parameters; Low: a literal
 // argument), then unauthenticated first, then unparameterized, then sink

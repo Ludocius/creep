@@ -59,6 +59,30 @@ const (
 // lastSinkKind is the highest valid kind; validate and tests read it.
 const lastSinkKind = SinkDeserialize
 
+// FileRole is what the file holding a sink is for. The caller derives it
+// from the file's path and passes only the enum, so no path reaches the
+// planner (invariant 3). It orders the plan and never skips a sink: a
+// partial budget is spent on production code first (#479). The zero value
+// is production, so a sink the caller did not classify is never demoted.
+type FileRole uint8
+
+// File roles, in plan order.
+const (
+	// RoleProduction is code the application runs, including its entry
+	// points: everything the caller does not place in another role.
+	RoleProduction FileRole = iota
+	// RoleTest is test code and test data.
+	RoleTest
+	// RoleBuild is a build, CI or database-migration script: it runs at
+	// build or deploy time, not on a request.
+	RoleBuild
+	// RoleGenerated is code a tool wrote from another source.
+	RoleGenerated
+)
+
+// lastFileRole is the highest valid role; validate and tests read it.
+const lastFileRole = RoleGenerated
+
 // Tier is the calibration tier (calibrate.Tier S, M or L). The zero value
 // is not a tier: the caller maps an unmeasured model to TierS, as
 // calibrate does.
@@ -109,6 +133,7 @@ type Sink struct {
 	DynamicArg    bool // the first argument is not built only from literals
 	Parameterized bool // a SQL call passes bound parameters; ignored on other kinds
 	Indirect      bool // the call sits in a helper the handler calls
+	Role          FileRole
 }
 
 // ErrInput means the input breaks the contract: an unknown enum value, a
@@ -163,6 +188,9 @@ func checkSinks(list []Sink, routes map[RouteID]Route) error {
 		}
 		if s.Kind < SinkSQL || s.Kind > lastSinkKind {
 			return fmt.Errorf("%w: sink %d has kind %d", ErrInput, s.ID, s.Kind)
+		}
+		if s.Role > lastFileRole {
+			return fmt.Errorf("%w: sink %d has role %d", ErrInput, s.ID, s.Role)
 		}
 	}
 	return nil
