@@ -39,18 +39,19 @@ func sessionModelOptions(m config.Model, cmd *gateway.Command, send models.SendF
 	if cmd == nil {
 		return models.Options{}, errors.New("contract command: the model command is not open")
 	}
-	return commandModelOptions(m, cmd, send), nil
+	return commandModelOptions(m, cmd.Endpoint(), send), nil
 }
 
-// commandModelOptions mirror modelOptions for a CLI: the schema travels in
-// the prompt, so the only structured mode is the prompt.
-func commandModelOptions(m config.Model, cmd *gateway.Command, send models.SendFunc) models.Options {
+// commandModelOptions mirror modelOptions for a CLI at endpoint (the
+// gateway command's): the schema travels in the prompt, so the only
+// structured mode is the prompt. estimate measures with the same options.
+func commandModelOptions(m config.Model, endpoint string, send models.SendFunc) models.Options {
 	name := m.Name
 	if name == "" {
 		name = "command"
 	}
 	return models.Options{
-		Contract: "command", Endpoint: cmd.Endpoint(), Model: name,
+		Contract: "command", Endpoint: endpoint, Model: name,
 		Structured: models.StructuredPrompt, MaxOutputTokens: replyTokens, Retries: 1, Send: send,
 	}
 }
@@ -63,7 +64,7 @@ func checkTools(ctx context.Context, canary *models.Canary, m config.Model, link
 	if link.command == nil {
 		return nil
 	}
-	h, err := models.NewHTTP(commandModelOptions(m, link.command, link.send))
+	h, err := models.NewHTTP(commandModelOptions(m, link.command.Endpoint(), link.send))
 	if err != nil {
 		return err
 	}

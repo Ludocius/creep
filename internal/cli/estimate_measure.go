@@ -65,36 +65,46 @@ func (r requestMeasure) plus(o requestMeasure) requestMeasure {
 }
 
 // meter is a models.SendFunc that measures each request and never sends
-// it: it holds no client, no dialer and no gateway link.
+// it: it holds no client, no dialer and no gateway link. A request the
+// scan would serve from .creep/cache gets that recording, as the scan's
+// does, so what follows from it (sinks the model proposed, the retry of an
+// invalid reply) is counted too (#478).
 type meter struct {
 	requestMeasure
 	cache *state.Store   // run-state cache for lookups, or nil
-	reply *gateway.Reply // canned reply; nil fails every request
+	reply *gateway.Reply // canned reply; nil fails every uncached request
 }
 
 func (m *meter) send(_ context.Context, c gateway.Call) (*gateway.Reply, error) {
 	m.calls++
-	if m.recorded(c) {
+	if body, ok := m.recorded(c); ok {
 		m.cached++
-	} else {
-		m.inBytes += len(c.Payload)
-		m.reserve += c.ReserveTokens
+		return &gateway.Reply{ID: "replay", Status: 200, Body: body}, nil
 	}
+	m.inBytes += len(c.Payload)
+	m.reserve += c.ReserveTokens
 	if m.reply == nil {
 		return nil, errNoModelCall
 	}
 	return m.reply, nil
 }
 
-// recorded reports whether a default scan would serve c from .creep/cache.
-// The key is the scan's own (cacheKey over the exact body), so only the
-// same request on the same model counts.
-func (m *meter) recorded(c gateway.Call) bool {
+// recorded returns the recording a default scan would serve c from
+// .creep/cache. The key is the scan's own (cacheKey over the exact body),
+// so only the same request on the same model counts.
+func (m *meter) recorded(c gateway.Call) ([]byte, bool) {
 	if m.cache == nil {
-		return false
+		return nil, false
 	}
-	_, ok, err := m.cache.Lookup(cacheKey(c))
-	return err == nil && ok
+	body, ok, err := m.cache.Lookup(cacheKey(c))
+	return body, err == nil && ok
+}
+
+// answering is a meter on the run-state cache that answers every uncached
+// request with answer, a JSON object, in the measured contract's format.
+func (est *estimateRun) answering(answer string) *meter {
+	body := cannedReply(measureContract(est.cfg.Model), answer)
+	return &meter{cache: est.cache, reply: &gateway.Reply{ID: "estimate", Status: 200, Body: body}}
 }
 
 // readerRequests sends each slice through Evaluate to the meter, once per
@@ -107,7 +117,7 @@ func (m *meter) readerRequests(ctx context.Context, cfg config.Model, tier reade
 			return err
 		}
 		for _, s := range slices {
-			if _, err := reader.Evaluate(ctx, model, tier, s); err != nil && !errors.Is(err, errNoModelCall) {
+			if _, err := reader.Evaluate(ctx, model, tier, s); badRequest(err) {
 				return err
 			}
 		}
@@ -115,22 +125,11 @@ func (m *meter) readerRequests(ctx context.Context, cfg config.Model, tier reade
 	return nil
 }
 
-// measureModel is the scan's model client with send in place of the
-// gateway and no key. The command contract is measured as openai, so the
-// meter can answer in one envelope: the prompt, schema and slice are the same.
-func measureModel(m config.Model, send models.SendFunc) (*models.HTTP, error) {
-	if m.Contract != "anthropic" {
-		m.Contract = "openai"
-	}
-	if m.Endpoint == "" {
-		m.Endpoint = "http://estimate.invalid"
-	}
-	if m.Name == "" {
-		m.Name = "model"
-	}
-	opts := modelOptions(m, models.Key{}, send)
-	opts.Retries = 0 // measure the first attempt; a retry is the model's doing
-	return models.NewHTTP(opts)
+// badRequest reports an error that means estimate built a request the
+// scan would not. Any other is the meter's refusal or a recorded answer
+// the scan would count as invalid, never a reason to stop the estimate.
+func badRequest(err error) bool {
+	return errors.Is(err, models.ErrRequest) || errors.Is(err, models.ErrOptions)
 }
 
 // calibrationEstimate is whether the scan has to calibrate first.
@@ -149,7 +148,8 @@ func (est *estimateRun) calibration(ctx context.Context, deps scanDeps) (calibra
 }
 
 // cachedCalibration looks the model's calibration up in the user cache, as
-// scan does, with a model that cannot send: a miss ends in errNoModelCall.
+// scan does: the same key (the scan's model identity and settings, #478),
+// cache only, and a model that cannot send in case a lookup tried to.
 func (est *estimateRun) cachedCalibration(ctx context.Context, deps scanDeps) (calibrationEstimate, bool, error) {
 	m := est.cfg.Model
 	if est.opts.recalibrate || checkModelConfig(m) != nil || est.cfg.Calibration.CacheDays <= 0 {
@@ -163,9 +163,11 @@ func (est *estimateRun) cachedCalibration(ctx context.Context, deps scanDeps) (c
 	if err != nil {
 		return calibrationEstimate{}, false, err
 	}
-	cal, err := deps.calibrate(ctx, calibrationOptions(est.cfg, model, red, os.Getenv))
+	opts := calibrationOptions(est.cfg, model, red, os.Getenv)
+	opts.CacheOnly = true
+	cal, err := deps.calibrate(ctx, opts)
 	switch {
-	case errors.Is(err, errNoModelCall):
+	case errors.Is(err, calibrate.ErrNotCached), errors.Is(err, errNoModelCall):
 		return calibrationEstimate{}, false, nil
 	case err != nil:
 		return calibrationEstimate{}, false, err
@@ -173,23 +175,25 @@ func (est *estimateRun) cachedCalibration(ctx context.Context, deps scanDeps) (c
 	return calibrationEstimate{cached: true, tier: cal.Tier}, true, nil
 }
 
-// unparsedAnswer is an OpenAI-compatible reply whose answer fails every
-// calibration schema: calibration counts it as invalid and goes on, so one
-// pass meters every task and probe without a model.
-var unparsedAnswer = []byte(`{"id":"estimate","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"{}"},"finish_reason":"stop"}]}`)
+// unparsedAnswer is an answer that fails every calibration schema:
+// calibration counts it as invalid and goes on, so one pass meters every
+// task and probe without a model.
+const unparsedAnswer = `{}`
 
 // measureCalibration runs calibration against the meter. It is a lower
-// bound: a model that passes the first context probe is sent larger ones.
-// Nothing is stored; the result is thrown away.
+// bound: a model that passes the first context probe is sent larger ones,
+// and an invalid reply is retried. Each request is measured once, without
+// its retry, which the printed bound counts instead. Nothing is stored;
+// the result is thrown away.
 func (est *estimateRun) measureCalibration(ctx context.Context) (calibrationEstimate, error) {
 	red, err := redact.New()
 	if err != nil {
 		return calibrationEstimate{}, err
 	}
-	m := &meter{cache: est.cache, reply: &gateway.Reply{ID: "estimate", Status: 200, Body: unparsedAnswer}}
-	cfg := est.cfg.Model
-	cfg.Contract = "openai" // the canned reply is in this wire format
-	model, err := measureModel(cfg, m.send)
+	m := est.answering(unparsedAnswer)
+	opts := measureOptions(est.cfg.Model, m.send)
+	opts.Retries = 0
+	model, err := models.NewHTTP(opts)
 	if err != nil {
 		return calibrationEstimate{}, err
 	}

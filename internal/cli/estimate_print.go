@@ -62,8 +62,9 @@ func tierLabel(t tierEstimate) string {
 func (est *estimateRun) printTierNotes(w io.Writer, t tierEstimate, price pricing) {
 	r := est.rowMeasure(t)
 	fmt.Fprintf(w, "tier %s: cost %s\n", t.tier, price.cost(r.inputTokens(), r.outputTokens()))
-	fmt.Fprintf(w, "  discovery: %d calls send %d whole source files; the reader plans %d tripwire candidates (the model may propose more)\n",
-		t.discovery.calls, t.wholeFiles, t.candidates)
+	fmt.Fprintf(w, "  discovery: %d calls send %d whole source files; the reader plans %d candidates (%s)\n",
+		t.discovery.calls, t.wholeFiles, t.candidates, candidateSource(t.discovery))
+	fmt.Fprintf(w, "  %s\n", est.boundNote(r, t.discovery))
 	if len(t.skipped) > 0 {
 		fmt.Fprintf(w, "  sinks not evaluated: %s\n", reasonCounts(t.skipped))
 	}
@@ -76,6 +77,34 @@ func (est *estimateRun) printTierNotes(w io.Writer, t tierEstimate, price pricin
 	if t.incomplete != "" {
 		fmt.Fprintf(w, "  the scan would end incomplete (reason %s, exit 4)\n", t.incomplete)
 	}
+}
+
+// candidateSource says where the reader's candidates come from: the
+// tripwire, plus the model's proposals in discovery replies recorded in
+// .creep/cache, which the estimate reads as the scan would.
+func candidateSource(d requestMeasure) string {
+	switch {
+	case d.calls > 0 && d.live() == 0:
+		return "tripwire and the model's cached proposals"
+	case d.cached > 0:
+		return "tripwire and the model's cached proposals; the uncached discovery calls may propose more"
+	}
+	return "tripwire only; the model may propose more"
+}
+
+// boundNote says how far the scan can go past the calls counted: those
+// are the calls if every reply is valid and an uncached discovery reply
+// proposes nothing, so they are a lower bound, never a worst case (#478).
+func (est *estimateRun) boundNote(r requestMeasure, discovery requestMeasure) string {
+	more := fmt.Sprintf("up to %d retries of invalid replies (%d per uncached call)", r.live()*scanRetries(), scanRetries())
+	if n := discovery.live(); n > 0 {
+		more += fmt.Sprintf(" and a reader call per sink the model proposes in %d uncached discovery calls", n)
+	}
+	limit := "budget.max_calls is not set, so nothing caps them"
+	if c := est.cfg.Budget.MaxCalls; c > 0 {
+		limit = fmt.Sprintf("budget.max_calls stops the scan at %d uncached calls", c)
+	}
+	return fmt.Sprintf("calls are a lower bound, not a worst case: the scan can make %s; %s", more, limit)
 }
 
 // budgetWarnings compares the requests with budget.max_tokens and
