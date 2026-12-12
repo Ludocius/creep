@@ -125,6 +125,7 @@ func TestProject(t *testing.T) {
 		answer Answer
 		want   Signal
 		err    error
+		shown  []LineRange // nil means the shared shown above
 	}{
 		{
 			name:   "vulnerable",
@@ -141,13 +142,49 @@ func TestProject(t *testing.T) {
 			answer: Answer{Verdict: answerInconclusive, Evidence: []Evidence{{40, 45}}, Confidence: conf(100)},
 			want:   Signal{Hypothesis: 7, Verdict: VerdictInconclusive, Confidence: 100, Evidence: []LineRange{{40, 45}}},
 		},
+		{
+			// #480: models cite a block across the lines a slice skipped.
+			name:   "range spanning a gap is cut to the shown lines",
+			answer: Answer{Verdict: answerVulnerable, Evidence: []Evidence{{18, 41}}, Confidence: conf(9)},
+			want:   Signal{Hypothesis: 7, Verdict: VerdictVulnerable, Confidence: 9, Evidence: []LineRange{{18, 20}, {40, 41}}},
+		},
+		{
+			name:   "range spanning several gaps",
+			answer: Answer{Verdict: answerNotVulnerable, Evidence: []Evidence{{10, 52}}, Confidence: conf(60)},
+			want:   Signal{Hypothesis: 7, Verdict: VerdictNotVulnerable, Confidence: 60, Evidence: []LineRange{{10, 20}, {40, 45}, {50, 50}, {52, 52}}},
+			shown:  []LineRange{{Start: 10, End: 20}, {Start: 40, End: 45}, {Start: 50, End: 50}, {Start: 52, End: 55}},
+		},
+		{
+			name:   "ranges stay ascending after the cut",
+			answer: Answer{Verdict: answerVulnerable, Evidence: []Evidence{{12, 15}, {19, 42}, {44, 45}}, Confidence: conf(70)},
+			want:   Signal{Hypothesis: 7, Verdict: VerdictVulnerable, Confidence: 70, Evidence: []LineRange{{12, 15}, {19, 20}, {40, 42}, {44, 45}}},
+		},
 		{name: "line not shown", answer: Answer{Verdict: answerVulnerable, Evidence: []Evidence{{30, 30}}, Confidence: conf(9)}, err: ErrEvidence},
-		{name: "range spans a gap", answer: Answer{Verdict: answerVulnerable, Evidence: []Evidence{{18, 41}}, Confidence: conf(9)}, err: ErrEvidence},
+		{name: "start in a gap", answer: Answer{Verdict: answerVulnerable, Evidence: []Evidence{{30, 41}}, Confidence: conf(9)}, err: ErrEvidence},
+		{name: "end in a gap", answer: Answer{Verdict: answerVulnerable, Evidence: []Evidence{{18, 30}}, Confidence: conf(9)}, err: ErrEvidence},
+		{name: "before the slice", answer: Answer{Verdict: answerVulnerable, Evidence: []Evidence{{1, 12}}, Confidence: conf(9)}, err: ErrEvidence},
 		{name: "past the slice", answer: Answer{Verdict: answerVulnerable, Evidence: []Evidence{{44, 46}}, Confidence: conf(9)}, err: ErrEvidence},
+		{name: "nothing shown", answer: Answer{Verdict: answerInconclusive, Evidence: []Evidence{{10, 10}}, Confidence: conf(9)}, err: ErrEvidence, shown: []LineRange{}},
+		{
+			name:   "cut into more than MaxEvidence ranges",
+			answer: Answer{Verdict: answerVulnerable, Evidence: []Evidence{{1, 17}}, Confidence: conf(9)},
+			err:    ErrEvidence,
+			shown:  everyOtherLine(MaxEvidence + 1),
+		},
+		{
+			name:   "cut into exactly MaxEvidence ranges",
+			answer: Answer{Verdict: answerVulnerable, Evidence: []Evidence{{1, 15}}, Confidence: conf(9)},
+			want:   Signal{Hypothesis: 7, Verdict: VerdictVulnerable, Confidence: 9, Evidence: everyOtherLine(MaxEvidence)},
+			shown:  everyOtherLine(MaxEvidence + 1),
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := Project(7, tt.answer, shown)
+			in := shown
+			if tt.shown != nil {
+				in = tt.shown
+			}
+			got, err := Project(7, tt.answer, in)
 			if !errors.Is(err, tt.err) {
 				t.Fatalf("err = %v, want %v", err, tt.err)
 			}
@@ -156,6 +193,17 @@ func TestProject(t *testing.T) {
 			}
 		})
 	}
+}
+
+// everyOtherLine is n one-line ranges 1, 3, 5, ...: a slice with a gap
+// after every line.
+func everyOtherLine(n int) []LineRange {
+	out := make([]LineRange, n)
+	for i := range out {
+		l := uint32(2*i + 1) //nolint:gosec // G115: n is a handful
+		out[i] = LineRange{Start: l, End: l}
+	}
+	return out
 }
 
 // TestProjectRevalidates covers a caller that builds an Answer by hand

@@ -19,6 +19,7 @@ func WriteMarkdown(w io.Writer, r *Report) error {
 	writeRunStatus(bw, r.Run)
 	writeIncremental(bw, r.Incremental.Text(r.Coverage.NotEvaluated))
 	writeFindings(bw, r.Findings)
+	writeNeedsReview(bw, r.Findings)
 	writeSuppressions(bw, r.Baseline, r.Findings)
 	writeClasses(bw, r.Coverage.Classes)
 	writeNotLookedFor(bw)

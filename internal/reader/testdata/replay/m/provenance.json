@@ -19,7 +19,7 @@
     "flask/safe/path_traversal /attachments/\u003cpath:name\u003e": "not_vulnerable lines [77-77] confidence 85",
     "flask/safe/sql_injection /notes/search": "not_vulnerable lines [44-45] confidence 96",
     "flask/safe/ssrf /notes/preview": "not_vulnerable lines [64-68 69-70] confidence 80",
-    "flask/vulnerable/path_traversal /attachments/\u003cpath:name\u003e": "refused: evidence outside the slice",
+    "flask/vulnerable/path_traversal /attachments/\u003cpath:name\u003e": "vulnerable lines [65-66 68-68] confidence 90",
     "flask/vulnerable/sql_injection /notes/search": "vulnerable lines [42-44] confidence 97",
     "flask/vulnerable/ssrf /notes/preview": "vulnerable lines [60-61] confidence 92",
     "flaskpg/safe/path_traversal /attachments/\u003cpath:name\u003e": "not_vulnerable lines [36-37] confidence 85",

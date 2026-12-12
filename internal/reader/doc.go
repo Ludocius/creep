@@ -23,7 +23,9 @@
 //
 //   - Project (signal.go) checks the ranges against the lines the model was
 //     shown and returns a Signal: hypothesis ID, verdict enum, confidence
-//     and line numbers. Signal is the only reader output the planner may
+//     and line numbers. Both ends of a range must be shown lines; a range
+//     across lines the slice skipped is cut to its shown lines (#480), and
+//     more than MaxEvidence ranges after the cut is refused. Signal is the only reader output the planner may
 //     receive, and signal_test.go fails if a string, byte slice, map,
 //     interface or any other type that can carry text becomes reachable
 //     from it, so free text from the model can never reach planner input.
@@ -35,8 +37,12 @@
 //     line, the handler's def, decorators and def continuation, the def
 //     around the sink, then the assignments and guards that reach the sink
 //     (flow.go: a backward walk by names and Python indentation, each walk
-//     capped at maxScanBytes). Lines are numbered as in the file and Shown
-//     lists them, so Project refuses citations of lines not shown.
+//     capped at maxScanBytes). A sink line or a non-def handler line that
+//     leaves a bracket open also gets the lines that close it, at most
+//     maxHeaderLines: the arguments of a multi-line call and the parameters
+//     of a Kotlin, Java or Go handler (#480). Lines are numbered as in the
+//     file and Shown lists them, so Project refuses citations of lines not
+//     shown.
 //
 //   - Each tier caps the user turn (sliceBudget in render.go; prompts_test.go
 //     holds system prompt, schema and slice under one budget). A slice over
