@@ -17,11 +17,6 @@ import (
 
 // Assumptions estimate prints with its numbers (ADR 0011).
 const (
-	// bytesPerTenTokens converts request bytes to tokens: 4.5 bytes per
-	// token. Prose and code run near 4 in current tokenizers, and a request
-	// body adds JSON escapes the model never sees as tokens. The gateway
-	// still reserves one token per byte, an upper bound.
-	bytesPerTenTokens = 45
 	// replyEstimateTokens is a typical reader or calibration answer: a
 	// short closed-schema JSON object, far below max_tokens.
 	replyEstimateTokens = 40
@@ -51,7 +46,8 @@ type requestMeasure struct {
 func (r requestMeasure) live() int { return r.calls - r.cached }
 
 func (r requestMeasure) inputTokens() int {
-	return (r.inBytes*10 + bytesPerTenTokens - 1) / bytesPerTenTokens
+	// The gateway's ratio, so estimate and the charge of a command call agree.
+	return gateway.EstimateTokens(r.inBytes)
 }
 
 func (r requestMeasure) outputTokens() int { return r.live() * replyEstimateTokens }
