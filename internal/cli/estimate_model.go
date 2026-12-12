@@ -55,12 +55,6 @@ func commandEndpointOf(m config.Model) string {
 	return cmd.Endpoint()
 }
 
-// scanRetries is how often the scan retries an invalid reply: each retry
-// is one more call, which estimate counts as a bound, not a prediction.
-func scanRetries() int {
-	return modelOptions(config.Model{}, models.Key{}, nil).Retries
-}
-
 // cannedReply wraps answer, a JSON object, in the reply body of contract,
 // so the model client decodes it as it would the model's own reply.
 func cannedReply(contract, answer string) []byte {

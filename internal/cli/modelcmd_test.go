@@ -24,6 +24,9 @@ const (
 )
 
 func TestMain(m *testing.M) {
+	if marker, ok := startMarker(os.Args[1:]); ok {
+		os.Exit(markStart(marker))
+	}
 	if mode := os.Getenv(fakeCLIEnv); mode != "" {
 		os.Exit(fakeCLI(mode))
 	}

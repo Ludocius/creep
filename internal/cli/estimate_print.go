@@ -96,7 +96,7 @@ func candidateSource(d requestMeasure) string {
 // are the calls if every reply is valid and an uncached discovery reply
 // proposes nothing, so they are a lower bound, never a worst case (#478).
 func (est *estimateRun) boundNote(r requestMeasure, discovery requestMeasure) string {
-	more := fmt.Sprintf("up to %d retries of invalid replies (%d per uncached call)", r.live()*scanRetries(), scanRetries())
+	more := fmt.Sprintf("up to %d retries of invalid replies (%d per uncached call)", r.live()*scanRetries, scanRetries)
 	if n := discovery.live(); n > 0 {
 		more += fmt.Sprintf(" and a reader call per sink the model proposes in %d uncached discovery calls", n)
 	}

@@ -52,7 +52,7 @@ func commandModelOptions(m config.Model, endpoint string, send models.SendFunc) 
 	}
 	return models.Options{
 		Contract: "command", Endpoint: endpoint, Model: name,
-		Structured: models.StructuredPrompt, MaxOutputTokens: replyTokens, Retries: 1, Send: send,
+		Structured: models.StructuredPrompt, MaxOutputTokens: replyTokens, Retries: scanRetries, Send: send,
 	}
 }
 
