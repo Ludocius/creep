@@ -53,6 +53,6 @@ func (commandWire) parse(body []byte, _ Structured) (reply, error) {
 	return reply{content: body}, nil
 }
 
-// usage is never known: CLIs do not report tokens on the contract, so the
-// call's reservation stays spent.
+// usage is never known: CLIs do not report tokens on the contract, so
+// EgressLog.Exec estimates them from the bytes sent and received (#483).
 func (commandWire) usage([]byte) (gateway.Usage, bool) { return gateway.Usage{}, false }

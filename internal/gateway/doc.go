@@ -92,7 +92,8 @@
 //     marker label, and payload_file. A failure here aborts the call before
 //     any byte is sent.
 //   - "result", after the reply, with a closed outcome enum, the HTTP status
-//     and the tokens the provider reported. No error text, header or payload
+//     and the tokens the provider reported (or, for a command model, the
+//     estimate, with "estimated": true). No error text, header or payload
 //     byte is ever written to the log.
 //
 // Because headers are never logged, a Call may carry only the headers a
@@ -190,7 +191,10 @@
 //     the run as incomplete. Reservations make concurrent calls unable to
 //     overspend together.
 //   - Usage reported by the reply replaces the reservation (capped at the
-//     run limit); a call with no reported usage keeps it spent.
+//     run limit); an HTTP call with no reported usage keeps it spent. A
+//     successful command call, whose CLI reports none, is charged an
+//     estimate from the bytes sent and received (#483), marked
+//     "estimated" on its result line; a failed one keeps it spent.
 //   - Each endpoint origin has an AIMD concurrency limit: it starts at 1,
 //     grows by one per 2xx up to MaxConcurrency, and halves (never below 1)
 //     on 429 or 5xx. Waiting for a slot ends with ctx and returns the

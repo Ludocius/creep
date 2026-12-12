@@ -191,9 +191,12 @@ func htmlDataHandlingSection(d DataHandling, wholeFiles int) htmlSection {
 	for _, ep := range d.Endpoints {
 		s.Table.Rows = append(s.Table.Rows, []htmlCell{code(ep.Endpoint), code(htmlList(ep.Models)),
 			{Text: fmt.Sprint(ep.Requests)}, {Text: fmt.Sprint(ep.Bytes)},
-			{Text: fmt.Sprintf("%d / %d", ep.InputTokens, ep.OutputTokens)}, {Text: htmlCounts(ep.Outcomes)}})
+			{Text: ep.TokenCounts()}, {Text: htmlCounts(ep.Outcomes)}})
 	}
-	s.After = []htmlPara{{Text: "Redacted before sending: " + htmlCounts(d.Redactions) + "."}}
+	if d.TokensEstimated() {
+		s.After = append(s.After, htmlPara{Text: estimatedTokensNote})
+	}
+	s.After = append(s.After, htmlPara{Text: "Redacted before sending: " + htmlCounts(d.Redactions) + "."})
 	return s
 }
 

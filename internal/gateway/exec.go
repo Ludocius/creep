@@ -23,6 +23,13 @@ const (
 // result line. The payload goes to the program's stdin byte for byte, and
 // its stdout is the reply body, with Status 200 when it exited 0 and left
 // its working directory empty.
+//
+// A CLI reports no usage on the command contract, so a successful call's
+// tokens are estimated from the bytes sent and received (#483) unless
+// call.Usage reads a count from stdout. That number replaces the
+// reservation, so budget.max_tokens applies to command models as to HTTP
+// ones; the result line and the Reply mark it estimated. A failed call
+// keeps its reservation spent.
 func (l *EgressLog) Exec(ctx context.Context, cmd *Command, call Call) (*Reply, error) {
 	if cmd == nil {
 		return nil, errors.New("gateway exec: nil command")
@@ -58,20 +65,21 @@ func (l *EgressLog) execAdmitted(ctx context.Context, cmd *Command, call Call, t
 	if runErr == nil {
 		status = http.StatusOK
 	}
-	t.finish(status, runErr, nil)
-	if err := l.writeLine(commandResult(id, runErr)); err != nil {
+	used, estimated := commandUsage(call, body, runErr)
+	t.finish(status, runErr, used)
+	if err := l.writeLine(commandResult(id, runErr, used, estimated)); err != nil {
 		return nil, errors.Join(runErr, err)
 	}
 	if runErr != nil {
 		return nil, fmt.Errorf("gateway call %s: %w", id, runErr)
 	}
-	return &Reply{ID: id, Status: status, Body: body}, nil
+	return &Reply{ID: id, Status: status, Body: body, Tokens: used, TokensEstimated: estimated}, nil
 }
 
-// commandResult is the result line of a command call: no HTTP status and,
-// since CLIs report no usage, no tokens (the reservation stays spent).
-func commandResult(id string, runErr error) resultLine {
-	line := resultLine{V: logVersion, Type: "result", ID: id, Time: now(), Outcome: OutcomeResponse}
+// commandResult is the result line of a command call: no HTTP status, and
+// the tokens commandUsage found, marked when they are an estimate.
+func commandResult(id string, runErr error, used *Usage, estimated bool) resultLine {
+	line := resultLine{V: logVersion, Type: "result", ID: id, Time: now(), Outcome: OutcomeResponse, Tokens: used, Estimated: estimated}
 	switch {
 	case runErr == nil:
 	case errors.Is(runErr, ErrToolUse):

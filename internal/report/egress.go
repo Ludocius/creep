@@ -45,6 +45,11 @@ type EndpointUsage struct {
 	InputTokens  int64            `json:"input_tokens"`
 	OutputTokens int64            `json:"output_tokens"`
 	Outcomes     map[string]int64 `json:"outcomes"`
+	// Estimated counts the results whose tokens the gateway estimated from
+	// bytes (a command model, #483) rather than the model reported. It
+	// stays out of JSON, which changes only by ADR (ADR 0009); Markdown
+	// and HTML mark the counts.
+	Estimated int64 `json:"-"`
 }
 
 // egressLine is the subset of the gateway's request and result lines the
@@ -62,6 +67,7 @@ type egressLine struct {
 		Input  int64 `json:"input"`
 		Output int64 `json:"output"`
 	} `json:"tokens"`
+	Estimated bool `json:"estimated"`
 }
 
 type egressSummary struct {
@@ -151,7 +157,35 @@ func (s *egressSummary) addResult(l egressLine) error {
 	}
 	ep.InputTokens += l.Tokens.Input
 	ep.OutputTokens += l.Tokens.Output
+	if l.Estimated {
+		ep.Estimated++
+	}
 	return nil
+}
+
+// estimatedTokensNote says what an estimated count is, under the table.
+const estimatedTokensNote = "Token counts are as the model reported them, except where marked estimated: " +
+	"a model CLI reports none, so creep estimates its tokens from the bytes sent and received " +
+	"(about 4.5 bytes per token) and charges that estimate to budget.max_tokens."
+
+// TokensEstimated reports whether any endpoint's tokens are estimated.
+func (d DataHandling) TokensEstimated() bool {
+	for _, ep := range d.Endpoints {
+		if ep.Estimated > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// TokenCounts prints an endpoint's tokens in and out, saying how many of
+// its results were estimated from bytes rather than reported by the model.
+func (ep EndpointUsage) TokenCounts() string {
+	counts := fmt.Sprintf("%d / %d", ep.InputTokens, ep.OutputTokens)
+	if ep.Estimated == 0 {
+		return counts
+	}
+	return fmt.Sprintf("%s (estimated from bytes for %d of %d requests)", counts, ep.Estimated, ep.Requests)
 }
 
 func (s *egressSummary) endpoint(name string) (int, error) {

@@ -38,6 +38,7 @@ type runStats struct {
 	usage     gateway.Usage
 	cacheUse  gateway.Usage // tokens the recorded replies report: not spent again
 	noUsage   int           // sent replies that reported no token count
+	estimated int           // sent replies whose tokens the gateway estimated (#483)
 	byPurpose map[string]int
 	cal       calibrationCost // the calibrate-* requests alone (#363)
 }
@@ -125,6 +126,9 @@ func (st *runStats) addSent(c gateway.Call, r *gateway.Reply, err error) {
 		st.noUsage++
 		return
 	}
+	if r.TokensEstimated {
+		st.estimated++
+	}
 	st.usage = addUsage(st.usage, u)
 	if isCalibration(c) {
 		st.cal.Usage = addUsage(st.cal.Usage, u)
@@ -137,7 +141,13 @@ func succeeded(r *gateway.Reply, err error) bool {
 	return err == nil && r != nil && r.Status == 200
 }
 
+// replyUsage is what the gateway charged for a sent reply (its own count,
+// an estimate for a command model, #483), else what the reply reports: a
+// reply from the run-state cache carries no gateway count.
 func replyUsage(c gateway.Call, r *gateway.Reply) (gateway.Usage, bool) {
+	if r != nil && r.Tokens != nil {
+		return *r.Tokens, true
+	}
 	if r == nil || c.Usage == nil {
 		return gateway.Usage{}, false
 	}
@@ -162,6 +172,9 @@ func (st *runStats) print(w io.Writer, p pricing) {
 		fmt.Fprintf(w, "  by purpose: %s\n", st.purposeList())
 	}
 	fmt.Fprintf(w, "  tokens sent: %d in, %d out", st.usage.InputTokens, st.usage.OutputTokens)
+	if st.estimated > 0 {
+		fmt.Fprintf(w, " (%d replies estimated from bytes: a model CLI reports no count)", st.estimated)
+	}
 	if st.noUsage > 0 {
 		fmt.Fprintf(w, " (%d replies reported no count)", st.noUsage)
 	}
