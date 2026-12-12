@@ -34,8 +34,11 @@ S          73       0      42357       2920      6m5s
 M          73       0      42758       2920      6m5s
 L          73       0      43475       2920      6m5s
 tier S: cost not computed: the command contract spends your subscription quota (see calls and tokens)
-  discovery: 1 calls send 3 whole source files; the reader plans 4 tripwire candidates (the model may propose more)
+  discovery: 1 calls send 3 whole source files; the reader plans 4 candidates (tripwire only; the model may propose more)
+  calls are a lower bound, not a worst case: the scan can make up to 73 retries of invalid replies (1 per uncached call) and a reader call per sink the model proposes in 1 uncached discovery calls; budget.max_calls stops the scan at 500 uncached calls
 ```
+
+The calls are what the scan makes when every reply is valid. Replies already in `.creep/cache` are read as the scan would read them, so the sinks the model proposed and the retries it needed in an earlier run are counted; once a scan has recorded every reply, the estimate matches it call for call. For uncached calls the scan can make more: a retry for each invalid reply, and a reader call for each sink the model proposes, up to `budget.max_calls`.
 
 With an HTTP model, add your provider's prices per 1M tokens, for example `creep estimate --price-in 3 --price-out 15`.
 

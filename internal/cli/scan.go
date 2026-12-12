@@ -208,6 +208,10 @@ func (s *session) checkTools(ctx context.Context) error {
 	return checkTools(ctx, models.NewCanary(), s.cfg.Model, modelLink{send: s.stats.countSent(s.link.send), command: s.link.command})
 }
 
+// scanRetries is how often the scan retries an invalid reply, for every
+// contract; each retry is one more call, which estimate counts as a bound.
+const scanRetries = 1
+
 // modelOptions are the scan's model settings. estimate measures requests
 // with the same options, so its request bodies and cache keys are the ones
 // the scan would send.
@@ -218,7 +222,7 @@ func modelOptions(m config.Model, key models.Key, send models.SendFunc) models.O
 	}
 	return models.Options{
 		Contract: m.Contract, Endpoint: m.Endpoint, Model: m.Name, Key: key,
-		Structured: structured, MaxOutputTokens: replyTokens, Retries: 1, Send: send,
+		Structured: structured, MaxOutputTokens: replyTokens, Retries: scanRetries, Send: send,
 	}
 }
 

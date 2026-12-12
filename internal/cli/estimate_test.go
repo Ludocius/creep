@@ -62,7 +62,7 @@ func TestEstimateMakesNoModelCalls(t *testing.T) {
 		cached bool
 		want   []string
 	}{
-		{"cached calibration", map[string]string{"app.py": "@flask"}, true, []string{"cached, tier M", "M *", "1 calls send 1 whole source files; the reader plans 4 tripwire candidates"}},
+		{"cached calibration", map[string]string{"app.py": "@flask"}, true, []string{"cached, tier M", "M *", "1 calls send 1 whole source files; the reader plans 4 candidates (tripwire only"}},
 		{"calibration not cached", map[string]string{"app.py": "@flask"}, false, []string{"not cached: the scan calibrates first, at least", "s per call, ~", "on a local CPU model), included", "a local CPU model measured ~11s"}},
 		{"empty repository", nil, true, []string{"walk: 0 files, up to 0 source files go to discovery", "M *         0       0          0          0        0s"}},
 	}
@@ -149,7 +149,7 @@ func TestEstimatePrintsNoRepositoryText(t *testing.T) {
 	if strings.Contains(out, "zz") || strings.ContainsAny(out, "\x1b\x00\r") {
 		t.Fatalf("repository text in output:\n%q", out)
 	}
-	if !strings.Contains(out, "walk: 2 files, up to 2 source files") || !strings.Contains(out, "plans 1 tripwire candidates") {
+	if !strings.Contains(out, "walk: 2 files, up to 2 source files") || !strings.Contains(out, "plans 1 candidates (tripwire only") {
 		t.Fatalf("counts:\n%s", out)
 	}
 }

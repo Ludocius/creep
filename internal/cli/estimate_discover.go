@@ -5,37 +5,36 @@ import (
 
 	"github.com/Ludocius/creep/internal/calibrate"
 	"github.com/Ludocius/creep/internal/discover"
-	"github.com/Ludocius/creep/internal/gateway"
 	"github.com/Ludocius/creep/internal/models"
 	"github.com/Ludocius/creep/internal/redact"
 )
 
-// emptyDiscovery is an OpenAI-compatible reply that proposes nothing. The
-// meter answers every discovery request with it, so discovery goes on to
-// the next batch and every batch is built and measured; no model sees it.
-var emptyDiscovery = []byte(`{"id":"estimate","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"{\"entries\":[],\"sinks\":[],\"auth\":[]}"},"finish_reason":"stop"}]}`)
+// emptyDiscovery is a discovery answer that proposes nothing. The meter
+// answers every uncached discovery request with it, so discovery goes on
+// to the next batch and every batch is built and measured; no model sees it.
+const emptyDiscovery = `{"entries":[],"sinks":[],"auth":[]}`
 
 // measureDiscovery runs discovery at tier against the meter: every batch
 // the scan would send, once per --stability sample with the sample's own
 // label, is built from the same redacted files, seed and prompt, and
-// measured, never sent (ADR 0017 D1, ADR 0011 option B). The
-// requests are measured in the OpenAI wire format, as calibration is, so
-// the meter can answer them. red is the tier's redactor, shared with the
-// reader stage as the scan shares it, so placeholders number alike and the
-// slices match the scan's cached requests.
+// measured, never sent (ADR 0017 D1, ADR 0011 option B). The requests are
+// the scan's own, in its wire format, so a batch the scan would serve from
+// .creep/cache is served its recording here too, and the sinks the model
+// proposed in it are planned and read (#478). red is the tier's redactor,
+// shared with the reader stage as the scan shares it, so placeholders
+// number alike and the slices match the scan's cached requests.
 //
 // The empty answers miss every canary. The estimate predicts what cannot
 // be evaluated, not what the model will say, so a batch whose only fault
-// is that is counted as read in full; the candidates are the tripwire's,
-// the reader's floor (the model may propose more).
+// is that is counted as read in full; for an uncached batch the candidates
+// are the tripwire's, the reader's floor (the model may propose more).
 func (est *estimateRun) measureDiscovery(ctx context.Context, tier calibrate.Tier, red *redact.Redactor, t *tierEstimate) (repoScan, error) {
 	dtier, err := discoverTier(tier)
 	if err != nil {
 		return repoScan{}, err
 	}
-	m := &meter{cache: est.cache, reply: &gateway.Reply{ID: "estimate", Status: 200, Body: emptyDiscovery}}
+	m := est.answering(emptyDiscovery)
 	cfg := est.cfg.Model
-	cfg.Contract = "openai" // the canned reply is in this wire format
 	model, err := measureModel(cfg, m.send)
 	if err != nil {
 		return repoScan{}, err

@@ -3,8 +3,11 @@ package cli
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -187,5 +190,99 @@ func mkdirRepo(t *testing.T, name string) {
 	t.Helper()
 	if err := os.MkdirAll(name, 0o700); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// cachedColumn is the cached column of each tier row.
+var cachedColumn = regexp.MustCompile(`(?m)^[SML](?: \*)? +\d+ +(\d+) `)
+
+var plannedCandidates = regexp.MustCompile(`the reader plans (\d+) candidates`)
+
+// A2 (#478 review, threat model R6): .creep/cache entries keyed for the
+// scan's own requests but signed with another user's secret are never
+// served to the estimate: no cached call, no sink the recording proposed.
+func TestEstimatePlantedCacheEntries(t *testing.T) {
+	tests := []struct {
+		name  string
+		model fieldModel
+	}{
+		{"proposals", fieldModel{propose: true}},
+		{"proposals and invalid replies", fieldModel{propose: true, invalid: true}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := scanRepo(t, map[string]string{"app.py": "@flask", "svc.kt": "class Svc {\n  fun run() = 1\n}\n"}, "")
+			_, fresh, _ := runScanWith(offlineDeps(t, true), "estimate", "--config", cfg)
+			deps := fieldDeps(&tt.model, &keyedCalibration{stored: map[string]bool{}})
+			scanRequests(t, deps, "--record", "--config", cfg)
+			// The recording is served under its own secret: the keys are
+			// the estimate's, so the test below is not vacuous.
+			if _, cached, out := estimateCalls(t, offlineDeps(t, true), cfg, "M *"); cached == 0 || candidates(out) == candidates(fresh) {
+				t.Fatalf("recording not served under its own secret:\n%s", out)
+			}
+			plantUnderNewSecret(t)
+			code, out, errOut := runScanWith(offlineDeps(t, true), "estimate", "--config", cfg)
+			if code != exitcode.OK {
+				t.Fatalf("exit %d\n%s", code, errOut)
+			}
+			if rows := cachedColumn.FindAllStringSubmatch(out, -1); len(rows) != 3 || slices.ContainsFunc(rows, func(r []string) bool { return r[1] != "0" }) {
+				t.Errorf("calls served from entries signed with another secret: %v\n%s", rows, out)
+			}
+			if candidates(out) != candidates(fresh) {
+				t.Errorf("planted proposals planned: %s, without a cache %s\n%s", candidates(out), candidates(fresh), out)
+			}
+		})
+	}
+}
+
+func candidates(out string) string {
+	return fmt.Sprint(plannedCandidates.FindAllStringSubmatch(out, -1))
+}
+
+// plantUnderNewSecret switches to a new user secret and leaves .creep/cache
+// holding the old secret's entries, with the discovery seed stored again
+// under the new one, so every request has the recorded key.
+func plantUnderNewSecret(t *testing.T) {
+	t.Helper()
+	store, err := state.OpenUser(stateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed, ok, err := store.Lookup(seedKey)
+	_ = store.Close()
+	if err != nil || !ok {
+		t.Fatalf("no recorded seed: %v", err)
+	}
+	cache := filepath.Join(stateDir, "cache")
+	old := map[string][]byte{}
+	entries, err := filepath.Glob(filepath.Join(cache, "*.json"))
+	if err != nil || len(entries) < 2 {
+		t.Fatalf("recorded entries: %v %v", entries, err)
+	}
+	for _, e := range entries {
+		data, err := os.ReadFile(e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		old[filepath.Base(e)] = data
+	}
+	isolateUserConfig(t) // a new state.key: another user's secret
+	if err := os.RemoveAll(cache); err != nil {
+		t.Fatal(err)
+	}
+	if store, err = state.OpenUser(stateDir); err != nil {
+		t.Fatal(err)
+	}
+	_, err = store.Respond(state.ModeRecord, seedKey, func() ([]byte, error) { return seed, nil })
+	_ = store.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range old {
+		path := filepath.Join(cache, name)
+		if _, err := os.Lstat(path); err == nil {
+			continue // the seed, now signed with the new secret
+		}
+		writeRepoFile(t, path, string(data))
 	}
 }
