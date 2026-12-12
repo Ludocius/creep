@@ -24,7 +24,7 @@ func TestExecKillsProcessTree(t *testing.T) {
 		unix    bool // the case needs a process group
 	}{
 		{"spawn", 10 * time.Second, nil, true},
-		{"spawnhang", time.Second, ErrCommandTimeout, false},
+		{"spawnhang", treeTimeout, ErrCommandTimeout, false},
 		{"spawnhuge", 10 * time.Second, ErrResponseTooLarge, false},
 	}
 	for _, tt := range tests {

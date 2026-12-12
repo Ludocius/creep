@@ -74,3 +74,7 @@ func TestTaskkillTreeIsQuick(t *testing.T) {
 		t.Fatal("the process outlived taskkill")
 	}
 }
+
+// killBound is how long the tree kill itself may take: taskkill's own
+// bound, part of the documented worst case of a timed-out call (#477).
+const killBound = taskkillTimeout

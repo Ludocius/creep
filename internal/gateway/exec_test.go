@@ -93,7 +93,9 @@ func TestExecFailsClosed(t *testing.T) {
 			if r != nil || !errors.Is(err, tt.want) {
 				t.Fatalf("Exec = %v, %v; want %v", r, err, tt.want)
 			}
-			if time.Since(start) > tt.timeout+waitDelay+5*time.Second {
+			// The worst case is the timeout, the tree kill and the wait
+			// delay; 5s more for a loaded host. The fakes hang a minute.
+			if time.Since(start) > tt.timeout+killBound+waitDelay+5*time.Second {
 				t.Errorf("took %s", time.Since(start))
 			}
 			lines := readLines(t, dir)
