@@ -22,8 +22,8 @@ func TestEstimateTokens(t *testing.T) {
 		{math.MaxInt32, 477_218_589}, // no overflow on a 32-bit int
 	}
 	for _, tt := range tests {
-		if got := estimateTokens(tt.bytes); got != tt.want {
-			t.Errorf("estimateTokens(%d) = %d, want %d", tt.bytes, got, tt.want)
+		if got := EstimateTokens(tt.bytes); got != tt.want {
+			t.Errorf("EstimateTokens(%d) = %d, want %d", tt.bytes, got, tt.want)
 		}
 	}
 }

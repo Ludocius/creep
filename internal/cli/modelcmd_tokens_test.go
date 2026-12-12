@@ -56,18 +56,26 @@ func TestScanThroughCommandModelEstimatesTokens(t *testing.T) {
 // to the count the reply itself reports.
 func TestRunStatsEstimatedTokens(t *testing.T) {
 	reported := func([]byte) (gateway.Usage, bool) { return gateway.Usage{InputTokens: 10, OutputTokens: 2}, true }
+	estimate := gateway.Reply{Status: 200, Tokens: &gateway.Usage{InputTokens: 7, OutputTokens: 3}, TokensEstimated: true}
+	priced := pricing{in: 3, out: 15}
 	tests := []struct {
-		name          string
-		reply         gateway.Reply
-		usage         func([]byte) (gateway.Usage, bool)
-		wantIn        int
-		wantEstimated int
-		wantNoUsage   int
+		name             string
+		reply            gateway.Reply
+		usage            func([]byte) (gateway.Usage, bool)
+		price            pricing
+		wantIn           int
+		wantEstimated    int
+		wantNoUsage      int
+		wantCostEstimate bool
 	}{
-		{"command estimate", gateway.Reply{Status: 200, Tokens: &gateway.Usage{InputTokens: 7, OutputTokens: 3}, TokensEstimated: true}, nil, 7, 1, 0},
-		{"gateway count wins", gateway.Reply{Status: 200, Tokens: &gateway.Usage{InputTokens: 4, OutputTokens: 1}}, reported, 4, 0, 0},
-		{"reply's own count", gateway.Reply{Status: 200}, reported, 10, 0, 0},
-		{"no count at all", gateway.Reply{Status: 200}, nil, 0, 0, 1},
+		{"command estimate", estimate, nil, pricing{}, 7, 1, 0, false},
+		// A cost computed from estimated tokens says so (#483 A3).
+		{"command estimate, priced", estimate, nil, priced, 7, 1, 0, true},
+		// No number is computed for subscription quota, so nothing to mark.
+		{"command estimate, quota", estimate, nil, pricing{in: 3, out: 15, quota: true}, 7, 1, 0, false},
+		{"gateway count wins", gateway.Reply{Status: 200, Tokens: &gateway.Usage{InputTokens: 4, OutputTokens: 1}}, reported, priced, 4, 0, 0, false},
+		{"reply's own count", gateway.Reply{Status: 200}, reported, priced, 10, 0, 0, false},
+		{"no count at all", gateway.Reply{Status: 200}, nil, priced, 0, 0, 1, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -78,9 +86,13 @@ func TestRunStatsEstimatedTokens(t *testing.T) {
 				t.Fatalf("tokens in %d, estimated %d, no usage %d", st.usage.InputTokens, st.estimated, st.noUsage)
 			}
 			var out strings.Builder
-			st.print(&out, pricing{})
+			st.print(&out, tt.price)
 			if got := strings.Contains(out.String(), "estimated from bytes"); got != (tt.wantEstimated > 0) {
 				t.Errorf("estimate named = %v:\n%s", got, out.String())
+			}
+			costLine := out.String()[strings.Index(out.String(), "  cost: "):]
+			if got := strings.Contains(costLine, "(estimated)"); got != tt.wantCostEstimate {
+				t.Errorf("cost marked estimated = %v, want %v:\n%s", got, tt.wantCostEstimate, costLine)
 			}
 		})
 	}

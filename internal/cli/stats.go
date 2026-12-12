@@ -179,7 +179,11 @@ func (st *runStats) print(w io.Writer, p pricing) {
 		fmt.Fprintf(w, " (%d replies reported no count)", st.noUsage)
 	}
 	fmt.Fprintf(w, "\n  tokens served from cache: %d in, %d out\n", st.cacheUse.InputTokens, st.cacheUse.OutputTokens)
-	fmt.Fprintf(w, "  cost: %s\n", p.cost(st.usage.InputTokens, st.usage.OutputTokens))
+	cost := p.cost(st.usage.InputTokens, st.usage.OutputTokens)
+	if st.estimated > 0 && !p.quota && (p.in != 0 || p.out != 0) {
+		cost += " (estimated)" // priced on tokens estimated from bytes (#483)
+	}
+	fmt.Fprintf(w, "  cost: %s\n", cost)
 }
 
 func (st *runStats) phaseList() string {
