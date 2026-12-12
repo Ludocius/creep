@@ -181,6 +181,9 @@ func findingNoteList(f Finding) []string {
 	if f.Reason != "" {
 		notes = append(notes, strings.ReplaceAll(f.Reason, "_", " "))
 	}
+	if f.FileRole != "" {
+		notes = append(notes, f.FileRole+" file")
+	}
 	if f.Partial {
 		notes = append(notes, "partial slice")
 	}

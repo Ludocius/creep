@@ -36,7 +36,7 @@ func baseFindings(rs repoScan) []report.Finding {
 	for i, s := range rs.res.Sinks {
 		out[i] = report.Finding{
 			ID: fmt.Sprintf("sink-%d", s.ID), Class: kindClass(s.Kind), Status: report.StatusNotEvaluated,
-			Path: rs.paths[s.File], Line: int(s.Line),
+			Path: rs.paths[s.File], Line: int(s.Line), FileRole: roleName(fileRole(rs.paths[s.File])),
 		}
 	}
 	return out
@@ -50,6 +50,10 @@ func sinkIndex[ID ~uint32](id ID) int { return int(id) - 1 }
 // observe, when set, sees the input before the planner does.
 func planSinks(rs repoScan, tier planner.Tier, budget planner.Budget, findings []report.Finding, observe func(planner.Input)) (planner.Plan, error) {
 	in, unmapped := plannerInput(rs.res, tier, budget)
+	for i, s := range in.Sinks {
+		// Only the enum crosses: the path stays here (invariant 3, #479).
+		in.Sinks[i].Role = fileRole(rs.paths[rs.res.Sinks[sinkIndex(s.ID)].File])
+	}
 	if observe != nil {
 		observe(in)
 	}
