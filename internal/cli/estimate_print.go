@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/Ludocius/creep/internal/gateway"
 )
 
 // printEstimate writes the estimate. It prints counts, tiers and reason
@@ -29,7 +31,7 @@ func printEstimate(w io.Writer, est *estimateRun) {
 		est.printTierNotes(w, t, price)
 	}
 	fmt.Fprintf(w, "assumes ~%.1f bytes per token, ~%d output tokens per reply and ~%ds per call (a hosted model; a local CPU model measured ~%ds), one call at a time; cached calls are served from .creep/cache and cost nothing\n",
-		float64(bytesPerTenTokens)/10, replyEstimateTokens, callSeconds, cpuCallSeconds)
+		float64(gateway.BytesPerTenTokens)/10, replyEstimateTokens, callSeconds, cpuCallSeconds)
 }
 
 // rowMeasure is a tier's requests plus calibration when the scan must run it.
