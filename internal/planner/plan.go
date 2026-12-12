@@ -60,7 +60,7 @@ const (
 // appears exactly once, in Hypotheses or in Skipped, so the report can list
 // every skipped sink as not evaluated.
 type Plan struct {
-	Hypotheses []Hypothesis // highest risk first; one reader step each
+	Hypotheses []Hypothesis // production code first, then highest risk; one reader step each
 	Skipped    []Skipped    // in the same priority order
 }
 
@@ -145,12 +145,14 @@ func boundParams(s Sink) bool {
 	return s.Kind == SinkSQL && s.Parameterized
 }
 
-// compareRisk orders a before b when a is riskier: risk, then no auth,
+// compareRisk orders a before b when a comes first: production code before
+// tests, build scripts and generated code (#479), then risk, then no auth,
 // then no bound parameters, then sink severity, then a direct call, then a
 // state-changing method. Sink IDs are unique, so the last key makes the
 // order total and the plan deterministic.
 func compareRisk(a, b candidate) int {
 	return cmp.Or(
+		cmp.Compare(a.sink.Role, b.sink.Role),
 		cmp.Compare(b.risk, a.risk),
 		cmp.Compare(btoi(!b.route.Authenticated), btoi(!a.route.Authenticated)),
 		cmp.Compare(btoi(!boundParams(b.sink)), btoi(!boundParams(a.sink))),
