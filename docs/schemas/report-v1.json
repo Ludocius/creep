@@ -119,7 +119,8 @@
         "fingerprint": { "description": "A probable or verified finding's identity across runs and line moves: a hash of its class, path and redacted sink line, or of an optional scanner's rule (ADR 0022). Added to v1 additively by #27.", "type": "string", "pattern": "^[0-9a-f]{32}$" },
         "suppression": { "$ref": "#/definitions/suppression" },
         "stability": { "$ref": "#/definitions/stability" },
-        "unreliable_model": { "description": "The model that decided the finding failed the calibration fitness floor, and the scan ran anyway with --allow-unfit-model (ADR 0036). Absent otherwise. Added to v1 additively by #363.", "const": true }
+        "unreliable_model": { "description": "The model that decided the finding failed the calibration fitness floor, and the scan ran anyway with --allow-unfit-model (ADR 0036). Absent otherwise. Added to v1 additively by #363.", "const": true },
+        "file_role": { "description": "The finding's file is test code, a build, CI or migration script, or generated code, by its path alone; absent for production code. A partial budget is spent on production code first, so a not-evaluated finding with reason budget or step_cap and a file_role was left for that reason. Added to v1 additively by #479.", "enum": ["test", "build", "generated"] }
       }
     },
     "stability": {

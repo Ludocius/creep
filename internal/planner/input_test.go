@@ -28,6 +28,8 @@ func TestBuildRejectsBadInput(t *testing.T) {
 		{"dangling route", edit(func(in *Input) { in.Sinks[0].Route = 99 })},
 		{"zero sink kind", edit(func(in *Input) { in.Sinks[0].Kind = 0 })},
 		{"unknown sink kind", edit(func(in *Input) { in.Sinks[0].Kind = lastSinkKind + 1 })},
+		{"unknown file role", edit(func(in *Input) { in.Sinks[0].Role = lastFileRole + 1 })},
+		{"top file role", edit(func(in *Input) { in.Sinks[0].Role = 255 })},
 		{"too many sinks", edit(func(in *Input) { in.Sinks = make([]Sink, maxEntries+1) })},
 		{"too many routes", edit(func(in *Input) { in.Routes = make([]Route, maxEntries+1) })},
 	}
@@ -54,6 +56,9 @@ func TestBuildAcceptsEveryKnownValue(t *testing.T) {
 		in := Input{Tier: tier, Budget: Budget{Tokens: 1, StepTokens: 1}, Routes: []Route{{ID: 0, Methods: allMethods}}}
 		for k := SinkSQL; k <= lastSinkKind; k++ {
 			in.Sinks = append(in.Sinks, Sink{ID: SinkID(k), Route: 0, Kind: k, DynamicArg: true})
+		}
+		for r := RoleProduction; r <= lastFileRole; r++ {
+			in.Sinks = append(in.Sinks, Sink{ID: SinkID(100 + uint32(r)), Route: 0, Kind: SinkSQL, Role: r})
 		}
 		p := mustBuild(t, in)
 		checkPlan(t, in, p)

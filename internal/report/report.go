@@ -160,7 +160,16 @@ type Finding struct {
 	// calibration fitness floor and the user scanned anyway with
 	// --allow-unfit-model (#363, ADR 0036). Added to v1 additively.
 	UnreliableModel bool `json:"unreliable_model,omitempty"`
+	// FileRole is test, build or generated when the finding's file is not
+	// production code, by its path alone; "" for production. The planner
+	// spends a partial budget on production first, so a sink skipped for
+	// budget or step_cap with a role says why it came last (#479). Added to
+	// v1 additively.
+	FileRole string `json:"file_role,omitempty"`
 }
+
+// fileRoles are the values Finding.FileRole may hold; "" is production.
+var fileRoles = map[string]bool{"": true, "test": true, "build": true, "generated": true}
 
 // LabelUnreliableModel is the label of a finding UnreliableModel marks, the
 // same word in text, Markdown, SARIF and JSON v1.

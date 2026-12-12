@@ -1,0 +1,144 @@
+package cli
+
+import (
+	"runtime"
+	"slices"
+	"testing"
+
+	"github.com/Ludocius/creep/internal/discover"
+	"github.com/Ludocius/creep/internal/planner"
+	"github.com/Ludocius/creep/internal/report"
+)
+
+func TestFileRole(t *testing.T) {
+	tests := []struct {
+		path string
+		want planner.FileRole
+	}{
+		// The field layout of #479 (Kotlin, Spring Boot, Gradle).
+		{"gradlew", planner.RoleBuild},
+		{"gradlew.bat", planner.RoleBuild},
+		{"build.gradle.kts", planner.RoleBuild},
+		{"settings.gradle.kts", planner.RoleBuild},
+		{"gradle/wrapper/gradle-wrapper.properties", planner.RoleBuild},
+		{"src/main/resources/db/migration/V1__init.sql", planner.RoleBuild},
+		{"db/migrations/0001.sql", planner.RoleBuild},
+		{"src/test/kotlin/com/acme/api/ApiControllerTest.kt", planner.RoleTest},
+		{"src/main/kotlin/com/acme/api/ApiController.kt", planner.RoleProduction},
+		{"src/main/kotlin/com/acme/listings/ListingService.kt", planner.RoleProduction},
+		// Tests by name in other languages.
+		{"pkg/handler_test.go", planner.RoleTest},
+		{"app/test_views.py", planner.RoleTest},
+		{"app/views_test.py", planner.RoleTest},
+		{"web/src/user.test.ts", planner.RoleTest},
+		{"web/src/user.spec.js", planner.RoleTest},
+		{"spec/models/user_spec.rb", planner.RoleTest},
+		{"Src/Tests/UserTests.cs", planner.RoleTest},
+		{"web/__tests__/x.js", planner.RoleTest},
+		{"internal/cli/testdata/app.py", planner.RoleTest},
+		// Names that only look like tests stay production.
+		{"src/main/java/com/acme/Latest.java", planner.RoleProduction},
+		{"app/contest.py", planner.RoleProduction},
+		{"app/latest.go", planner.RoleProduction},
+		{"app/attestation.go", planner.RoleProduction},
+		{"app/testimonials/view.py", planner.RoleProduction},
+		{"src/main/kotlin/LatestTesting.kt", planner.RoleProduction},
+		// Build and CI.
+		{"Makefile", planner.RoleBuild},
+		{"Dockerfile", planner.RoleBuild},
+		{".github/workflows/ci.yml", planner.RoleBuild},
+		{"scripts/deps.mk", planner.RoleBuild},
+		{"pom.xml", planner.RoleBuild},
+		// Generated code, even under a test directory.
+		{"api/v1/user.pb.go", planner.RoleGenerated},
+		{"gen/user_pb2.py", planner.RoleGenerated},
+		{"build/generated/source/Api.kt", planner.RoleGenerated},
+		{"src/test/generated/Fixture.java", planner.RoleGenerated},
+		{"lib/model.g.dart", planner.RoleGenerated},
+		// Case, separators and empty input.
+		{"SRC/TEST/x.kt", planner.RoleTest},
+		{`src\test\x.kt`, roleWithBackslash()},
+		{"", planner.RoleProduction},
+		{"/", planner.RoleProduction},
+		{"main.go", planner.RoleProduction},
+	}
+	for _, tt := range tests {
+		if got := fileRole(tt.path); got != tt.want {
+			t.Errorf("fileRole(%q) = %d, want %d", tt.path, got, tt.want)
+		}
+	}
+}
+
+// roleWithBackslash: a backslash separates directories only on Windows;
+// elsewhere it is part of a file name, and the name matches no rule.
+func roleWithBackslash() planner.FileRole {
+	if runtime.GOOS == "windows" {
+		return planner.RoleTest
+	}
+	return planner.RoleProduction
+}
+
+// TestRoleNamesAreClosed: every planner role has one report name, and
+// production none, so the report field stays a closed set.
+func TestRoleNamesAreClosed(t *testing.T) {
+	want := map[planner.FileRole]string{
+		planner.RoleProduction: "", planner.RoleTest: "test", planner.RoleBuild: "build", planner.RoleGenerated: "generated",
+	}
+	for r, name := range want {
+		if got := roleName(r); got != name {
+			t.Errorf("roleName(%d) = %q, want %q", r, got, name)
+		}
+	}
+	if got := roleName(planner.RoleGenerated + 1); got != "" {
+		t.Errorf("unknown role named %q", got)
+	}
+}
+
+// TestPartialBudgetSpentOnProduction is the field case of #479 through the
+// CLI: discovery numbers files, and so sinks, alphabetically, so build
+// scripts, migrations and tests come first by ID. A budget for two steps
+// plans the two production sinks; every other sink is listed not
+// evaluated for budget, with its file role, and the run is incomplete.
+func TestPartialBudgetSpentOnProduction(t *testing.T) {
+	paths := []string{
+		"build.gradle.kts",
+		"gradlew",
+		"src/main/kotlin/api/ApiController.kt",
+		"src/main/kotlin/listings/ListingRepository.kt",
+		"src/main/resources/db/migration/V1__init.sql",
+		"src/test/kotlin/api/ApiControllerTest.kt",
+		"src/test/kotlin/listings/ListingRepositoryTest.kt",
+	}
+	kinds := []discover.SinkKind{discover.SinkShell, discover.SinkShell, discover.SinkFile, discover.SinkSQL, discover.SinkSQL, discover.SinkShell, discover.SinkSQL}
+	rs := repoScan{paths: paths}
+	for i, k := range kinds {
+		id := uint32(i + 1) //nolint:gosec // G115: small test count
+		rs.res.Routes = append(rs.res.Routes, discover.Route{ID: discover.RouteID(id), File: discover.FileID(i), Methods: discover.AllMethods, FileLevel: true})
+		rs.res.Sinks = append(rs.res.Sinks, discover.Sink{ID: discover.SinkID(id), Route: discover.RouteID(id), File: discover.FileID(i), Line: 1, Kind: k, DynamicArg: true})
+	}
+	findings := baseFindings(rs)
+	var seen planner.Input
+	plan, err := planSinks(rs, planner.TierL, planner.Budget{Tokens: 2, StepTokens: 1}, findings, func(in planner.Input) { seen = in })
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, h := range plan.Hypotheses {
+		got = append(got, paths[sinkIndex(h.Sink)])
+	}
+	if want := []string{paths[3], paths[2]}; !slices.Equal(got, want) {
+		t.Fatalf("planned %v, want the production sinks %v", got, want)
+	}
+	wantRole := []string{"build", "build", "", "", "build", "test", "test"}
+	for i, f := range findings {
+		if f.FileRole != wantRole[i] || seen.Sinks[i].Role != fileRole(paths[i]) {
+			t.Errorf("%s: report role %q, planner role %d, want %q", paths[i], f.FileRole, seen.Sinks[i].Role, wantRole[i])
+		}
+		if planned := i == 2 || i == 3; !planned && (f.Status != report.StatusNotEvaluated || f.Reason != reasonPlanBudget) {
+			t.Errorf("%s: status %s reason %q, want not evaluated for budget", paths[i], f.Status, f.Reason)
+		}
+	}
+	if reason := incompleteReason("", findings, nil); reason == "" {
+		t.Error("a run that skipped sinks for budget reads as complete")
+	}
+}
