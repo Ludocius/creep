@@ -45,7 +45,8 @@
 //     group. Windows has no job object without x/sys or unsafe (no new
 //     dependency, invariant 6), so the system's taskkill.exe /T /F, by
 //     absolute path under a drive-letter SystemRoot, with fixed arguments,
-//     no shell and System32 as its working directory, kills the tree, then
+//     no shell, System32 as its working directory and only SystemDrive (from
+//     its own path) in its environment, kills the tree, then
 //     the scanner itself is killed (#226). os/exec closes its handle as
 //     soon as the scanner exits, so a second handle opened right after the
 //     start pins the process ID until Wait returns; taskkill runs only

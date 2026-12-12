@@ -169,6 +169,7 @@ func checkNoHostReach(t *testing.T, st Status, id, probe string) {
 // is not internal, a machine with internet access gets ErrNetworkLeak,
 // the PoC never starts and the run stays aborted.
 func TestRealCanaryCatchesLeak(t *testing.T) {
+	t.Parallel() // own run ID, network and images; serial tests (Clean, t.Setenv) end before this resumes
 	eachRuntime(t, func(t *testing.T, st Status) {
 		pullPinned(t, st)
 		probe := probeImage(t, st)
@@ -198,6 +199,7 @@ func TestRealCanaryCatchesLeak(t *testing.T) {
 // Docker's rootful daemon or Docker Desktop, an internal network whose
 // bridge keeps a host address lets the host reach the database.
 func TestRealHostReachWithoutInhibit(t *testing.T) {
+	t.Parallel() // own run ID, network and images; serial tests (Clean, t.Setenv) end before this resumes
 	eachRuntime(t, func(t *testing.T, st Status) {
 		if st.Runtime != Docker || st.Rootless {
 			t.Skip("only Docker's own network namespace has the bridge address")
@@ -245,6 +247,7 @@ func TestRealCleanRemovesNetworks(t *testing.T) {
 // public resolver's NXDOMAIN or SERVFAIL counts as a reply, while an
 // unreachable network or a timeout does not.
 func TestRealCanaryProbes(t *testing.T) {
+	t.Parallel() // own run ID, network and images; serial tests (Clean, t.Setenv) end before this resumes
 	eachRuntime(t, func(t *testing.T, st Status) {
 		pullPinned(t, st)
 		s := openReal(t, st)

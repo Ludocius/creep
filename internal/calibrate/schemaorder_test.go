@@ -12,6 +12,7 @@ import (
 // order its required array gives, the order a constrained decoder makes
 // the model write them, and that order is pinned here.
 func TestSchemaPropertyOrder(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		schema json.RawMessage

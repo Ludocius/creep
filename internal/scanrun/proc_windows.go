@@ -45,8 +45,8 @@ func runTree(cmd *exec.Cmd) error {
 }
 
 // taskkillTree runs taskkill.exe from System32 by absolute path, with fixed
-// arguments, no shell, an empty environment (os/exec adds SYSTEMROOT) and
-// System32 as its working directory, so the scanned repository is not on
+// arguments, no shell, only the environment taskkillEnv gives it (os/exec
+// adds SYSTEMROOT) and System32 as its working directory, so the scanned repository is not on
 // its DLL search path. Its result is ignored: Kill follows either way.
 func taskkillTree(pid int) {
 	bin, ok := taskkillPath(os.Getenv("SystemRoot"))
@@ -57,8 +57,16 @@ func taskkillTree(pid int) {
 	defer cancel()
 	// G204: a fixed system program and a numeric process ID.
 	kill := exec.CommandContext(ctx, bin, "/T", "/F", "/PID", strconv.Itoa(pid)) //nolint:gosec // G204, see above
-	kill.Dir, kill.Env = filepath.Dir(bin), []string{}
+	kill.Dir, kill.Env = filepath.Dir(bin), taskkillEnv(bin)
 	_ = kill.Run()
+}
+
+// taskkillEnv is SystemDrive, taken from bin's own drive letter, never from
+// the operator's environment. Without it taskkill takes 4 to 12 seconds
+// before it kills anything, often past taskkillTimeout under load, and the
+// tree outlived the scanner (#477); with it, under half a second.
+func taskkillEnv(bin string) []string {
+	return []string{"SystemDrive=" + filepath.VolumeName(bin)}
 }
 
 // taskkillPath is taskkill.exe under the Windows directory root, which must

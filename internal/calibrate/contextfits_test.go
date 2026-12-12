@@ -15,6 +15,7 @@ import (
 // answers wrong. A size refusal is a result; a transport failure is an
 // error; a size out of range is refused before anything is sent.
 func TestContextFits(t *testing.T) {
+	t.Parallel()
 	needle := func(user string) string {
 		m := needlePattern.FindStringSubmatch(user)
 		if m == nil {
@@ -70,6 +71,7 @@ func TestContextFits(t *testing.T) {
 
 // The needle opens the doctor's probe and is in no filler line.
 func TestLeadingProbePlacesNeedleFirst(t *testing.T) {
+	t.Parallel()
 	p := newLeadingProbe(probeSource(3), 8<<10)
 	first, _, _ := strings.Cut(p.prompt, "\n")
 	if !strings.Contains(first, `"`+p.value+`"`) || strings.Count(p.prompt, p.value) != 1 || len(p.prompt) < 8<<10 {

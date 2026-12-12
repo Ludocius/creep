@@ -83,6 +83,7 @@ func docGo(pkg string) string { return "// Package " + pkg + " exists.\npackage 
 // worktrees under .claude/, other dot and underscore directories, testdata
 // and nested modules. None of them has a doc.go, so listing one would fail.
 func TestGenerateListsOnlyModulePackages(t *testing.T) {
+	t.Parallel()
 	root := writeModule(t, map[string]string{
 		"internal/a/doc.go":                   docGo("a"),
 		"internal/b/doc.go":                   docGo("b"),
@@ -154,6 +155,7 @@ func TestGenerateIsTheSameOnEveryHost(t *testing.T) {
 }
 
 func TestGenerateFailsClosed(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		files   map[string]string
@@ -168,6 +170,7 @@ func TestGenerateFailsClosed(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			root := writeModule(t, tt.files)
 			var out bytes.Buffer
 			code := run(fixtureConfig(root), &out)
@@ -182,6 +185,7 @@ func TestGenerateFailsClosed(t *testing.T) {
 }
 
 func TestCheckDetectsStaleMap(t *testing.T) {
+	t.Parallel()
 	root := writeModule(t, map[string]string{"internal/a/doc.go": docGo("a")})
 	cfg := fixtureConfig(root)
 	mapFile := filepath.Join(root, "docs", "map.md")

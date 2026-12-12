@@ -178,6 +178,7 @@ func realContainerIsHardened(t *testing.T, st Status) {
 // TestRealImageVolumesRefused: an image that declares a VOLUME, which
 // would get a writable host volume past --read-only, starts nothing.
 func TestRealImageVolumesRefused(t *testing.T) {
+	t.Parallel() // own run ID, network and images; serial tests (Clean, t.Setenv) end before this resumes
 	eachRuntime(t, func(t *testing.T, st Status) {
 		image := probeImage(t, st, "VOLUME /data")
 		s, err := Open(st, "itest-"+strings.ToLower(uniqueSuffix()), Mirror{})

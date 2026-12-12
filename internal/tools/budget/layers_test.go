@@ -31,6 +31,7 @@ func imp(pkg string, paths ...string) string {
 // TestLayerTableFailsBudget runs the layer step of `make budget` over a
 // throwaway module: each import outside its row must fail, and only that.
 func TestLayerTableFailsBudget(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		file string
@@ -135,6 +136,7 @@ func TestCollectRunsEveryGuard(t *testing.T) {
 // The file cap holds for every .go file, including ones the current
 // platform never builds, and skips testdata like the other checks.
 func TestLineProblems(t *testing.T) {
+	t.Parallel()
 	lines := func(n int) string { return "package p\n" + strings.Repeat("//\n", n-1) }
 	root := writeTree(t, map[string]string{
 		"go.mod":             "module example.com/m\n\ngo 1.24\n",

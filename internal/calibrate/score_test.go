@@ -7,6 +7,7 @@ import (
 )
 
 func TestWilson(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name           string
 		correct, total int
@@ -30,6 +31,7 @@ func TestWilson(t *testing.T) {
 }
 
 func TestLowerAtLeast(t *testing.T) {
+	t.Parallel()
 	// For k = n the lower bound is exactly n/(n+z²); with z = 49/25 and
 	// n = 8 that is 5000/7401, so this pair is an exact tie.
 	tie := big.NewRat(5000, 7401)
@@ -59,6 +61,7 @@ func TestLowerAtLeast(t *testing.T) {
 // The exact comparison agrees with the float interval wherever the float
 // is not within rounding of the threshold, for every tier threshold.
 func TestLowerAtLeastMatchesWilson(t *testing.T) {
+	t.Parallel()
 	for _, th := range []*big.Rat{big.NewRat(1, 4), big.NewRat(1, 2), big.NewRat(11, 20), big.NewRat(3, 4)} {
 		f, _ := th.Float64()
 		for n := 1; n <= 120; n++ {
@@ -79,6 +82,7 @@ func TestLowerAtLeastMatchesWilson(t *testing.T) {
 // needs for L (1/2) and M (1/4), what the 64 tasks need overall (3/4,
 // 11/20), and that half right, overall or in a class, is not enough for M.
 func TestTierThresholdCounts(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		total, l, m int
 	}{{8, 7, 5}}
@@ -112,6 +116,7 @@ func minCorrect(total int, th *big.Rat) int {
 }
 
 func TestScoreClassesWithNoTasks(t *testing.T) {
+	t.Parallel()
 	classes, overall := scoreClasses(nil, nil)
 	if overall != (Score{Lower: 0, Upper: 1}) || len(classes) != len(Classes()) {
 		t.Fatalf("overall %+v, %d classes", overall, len(classes))
@@ -124,6 +129,7 @@ func TestScoreClassesWithNoTasks(t *testing.T) {
 }
 
 func TestJudge(t *testing.T) {
+	t.Parallel()
 	vuln := Task{Class: ClassSSRF, Vulnerable: true, Line: 10}
 	safe := Task{Class: ClassSSRF, Vulnerable: false, Line: 10}
 	tests := []struct {

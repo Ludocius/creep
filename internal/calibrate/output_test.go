@@ -7,6 +7,7 @@ import (
 )
 
 func TestAnswerValidate(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("a", maxArgumentBytes+1)
 	tests := []struct {
 		name string
@@ -42,6 +43,7 @@ func TestAnswerValidate(t *testing.T) {
 // Schemas are sent strict, so each must be a closed JSON object; grammars
 // must offer every answer the Validate accepts.
 func TestSchemasAndGrammars(t *testing.T) {
+	t.Parallel()
 	for _, s := range []json.RawMessage{taskSchema(), toolSchema(), contextSchema()} {
 		var m map[string]any
 		if err := json.Unmarshal(s, &m); err != nil {
@@ -67,6 +69,7 @@ func TestSchemasAndGrammars(t *testing.T) {
 // A byte bounds a token, so the cap holds for every tokenizer. The task
 // prompt names every class and the tools prompt every tool.
 func TestSystemPrompts(t *testing.T) {
+	t.Parallel()
 	const maxSystemBytes = 2048
 	for name, p := range map[string]string{"task": taskSystem, "tools": toolsSystem, "context": contextSystem} {
 		if p == "" || len(p) > maxSystemBytes {

@@ -62,7 +62,7 @@ func TestNonRaceTestJobIsRequired(t *testing.T) {
 		}
 	}
 	makefile := readRepoFile(t, "Makefile")
-	if !strings.Contains(makefile, `without -race"; go test -timeout $(TEST_TIMEOUT) ./...;`) {
+	if !strings.Contains(makefile, `without -race"; go test $(TESTFLAGS) -timeout $(TEST_TIMEOUT) ./...;`) {
 		t.Error("Makefile: check no longer runs go test ./... without -race when cgo is off")
 	}
 	if !requiredCheck(t, "test (windows-latest)") {

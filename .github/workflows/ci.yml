@@ -49,11 +49,22 @@ jobs:
         if: needs.changes.outputs.docs_only != 'true'
         with:
           persist-credentials: false
+      # The module and build cache, keyed on go.sum, saves recompiling the
+      # standard library (with -race on Linux), the dependencies and the
+      # cross builds of linkcheck (#495). A pull request's cache is scoped
+      # to its own ref, so it cannot poison main's; release.yml keeps the
+      # cache off, so no published binary is built from one.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: needs.changes.outputs.docs_only != 'true'
         with:
           go-version-file: go.mod
-          cache: false
+          cache: true
+      # Only builds come from the cache: -count=1 runs every test on every
+      # run, so no test result, such as a sandbox test on the real engine,
+      # is taken from an earlier run.
+      - name: Never reuse cached test results
+        if: needs.changes.outputs.docs_only != 'true'
+        run: echo "TESTFLAGS=-count=1" >> "$GITHUB_ENV"
       # Windows matches local dev (no cgo, so no -race); Linux runs -race.
       - name: Disable cgo on Windows
         if: needs.changes.outputs.docs_only != 'true' && runner.os == 'Windows'

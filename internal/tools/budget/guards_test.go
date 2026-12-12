@@ -215,6 +215,7 @@ func TestCheckWorkflowYAMLShapes(t *testing.T) {
 // TestRepoPasses runs the static checks over this repository: the guards must
 // not flag the code they protect. The binary cap is left to `make budget`.
 func TestRepoPasses(t *testing.T) {
+	t.Parallel()
 	cfg := config{root: "../../..", architecture: "docs/architecture.md", allowlist: "docs/adr/dependencies.txt", maxModules: defaultMaxModules}
 	steps := map[string]func(config) ([]string, error){
 		"workspace": workspaceProblems, "deps": depProblems, "imports": importProblems,
@@ -223,6 +224,7 @@ func TestRepoPasses(t *testing.T) {
 	}
 	for name, step := range steps {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			got, err := step(cfg)
 			if err != nil {
 				t.Fatal(err)

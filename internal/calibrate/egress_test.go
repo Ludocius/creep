@@ -44,6 +44,7 @@ func gatewayModel(t *testing.T) (*models.HTTP, string) {
 // redaction counts before anything is sent, and the payload holds no
 // secret. A refused call ends the run with no Result.
 func TestRunGoesThroughGateway(t *testing.T) {
+	t.Parallel()
 	// Built at run time so no secret scanner flags this file.
 	secret := "ghp_" + string(bytes.Repeat([]byte("aB3x"), 9))
 	task := Task{

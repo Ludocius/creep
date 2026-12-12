@@ -17,6 +17,7 @@ import (
 // beside the model's calibration, and the next calibration line names the
 // classes whose findings were unstable discoveries.
 func TestStabilityFeedsCalibration(t *testing.T) {
+	t.Parallel()
 	e := newCacheEnv(t)
 	opts := e.options(t, calibrated)
 	if c, _ := e.run(t, opts); c.Stability != nil {
@@ -48,6 +49,7 @@ func TestStabilityFeedsCalibration(t *testing.T) {
 // same model, client, seed, task set and prompts find it; another model or
 // client setting does not, and it never answers as a calibration.
 func TestStabilityKeyFollowsCalibration(t *testing.T) {
+	t.Parallel()
 	e := newCacheEnv(t)
 	opts := e.options(t, calibrated)
 	if _, err := RecordStability(opts, map[Class]ClassStability{ClassSSRF: {Findings: 2, Unstable: 2}}); err != nil {
@@ -84,6 +86,7 @@ func TestStabilityKeyFollowsCalibration(t *testing.T) {
 // The record stays bounded: past MaxStabilityFindings a class halves, so
 // its rate holds and its counts never grow.
 func TestStabilityRecordBounded(t *testing.T) {
+	t.Parallel()
 	e := newCacheEnv(t)
 	opts := e.options(t, calibrated)
 	var rec map[Class]ClassStability
@@ -109,6 +112,7 @@ func TestStabilityRecordBounded(t *testing.T) {
 // A record expires MaxAge after its first scan, however often later
 // scans add to it, so it never outlives the window a calibration has.
 func TestStabilityRecordExpiresFromFirstScan(t *testing.T) {
+	t.Parallel()
 	e := newCacheEnv(t)
 	opts := e.options(t, calibrated)
 	one := map[Class]ClassStability{ClassSQLi: {Findings: 1, Unstable: 1}}
@@ -131,6 +135,7 @@ func TestStabilityRecordExpiresFromFirstScan(t *testing.T) {
 // (another user's, expired, from the future, edited on disk, malformed) starts afresh
 // instead of being added to.
 func TestStabilityRecordRefuses(t *testing.T) {
+	t.Parallel()
 	e := newCacheEnv(t)
 	opts := e.options(t, calibrated)
 	for name, seen := range map[string]map[Class]ClassStability{

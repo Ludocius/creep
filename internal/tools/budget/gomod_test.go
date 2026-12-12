@@ -72,6 +72,7 @@ func firstOr(s []string) string {
 // depProblems reads tool and replace directives through `go mod edit -json`,
 // so each acceptance case fails the real step.
 func TestDepProblemsModDirectives(t *testing.T) {
+	t.Parallel()
 	const allowlist = "docs/adr/dependencies.txt"
 	tests := []struct {
 		name  string

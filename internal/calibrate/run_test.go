@@ -18,6 +18,7 @@ import (
 // tier, with no network and no key, and a fixture covers each of S, M and
 // L (fixture_test.go says what each synthesized model gets wrong).
 func TestRunReplayIsDeterministic(t *testing.T) {
+	t.Parallel()
 	for _, fm := range fixtureModels() {
 		t.Run(fm.name, func(t *testing.T) {
 			if *updateFixtures {
@@ -45,6 +46,7 @@ func TestRunReplayIsDeterministic(t *testing.T) {
 
 // The fixtures cover every tier assignTier can return.
 func TestFixturesCoverEveryTier(t *testing.T) {
+	t.Parallel()
 	covered := map[Tier]bool{}
 	for _, fm := range fixtureModels() {
 		covered[fm.tier] = true
@@ -59,6 +61,7 @@ func TestFixturesCoverEveryTier(t *testing.T) {
 // Calls go out one at a time in a fixed order (tasks, tool probes, context
 // probes), each logged with its purpose, so a recording replays exactly.
 func TestRunCallOrder(t *testing.T) {
+	t.Parallel()
 	rep, _ := fromFixture(t, "seed1_tier_m")
 	if _, err := Run(context.Background(), testOptions(t, 1, rep.send)); err != nil {
 		t.Fatal(err)
@@ -78,6 +81,7 @@ func TestRunCallOrder(t *testing.T) {
 // Only the code reaches the model: the template name, task ID and class,
 // which are the answer key, never appear in a task's user turn.
 func TestTaskPromptHoldsNoAnswerKey(t *testing.T) {
+	t.Parallel()
 	o := newOracle(t, 1)
 	rep := answering(o.answer)
 	if _, err := Run(context.Background(), testOptions(t, 1, rep.send)); err != nil {
@@ -105,6 +109,7 @@ func TestTaskPromptHoldsNoAnswerKey(t *testing.T) {
 }
 
 func TestRunOutcomes(t *testing.T) {
+	t.Parallel()
 	o := newOracle(t, 1)
 	tests := []struct {
 		name       string
@@ -151,6 +156,7 @@ func opposite(o oracle, user string) string {
 // A failure that is not the model's output ends the run with no Result: a
 // partial calibration never gets a tier.
 func TestRunFailures(t *testing.T) {
+	t.Parallel()
 	o := newOracle(t, 1)
 	statusAt := func(call int, status int) *replayer {
 		return &replayer{next: func(n int, c gateway.Call) (recordedReply, bool) {
@@ -197,6 +203,7 @@ func noReply(int, gateway.Call) (recordedReply, bool) { return recordedReply{}, 
 // Replies are matched to their request hash: other tasks (another seed)
 // with the same call count do not replay against the recording.
 func TestReplayRefusesOtherRequests(t *testing.T) {
+	t.Parallel()
 	rep, _ := fromFixture(t, "seed1_tier_m")
 	if _, err := Run(context.Background(), testOptions(t, 2, rep.send)); err == nil {
 		t.Fatal("seed 2 replayed against the seed 1 recording")
@@ -256,6 +263,7 @@ func contextProbeIndex(payload []byte) int {
 // its size and reason (#174), so a 400 on the 8 KiB probe, which leaves
 // the model at tier S, is visible in the Result.
 func TestContextProbeRefusals(t *testing.T) {
+	t.Parallel()
 	o := newOracle(t, 1)
 	stop := func(effective, at int, why ContextStop, status int) ContextCheck {
 		return ContextCheck{EffectiveBytes: effective << 10, StoppedAt: at << 10, Stop: why, Status: status}
@@ -328,6 +336,7 @@ func (e transportError) Timeout() bool { return e.timeout }
 // the smallest probe, a dial or TLS timeout, and an error that is no
 // timeout all end the run.
 func TestSlowRefusal(t *testing.T) {
+	t.Parallel()
 	live := context.Background()
 	ended, cancel := context.WithCancel(live)
 	cancel()
@@ -359,6 +368,7 @@ func TestSlowRefusal(t *testing.T) {
 }
 
 func TestRunRefusesNoTasks(t *testing.T) {
+	t.Parallel()
 	_, err := run(context.Background(), testOptions(t, 1, contextSend), nil)
 	if !errors.Is(err, ErrOptions) {
 		t.Fatalf("err = %v, want ErrOptions", err)

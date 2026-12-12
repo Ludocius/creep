@@ -28,6 +28,7 @@ const (
 // and RunCached refuse it, naming the path, before any model call and
 // with or without --recalibrate, and the target is left untouched.
 func TestJunctionCacheDirFailsBeforeCalls(t *testing.T) {
+	t.Parallel()
 	for _, recalibrate := range []bool{false, true} {
 		t.Run("recalibrate="+strconv.FormatBool(recalibrate), func(t *testing.T) {
 			e := newCacheEnv(t)

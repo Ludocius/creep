@@ -45,6 +45,7 @@ const (
 )
 
 func TestBothTwinsCallTheClassSink(t *testing.T) {
+	t.Parallel()
 	cat, err := defaultCatalog()
 	if err != nil {
 		t.Fatal(err)
@@ -65,6 +66,7 @@ func TestBothTwinsCallTheClassSink(t *testing.T) {
 // The vulnerable twin of every template fails its class's check, and the
 // safe twin passes: the check names the fix, not the shape of the code.
 func TestSafeTwinsUseTheirClassMitigation(t *testing.T) {
+	t.Parallel()
 	cat, err := defaultCatalog()
 	if err != nil {
 		t.Fatal(err)
@@ -86,6 +88,7 @@ func TestSafeTwinsUseTheirClassMitigation(t *testing.T) {
 // Each weakening keeps the twin's shape but breaks its defense; the
 // mitigation check refuses every one.
 func TestMitigationChecksRefuseWeakenedGuards(t *testing.T) {
+	t.Parallel()
 	cat, err := defaultCatalog()
 	if err != nil {
 		t.Fatal(err)
