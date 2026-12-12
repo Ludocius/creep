@@ -155,8 +155,11 @@ func writeDataHandling(w io.Writer, d DataHandling, wholeFiles int) {
 		d.Requests, d.Bytes, len(d.Endpoints))
 	fmt.Fprint(w, "| Endpoint | Models | Requests | Bytes | Tokens in / out | Outcomes |\n|---|---|---|---|---|---|\n")
 	for _, ep := range d.Endpoints {
-		fmt.Fprintf(w, "| %s | %s | %d | %d | %d / %d | %s |\n", codeSpan(ep.Endpoint), codeList(ep.Models),
-			ep.Requests, ep.Bytes, ep.InputTokens, ep.OutputTokens, countList(ep.Outcomes))
+		fmt.Fprintf(w, "| %s | %s | %d | %d | %s | %s |\n", codeSpan(ep.Endpoint), codeList(ep.Models),
+			ep.Requests, ep.Bytes, ep.TokenCounts(), countList(ep.Outcomes))
+	}
+	if d.TokensEstimated() {
+		fmt.Fprintf(w, "\n%s\n", estimatedTokensNote)
 	}
 	fmt.Fprintf(w, "\nRedacted before sending: %s.\n", countList(d.Redactions))
 }

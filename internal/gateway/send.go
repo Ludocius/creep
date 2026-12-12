@@ -101,11 +101,17 @@ type Usage struct {
 	OutputTokens int `json:"output"`
 }
 
-// Reply is the answer to one Send.
+// Reply is the answer to one Send or Exec.
 type Reply struct {
 	ID     string
 	Status int
 	Body   []byte
+	// Tokens is what the budget was charged for this call, as on its result
+	// line; nil when the reservation stayed spent.
+	Tokens *Usage
+	// TokensEstimated marks Tokens estimated from bytes (a command model,
+	// #483) rather than reported by the model.
+	TokensEstimated bool
 }
 
 // requestLine is written and synced before any byte is sent.
@@ -137,6 +143,9 @@ type resultLine struct {
 	Outcome string `json:"outcome"`
 	Status  int    `json:"status,omitempty"`
 	Tokens  *Usage `json:"tokens,omitempty"`
+	// Estimated marks Tokens estimated from bytes, not reported (#483).
+	// Added after v1; the line contract is additive.
+	Estimated bool `json:"estimated,omitempty"`
 }
 
 // Send checks consent for the endpoint's origin, reserves the call in the
@@ -190,7 +199,7 @@ func (l *EgressLog) exchange(ctx context.Context, client *Client, call Call, end
 	if sendErr != nil {
 		return nil, fmt.Errorf("gateway call %s: %w", id, sendErr)
 	}
-	return &Reply{ID: id, Status: status, Body: body}, nil
+	return &Reply{ID: id, Status: status, Body: body, Tokens: used}, nil
 }
 
 // checkConsent runs before the payload file, the request line or any
