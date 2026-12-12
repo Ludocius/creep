@@ -36,6 +36,7 @@ Extra labels can appear on a finding:
 
 - `unstable discovery: seen in 2 of 3 runs`: with `--stability n`, a probable finding the model did not find every time.
 - `unreliable_model`: the scan ran with `--allow-unfit-model` past a failed calibration.
+- `test file`, `build file` or `generated file` (`file_role` in JSON): the finding sits in test code, a build, CI or migration script, or generated code, judged by its path alone. When the budget cannot cover every sink, creep reads production code first, so a `budget` or `step_cap` finding with one of these labels was left for that reason.
 - a suppression with its expiry and reason: a [baseline](commands/accept.md) entry matched it, so the gate skips it, but it is still listed.
 
 ## Coverage and "not looked for"
