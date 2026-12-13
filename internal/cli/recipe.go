@@ -109,7 +109,7 @@ func openRecipeSession(ctx context.Context, e env) (*session, error) {
 	if err := checkModelConfig(resolved.Config.Model); err != nil {
 		return nil, err
 	}
-	s := &session{cfg: resolved.Config, opts: e.opts, deps: e.deps, stats: newRunStats(e.deps.now)}
+	s := &session{cfg: resolved.Config, limits: newBudgetLimits(resolved), opts: e.opts, deps: e.deps, stats: newRunStats(e.deps.now)}
 	if err := s.openRun(); err != nil {
 		s.close()
 		return nil, err

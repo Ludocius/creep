@@ -34,7 +34,7 @@ func (s *session) finish(e env, cal calibrate.Calibration, res scanResult) int {
 	if err != nil {
 		return s.fail(e, "creep scan", err, exitcode.ConfigError)
 	}
-	if err := printScan(e, s.cfg.Output.Format, cal, rep, written); err != nil {
+	if err := printScan(e, s.cfg.Output.Format, s.limits, cal, rep, written); err != nil {
 		return s.fail(e, "creep scan", err, exitcode.ConfigError)
 	}
 	if err := s.baseline.save(e.stderr, rep); err != nil {
@@ -166,7 +166,7 @@ func renderReport(w io.Writer, format string, rep *report.Report) error {
 // printScan prints the text summary, or the report itself in another
 // output.format (--format). The incomplete mark goes to stdout in text and
 // to stderr otherwise, so it is never lost in a redirected report.
-func printScan(e env, format string, cal calibrate.Calibration, rep *report.Report, written []string) error {
+func printScan(e env, format string, budget budgetLimits, cal calibrate.Calibration, rep *report.Report, written []string) error {
 	if format != "text" {
 		if err := renderReport(e.stdout, format, rep); err != nil {
 			return err
@@ -174,18 +174,16 @@ func printScan(e env, format string, cal calibrate.Calibration, rep *report.Repo
 		printVerification(e.stderr, rep.Verification)
 		printIncremental(e.stderr, rep)
 		printBaseline(e.stderr, rep)
-		if rep.Run.Incomplete {
-			fmt.Fprintln(e.stderr, incompleteMark(rep))
-		}
+		printIncomplete(e.stderr, rep, budget)
 		return nil
 	}
-	printScanText(e.stdout, cal, rep, written)
+	printScanText(e.stdout, budget, cal, rep, written)
 	return nil
 }
 
 // printScanText is the text summary: every section, then the incomplete
 // mark and the report files written.
-func printScanText(w io.Writer, cal calibrate.Calibration, rep *report.Report, written []string) {
+func printScanText(w io.Writer, budget budgetLimits, cal calibrate.Calibration, rep *report.Report, written []string) {
 	fmt.Fprintf(w, "calibration: %s\n", escapeControl(cal.Header()))
 	fmt.Fprintf(w, "calibration scope: %s\n", report.CalibrationScopeNote)
 	printDiscovery(w, rep.Discovery)
@@ -211,9 +209,7 @@ func printScanText(w io.Writer, cal calibrate.Calibration, rep *report.Report, w
 	if rep.Run.UnreliableModel {
 		fmt.Fprintln(w, report.UnreliableModelNote)
 	}
-	if rep.Run.Incomplete {
-		fmt.Fprintln(w, incompleteMark(rep))
-	}
+	printIncomplete(w, rep, budget)
 	if len(written) > 0 {
 		fmt.Fprintf(w, "reports: %s\n", strings.Join(written, " "))
 	}

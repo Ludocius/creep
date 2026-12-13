@@ -37,6 +37,8 @@ type Resolved struct {
 	// recipeSources is the policy's recipe_sources, unvalidated (the CLI
 	// checks it with recipe.CheckAllowlist); nil when the policy has none.
 	recipeSources *[]string
+	// projectSrc is the project file's source label, "" without one.
+	projectSrc string
 }
 
 // layer is one file layer after the policy.
@@ -128,6 +130,13 @@ func (s *state) applyPolicy(f *File) error {
 // code is sent. The gateway validates and normalizes the entries.
 func (r *Resolved) PolicyConsent() []string {
 	return append([]string(nil), r.consent...)
+}
+
+// FromProject reports whether the project file (./creep.yaml) set key: a
+// limit it lowered cannot be raised from the user file or the policy, so
+// guidance that names the key must say where the value came from (#473).
+func (r *Resolved) FromProject(key string) bool {
+	return r.projectSrc != "" && r.sources[key] == r.projectSrc
 }
 
 // PolicyRecipeSources returns the policy's recipe_sources allowlist and

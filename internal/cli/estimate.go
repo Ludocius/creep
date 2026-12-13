@@ -33,6 +33,7 @@ type tierEstimate struct {
 	partial    int            // slices cut to fit the tier's budget
 	incomplete string         // why the scan would end incomplete, or ""
 	unreadable int            // paths listed read_failed: directories the walk and files discovery could not read
+	room       budgetRoom     // what the plan needs to take the sinks budget.max_tokens left out
 }
 
 // unreadable is the most paths any tier lists read_failed (#463): the
@@ -50,14 +51,16 @@ func (est *estimateRun) unreadable() int {
 // discovery and the slicer read to measure request sizes, and none of
 // that is printed.
 type estimateRun struct {
-	cfg   config.Config
-	opts  globalOptions
-	repo  *os.Root
-	cache *state.Store // the run-state cache, or nil when .creep is missing
-	files repoFiles
-	seed  [32]byte // the stored discovery seed, so cached requests match
-	cal   calibrationEstimate
-	tiers []tierEstimate
+	cfg config.Config
+	// limits is the budget and which keys creep.yaml set, for the advice.
+	limits budgetLimits
+	opts   globalOptions
+	repo   *os.Root
+	cache  *state.Store // the run-state cache, or nil when .creep is missing
+	files  repoFiles
+	seed   [32]byte // the stored discovery seed, so cached requests match
+	cal    calibrationEstimate
+	tiers  []tierEstimate
 	// progress goes to stderr on a terminal, nil otherwise (#472).
 	progress *walkProgress
 
@@ -121,7 +124,7 @@ func newEstimate(e env, args []string) (*estimateRun, error) {
 	if err != nil {
 		return nil, err
 	}
-	est := &estimateRun{cfg: resolved.Config, opts: e.opts}
+	est := &estimateRun{cfg: resolved.Config, limits: newBudgetLimits(resolved), opts: e.opts}
 	if est.changed, err = readChangedList(e.opts.changed); err != nil {
 		return nil, err
 	}
@@ -199,11 +202,15 @@ func (est *estimateRun) tier(ctx context.Context, tier calibrate.Tier) (tierEsti
 		return t, err
 	}
 	findings := baseFindings(rs)
-	plan, err := planSinks(rs, ptier, planBudget(est.cfg.Budget.MaxTokens, rtier, est.opts.stability), findings, nil)
+	budget := planBudget(est.cfg.Budget.MaxTokens, rtier, est.opts.stability)
+	plan, err := planSinks(rs, ptier, budget, findings, nil)
 	if errors.Is(err, planner.ErrInput) {
 		return t.rejected(findings, rs.gaps), nil
 	}
 	if err != nil {
+		return t, err
+	}
+	if t.room, err = roomFor(rs, ptier, budget, plan, findings); err != nil {
 		return t, err
 	}
 	stop, err := est.measureReads(ctx, red, rtier, plan, rs, findings, &t)

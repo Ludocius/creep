@@ -28,13 +28,15 @@ const (
 
 // session is one scan's open resources.
 type session struct {
-	cfg   config.Config
-	opts  globalOptions
-	deps  scanDeps
-	store *state.Store
-	run   *state.Run
-	link  modelLink
-	model *models.HTTP
+	cfg  config.Config
+	opts globalOptions
+	// limits is the budget and which keys creep.yaml set (#473).
+	limits budgetLimits
+	deps   scanDeps
+	store  *state.Store
+	run    *state.Run
+	link   modelLink
+	model  *models.HTTP
 	// reruns are the clients of --stability's samples 2 to N (ADR 0024).
 	reruns []*models.HTTP
 	red    *redact.Redactor
@@ -90,7 +92,7 @@ func openSession(ctx context.Context, e env, in scanInputs, open func(*session) 
 	if err := checkModelConfig(r.Config.Model); err != nil {
 		return nil, err
 	}
-	s := &session{cfg: r.Config, opts: e.opts, deps: e.deps, stats: newRunStats(e.deps.now),
+	s := &session{cfg: r.Config, limits: newBudgetLimits(r), opts: e.opts, deps: e.deps, stats: newRunStats(e.deps.now),
 		gate: in.gate, changed: in.changed, baseline: in.baseline, installed: in.recipes}
 	if err := open(s); err != nil {
 		s.close()
