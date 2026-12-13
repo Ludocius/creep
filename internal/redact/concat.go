@@ -89,7 +89,13 @@ func plainAssign(words string) string {
 // followed by a literal or "(", so "=" does not read the first half of
 // "==".
 func plainName(words string) string {
-	return `(?i)[A-Za-z0-9_.-]*` + words + `[A-Za-z0-9_.-]*["'` + "`" + `]?[ \t]*`
+	return plainNameWord(words) + `["'` + "`" + `]?[ \t]*`
+}
+
+// plainNameWord is plainName's whole name, without its closing quote and
+// blanks.
+func plainNameWord(words string) string {
+	return `(?i)[A-Za-z0-9_.-]*` + words + `[A-Za-z0-9_.-]*`
 }
 
 // harmlessPlainName judges the dotted name the match starts with as
