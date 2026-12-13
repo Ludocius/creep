@@ -80,7 +80,7 @@ func printWhy(w io.Writer, f report.Finding) {
 	if f.Reason != "" {
 		fmt.Fprintf(w, "  reason:     %s\n", f.Reason)
 	}
-	if f.Status == report.StatusNotEvaluated && f.Reason != reasonInconclusive {
+	if f.Status == report.StatusNotEvaluated && f.Reason != report.ReasonInconclusive {
 		fmt.Fprintln(w, "  evidence:   none; this sink was not evaluated")
 		return
 	}

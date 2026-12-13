@@ -74,6 +74,13 @@ fun f(
         u,
     )
 `, 1, 4, []int{4, 1, 5, 6, 2}, false},
+		{"sink arguments come after decorators and def", `@r("/")
+@auth
+def h(a):
+    run(
+        a,
+    )
+`, 3, 4, []int{4, 3, 2, 1, 5, 6}, false},
 		{"balanced sink line adds nothing", `def h(a):
     run(a)
     x = (

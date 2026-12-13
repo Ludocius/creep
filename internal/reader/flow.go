@@ -22,19 +22,21 @@ type flow struct {
 
 // slicePicks orders the lines to show for a route→sink hypothesis: the sink,
 // the handler's def, its decorators and def continuation, the def of the
-// function around the sink, then reaching assignments and guards, nearest
-// to the sink first. lines are the redacted file's lines; source and sink
+// function around the sink, the lines that finish a multi-line sink call,
+// then reaching assignments and guards, nearest to the sink first. lines are the redacted file's lines; source and sink
 // are valid 1-based line numbers.
 func slicePicks(lines []string, source, sink int) flow {
 	picks := []int{sink, source}
-	args := openCall(lines, sink)
-	picks = append(picks, args...)
 	picks = append(picks, defContinuation(lines, source)...)
 	picks = append(picks, decorators(lines, source)...)
 	def, found := enclosingDef(lines, sink)
 	if def > 0 && def != source {
 		picks = append(picks, def)
 	}
+	// After the header and def: a long multi-line call must not push the
+	// route's auth decorator out of a small tier's budget.
+	args := openCall(lines, sink)
+	picks = append(picks, args...)
 	reach, partial := reaching(lines, max(def, 1), sink, args)
 	return flow{lines: append(picks, reach...), partial: partial || !found}
 }

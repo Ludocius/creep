@@ -55,6 +55,25 @@ func TestBuildFollowsOpenBrackets(t *testing.T) {
 	}
 }
 
+// A multi-line sink call long enough to fill tier S's budget cannot push
+// the route's auth decorator out of the slice: the argument lines are
+// picked after the handler's header, so they are the ones cut (#480 audit).
+func TestLongSinkCallKeepsAuthDecorator(t *testing.T) {
+	// maxHeaderLines lines each cut to budget/lineCapDivisor fill the budget.
+	arg := "        " + strings.Repeat("x", 400) + ",\n"
+	src := "@app.route(\"/run\")\n@login_required\ndef run_job(a):\n    subprocess.run(\n" + strings.Repeat(arg, maxHeaderLines) + "    )\n"
+	target := Target{Hypothesis: 1, Class: ClassCommandInjection, Path: "app.py", SourceLine: 3, SinkLine: 4}
+	s := build(t, TierS, map[string]string{"app.py": src}, target).Slices[0]
+	if !s.Partial {
+		t.Fatalf("slice not cut; make the arguments longer:\n%s", s.Text)
+	}
+	for _, line := range []string{"1| @app.route(\"/run\")\n", "2| @login_required\n", "3| def run_job(a):\n", "4|     subprocess.run(\n"} {
+		if !strings.Contains(s.Text, line) {
+			t.Errorf("slice lacks %q:\n%s", line, s.Text)
+		}
+	}
+}
+
 // An answer citing the handler through the sink as one block keeps only
 // the lines the Kotlin slice showed (#480).
 func TestKotlinSliceEvidenceIsCut(t *testing.T) {

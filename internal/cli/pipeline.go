@@ -22,8 +22,6 @@ const (
 	reasonPlannerRejected = "planner_rejected"
 	reasonUnmappedKind    = "unmapped_kind"
 	reasonUnmappedClass   = "unmapped_class"
-	reasonInconclusive    = "inconclusive"
-	reasonInvalidOutput   = "invalid_output"
 	reasonNotEvaluated    = "not_evaluated"
 	reasonPartialSlice    = "partial_slice"
 )
@@ -246,7 +244,7 @@ func applySignal(f *report.Finding, sig reader.Signal) {
 	case reader.VerdictNotVulnerable:
 		f.Status = report.StatusDiscarded
 	default:
-		f.Reason = reasonInconclusive
+		f.Reason = report.ReasonInconclusive
 	}
 	f.Confidence, f.Partial = int(sig.Confidence), sig.Partial
 	for _, e := range sig.Evidence {
@@ -262,7 +260,7 @@ func evalFailure(err error) (reason string, stop bool) {
 	case errors.Is(err, redact.ErrRunFull):
 		return string(report.SkipRunFull), true
 	case errors.Is(err, models.ErrInvalidOutput), errors.Is(err, reader.ErrEvidence):
-		return reasonInvalidOutput, false
+		return report.ReasonInvalidOutput, false
 	}
 	return string(report.SkipSendFailed), true
 }
