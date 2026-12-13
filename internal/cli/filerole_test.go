@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"path"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Ludocius/creep/internal/discover"
@@ -151,18 +153,12 @@ func TestFileRole(t *testing.T) {
 	}
 }
 
-// TestFileRoleOnlyPromotes pins #492's rule: over every path of up to three
-// directories from a fixed set of names (26,180 paths), fileRole never
-// reads a file later in the plan than its full path did before the
-// production-root and Go rules, so a repository cannot use them to demote.
-func TestFileRoleOnlyPromotes(t *testing.T) {
+// rolePaths builds every path of up to three directories from a fixed set
+// of names over the given base names (2,380 directories per base).
+func rolePaths(bases []string) []string {
 	segments := []string{
 		"src", "main", "resources", "java", "test", "spec", "e2e", "testdata",
 		"migrations", "gradle", "generated", ".github", "internal",
-	}
-	bases := []string{
-		"App.java", "AppTest.java", "handler.go", "handler_test.go", "x.pb.go",
-		"Makefile", "build.gradle", "Dockerfile", "V1__init.sql", "user.spec.ts", "Jenkinsfile",
 	}
 	level := []string{""}
 	dirs := level
@@ -175,15 +171,70 @@ func TestFileRoleOnlyPromotes(t *testing.T) {
 		}
 		dirs, level = append(dirs, next...), next
 	}
+	var paths []string
 	for _, d := range dirs {
 		for _, b := range bases {
-			p := d + b
-			byPath, _ := fileRoles(p)
-			if got := fileRole(p); got > byPath {
-				t.Fatalf("fileRole(%q) = %d, later than its full-path role %d", p, got, byPath)
-			}
+			paths = append(paths, d+b)
 		}
 	}
+	return paths
+}
+
+// roleBases are the base names rolePaths combines: one per rule, a
+// production file per language, and near names that must stay production.
+var roleBases = []string{
+	"App.java", "AppTest.java", "handler.go", "handler_test.go", "x.pb.go",
+	"Makefile", "build.gradle", "Dockerfile", "V1__init.sql", "user.spec.ts", "Jenkinsfile",
+	"latest.go", "contest.py", "Latest.java", "test_views.py", "deps.mk", "x.cmake", "FooTests.kt",
+}
+
+// TestFileRoleOnlyPromotes pins #492's rule: over every path rolePaths
+// builds, fileRole never reads a file later in the plan than the table rows
+// alone do over the full path (namedRole with every directory and the
+// plain test and build sets), so a code rule (CI, the production root, Go)
+// can only promote, and a repository cannot use one to demote.
+func TestFileRoleOnlyPromotes(t *testing.T) {
+	for _, p := range rolePaths(roleBases) {
+		dirs, base, lower := splitRel(p)
+		byRows := namedRole(dirs, base, lower, testDirs, buildDirs)
+		if got := fileRole(p); got > byRows {
+			t.Fatalf("fileRole(%q) = %d, later than its table-row role %d", p, got, byRows)
+		}
+	}
+}
+
+// TestFileRoleDemotesOnlyByRow (#568): every path rolePaths builds that is
+// not production has a directory name or base name that a table row names,
+// so no demotion hides in a code branch; a new demoting name is a row.
+func TestFileRoleDemotesOnlyByRow(t *testing.T) {
+	for _, p := range rolePaths(roleBases) {
+		if fileRole(p) == planner.RoleProduction || namedByRow(p) {
+			continue
+		}
+		t.Fatalf("fileRole(%q) demotes, but no table row names the path", p)
+	}
+}
+
+// namedByRow reports whether a demoting table row of filerole.go names a
+// directory or the base name of p, read independently of namedRole.
+func namedByRow(p string) bool {
+	dirs, base, lower := splitRel(p)
+	for _, d := range dirs {
+		if testDirs[d] || buildDirs[d] || generatedDirs[d] {
+			return true
+		}
+	}
+	if buildFiles[lower] || hasAnySuffix(lower, buildExts) || hasAnySuffix(lower, testSuffixes) ||
+		containsAny(lower, testInfixes) || containsAny(lower, generatedMarks) {
+		return true
+	}
+	for _, tp := range testPrefixes {
+		if strings.HasPrefix(lower, tp.prefix) && strings.HasSuffix(lower, tp.ext) {
+			return true
+		}
+	}
+	ext := path.Ext(base)
+	return camelTestExts[strings.ToLower(ext)] && hasAnySuffix(strings.TrimSuffix(base, ext), camelTestStems)
 }
 
 // roleWithBackslash: a backslash separates directories only on Windows;
