@@ -350,7 +350,8 @@ func TestCheckPolicyReviewerTools(t *testing.T) {
 // The tester's rule for external pull requests (v0.8.1 release pentest P1,
 // #447 A2, A3): the maintainer list is the one on main, not the pull
 // request's own CODEOWNERS, and the container it names is pinned by digest,
-// so a moved tag cannot swap the image.
+// so a moved tag cannot swap the image; its tag follows go.mod's toolchain
+// (#471).
 func TestTesterHostRule(t *testing.T) {
 	if !strings.Contains(testerHostRule, "not a maintainer in CODEOWNERS on `main`") {
 		t.Error("testerHostRule must name the CODEOWNERS on main")
@@ -361,10 +362,8 @@ func TestTesterHostRule(t *testing.T) {
 		t.Error("a tester rule without \"on `main`\" passed the guard")
 	}
 	tester := readRepoFile(t, ".claude/agents/tester.md")
-	for _, line := range strings.Split(tester, "\n") {
-		if strings.Contains(line, "docker run") && !strings.Contains(line, "golang:1.27.4@sha256:") {
-			t.Errorf("tester.md runs a container not pinned by digest: %q", line)
-		}
+	for _, problem := range testerImageProblems(tester, goModToolchain(t, readRepoFile(t, "go.mod"))) {
+		t.Errorf("tester.md: %s", problem)
 	}
 	if !strings.Contains(tester, "docker run --rm --network none") {
 		t.Error("tester.md must name the no-network container")
