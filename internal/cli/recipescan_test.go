@@ -93,7 +93,7 @@ func TestScanRefusesFailingInstalledRecipe(t *testing.T) {
 
 // Acceptance criterion 1 of #34: changing an installed recipe file, or the
 // lock, after install fails the next scan closed (exit 2) before any model
-// call.
+// call, and the next estimate too (#488).
 func TestTamperedRecipeFailsScan(t *testing.T) {
 	pin := recipe.Pin{Source: cloneSource, Commit: cloneCommit, File: "sqli.json"}
 	tests := []struct {
@@ -132,10 +132,14 @@ func TestTamperedRecipeFailsScan(t *testing.T) {
 			cfg := scanRepo(t, map[string]string{"app.py": "@flask"}, "")
 			installTemplate(t)
 			tt.tamper(t)
-			m := rightRecipeModel()
-			code, _, stderr := runScanWith(fakeDeps(m, calibrate.TierM), "scan", "--config", cfg)
-			if code != exitcode.ConfigError || !strings.Contains(stderr, tt.want) || m.calls != 0 {
-				t.Errorf("exit %d, %d model calls, want 2, none and %q: %s", code, m.calls, tt.want, stderr)
+			// estimate loads the recipes through the same verified path
+			// (#488) and refuses the same way; it never calls a model.
+			for _, cmd := range []string{"scan", "estimate"} {
+				m := rightRecipeModel()
+				code, _, stderr := runScanWith(fakeDeps(m, calibrate.TierM), cmd, "--config", cfg)
+				if code != exitcode.ConfigError || !strings.Contains(stderr, tt.want) || m.calls != 0 {
+					t.Errorf("%s: exit %d, %d model calls, want 2, none and %q: %s", cmd, code, m.calls, tt.want, stderr)
+				}
 			}
 		})
 	}

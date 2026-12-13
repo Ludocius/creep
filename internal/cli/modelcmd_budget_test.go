@@ -21,15 +21,19 @@ import (
 // and its hint to every step (PR #558 tester T1); --stability multiplies
 // the steps but not the checks.
 func TestCommandEstimateAdviceCompletesTheScan(t *testing.T) {
+	// stopped is the exit of the scan on 30,000 tokens: 4 when the budget
+	// runs out mid-scan, 3 when it runs out during the recipe fixture
+	// checks, before discovery, which fails the check.
 	tests := []struct {
-		name   string
-		recipe bool
-		flags  []string
+		name    string
+		recipe  bool
+		flags   []string
+		stopped int
 	}{
-		{"no recipe", false, nil},
-		{"no recipe, three samples", false, []string{"--stability", "3"}},
-		{"recipe", true, nil},
-		{"recipe, three samples", true, []string{"--stability", "3"}},
+		{"no recipe", false, nil, exitcode.Incomplete},
+		{"no recipe, three samples", false, []string{"--stability", "3"}, exitcode.Incomplete},
+		{"recipe", true, nil, exitcode.ModelOrSandbox},
+		{"recipe, three samples", true, []string{"--stability", "3"}, exitcode.ModelOrSandbox},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -41,21 +45,19 @@ func TestCommandEstimateAdviceCompletesTheScan(t *testing.T) {
 			if tt.recipe {
 				installTemplate(t)
 			}
-			adviceCompletesCommandScan(t, cfg, tt.flags)
+			adviceCompletesCommandScan(t, cfg, tt.flags, tt.stopped)
 		})
 	}
 }
 
-// adviceCompletesCommandScan checks that a scan on 30,000 tokens stops at
-// the budget and the scan on estimate's advised budget.max_tokens ends.
-func adviceCompletesCommandScan(t *testing.T, cfg string, flags []string) {
+// adviceCompletesCommandScan checks that a scan on 30,000 tokens exits
+// stopped and the scan on estimate's advised budget.max_tokens ends.
+func adviceCompletesCommandScan(t *testing.T, cfg string, flags []string, stopped int) {
 	t.Helper()
 	scan := append(append([]string{"--config", cfg}, flags...), "scan")
 	appendConfig(t, cfg, "budget:\n  max_tokens: 30000\n")
-	// Out of budget mid-scan is exit 4; during the recipe fixture checks,
-	// before discovery, the refused call fails the check (exit 3).
-	if code, out, errOut := runScanWith(commandDeps(), scan...); code != exitcode.Incomplete && code != exitcode.ModelOrSandbox {
-		t.Fatalf("scan on 30,000 tokens: exit %d, want it stopped by the budget\n%s\n%s", code, out, errOut)
+	if code, out, errOut := runScanWith(commandDeps(), scan...); code != stopped {
+		t.Fatalf("scan on 30,000 tokens: exit %d, want %d\n%s\n%s", code, stopped, out, errOut)
 	}
 	code, estimate, errOut := runScanWith(commandDeps(), append(append([]string{"--config", cfg}, flags...), "estimate")...)
 	if code != exitcode.OK || !strings.Contains(estimate, "to finish, set at least") {
