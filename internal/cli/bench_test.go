@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/Ludocius/creep/internal/bench"
 	"github.com/Ludocius/creep/internal/calibrate"
@@ -174,17 +173,19 @@ func TestBenchRecordReplaysToSameResults(t *testing.T) {
 // the bench incomplete (exit 4), and its run state says so.
 func TestBenchLiveHonorsDeadline(t *testing.T) {
 	cfg := scanRepo(t, nil, "budget:\n  max_seconds: 1\n")
+	stuck := &stuckCall{}
 	deps := scanDeps{connect: func(*config.Resolved, string, io.Writer) (modelLink, error) {
 		hang := func(ctx context.Context, _ gateway.Call) (*gateway.Reply, error) {
-			<-ctx.Done()
-			return nil, ctx.Err()
+			return nil, stuck.send(ctx)
 		}
 		return modelLink{send: hang, close: func() error { return nil }}, nil
 	}}
-	start := time.Now()
 	code, _, stderr := runScanWith(deps, "bench", "--config", cfg)
-	if code != exitcode.Incomplete || time.Since(start) > 30*time.Second {
-		t.Fatalf("exit %d after %s, stderr %q", code, time.Since(start), stderr)
+	if stuck.outlived.Load() {
+		t.Fatalf("a model call outlived the 1 s deadline by %v", stuckAfter)
+	}
+	if code != exitcode.Incomplete {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
 	}
 	if sum := lastBenchRun(t); sum.Outcome != state.OutcomeIncomplete {
 		t.Errorf("run state %+v, want incomplete", sum)

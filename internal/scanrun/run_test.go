@@ -29,8 +29,11 @@ func writeFile(t *testing.T, path, data string) {
 	}
 }
 
+// testLimits are a test run's limits. The timeout only stops a fake that
+// hangs: a test of the timeout sets its own, so it is long enough that a
+// fake slowed by a loaded host never reaches it (#555).
 func testLimits() Limits {
-	return Limits{Timeout: 20 * time.Second, MaxOutput: 1024, MaxFindings: 10}
+	return Limits{Timeout: 5 * time.Minute, MaxOutput: 1024, MaxFindings: 10}
 }
 
 // TestRun drives the runner against fake scanners: what a good report
@@ -69,13 +72,14 @@ func TestRun(t *testing.T) {
 			if tc.limits != nil {
 				tc.limits(&job.Limits)
 			}
-			start := time.Now()
 			got := Run(context.Background(), job)
 			if got.Outcome != tc.want || got.Failure != tc.failure || len(got.Findings) != tc.findings {
 				t.Fatalf("Run = %+v, want outcome %d, failure %s, %d findings", got, tc.want, tc.failure, tc.findings)
 			}
-			if time.Since(start) > 15*time.Second {
-				t.Errorf("run took %v", time.Since(start))
+			// Not timed (#555): a runner that waited out the slow fake
+			// instead of killing it lets the fake finish its minute.
+			if finished(job.Bin) {
+				t.Error("Run waited for the timed-out scanner to finish")
 			}
 			checkFindings(t, got.Findings)
 		})
