@@ -7,7 +7,7 @@
 **Do not open a public issue.** Use GitHub's private reporting:
 [Report a vulnerability](https://github.com/Ludocius/creep/security/advisories/new)
 
-Please include the version, the configuration (`creep config explain`, with secrets removed), steps to reproduce and the impact you expect.
+Please include the version, the configuration (`creep config explain`, with secrets and your home path removed), steps to reproduce and the impact you expect.
 
 ## What we commit to
 

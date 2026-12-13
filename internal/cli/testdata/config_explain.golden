@@ -25,3 +25,5 @@ output.format           "text"                            default
 log.level               "debug"                           flag --log-level
 mode                    "pr"                              default
 gate                    "probable:medium"                 gates.pr, project "creep.yaml"
+
+user file: ~/.creep/config.yaml (read)

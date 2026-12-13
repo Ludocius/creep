@@ -9,7 +9,7 @@ description: creep config explain shows every effective configuration value and 
 creep config explain [--config <path>] [--mode pr|nightly]
 ```
 
-`explain` is the only subcommand. It prints a table of every configuration key, its effective value and its source: `default`, the policy, the user file (`~/.creep/config.yaml`), the project file (`./creep.yaml`) or a flag. The last two rows are the scan `mode` and the `gate` that mode applies. With `--config <path>` the source is that file, and neither the user file nor the project file is read. Where these files live on each OS: [Where does creep keep its files?](../troubleshooting.md#where-does-creep-keep-its-files)
+`explain` is the only subcommand. It prints a table of every configuration key, its effective value and its source: `default`, the policy, the user file (`~/.creep/config.yaml`), the project file (`./creep.yaml`) or a flag. The last two rows are the scan `mode` and the `gate` that mode applies. With `--config <path>` the source is that file, and neither the user file nor the project file is read. Under the table, a `user file:` line names the full path of the user file creep looked for (on Windows `%USERPROFILE%\.creep\config.yaml`) and whether it was `read`, `absent`, or not read because `--config` replaces it or there is no home directory; with `--format json` it is the last entry, key `user_file`, whose value is the path escaped as in the text output and whose source is that status. Where these files live on each OS: [Where does creep keep its files?](../troubleshooting.md#where-does-creep-keep-its-files)
 
 ```sh
 creep config explain

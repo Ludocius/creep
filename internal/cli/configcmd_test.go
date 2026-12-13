@@ -98,6 +98,8 @@ func TestConfigExplainGolden(t *testing.T) {
 	work := configEnv(t, goldenPolicy, goldenUser, goldenProject)
 	code, stdout, stderr := run("config", "explain", "--log-level", "debug")
 	stdout = shortPolicy(work, stdout)
+	// The user file line names the full path, which holds the temp directory.
+	stdout = strings.ReplaceAll(stdout, filepath.Join(filepath.Dir(work), "home", ".creep", "config.yaml"), "~/"+userConfig)
 	if code != exitcode.OK {
 		t.Fatalf("exit code = %d\nstderr: %s", code, stderr)
 	}
@@ -192,8 +194,14 @@ func TestConfigFileLayers(t *testing.T) {
 			t.Fatalf("code = %d, stderr = %s", code, stderr)
 		}
 		assertContains(t, "stdout", stdout, []string{`model.tier              "small"`, `--config "ci.yaml"`})
-		if strings.Contains(stdout, "user") || strings.Contains(stdout, "project") {
+		// The table is every row before the user file line, which says the
+		// user and project files were not read (#515).
+		table, userLine, _ := strings.Cut(stdout, "\n\n")
+		if strings.Contains(table, "user") || strings.Contains(table, "project") {
 			t.Errorf("user or project layer applied with --config:\n%s", stdout)
+		}
+		if !strings.Contains(userLine, "("+userReplaced+")") {
+			t.Errorf("user file line %q does not say --config replaces it", userLine)
 		}
 	})
 	t.Run("no files gives defaults", func(t *testing.T) {
