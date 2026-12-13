@@ -140,4 +140,6 @@ func TestResumeKeepsTierMStep(t *testing.T) {
 		t.Fatalf("resume: exit %d, want %d\nstdout:\n%s\nwant:\n%s\nstderr: %s", code, wantCode, out, wantOut, errOut)
 	}
 	checkSentOnce(t, cut.bodies, len(whole.bodies), 1)
+	// The resumed run's reports record the same read tier (#570).
+	checkReportReadTier(t, "M")
 }
