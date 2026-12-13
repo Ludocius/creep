@@ -17,8 +17,11 @@ import (
 // captured, an unquoted one, in place of valid (judgeBare). concat, when
 // set, means the value is a concatenation of quoted literals (quotedValue):
 // valid judges each literal's content and each one it accepts is masked.
-// part, when set, splits a quoted value into the parts it returns: valid
-// judges each, and only the parts it accepts are masked.
+// spare, when set, keeps a literal valid accepts when the concatenation
+// holds two literals or more that are not blank: a part of prose or a URL
+// (#547). A blank literal ("" + "<value>") joins nothing. part, when
+// set, splits a quoted value into the parts it returns: valid judges each,
+// and only the parts it accepts are masked.
 type patternDetector struct {
 	label  string
 	re     *regexp.Regexp
@@ -27,6 +30,7 @@ type patternDetector struct {
 	skip   func(match string) bool
 	bare   func(key, value, after string) bareVerdict
 	concat bool
+	spare  func(literal string) bool
 	part   func(value string) [][2]int
 }
 
@@ -131,11 +135,13 @@ func (d patternDetector) rawLiterals(out []span, padded string, start, end, rawT
 // (cfg['token'] = "\"<value>\"").
 func (d patternDetector) literals(re *regexp.Regexp, padded string, start, end int) []span {
 	var out []span
-	for _, m := range re.FindAllStringSubmatchIndex(padded[start:end], -1) {
+	all := re.FindAllStringSubmatchIndex(padded[start:end], -1)
+	joined := d.spare != nil && filled(padded[start:end], all) > 1
+	for _, m := range all {
 		s, e := firstGroup(m)
 		s, e = start+s, start+e
 		content := padded[s:e]
-		if s == e || d.valid != nil && !d.valid(content) {
+		if s == e || d.valid != nil && !d.valid(content) || joined && d.spare(content) {
 			continue
 		}
 		out = append(out, span{start: s - 1, end: e - 1, label: d.label})
@@ -170,3 +176,20 @@ func firstGroup(m []int) (int, int) {
 	}
 	return m[0], m[1]
 }
+
+// filled counts the literals of matches in text whose content is not
+// blank once its escapes and interpolations are removed: "\n" + "<value>"
+// and "${x}" + "<value>" join nothing either (T5 on #591).
+func filled(text string, matches [][]int) int {
+	n := 0
+	for _, m := range matches {
+		if s, e := firstGroup(m); shapeText(escapeRe.ReplaceAllString(text[s:e], "")) != "" {
+			n++
+		}
+	}
+	return n
+}
+
+// escapeRe finds an escape in a literal: hex, Unicode, octal, or a
+// backslash and the character after it.
+var escapeRe = regexp.MustCompile(`\\(?:x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|[0-7]{1,3}|.)`)

@@ -64,7 +64,8 @@ func findingSites(t *testing.T, path string) []string {
 // Acceptance (#26): a one-file diff on the testdata apps plans exactly the
 // hypotheses of the changed file, the ones a full scan plans there, and
 // sends nothing of the unchanged files; the run is complete, and every
-// format marks it incremental and lists the unchanged files.
+// format marks it incremental; the reports list the unchanged files and
+// the text summary counts them (#573).
 func TestScanChangedEvaluatesOnlyListedFiles(t *testing.T) {
 	cfg := scanRepo(t, map[string]string{
 		"app.py": "@flask", "web/app.js": "@express",
@@ -94,13 +95,16 @@ func TestScanChangedEvaluatesOnlyListedFiles(t *testing.T) {
 	for _, line := range []string{
 		"incremental scan (--changed): 1 listed file scanned, 1 listed path is no file creep reads",
 		"2 unchanged files not evaluated (reason unchanged)",
-		"coverage excludes 2 files left out by design (unchanged 2), listed above",
-		"app.py  unchanged", "lib/jobs.py  unchanged",
+		"coverage excludes 2 files left out by design (unchanged 2), listed or counted above",
+		"  unchanged: 2 files outside --changed",
 		"discovery sends up to 1 whole source files",
 	} {
 		if !strings.Contains(out+errOut, line) {
 			t.Errorf("output lacks %q:\n%s\n%s", line, out, errOut)
 		}
+	}
+	if strings.Contains(out, "app.py  unchanged") || strings.Contains(out, "lib/jobs.py  unchanged") {
+		t.Errorf("the text output lists an unchanged file (#573):\n%s", out)
 	}
 	checkJSONReport(t, "")
 	checkIncrementalReports(t, []string{"app.py", "lib/jobs.py"})
