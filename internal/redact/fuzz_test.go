@@ -133,11 +133,11 @@ var credentialMakers = []func(*rand.Rand) (string, string){
 		return fmt.Sprintf(forms[rng.IntN(len(forms))], v), v
 	},
 	// A value in escaped quotes under its own credential name, in a list
-	// or after "!", or in a JSON pair quoted another way (#565). A leading
-	// digit keeps the value from reading as a code name (codeLike), which
-	// these places leave readable on purpose.
+	// or after "!", or in a JSON pair quoted another way (#565). The value is
+	// random: a code name exemption (codeLike) that spares a random token is
+	// a leak this fuzzer must find.
 	func(rng *rand.Rand) (string, string) {
-		v := fakeToken(rng, digits, 1) + fakeToken(rng, alnum, 14) + fakeToken(rng, digits, 1)
+		v := fakeToken(rng, alnum, 15) + fakeToken(rng, digits, 1)
 		forms := []string{
 			`auth = "token=\"%s\""`, `key = "X-Api-Key: \"%s\"\r\n"`, `auth = "Authorization: Bearer \"%s\"\r\n"`,
 			`body = "api_key=\"%s\""`, `token = "\"a\" \"%s\" \"b\""`, `token = "\"%s\"!"`, `b = "{&#34;token&#34;: &#34;%s&#34;}"`,

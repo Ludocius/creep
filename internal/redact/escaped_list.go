@@ -7,10 +7,10 @@ import (
 
 // listFillerRe is what may separate a value's closing escaped quote from
 // the next opening one for the two to be read as items of a list
-// ("\"a\" \"<value>\" \"b\""): blanks, ",", ";", "|", an escaped "\n" or
-// "\t", and the backslashes of a doubly escaped quote, not the ":" after a
-// JSON key.
-var listFillerRe = regexp.MustCompile(`^(?:\\[nt]|[ \t,;|\\])*$`)
+// ("\"a\" \"<value>\" \"b\""): blanks, ",", ";", "|", an escaped "\r",
+// "\n" or "\t", and the backslashes of a doubly escaped quote, not the ":"
+// after a JSON key.
+var listFillerRe = regexp.MustCompile(`^(?:\\[rnt]|[ \t,;|\\])*$`)
 
 // listedParts returns the values in escaped quotes before a literal's last
 // two that read as items of a list ("\"a\" \"<value>\" \"b\"",
@@ -56,26 +56,6 @@ func appendItem(parts [][2]int, content string, open, closing int) [][2]int {
 		return parts
 	}
 	return append(parts, p)
-}
-
-// codeLikeRe matches a value that names code, not a credential, in the
-// places #565 newly reads (list items, a value under its own name): a
-// dotted path of lowercase words (user.profile.settings2), a host and port
-// (api.example.com:8080), an identifier of words (MyConfigKeyName1,
-// SomeSetting_Name2), an algorithm or option name of short lowercase
-// segments (aes128-ctr, hmac-sha2-256) and an import path
-// or URL (github.com/foo/bar). Where main already judged a value, it is
-// not applied, so no value masked before is kept now.
-var codeLikeRe = regexp.MustCompile(`^(?:` +
-	`[a-z]+[0-9]*(?:\.[a-z]+[0-9]*){2,}` +
-	`|[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+:[0-9]{1,5}` +
-	`|[A-Z]?[a-z]+(?:[A-Z][a-z]{2,}|[_-][A-Za-z][a-z]+)+[0-9]{0,2}` +
-	`|[a-z][a-z0-9]{0,9}(?:[-@.][a-z0-9]{1,10})+` +
-	`|[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}/[^ \t]*` +
-	`)$`)
-
-func codeLike(v string) bool {
-	return codeLikeRe.MatchString(strings.TrimSpace(v))
 }
 
 // namedShape is the generic shape for a value under its own name in a

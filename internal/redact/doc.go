@@ -153,11 +153,16 @@
 //     that reads as an item of a list is judged too, the last one when
 //     filler follows it ("\"a\" \"<value>\" \"b\"", "\"a\"; \"b\"; \"<value>\";"):
 //     the list starts at the first pair, or after a "," or "(", and its
-//     items are separated by blanks, ",", ";", "|", an escaped "\n" or
-//     "\t". Such an item, and a value under its own credential name
-//     below, is left out when it names code (codeLike: a dotted path, a
-//     host and port, an identifier of words such as MyConfigKeyName1, an
-//     algorithm name such as aes128-ctr, an import path or URL). Reading
+//     items are separated by blanks, ",", ";", "|", an escaped "\r", "\n"
+//     or "\t". Not read: a list opened by "[" (its first item, as in
+//     "[\"<value>\", \"b\"]", and every item when blanks alone separate
+//     them), and a list after a JSON key or after prose; they hold names
+//     far more often. Such an item, and a value under its own credential
+//     name below, is left out when it names code (codeLike: a dotted path,
+//     a host and port, an algorithm name such as aes128-ctr or a domain
+//     and path of lowercase words, each word ending in digits at most, or
+//     an identifier of words such as MyConfigKeyName1 whose words read as
+//     English: no random 16-character token of 200,000 does). Reading
 //     the whole literal masked HTTP requests and JSON under key or auth in
 //     this repository (4 of 5 new masks were wrong, #552), so JSON, markup
 //     or prose in one literal under a generic key is sent when the key
