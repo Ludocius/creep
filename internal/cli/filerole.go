@@ -30,12 +30,19 @@ var testDirs = map[string]bool{
 // starts with a separator, so latest.go or contest.py stay production.
 var testSuffixes = []string{"_test.go", "_test.py", "_test.rb", "_spec.rb", "_test.exs", "_test.dart"}
 
+// testPrefixes start a test file's base name with the given extension,
+// compared in lower case: pytest's test_views.py.
+var testPrefixes = []struct{ prefix, ext string }{{"test_", ".py"}}
+
 // testInfixes mark a JavaScript or TypeScript test: name.test.ts, name.spec.js.
 var testInfixes = []string{".test.", ".spec."}
 
-// camelTestExts are the languages whose test classes end in Test or Tests
-// (FooTest.java, BarTests.kt), compared case-sensitively so Latest.java
-// stays production.
+// camelTestStems end a test class's name, before an extension of
+// camelTestExts, compared case-sensitively so Latest.java stays production.
+var camelTestStems = []string{"Test", "Tests"}
+
+// camelTestExts are the languages whose test classes end in a stem of
+// camelTestStems (FooTest.java, BarTests.kt).
 var camelTestExts = map[string]bool{
 	".java": true, ".kt": true, ".scala": true, ".groovy": true, ".cs": true, ".php": true, ".swift": true,
 }
@@ -70,6 +77,9 @@ var buildFiles = map[string]bool{
 	"gulpfile.js": true, "gruntfile.js": true, "webpack.config.js": true, "build.rs": true,
 }
 
+// buildExts end the base name of a build script, in lower case.
+var buildExts = []string{".mk", ".cmake"}
+
 // generatedDirs hold code a tool wrote.
 var generatedDirs = map[string]bool{"generated": true, "__generated__": true, "generated-sources": true}
 
@@ -92,9 +102,7 @@ func fileRole(rel string) planner.FileRole {
 // root rules only promote: a name inside src/main/ (src/main/java/test/
 // build.gradle) can never move a sink later than its path alone did.
 func fileRoles(rel string) (byPath, byRoot planner.FileRole) {
-	dir, base := path.Split(filepath.ToSlash(rel))
-	dirs := strings.Split(strings.Trim(strings.ToLower(dir), "/"), "/")
-	lower := strings.ToLower(base)
+	dirs, base, lower := splitRel(rel)
 	if dirs[0] != "" && ciDirs[dirs[0]] || ciFiles[lower] {
 		return planner.RoleProduction, planner.RoleProduction
 	}
@@ -106,6 +114,13 @@ func fileRoles(rel string) (byPath, byRoot planner.FileRole) {
 		namedRole(outsideProductionRoot(dirs), base, lower, tests, builds)
 }
 
+// splitRel splits rel into its lower-case directory names, its base name
+// and the base name in lower case.
+func splitRel(rel string) (dirs []string, base, lower string) {
+	dir, base := path.Split(filepath.ToSlash(rel))
+	return strings.Split(strings.Trim(strings.ToLower(dir), "/"), "/"), base, strings.ToLower(base)
+}
+
 // namedRole reads the role from the directory names in dirs, matched
 // against the given test and build sets, and the base name.
 func namedRole(dirs []string, base, lower string, tests, builds map[string]bool) planner.FileRole {
@@ -114,7 +129,7 @@ func namedRole(dirs []string, base, lower string, tests, builds map[string]bool)
 		return planner.RoleGenerated
 	case anyIn(dirs, tests) || isTestFile(base, lower):
 		return planner.RoleTest
-	case anyIn(dirs, builds) || buildFiles[lower] || strings.HasSuffix(lower, ".mk") || strings.HasSuffix(lower, ".cmake"):
+	case anyIn(dirs, builds) || buildFiles[lower] || hasAnySuffix(lower, buildExts):
 		return planner.RoleBuild
 	}
 	return planner.RoleProduction
@@ -147,20 +162,28 @@ func outsideProductionRoot(dirs []string) []string {
 
 // isTestFile reads the base name as written (base) and in lower case.
 func isTestFile(base, lower string) bool {
-	if strings.HasPrefix(lower, "test_") && strings.HasSuffix(lower, ".py") {
-		return true
-	}
-	for _, s := range testSuffixes {
-		if strings.HasSuffix(lower, s) {
+	for _, p := range testPrefixes {
+		if strings.HasPrefix(lower, p.prefix) && strings.HasSuffix(lower, p.ext) {
 			return true
 		}
 	}
+	if hasAnySuffix(lower, testSuffixes) {
+		return true
+	}
 	ext := path.Ext(base)
-	if stem := strings.TrimSuffix(base, ext); camelTestExts[strings.ToLower(ext)] &&
-		(strings.HasSuffix(stem, "Test") || strings.HasSuffix(stem, "Tests")) {
+	if stem := strings.TrimSuffix(base, ext); camelTestExts[strings.ToLower(ext)] && hasAnySuffix(stem, camelTestStems) {
 		return true
 	}
 	return containsAny(lower, testInfixes)
+}
+
+func hasAnySuffix(s string, suffixes []string) bool {
+	for _, x := range suffixes {
+		if strings.HasSuffix(s, x) {
+			return true
+		}
+	}
+	return false
 }
 
 func anyIn(names []string, set map[string]bool) bool {
