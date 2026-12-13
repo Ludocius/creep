@@ -140,22 +140,27 @@
 //     also read as raw literals (Go, Rust, Visual Basic, SQL), and C#
 //     @"..." is read raw. A Rust r#"..."# literal is not. In a single
 //     literal after a plain generic key, which the generic rule reads only
-//     up to its first backslash, only the part after the last escaped
-//     quote, or the value inside escaped quotes ("\"<value>\""), is judged,
-//     and only when it reads as one token, with no blank, brace or bracket
-//     (#553). Reading the whole literal masked HTTP requests and JSON under
-//     key or auth in this repository (4 of 5 new masks were wrong, #552),
-//     so JSON or prose in one literal under a generic key is sent when the
-//     key word names the literal and not a pair inside it
-//     (token = "{\"k\":\"<value>\"}", token = "\"Bearer <value>\"").
-//     Where a literal is masked whole, its part after the last escaped
-//     quote is remembered alone, so a later fragment with the bare token
-//     is masked.
+//     up to its first backslash, the parts around its escaped quotes, of
+//     any quote kind, are judged: the text before the first one
+//     ("<value>\"x"), and the text after the last one ("a\"<value>") or,
+//     when only blanks, punctuation or escaped line breaks follow it, the
+//     value between the last two ("\"<value>\";", '\"<value>\"'). A part
+//     is judged only when it reads as one token, with no blank, brace,
+//     bracket or angle bracket (#553). Reading the whole literal masked
+//     HTTP requests and JSON under key or auth in this repository (4 of 5
+//     new masks were wrong, #552), so JSON, markup or prose in one literal
+//     under a generic key is sent when the key word names the literal and
+//     not a pair inside it (token = "{\"k\":\"<value>\"}",
+//     token = "\"Bearer <value>\"", a middle part of three or more). Where
+//     a literal is masked whole, its parts are also remembered alone, so a
+//     later fragment with the bare token is masked.
 //   - Escaped JSON in a literal (#554): a credential key inside it
-//     (body = "{\"api_key\": \"<value>\"}", doubly escaped too) is judged
-//     as the same pair unescaped is. A value with a backslash inside it
-//     (\"api_key\": \"ab\\ncd\"), or a pair with an operator other than
-//     ":", is not read.
+//     (body = "{\"api_key\": \"<value>\"}") is judged as the same pair
+//     unescaped is, whatever its quotes: escaped once or more, \' and \"
+//     mixed, \x22, \u0022 or &quot;. A value with a quote, a backslash
+//     or "&" inside it (\"api_key\": \"ab\\ncd\"), or a pair with an
+//     operator other than ":", is not read: a quote would read the code
+//     around a literal (\"token\":\"" + token + "\") as a value.
 //   - Short values: values of fewer than 8 bytes (minSweepLen) are masked
 //     where a rule matches them, but not re-masked where they show up later
 //     without their key, since a short value occurs inside ordinary words.

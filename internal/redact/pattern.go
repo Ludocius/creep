@@ -17,8 +17,8 @@ import (
 // captured, an unquoted one, in place of valid (judgeBare). concat, when
 // set, means the value is a concatenation of quoted literals (quotedValue):
 // valid judges each literal's content and each one it accepts is masked.
-// part, when set, narrows a quoted value to the bounds it returns before
-// valid judges it, and only that part is masked.
+// part, when set, splits a quoted value into the parts it returns: valid
+// judges each, and only the parts it accepts are masked.
 type patternDetector struct {
 	label  string
 	re     *regexp.Regexp
@@ -27,7 +27,7 @@ type patternDetector struct {
 	skip   func(match string) bool
 	bare   func(key, value, after string) bareVerdict
 	concat bool
-	part   func(value string) (int, int)
+	part   func(value string) [][2]int
 }
 
 // applies reports whether the context gate, if any, matches text.
@@ -57,12 +57,10 @@ func (d patternDetector) scan(text string) []span {
 		key := padded[pos+m[0] : pos+start]
 		bare := d.bare != nil && m[len(m)-2] >= 0
 		start, end, pos = pos+start, pos+end, next
-		if d.part != nil && !bare {
-			s, e := d.part(padded[start:end])
-			start, end = start+s, start+e
-		}
 		switch {
 		case start == end || (d.skip != nil && d.skip(key)):
+		case d.part != nil:
+			out = append(out, d.parts(d.part, padded, start, end)...)
 		case bare:
 			out, tail = d.judge(out, padded, key, start, end, tail)
 		case d.concat:
@@ -126,11 +124,11 @@ func (d patternDetector) rawLiterals(out []span, padded string, start, end, rawT
 
 // literals returns a span for each literal re finds in the concatenation
 // padded[start:end] whose content valid accepts, in the unpadded text.
-// A literal with an escaped quote also gets a span for the part after its
-// last escape (escapedTail) when valid accepts that part: it lies inside
-// the literal's mask, so the output is the same, but the token is
-// remembered alone and masked where a later fragment holds it without its
-// quotes (cfg['token'] = "\"<value>\"").
+// A literal with an escaped quote also gets a span for each part around its
+// escapes (escapedParts) that valid accepts: it lies inside the literal's
+// mask, so the output is the same, but the token is remembered alone and
+// masked where a later fragment holds it without its quotes
+// (cfg['token'] = "\"<value>\"").
 func (d patternDetector) literals(re *regexp.Regexp, padded string, start, end int) []span {
 	var out []span
 	for _, m := range re.FindAllStringSubmatchIndex(padded[start:end], -1) {
@@ -144,9 +142,19 @@ func (d patternDetector) literals(re *regexp.Regexp, padded string, start, end i
 		if !rawMarkRe.MatchString(content) {
 			continue
 		}
-		ps, pe := escapedTail(content)
-		if pe-ps < len(content) && pe > ps && (d.valid == nil || d.valid(content[ps:pe])) {
-			out = append(out, span{start: s + ps - 1, end: s + pe - 1, label: d.label})
+		out = append(out, d.parts(escapedParts, padded, s, e)...)
+	}
+	return out
+}
+
+// parts returns a span for each part split returns of padded[start:end]
+// that valid accepts, in the unpadded text.
+func (d patternDetector) parts(split func(string) [][2]int, padded string, start, end int) []span {
+	var out []span
+	for _, p := range split(padded[start:end]) {
+		s, e := start+p[0], start+p[1]
+		if s < e && (d.valid == nil || d.valid(padded[s:e])) {
+			out = append(out, span{start: s - 1, end: e - 1, label: d.label})
 		}
 	}
 	return out

@@ -8,8 +8,10 @@ import (
 )
 
 // Regression (#553): a single literal with an escaped quote after a
-// credential key hides nothing after its last escape, in the plain,
-// subscript and compare forms. {v} is the secret.
+// credential key hides nothing before its first escape, after its last
+// one, or between its last two when only filler follows, in the plain,
+// subscript and compare forms, whatever quote is escaped (A1, A2 and T4 on
+// #559). {v} is the secret.
 func TestRedactEscapedLiteral(t *testing.T) {
 	t.Parallel()
 	v := fakeToken(rand.New(rand.NewPCG(553, 1)), alnum, 31) + "7"
@@ -21,6 +23,8 @@ func TestRedactEscapedLiteral(t *testing.T) {
 	values := []string{
 		`"a\"b{v}"`, `"\"{v}\""`, `"\"a\" {v}"`, `"a\\\"{v}"`, `'a\'b{v}'`, `'\'{v}\''`,
 		"`a\\`b{v}`", "`\\`{v}\\``", `b"\"{v}\""`, `"\"{v}\"";`, `"\"{v}\"")`,
+		`"\"{v}\";"`, `"\"{v}\" "`, `"\"{v}\"\n"`, `"x \"{v}\""`, `"\\\"{v}\\\""`, `"{v}\"x"`,
+		`'\"{v}\"'`, `"\'{v}\'"`, `"a\'{v}"`, "`\\\"{v}\\\"`", `"\"a\", \"{v}\")"`,
 	}
 	for _, form := range forms {
 		for _, value := range values {
@@ -36,7 +40,14 @@ func TestRedactEscapedLiteral(t *testing.T) {
 func TestRedactEscapedLiteralKeeps(t *testing.T) {
 	t.Parallel()
 	tests := []string{
-		`auth = "POST /login HTTP/1.1\r\nHost: \"api.example.com\"\r\n\r\n"`,
+		`auth = "Content-Disposition: form-data; name=\"file\"\r\n\r\n"`,
+		`auth = "POST /login HTTP/1.1\r\nHost: api.example.com\r\n\r\n{\"a\": 1}"`,
+		`key = "{\"id\": \"Ab3x9Ab3x9Ab3x9\"}"`,
+		`key = "<a href=\"Ab3x9Ab3x9Ab3x9\">"`,
+		`token = "Bearer \"x\""`,
+		`token = "\"hello world\";"`,
+		`token = "\"short\"\n"`,
+		`token = '\"${API_TOKEN}\"'`,
 		`auth = "GET / HTTP/1.1\r\nAuthorization: Basic \"x\"\r\nAccept: application/json"`,
 		`key = "{\"name\": \"value\", \"count\": 1234567890}"`,
 		`key = "{\"name\": \"value\", \"items\": [1, 2, 3, 4, 5]}"`,
@@ -77,6 +88,11 @@ func TestRedactEscapedJSONPair(t *testing.T) {
 		`req.body = "{\"client_secret\": \"{v}\"}"`,
 		`assert resp == "{\"password\":\"{v}\"}"`,
 		`log("{\"credentials\": \"{v}\"}")`,
+		`body = "{\"api_key\": \'{v}\'}"`,
+		`body = "{\x22api_key\x22: \x22{v}\x22}"`,
+		`body = "{\u0022token\u0022:\u0022{v}\u0022}"`,
+		`<div data-x="{&quot;api_key&quot;: &quot;{v}&quot;}">`,
+		`body = "{\"auth_token\": \"{v}\", \"user\": \"it's\"}"`,
 	}
 	for _, tc := range tests {
 		text := strings.ReplaceAll(tc, "{v}", v) + "\n"
@@ -96,6 +112,10 @@ func TestRedactEscapedJSONPairKeeps(t *testing.T) {
 		`body = "{\"api_key\": \"${API_KEY}\"}"`,
 		`body = "{\"password\": \"${DB_PASSWORD}\"}"`,
 		`msg = "the \"api_key\" field, \"Ab3x9Ab3x9Ab3x9\""`,
+		`body = "{\x22name\x22: \x22Ab3x9Ab3x9Ab3x9\x22}"`,
+		`<div data-x="{&quot;api_key&quot;: &quot;short&quot;}">`,
+		`body := "{\"access_token\":\"" + token + "\"}"`,
+		`body := "{\"SecretAccessKey\": \"" + strings.Repeat("a", 41) + "\"}"`,
 	}
 	for _, text := range tests {
 		text += "\n"
@@ -138,6 +158,7 @@ func TestEscapedTokenRememberedAlone(t *testing.T) {
 		`token = "a\"{v}"`, `auth_token = "\"a\" {v}"`, `apiKey = "\"{v}\""`, `cfg['token'] = "\"{v}\""`,
 		`if token != "\"{v}\""`, `if cfg['token'] == '\'{v}\''`, `token = "ab" + "\"{v}\""`,
 		`password = "\"{v}\""`, `creds['password'] = "a\" {v}"`, `body = "{\"api_key\": \"{v}\"}"`,
+		`token = "\"{v}\";"`, `token = "{v}\"x"`, `token = "\\\"{v}\\\""`, `cfg['token'] = '\"{v}\" '`,
 	}
 	for _, form := range forms {
 		r := newRedactor(t)
@@ -157,6 +178,7 @@ var escapedShapes = map[string]string{
 	"escaped tails": `token = "a\"Ab3x9Ab3x9" + apiKey == "\"Ab3x9Ab3x9\"" + token = "\"x\" ` + "`a\\`b` ",
 	"escaped pairs": `{\"api_key\": \"Ab3x9Ab3x9\", \"password\":\"x\", \"token\": \\\"`,
 	"open escapes":  `token = "\"\"\"\" auth\": \"`,
+	"quote forms":   `{&quot;api_key&quot;: &quot;Ab3x9Ab3x9&quot;, \x22token\x22:\x22x\u0022, token = "\\\"a\\\";" `,
 }
 
 // The escaped forms stay linear: each doubling of the text, 16, 32 and

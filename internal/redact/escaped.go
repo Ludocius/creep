@@ -5,36 +5,46 @@ import (
 	"strings"
 )
 
-// escapedLiteral is one literal that holds an escape of its own quote
-// ("a\"b", 'it\'s', `a\`b`), capturing its content.
-const escapedLiteral = `[bfru]{0,2}(?:"((?:[^"\\\r\n]|\\[^\r\n])*\\"(?:[^"\\\r\n]|\\[^\r\n])*)"|` +
-	`'((?:[^'\\\r\n]|\\[^\r\n])*\\'(?:[^'\\\r\n]|\\[^\r\n])*)'|` +
-	"`((?:[^`\\\\\\r\\n]|\\\\[^\\r\\n])*\\\\`(?:[^`\\\\\\r\\n]|\\\\[^\\r\\n])*)`)"
+// escapedQuote is a backslash before any quote: "a\"b", "it\'s", '\"x\"'.
+const escapedQuote = "\\\\[\"'`]"
+
+// escapedLiteral is one literal that holds an escaped quote of any kind,
+// capturing its content.
+const escapedLiteral = `[bfru]{0,2}(?:"((?:[^"\\\r\n]|\\[^\r\n])*` + escapedQuote + `(?:[^"\\\r\n]|\\[^\r\n])*)"|` +
+	`'((?:[^'\\\r\n]|\\[^\r\n])*` + escapedQuote + `(?:[^'\\\r\n]|\\[^\r\n])*)'|` +
+	"`((?:[^`\\\\\\r\\n]|\\\\[^\\r\\n])*" + escapedQuote + "(?:[^`\\\\\\r\\n]|\\\\[^\\r\\n])*)`)"
+
+// pairQuote is a quote of JSON held in a literal: escaped once or more
+// (\", \\\", \'), as a hex or Unicode escape (\x22, ") or as an HTML
+// entity (&quot;).
+const pairQuote = `(?:\\+["']|\\+x22|\\+u0022|&quot;)`
 
 // escapedPair is a JSON key and value inside a literal, their quotes
-// escaped: {\"api_key\": \"<value>\"}, or doubly escaped in JSON nested in
-// a string. The value is the text up to the next backslash.
+// escaped: {\"api_key\": \"<value>\"}. The value holds no quote, backslash
+// or "&", so code that closes the literal (\"" + token + "\") is no value.
 func escapedPair(words string) string {
-	return plainNameWord(words) + `(?:\\+"[ \t]*:[ \t]*\\+"([^"\\\r\n]*)\\+"|\\+'[ \t]*:[ \t]*\\+'([^'\\\r\n]*)\\+')`
+	return plainNameWord(words) + pairQuote + `[ \t]*:[ \t]*` + pairQuote + `([^"'\\&\r\n]*)` + pairQuote
 }
 
-// plainNameWord is plainName's whole name, without its closing quote and
-// blanks.
-func plainNameWord(words string) string {
-	return `(?i)[A-Za-z0-9_.-]*` + words + `[A-Za-z0-9_.-]*`
-}
-
-// escapedGate opens the escaped detectors: a backslash before a quote.
-var escapedGate = rawMarkRe
+var (
+	// escapedGate opens the literal detectors: a backslash before a quote.
+	escapedGate = rawMarkRe
+	// pairGate opens the pair detectors: any quote pairQuote reads.
+	pairGate = regexp.MustCompile(`(?i)` + escapedQuote + `|\\x22|\\u0022|&quot;`)
+	// fillerRe is what may follow a value's closing escaped quote in its
+	// literal: blanks, punctuation and escaped line breaks ("\"<value>\";").
+	fillerRe = regexp.MustCompile(`^(?:[ \t;,.:)]|\\[nrt0])*$`)
+)
 
 // escapedDetectors read what the vendored rules stop at a backslash for.
 //
 // A single literal with an escaped quote after a plain generic key (#553):
-// token = "a\"b<value>", token == "\"<value>\"". Only its last part is
-// judged with the key's rule (escapedTail): reading the whole literal would
-// mask every HTTP request or JSON body held under a key word (#552). Under
-// a password or secret word the password rule already masks the whole
-// literal; the part is judged too so its token is remembered alone.
+// token = "a\"b<value>", token == "\"<value>\"". Only its parts around the
+// escapes are judged with the key's rule (escapedParts): reading the whole
+// literal would mask every HTTP request or JSON body held under a key word
+// (#552). Under a password or secret word the password rule already masks
+// the whole literal; the parts are judged too so each token is remembered
+// alone.
 //
 // A credential key inside an escaped JSON string (#554):
 // body = "{\"api_key\": \"<value>\"}". The value is judged as a JSON
@@ -46,80 +56,85 @@ var escapedDetectors = []patternDetector{
 		label: genericLabel,
 		re: regexp.MustCompile(plainName(shapedValueWords) + `(?:` + plainAssignOps + `[ \t]*|` + goTypedAssign + `)` +
 			escapedLiteral),
-		valid: tokenShape(genericShape), when: escapedGate, skip: harmlessPlainName, part: escapedTail,
+		valid: tokenShape(genericShape), when: escapedGate, skip: harmlessPlainName, part: escapedParts,
 	},
 	{
 		label: genericLabel, re: regexp.MustCompile(plainName(shapedValueWords) + plainCompareOps + `[ \t]*` + escapedLiteral),
-		valid: tokenShape(comparedShape), when: escapedGate, skip: harmlessPlainName, part: escapedTail,
+		valid: tokenShape(comparedShape), when: escapedGate, skip: harmlessPlainName, part: escapedParts,
 	},
 	{
 		label: passwordLabel,
 		re: regexp.MustCompile(plainName(anyValueWords) + `(?:(?:` + plainAssignOps + `|` + compareOps + `)[ \t]*|` +
 			goTypedAssign + `)` + escapedLiteral),
-		valid: tokenShape(notPlaceholder), when: escapedGate, skip: harmlessPlainName, part: escapedTail,
+		valid: tokenShape(notPlaceholder), when: escapedGate, skip: harmlessPlainName, part: escapedParts,
 	},
 	{
 		label: passwordLabel, re: regexp.MustCompile(escapedPair(anyValueWords)),
-		valid: notPlaceholder, when: escapedGate,
+		valid: notPlaceholder, when: pairGate,
 	},
 	{
 		label: genericLabel, re: regexp.MustCompile(escapedPair(shapedValueWords)),
-		valid: genericShape, when: escapedGate,
+		valid: genericShape, when: pairGate,
 	},
 }
 
-// escapedTail returns the bounds of the part of a literal's content that
-// escapedDetectors judge: the text after its last escaped quote, or, when
-// the content is one value inside escaped quotes ("\"<value>\""), that
-// value. Earlier parts are left to the vendored rules. The blanks around
-// the part are left out, so the value remembered for later fragments is the
-// token alone.
-func escapedTail(content string) (int, int) {
-	start, end := 0, len(content)
-	if q, ok := wrappedValue(content); ok {
-		start, end = len(q), len(content)-len(q)
+// escapedParts returns the bounds of the parts of a literal's content that
+// escapedDetectors judge, which the vendored rules stop short of:
+//   - the text before its first escaped quote ("<value>\"x"), which the
+//     generic rule does not read when a backslash follows it;
+//   - the text after its last escaped quote ("a\"<value>");
+//   - when only blanks, punctuation or escaped line breaks follow that
+//     quote, the value between the last two escaped quotes instead
+//     ("\"<value>\"", "x \"<value>\";", "\\\"<value>\\\"").
+//
+// Blanks around a part, and the backslashes before a doubly escaped quote,
+// are left out, so the value remembered for later fragments is the token
+// alone.
+func escapedParts(content string) [][2]int {
+	first, prev, last := escapedQuotes(content)
+	if first < 0 {
+		return nil
 	}
-	if i := lastEscapedQuote(content[start:end]); i >= 0 {
-		start += i + 2
+	parts := [][2]int{trimPart(content, 0, first)}
+	if prev >= 0 && fillerRe.MatchString(content[last+2:]) {
+		return append(parts, trimPart(content, prev+2, last))
 	}
-	part := content[start:end]
-	trimmed := strings.TrimLeft(part, " \t")
-	start += len(part) - len(trimmed)
-	return start, start + len(strings.TrimRight(trimmed, " \t"))
+	return append(parts, trimPart(content, last+2, len(content)))
 }
 
-// wrappedValue reports a content that opens and closes with the same
-// escaped quote, and returns that escape.
-func wrappedValue(content string) (string, bool) {
-	for _, q := range []string{`\"`, `\'`, "\\`"} {
-		if len(content) >= 2*len(q) && strings.HasPrefix(content, q) && strings.HasSuffix(content, q) &&
-			!strings.HasSuffix(content, `\`+q) {
-			return q, true
-		}
-	}
-	return "", false
-}
-
-// lastEscapedQuote returns the index of the backslash of the last escaped
-// quote in s, or -1. A backslash escapes the character after it, so the
-// scan pairs them from the start.
-func lastEscapedQuote(s string) int {
-	last := -1
+// escapedQuotes returns the index of the backslash of the first, the
+// second-to-last and the last escaped quote in s, -1 where there is none.
+// A backslash escapes the character after it, so the scan pairs them from
+// the start.
+func escapedQuotes(s string) (first, prev, last int) {
+	first, prev, last = -1, -1, -1
 	for i := 0; i < len(s)-1; i++ {
 		if s[i] != '\\' {
 			continue
 		}
 		if strings.IndexByte("\"'`", s[i+1]) >= 0 {
-			last = i
+			prev, last = last, i
+			if first < 0 {
+				first = i
+			}
 		}
 		i++
 	}
-	return last
+	return first, prev, last
+}
+
+// trimPart returns the bounds of content[start:end] without the blanks
+// around it and the backslashes at its end.
+func trimPart(content string, start, end int) [2]int {
+	part := content[start:end]
+	trimmed := strings.TrimLeft(part, " \t")
+	start += len(part) - len(trimmed)
+	return [2]int{start, start + len(strings.TrimRight(trimmed, " \t\\"))}
 }
 
 // tokenShape narrows valid to a part that reads as one token: a part with a
-// blank, a brace or a bracket is prose, a JSON body or an HTTP request,
-// which a key word often holds in tests.
+// blank, a brace, a bracket or an angle bracket is prose, a JSON body, an
+// HTTP request or markup, which a key word often holds in tests.
 func tokenShape(valid func(string) bool) func(string) bool {
 	return func(v string) bool {
 		v = strings.TrimSpace(v)
