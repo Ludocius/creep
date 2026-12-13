@@ -77,7 +77,7 @@ func TestRun(t *testing.T) {
 				t.Fatalf("Run = %+v, want outcome %d, failure %s, %d findings", got, tc.want, tc.failure, tc.findings)
 			}
 			// Not timed (#555): a runner that waited out the slow fake
-			// instead of killing it lets the fake finish its minute.
+			// or timed out late lets the fake run its slowFor.
 			if finished(job.Bin) {
 				t.Error("Run waited for the timed-out scanner to finish")
 			}

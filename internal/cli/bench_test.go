@@ -182,7 +182,7 @@ func TestBenchLiveHonorsDeadline(t *testing.T) {
 	}}
 	code, _, stderr := runScanWith(deps, "bench", "--config", cfg)
 	if stuck.outlived.Load() {
-		t.Fatalf("a model call outlived the 1 s deadline by %v", stuckAfter)
+		t.Fatalf("a model call outlived the 1 s deadline by %v", stuckCallAfter)
 	}
 	if code != exitcode.Incomplete {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
