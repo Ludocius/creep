@@ -12,9 +12,10 @@ import (
 )
 
 const (
-	shardScript = "../../../.github/scripts/test-shard.sh"
-	module      = "github.com/Ludocius/creep"
-	cliPackage  = module + "/internal/cli"
+	shardScript    = "../../../.github/scripts/test-shard.sh"
+	module         = "github.com/Ludocius/creep"
+	cliPackage     = module + "/internal/cli"
+	sandboxPackage = module + "/internal/sandbox"
 )
 
 // fakeShardGo stands in for go list and go test. go list ./... prints
@@ -41,10 +42,10 @@ esac
 
 // goCall is one go test call of the shard script.
 type goCall struct {
-	flags      []string // flags other than -run and -skip
-	run, skip  string
-	pkgs       []string
-	runsCLITop func(name string) bool
+	flags     []string // flags other than -run and -skip
+	run, skip string
+	pkgs      []string
+	runsTop   func(name string) bool
 }
 
 // runShard runs the script for shard with fake go and returns its result
@@ -87,7 +88,7 @@ func parseCall(t *testing.T, logged string) goCall {
 	}
 	// go test matches -run and -skip against top-level names unanchored.
 	run, skip := regexp.MustCompile(c.run), regexp.MustCompile(c.skip)
-	c.runsCLITop = func(name string) bool {
+	c.runsTop = func(name string) bool {
 		return run.MatchString(name) && (c.skip == "" || !skip.MatchString(name))
 	}
 	return c
@@ -106,13 +107,13 @@ func realPackages(t *testing.T) []string {
 	return strings.Fields(string(out))
 }
 
-// cliTests are the top-level tests, fuzz targets and examples go test can
-// run in internal/cli.
-func cliTests(t *testing.T) []string {
+// topTests are the top-level tests, fuzz targets and examples go test can
+// run in the package in dir.
+func topTests(t *testing.T, dir string) []string {
 	t.Helper()
-	files, err := filepath.Glob("../../cli/*_test.go")
+	files, err := filepath.Glob(filepath.Join(dir, "*_test.go"))
 	if err != nil || len(files) == 0 {
-		t.Fatalf("internal/cli test files: %v", err)
+		t.Fatalf("%s test files: %v", dir, err)
 	}
 	decl := regexp.MustCompile(`(?m)^func ((?:Test|Fuzz|Example)\w*)\(`)
 	var names []string
@@ -130,76 +131,92 @@ func cliTests(t *testing.T) []string {
 	return names
 }
 
+// splitPackages are the packages the script splits by test name, with the
+// directory of their tests.
+var splitPackages = map[string]string{cliPackage: "../../cli", sandboxPackage: "../../sandbox"}
+
 // TestTestShardCoversEverything (#512): shards 1 and 2 together run every
-// package of go list ./... and every internal/cli test exactly once, with
-// the flags make check passed (so -race reaches every package on Linux),
-// and "all" does the same alone. Each cli part, and internal/sandbox, runs
-// as a process of its own, so they all start at once.
+// package of go list ./... and every internal/cli and internal/sandbox test
+// exactly once, with the flags make check passed (so -race reaches every
+// package on Linux), and "all" does the same alone. Each part of a split
+// package runs as a go test process of its own; each shard runs one sandbox
+// part, so the two never share an engine in CI.
 func TestTestShardCoversEverything(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the shard script runs under bash; CI tests it on Linux")
 	}
-	pkgs, tests := realPackages(t), cliTests(t)
-	if !slices.Contains(pkgs, cliPackage) || len(tests) < 100 {
-		t.Fatalf("go list ./... has no %s or it has only %d tests", cliPackage, len(tests))
+	pkgs := realPackages(t)
+	tests := map[string][]string{}
+	for pkg, dir := range splitPackages {
+		tests[pkg] = topTests(t, dir)
+		if !slices.Contains(pkgs, pkg) || len(tests[pkg]) < 50 {
+			t.Fatalf("go list ./... has no %s or it has only %d tests", pkg, len(tests[pkg]))
+		}
 	}
 	for _, shards := range [][]string{{"1", "2"}, {"all"}} {
-		var calls []goCall
+		ranPkg, ranTest, procs := map[string]int{}, map[string]int{}, map[string]int{}
 		for _, shard := range shards {
-			r, c := runShard(t, shard, strings.Join(pkgs, " "), "")
+			r, calls := runShard(t, shard, strings.Join(pkgs, " "), "")
 			if r.code != 0 {
 				t.Fatalf("shard %s: exit %d: %s", shard, r.code, r.out)
 			}
-			calls = append(calls, c...)
-		}
-		ranPkg, ranTest := map[string]int{}, map[string]int{}
-		cliProcs := 0
-		for _, c := range calls {
-			if !slices.Equal(c.flags, []string{"-count=1", "-race"}) {
-				t.Errorf("shards %v: go test flags %q, want make check's -count=1 -race", shards, c.flags)
+			for _, c := range calls {
+				countCall(t, shard, c, tests, ranPkg, ranTest, procs)
 			}
-			for _, p := range c.pkgs {
-				ranPkg[p]++
-				if p == module+"/internal/sandbox" && len(c.pkgs) != 1 {
-					t.Errorf("shards %v: internal/sandbox shares a go test call with %q, want a process of its own", shards, c.pkgs)
-				}
-				if p != cliPackage {
-					continue
-				}
-				cliProcs++
-				if len(c.pkgs) != 1 {
-					t.Errorf("shards %v: internal/cli shares a go test call with %q", shards, c.pkgs)
-				}
-				for _, name := range tests {
-					if c.runsCLITop(name) {
-						ranTest[name]++
-					}
-				}
-			}
-			if c.run != "" || c.skip != "" {
-				if !slices.Equal(c.pkgs, []string{cliPackage}) {
-					t.Errorf("shards %v: -run/-skip reach packages %q", shards, c.pkgs)
-				}
+			if shard != "all" && procs[shard+" "+sandboxPackage] != 1 {
+				t.Errorf("shard %s ran %d internal/sandbox parts, want 1 so two never share an engine", shard, procs[shard+" "+sandboxPackage])
 			}
 		}
 		for _, p := range pkgs {
-			if p != cliPackage && ranPkg[p] != 1 {
+			if _, split := splitPackages[p]; !split && ranPkg[p] != 1 {
 				t.Errorf("shards %v: package %s ran %d times, want 1", shards, p, ranPkg[p])
 			}
 		}
-		for _, name := range tests {
-			if ranTest[name] != 1 {
-				t.Errorf("shards %v: internal/cli %s ran %d times, want 1", shards, name, ranTest[name])
+		for pkg, names := range tests {
+			for _, name := range names {
+				if ranTest[pkg+" "+name] != 1 {
+					t.Errorf("shards %v: %s %s ran %d times, want 1", shards, pkg, name, ranTest[pkg+" "+name])
+				}
+			}
+			if procs[pkg] < 2 {
+				t.Errorf("shards %v: %s ran in %d processes, want it split", shards, pkg, procs[pkg])
 			}
 		}
-		if cliProcs < 2 {
-			t.Errorf("shards %v: internal/cli ran in %d processes, want it split", shards, cliProcs)
+	}
+}
+
+// countCall adds one go test call of shard to the counts: every package it
+// runs, every split-package test its -run and -skip select, and its process.
+func countCall(t *testing.T, shard string, c goCall, tests map[string][]string, ranPkg, ranTest, procs map[string]int) {
+	t.Helper()
+	if !slices.Equal(c.flags, []string{"-count=1", "-race"}) {
+		t.Errorf("shard %s: go test flags %q, want make check's -count=1 -race", shard, c.flags)
+	}
+	for _, p := range c.pkgs {
+		ranPkg[p]++
+		if _, split := splitPackages[p]; !split {
+			continue
+		}
+		procs[p]++
+		procs[shard+" "+p]++
+		if len(c.pkgs) != 1 {
+			t.Errorf("shard %s: %s shares a go test call with %q", shard, p, c.pkgs)
+		}
+		for _, name := range tests[p] {
+			if c.runsTop(name) {
+				ranTest[p+" "+name]++
+			}
+		}
+	}
+	if c.run != "" || c.skip != "" {
+		if _, split := splitPackages[strings.Join(c.pkgs, " ")]; !split {
+			t.Errorf("shard %s: -run/-skip reach packages %q", shard, c.pkgs)
 		}
 	}
 }
 
 // TestTestShardFailsClosed: an unknown shard, a stale package list, a
-// failed go list and a failed go test call (the shared one, a solo package's
+// failed go list and a failed go test call (the shared one, a sandbox part's
 // or an internal/cli part's) each fail the shard; the failed call's output
 // is printed.
 func TestTestShardFailsClosed(t *testing.T) {
@@ -214,11 +231,11 @@ func TestTestShardFailsClosed(t *testing.T) {
 		{"unknown shard", "3", full, "", 2, `unknown shard "3"`, false},
 		{"empty shard", "", full, "", 2, "usage", false},
 		{"shard 1 package gone", "1", strings.Replace(full, module+"/internal/reader ", "", 1), "", 2, "internal/reader is not a package", false},
-		{"solo package gone", "2", strings.Replace(full, module+"/internal/sandbox ", "", 1), "", 2, "internal/sandbox is not a package", false},
+		{"internal/sandbox gone", "2", strings.Replace(full, module+"/internal/sandbox ", "", 1), "", 2, "internal/sandbox is not a package", false},
 		{"internal/cli gone", "all", strings.TrimSuffix(full, " "+cliPackage), "", 2, "internal/cli is not a package", false},
 		{"go list fails", "all", "fail", "", 1, "broken module", false},
 		{"package run fails", "2", full, module + "/cmd/creep", 1, "FAIL marker " + module + "/cmd/creep", true},
-		{"solo package fails", "2", full, module + "/internal/sandbox", 1, "FAIL marker " + module + "/internal/sandbox", true},
+		{"sandbox part fails", "2", full, module + "/internal/sandbox", 1, "FAIL marker " + module + "/internal/sandbox", true},
 		{"cli part fails", "1", full, "^Test[A-D]", 1, "FAIL marker ^Test[A-D]", true},
 	}
 	for _, tt := range tests {

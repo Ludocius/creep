@@ -31,9 +31,11 @@
 // gitleaks. They skip on Windows, where the scripts do not run; CI runs them
 // on Linux. .github/scripts/test-shard.sh, which splits make check's go
 // test run into the two shards each OS's required test jobs run (#512), is
-// tested against the real go list ./... and internal/cli tests: the shards
-// together run every package and every internal/cli test exactly once,
-// with make check's flags, and a stale package list, a failed go list or
-// a failed go test call fails the shard. The package has no product code and the layers table
-// (internal/tools/*) keeps it out of the binary.
+// tested against the real go list ./... and the internal/cli and
+// internal/sandbox tests it splits by name: the shards together run every
+// package and every one of those tests exactly once, with make check's
+// flags, each shard runs one sandbox part, and a stale package list, a
+// failed go list or a failed go test call fails the shard. The package has
+// no product code and the layers table (internal/tools/*) keeps it out of
+// the binary.
 package ciscripts
