@@ -32,16 +32,16 @@ shard="${1-}"
 [ "$#" -gt 0 ] && shift
 
 # Packages that are CPU-heavy under -race; shard 1 also runs the static
-# checks, so it gets them and only the first internal/cli part.
+# checks, so it gets them and no internal/cli part.
 SHARD1=(internal/redact internal/reader internal/gateway internal/calibrate)
 # Name patterns of the split packages' parts; the last part takes the rest.
 CLI_PARTS=('^Test[A-D]' '^Test[E-P]' '^Test(R|Scan[A-E])')
-SANDBOX_PARTS=('^TestReal(NetworkIsolated|RunnerReachesTheApp|TestAppsBuild|HostReachWithoutInhibit|BuildIsOffline)$')
+SANDBOX_PARTS=('^TestReal(NetworkIsolated|TestAppsBuild|HostReachWithoutInhibit|BuildIsOffline)$')
 # The parts each shard runs, numbered from 1.
 case "$shard" in
   all) cli_parts=(1 2 3 4) sandbox_parts=(1 2) ;;
-  1) cli_parts=(1) sandbox_parts=(1) ;;
-  2) cli_parts=(2 3 4) sandbox_parts=(2) ;;
+  1) cli_parts=() sandbox_parts=(1) ;;
+  2) cli_parts=(1 2 3 4) sandbox_parts=(2) ;;
   *)
     echo "usage: test-shard.sh all|1|2 [go test flags...]; unknown shard \"$shard\"" >&2
     exit 2
@@ -127,7 +127,8 @@ if [ "${#pkgs[@]}" -gt 0 ]; then
   go test "$@" "${pkgs[@]}" >"$logs/pkgs" 2>&1 &
   pids+=("$!")
 fi
-for i in "${cli_parts[@]}"; do
+for ((j = 0; j < ${#cli_parts[@]}; j++)); do
+  i="${cli_parts[j]}"
   part_flags "$i" "${CLI_PARTS[@]}"
   go test "$@" "${flags[@]}" "$cli" >"$logs/cli$i" 2>&1 &
   pids+=("$!")
@@ -143,7 +144,8 @@ for i in "${sandbox_parts[@]}"; do
   echo "internal/sandbox part $i of $((${#SANDBOX_PARTS[@]} + 1)):"
   cat "$logs/sandbox$i"
 done
-for i in "${cli_parts[@]}"; do
+for ((j = 0; j < ${#cli_parts[@]}; j++)); do
+  i="${cli_parts[j]}"
   echo "internal/cli part $i of $((${#CLI_PARTS[@]} + 1)):"
   cat "$logs/cli$i"
 done
