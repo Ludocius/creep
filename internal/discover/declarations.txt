@@ -1,20 +1,29 @@
-# Declaration keywords (ADR 0017, #481): a line whose first word is one of
-# these, followed by a blank, and whose rest holds no "(", ")", "=" and no
-# ";" but a last one, only names code from elsewhere. It is never a sink
-# candidate: tripwire hits and model proposals on it are dropped. The rest
-# rule keeps every call, assignment and second statement on the line a
-# candidate, so a declaration cannot hide a sink. One keyword per line, 2
-# to 16 bytes, matched case-sensitively.
+# Declaration keywords (ADR 0017 amendment #481): a line whose first word
+# is one of these, followed by a blank, and whose rest is plain names only
+# imports code from elsewhere. It is never a sink candidate: tripwire hits
+# and model proposals on it are dropped. The rest must hold none of
+# ( ) = $ ` | & + { } and no ";" but a last one, so a call, an assignment,
+# an interpolation, a pipe, a block or a second statement keeps the line a
+# candidate; in doubt a line is not a declaration. A row may name a second
+# word the rest must hold, blank on both sides ("from import": Python's
+# "from x import y", never SQL's "from t where ..."). One row per line,
+# a keyword of 2 to 16 bytes, matched case-sensitively.
 #
-# Known gap: the later lines of an import that spans lines
-# ("} from \"child_process\";") are not declarations here.
+# Known gaps, each only noise kept, never a sink hidden:
+# - the later lines of an import that spans lines
+#   ("} from \"child_process\";") are not declarations here;
+# - imports with braces ("import { exec } from \"child_process\"",
+#   "import a.{B, C}") stay candidates, since a brace may open a block;
+# - a declaration word inside a string or comment that spans lines is
+#   read as a declaration when the line holds plain names only; such a
+#   line names no call, so no tripwire call row can hit it.
 #
 # Java, Kotlin, Scala, Python, JavaScript, TypeScript, Go, Swift, Dart, Haskell
 import
 # Java, Kotlin, Scala, Go, Perl
 package
 # Python "from x import y"
-from
+from import
 # C#, C++
 using
 # Rust, PHP, Perl

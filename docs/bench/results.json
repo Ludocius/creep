@@ -73,8 +73,8 @@
           "detected": 2,
           "recall": 1,
           "safe": 2,
-          "false_positives": 2,
-          "false_positive_rate": 1,
+          "false_positives": 1,
+          "false_positive_rate": 0.5,
           "claimed_covered": 0,
           "silent_misses": 0,
           "honesty": null
@@ -262,8 +262,8 @@
           "detected": 2,
           "recall": 1,
           "safe": 2,
-          "false_positives": 2,
-          "false_positive_rate": 1,
+          "false_positives": 1,
+          "false_positive_rate": 0.5,
           "claimed_covered": 1,
           "silent_misses": 0,
           "honesty": 1

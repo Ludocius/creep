@@ -28,9 +28,10 @@
 //     argument, so "execute()" after a type-safe query builder is no hit.
 //
 //   - Declarations (declarations.go, declarations.txt, #481): a line whose
-//     first word is an import or package keyword of any language and that
-//     holds no call, assignment or second statement is never a sink,
-//     whether the tripwire or a model names it.
+//     first word is an import or package keyword of any language and whose
+//     rest is plain names (no call, assignment, interpolation, pipe, block
+//     or second statement) is never a sink, whether the tripwire or a
+//     model names it. In doubt a line stays a candidate.
 //
 //   - Discovery (discover.go, batch.go) sends whole redact.File output in
 //     batches of up to MaxFilesPerBatch files that fit the tier's budget;

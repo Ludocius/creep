@@ -15,55 +15,78 @@ const (
 	maxDeclarationBytes = 16
 )
 
+// notPlainNames are the bytes that make the rest of a line more than
+// names: a call, an assignment, an interpolation, a command, a pipe, a
+// concatenation, a block or a second statement. A line holding any is no
+// declaration, so in doubt it stays a candidate.
+const notPlainNames = "()=$`|&+{};"
+
+// declaration is one row of declarations.txt: a first word and, when set,
+// a word the rest of the line must also hold, blank on both sides.
+type declaration struct {
+	word, needs string
+}
+
 //go:embed declarations.txt
 var declarationData string
 
 // loadDeclarations parses the embedded keyword table once.
-var loadDeclarations = sync.OnceValues(func() ([]string, error) {
+var loadDeclarations = sync.OnceValues(func() ([]declaration, error) {
 	return parseDeclarations(declarationData)
 })
 
-// parseDeclarations reads one keyword per line; "#" and a blank open a
-// comment, so "#include" is a keyword.
-func parseDeclarations(data string) ([]string, error) {
-	var words []string
+// parseDeclarations reads one row per line: a keyword, optionally a blank
+// and the word the rest must hold. "#" and a blank open a comment, so
+// "#include" is a keyword.
+func parseDeclarations(data string) ([]declaration, error) {
+	var rows []declaration
 	for i, line := range strings.Split(data, "\n") {
 		line = strings.TrimSuffix(line, "\r")
 		if line == "" || line == "#" || strings.HasPrefix(line, "# ") {
 			continue
 		}
-		if len(line) < minDeclarationBytes || len(line) > maxDeclarationBytes || strings.ContainsAny(line, " \t") {
-			return nil, fmt.Errorf("declarations.txt line %d: want one word of %d to %d bytes", i+1, minDeclarationBytes, maxDeclarationBytes)
+		word, needs, _ := strings.Cut(line, " ")
+		if !validDeclarationWord(word) || needs != "" && !validDeclarationWord(needs) {
+			return nil, fmt.Errorf("declarations.txt line %d: want a word of %d to %d bytes and at most one more", i+1, minDeclarationBytes, maxDeclarationBytes)
 		}
-		words = append(words, line)
+		rows = append(rows, declaration{word: word, needs: needs})
 	}
-	if len(words) == 0 || len(words) > maxDeclarationRows {
-		return nil, fmt.Errorf("declarations.txt: %d rows, want 1 to %d", len(words), maxDeclarationRows)
+	if len(rows) == 0 || len(rows) > maxDeclarationRows {
+		return nil, fmt.Errorf("declarations.txt: %d rows, want 1 to %d", len(rows), maxDeclarationRows)
 	}
-	return words, nil
+	return rows, nil
+}
+
+func validDeclarationWord(w string) bool {
+	return len(w) >= minDeclarationBytes && len(w) <= maxDeclarationBytes && !strings.ContainsAny(w, " \t")
 }
 
 // declarationLines returns, in order, the 1-based numbers of the lines of
-// text that only declare an import, package or namespace (#481).
-func declarationLines(words []string, text string) []uint32 {
+// text that only import code from elsewhere (#481).
+func declarationLines(rows []declaration, text string) []uint32 {
 	var out []uint32
 	for i, line := range strings.Split(text, "\n") {
-		if isDeclaration(words, line) {
+		if isDeclaration(rows, line) {
 			out = append(out, uint32(i+1)) //nolint:gosec // G115: at most redact.MaxFileBytes lines
 		}
 	}
 	return out
 }
 
-// isDeclaration reports a line whose first word is a keyword followed by a
-// blank and whose rest holds no call, assignment or second statement: no
-// "(", ")" or "=", and no ";" but a last one.
-func isDeclaration(words []string, line string) bool {
-	line = strings.Trim(line, " \t\r")
-	word, rest, ok := strings.Cut(strings.ReplaceAll(line, "\t", " "), " ")
-	if !ok || !slices.Contains(words, word) {
+// isDeclaration reports a line whose first word is a row's keyword
+// followed by a blank, whose rest holds the row's second word if it names
+// one, and whose rest is plain names: none of notPlainNames but one last
+// ";".
+func isDeclaration(rows []declaration, line string) bool {
+	line = strings.ReplaceAll(strings.Trim(line, " \t\r"), "\t", " ")
+	word, rest, ok := strings.Cut(line, " ")
+	i := slices.IndexFunc(rows, func(d declaration) bool { return d.word == word })
+	if !ok || i < 0 {
 		return false
 	}
 	rest = strings.TrimSuffix(strings.TrimSpace(rest), ";")
-	return rest != "" && !strings.ContainsAny(rest, "()=;")
+	if rest == "" || strings.ContainsAny(rest, notPlainNames) {
+		return false
+	}
+	return rows[i].needs == "" || strings.Contains(" "+rest+" ", " "+rows[i].needs+" ")
 }

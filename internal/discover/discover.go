@@ -79,8 +79,8 @@ type run struct {
 	inv     inventoryTable
 	formats formatTable
 	trip    []signature
-	decl    []string // declaration keywords (declarations.txt)
-	budget  int      // user turn bytes for real files: the batch budget minus the canary
+	decl    []declaration // declarations.txt
+	budget  int           // user turn bytes for real files: the batch budget minus the canary
 	work    []fileWork
 	pending []section
 	used    int
