@@ -74,8 +74,12 @@ func TestNonRaceTestJobIsRequired(t *testing.T) {
 	}
 	makefile := readRepoFile(t, "Makefile")
 	for what, want := range map[string]string{
-		"check runs check-tests":        "\ncheck: $(STATIC_1) $(STATIC_2) check-tests\n",
-		"check-shard runs check-tests":  "\ncheck-shard: shard-arg $(STATIC_$(SHARD)) check-tests\n",
+		"check runs check-tests":       "\ncheck: $(STATIC_1) $(STATIC_2) check-tests\n",
+		"check-shard runs check-tests": "\ncheck-shard: shard-arg $(STATIC_$(SHARD)) check-tests\n",
+		// A shard but 1 or 2 would run no static check (#551 T3).
+		"check-shard takes only 1 or 2": "\nshard-arg:\n\t@case \"$(SHARD)\" in 1|2) ;; *) echo \"check-shard needs SHARD=1 or SHARD=2\" >&2; exit 2 ;; esac\n",
+		// An exported SHARD never shrinks make check (#551 T4; TestMakeCheckRunsEveryShard).
+		"check runs every shard":        "\ncheck: override SHARD := all\n",
 		"every shard by default":        "\nSHARD ?= all\n",
 		"-race when cgo is on":          `bash .github/scripts/test-shard.sh "$(SHARD)" -race $(TESTFLAGS) -timeout $(TEST_TIMEOUT);`,
 		"no -race when cgo is off":      `without -race, shard $(SHARD)"; bash .github/scripts/test-shard.sh "$(SHARD)" $(TESTFLAGS) -timeout $(TEST_TIMEOUT);`,
