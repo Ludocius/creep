@@ -50,10 +50,11 @@ func TestScanThroughCommandModelEstimatesTokens(t *testing.T) {
 	if !strings.Contains(string(md), "estimated from bytes for") || !strings.Contains(string(md), "except where marked estimated") {
 		t.Errorf("report.md does not say the tokens are estimated:\n%s", md)
 	}
-	// The report's prose states the ratio; it must be the gateway's (#500 A1).
-	ratio := fmt.Sprintf("about %.1f bytes per token", float64(gateway.BytesPerTenTokens)/10)
-	if !strings.Contains(string(md), ratio) {
-		t.Errorf("report.md does not state the gateway ratio %q:\n%s", ratio, md)
+	// The report's prose states the charge; it must be the gateway's (#500
+	// A1, #488).
+	charge := fmt.Sprintf("one token per byte sent and received plus %d tokens per call", gateway.CommandOverheadTokens)
+	if !strings.Contains(string(md), charge) {
+		t.Errorf("report.md does not state the gateway charge %q:\n%s", charge, md)
 	}
 }
 

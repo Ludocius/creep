@@ -40,8 +40,10 @@
 //
 // Each hypothesis is one reader step and reserves Budget.StepTokens, so a
 // plan never needs more than Budget.Tokens. The CLI sets StepTokens to an
-// estimate of what the gateway settles a step to (4.5 bytes per token), and
-// the gateway, not the plan, is the hard cap on spend (#520). Budget.Tokens
+// estimate of what the gateway settles a step to (4.5 bytes per token, or
+// for a command model the gateway's charge, a token per byte plus its
+// per-call overhead, #488), and the gateway, not the plan, is the hard cap
+// on spend (#520). Budget.Tokens
 // is what the run has left when it plans, not budget.max_tokens: the CLI
 // takes the tokens and calls the gateway has left after calibration,
 // discovery and a resumed run's log, and folds the calls into Tokens at one

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"math"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -28,12 +30,14 @@ func TestEstimateTokens(t *testing.T) {
 	}
 }
 
-// Acceptance (#483): a command model's tokens are estimated from the bytes
-// sent and received, or read from stdout when call.Usage can, and the
-// result line, the Reply and the budget all carry that number; a failed
-// run keeps its reservation spent and logs no tokens.
+// Acceptance (#483, #488): a successful command call is charged a token
+// per byte sent and received plus CommandOverheadTokens, or what call.Usage
+// reads from stdout, and the result line, the Reply and the budget all
+// carry that number; every call reserves its reservation plus the overhead,
+// logged on the request line, and a failed run keeps that spent.
 func TestExecChargesCommandTokens(t *testing.T) {
-	payload := strings.Repeat("a", 90) // 20 tokens each way through echo
+	const o = CommandOverheadTokens
+	payload := strings.Repeat("a", 90) // echoed back: 90 bytes each way
 	reported := func([]byte) (Usage, bool) { return Usage{InputTokens: 7, OutputTokens: 3}, true }
 	tests := []struct {
 		name          string
@@ -44,11 +48,11 @@ func TestExecChargesCommandTokens(t *testing.T) {
 		wantEstimated bool
 		wantCharged   int64
 	}{
-		{"estimated from bytes", "echo", nil, nil, &Usage{InputTokens: 20, OutputTokens: 20}, true, 40},
-		{"no count on stdout", "echo", func([]byte) (Usage, bool) { return Usage{}, false }, nil, &Usage{InputTokens: 20, OutputTokens: 20}, true, 40},
+		{"estimated from bytes", "echo", nil, nil, &Usage{InputTokens: 90 + o, OutputTokens: 90}, true, 180 + o},
+		{"no count on stdout", "echo", func([]byte) (Usage, bool) { return Usage{}, false }, nil, &Usage{InputTokens: 90 + o, OutputTokens: 90}, true, 180 + o},
 		{"reported by the CLI", "echo", reported, nil, &Usage{InputTokens: 7, OutputTokens: 3}, false, 10},
-		{"tool use keeps the reservation", "touch", nil, ErrToolUse, nil, false, 100},
-		{"failure keeps the reservation", "exit3", reported, ErrCommandFailed, nil, false, 100},
+		{"tool use keeps the reservation", "touch", nil, ErrToolUse, nil, false, 100 + o},
+		{"failure keeps the reservation", "exit3", reported, ErrCommandFailed, nil, false, 100 + o},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -69,6 +73,9 @@ func TestExecChargesCommandTokens(t *testing.T) {
 			if len(lines) != 2 {
 				t.Fatalf("lines = %v", lines)
 			}
+			if got, _ := lines[0]["reserve"].(float64); got != 100+o {
+				t.Errorf("request line reserve = %v, want %d", lines[0]["reserve"], 100+o)
+			}
 			if got := loggedUsage(lines[1]); !sameUsage(got, tt.wantTokens) {
 				t.Errorf("result line tokens = %v, want %v", lines[1]["tokens"], tt.wantTokens)
 			}
@@ -82,28 +89,30 @@ func TestExecChargesCommandTokens(t *testing.T) {
 	}
 }
 
-// Acceptance (#483): budget.max_tokens applies to the estimate. A reply
-// whose estimate exceeds what is left exhausts the run, and the next call
-// is refused before anything is written or run; a resumed log charges the
-// same estimate again.
+// Acceptance (#483, #488): budget.max_tokens applies to the charge. A
+// reply whose charge exceeds what is left exhausts the run, and the next
+// call is refused before anything is written or run; a resumed log
+// charges the same tokens again.
 func TestExecEnforcesMaxTokensOnEstimate(t *testing.T) {
+	const o = CommandOverheadTokens
 	dir := runDir(t)
-	b := newBudget(t, BudgetOptions{MaxTokens: 1000, MaxCalls: 10})
+	b := newBudget(t, BudgetOptions{MaxTokens: 40_000, MaxCalls: 10})
 	l := openBudgetLog(t, dir, b)
 	c := fakeCommand(t, "echo", 10*time.Second)
-	small := commandCall(c, strings.Repeat("a", 900)) // 200 in, 200 out
+	small := commandCall(c, strings.Repeat("a", 900))
 	if _, err := l.Exec(context.Background(), c, small); err != nil {
 		t.Fatal(err)
 	}
-	if tokens, _, _ := b.counters(c.Endpoint()); tokens != 400 {
-		t.Fatalf("charged %d after the first call, want the estimate 400", tokens)
+	if tokens, _, _ := b.counters(c.Endpoint()); tokens != 1800+o {
+		t.Fatalf("charged %d after the first call, want %d", tokens, 1800+o)
 	}
-	big := commandCall(c, strings.Repeat("a", 2700)) // 600 in, 600 out: 1,200, capped at the run limit
+	big := commandCall(c, strings.Repeat("a", 9000)) // admitted on its 100+O reservation
 	if _, err := l.Exec(context.Background(), c, big); err != nil {
 		t.Fatal(err)
 	}
-	if tokens, _, _ := b.counters(c.Endpoint()); tokens != 400+1000 {
-		t.Fatalf("charged %d, want 400 plus the capped 1000", tokens)
+	const spent = 1800 + o + 18_000 + o // past the limit, counted in full (#546)
+	if tokens, _, _ := b.counters(c.Endpoint()); tokens != spent {
+		t.Fatalf("charged %d, want %d", tokens, spent)
 	}
 	_, err := l.Exec(context.Background(), c, small)
 	var be *BudgetError
@@ -114,10 +123,62 @@ func TestExecEnforcesMaxTokensOnEstimate(t *testing.T) {
 		t.Fatalf("egress.log has %d lines, want 4: the refused call logs nothing", n)
 	}
 	_ = l.Close()
-	resumed := newBudget(t, BudgetOptions{MaxTokens: 5000, MaxCalls: 10})
+	resumed := newBudget(t, BudgetOptions{MaxTokens: 100_000, MaxCalls: 10})
 	openBudgetLog(t, dir, resumed)
-	if tokens, calls, _ := resumed.counters(""); tokens != 400+1200 || calls != 2 {
-		t.Fatalf("resumed budget: %d tokens, %d calls; want the logged estimates 1600 and 2 calls", tokens, calls)
+	if tokens, calls, _ := resumed.counters(""); tokens != spent || calls != 2 {
+		t.Fatalf("resumed budget: %d tokens, %d calls; want the logged %d and 2 calls", tokens, calls, spent)
+	}
+}
+
+// Acceptance (#488): a resumed log charges each command call what the
+// first run charged it: the logged bound for a finished call, the logged
+// reservation with its overhead for a failed one, and for a call cut
+// before its result line (only the request line on disk) that same
+// reservation, so a crash never makes the CLI's overhead free.
+func TestResumedLogChargesCommandOverhead(t *testing.T) {
+	const o = CommandOverheadTokens
+	tests := []struct {
+		name string
+		mode string
+		cut  bool // drop the result line, as a crash mid-call leaves it
+		want int64
+	}{
+		{"finished call", "echo", false, 180 + o},
+		{"failed call", "exit3", false, 100 + o},
+		{"cut mid-call", "echo", true, 100 + o},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := runDir(t)
+			l := openBudgetLog(t, dir, roomyBudget(t))
+			c := fakeCommand(t, tt.mode, 10*time.Second)
+			_, _ = l.Exec(context.Background(), c, commandCall(c, strings.Repeat("a", 90)))
+			_ = l.Close()
+			if tt.cut {
+				keepFirstLine(t, filepath.Join(dir, egressLogName))
+			}
+			resumed := newBudget(t, BudgetOptions{MaxTokens: 100_000, MaxCalls: 10})
+			openBudgetLog(t, dir, resumed)
+			if tokens, calls, _ := resumed.counters(""); tokens != tt.want || calls != 1 {
+				t.Fatalf("resumed budget: %d tokens, %d calls; want %d and 1", tokens, calls, tt.want)
+			}
+		})
+	}
+}
+
+// keepFirstLine truncates a log to its first line, the request line.
+func keepFirstLine(t *testing.T, path string) {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := strings.IndexByte(string(b), '\n')
+	if i < 0 {
+		t.Fatalf("log has no complete line: %q", b)
+	}
+	if err := os.Truncate(path, int64(i+1)); err != nil {
+		t.Fatal(err)
 	}
 }
 

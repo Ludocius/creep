@@ -13,7 +13,7 @@ Every creep command ends with one of five exit codes. A CI job needs nothing els
 | `0` | Nothing blocking. | Nothing. |
 | `1` | Gate exceeded: a finding reached the gate of the scan's mode. | Read the findings; fix them or accept them. |
 | `2` | Usage, configuration or consent error. Nothing was scanned, or nothing was sent. | Fix the flag, the config key or grant consent; the message names it. |
-| `3` | Model, tool canary, calibration or sandbox error, including a model calibration found unfit. | Run `creep doctor`. |
+| `3` | Model, tool canary, calibration or sandbox error, including a model calibration found unfit, or a model budget that ran out before the scan reached the repository (during the canary, calibration or a recipe's fixture checks). | Run `creep doctor`; for a budget, run `creep estimate` and raise the value it prints. |
 | `4` | Incomplete run: the report is written, but not everything was evaluated. | Read the report's not-evaluated list and its reason. |
 
 An incomplete run never exits `0`, even when the gate also trips: a verdict over partial coverage is not trustworthy, so `4` wins over `1`.

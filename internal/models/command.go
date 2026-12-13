@@ -54,5 +54,6 @@ func (commandWire) parse(body []byte, _ Structured) (reply, error) {
 }
 
 // usage is never known: CLIs do not report tokens on the contract, so
-// EgressLog.Exec estimates them from the bytes sent and received (#483).
+// EgressLog.Exec charges a bound from the bytes sent and received plus
+// the CLI's unseen overhead (#483, #488).
 func (commandWire) usage([]byte) (gateway.Usage, bool) { return gateway.Usage{}, false }

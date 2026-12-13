@@ -68,30 +68,36 @@ func TestSendCountsOverspendInFull(t *testing.T) {
 	}
 }
 
-// Acceptance (#546): a command model's output past its reply cap is
-// estimated past the reservation and counted in full. After a first call
-// counted 400, counted spend can pass budget.max_tokens; once it reaches
-// the limit even a one-token call is refused, and nothing of it is logged.
+// Acceptance (#546, #488): a command model's output past its reply cap is
+// charged past the reservation and counted in full. A command call is
+// charged a token per byte each way plus CommandOverheadTokens (O), and
+// reserves O past its call's reservation. After a first call counted
+// 1,800+O, counted spend can pass budget.max_tokens; a next call reserving
+// 1+O is admitted only while it fits, and once counted spend reaches the
+// limit nothing of a refused call is logged.
 func TestExecCountsOverspendInFull(t *testing.T) {
+	const limit, o = 40_000, CommandOverheadTokens
+	const first = 1800 + o // 900 bytes echoed
 	tests := []struct {
 		name         string
-		payloadBytes int // echoed back: the estimate counts it twice
+		payloadBytes int // echoed back: the charge counts it twice
 		wantCounted  int64
-		wantAdmitted bool // a next call reserving 1 token
+		wantAdmitted bool // a next call reserving 1 token, plus O
 	}{
-		{"just under the limit", 1341, 996, true},  // 298 in, 298 out
-		{"at the limit", 1350, 1000, false},        // 300 in, 300 out
-		{"just over the limit", 1359, 1004, false}, // 302 in, 302 out
-		{"far over the limit", 9000, 1400, false},  // 4,000, capped at the run limit
+		{"next call just fits", 667, first + 1334 + o, true},    // 27,710: 12,289 left
+		{"next call just misses", 668, first + 1336 + o, false}, // 27,712
+		{"at the limit", 6812, limit, false},                    // 13,624 + O
+		{"just over the limit", 6814, limit + 4, false},         // counted in full
+		{"far over the limit", 30_000, first + limit, false},    // 72,288, capped at the run limit
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := runDir(t)
-			b := newBudget(t, BudgetOptions{MaxTokens: 1000, MaxCalls: 9})
+			b := newBudget(t, BudgetOptions{MaxTokens: limit, MaxCalls: 9})
 			l := openBudgetLog(t, dir, b)
 			c := fakeCommand(t, "echo", 10*time.Second)
 			if _, err := l.Exec(context.Background(), c, commandCall(c, strings.Repeat("a", 900))); err != nil {
-				t.Fatal(err) // 200 in, 200 out
+				t.Fatal(err)
 			}
 			r, err := l.Exec(context.Background(), c, commandCall(c, strings.Repeat("a", tt.payloadBytes)))
 			if err != nil {
@@ -100,7 +106,7 @@ func TestExecCountsOverspendInFull(t *testing.T) {
 			if tokens, _, endpoint := b.counters(c.Endpoint()); tokens != tt.wantCounted || endpoint != tt.wantCounted {
 				t.Fatalf("counted run %d, endpoint %d; want %d", tokens, endpoint, tt.wantCounted)
 			}
-			full := 2 * EstimateTokens(tt.payloadBytes)
+			full := 2*tt.payloadBytes + o
 			if r.Tokens == nil || r.Tokens.InputTokens+r.Tokens.OutputTokens != full {
 				t.Fatalf("reply tokens = %v, want the full estimate %d", r.Tokens, full)
 			}

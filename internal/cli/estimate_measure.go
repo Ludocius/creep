@@ -41,13 +41,13 @@ type requestMeasure struct {
 	cached  int // of those, recorded in .creep/cache: served without the model
 	inBytes int // request bytes of the uncached ones
 	// settled is what the gateway charges the uncached ones once each
-	// reply's count replaces its reservation: request bytes at the
-	// gateway's ratio plus the whole reply cap, the cost planBudget plans
-	// a step at (#520).
+	// reply's count replaces its reservation, gateway.CallTokens: request
+	// bytes at the gateway's ratio plus the whole reply cap (#520), or a
+	// command model's charge (#488), the cost planBudget plans a step at.
 	settled int
 	// headroom is the most any one uncached call reserves past what it
-	// settles to: the gateway admits a call only while its whole byte
-	// reservation still fits.
+	// settles to: the gateway admits a call only while its whole
+	// reservation (gateway.ReservedTokens) still fits.
 	headroom int
 }
 
@@ -58,7 +58,8 @@ func (r requestMeasure) tokensNeeded() int { return r.settled + r.headroom }
 func (r requestMeasure) live() int { return r.calls - r.cached }
 
 func (r requestMeasure) inputTokens() int {
-	// The gateway's ratio, so estimate and the charge of a command call agree.
+	// The gateway's typical ratio. A command call is charged more: a token
+	// per byte plus gateway.CommandOverheadTokens (#488).
 	return gateway.EstimateTokens(r.inBytes)
 }
 
@@ -78,11 +79,11 @@ func (r requestMeasure) plus(o requestMeasure) requestMeasure {
 // add counts one uncached call. The reply cap is what the gateway reserves
 // past the request bytes (models.Complete reserves both).
 func (r *requestMeasure) add(c gateway.Call) {
-	bytes := len(c.Payload)
-	settles := gateway.EstimateTokens(bytes) + max(c.ReserveTokens-bytes, 0)
+	bytes, command := len(c.Payload), gateway.IsCommandEndpoint(c.Endpoint)
+	settles := gateway.CallTokens(command, bytes, max(c.ReserveTokens-bytes, 0))
 	r.inBytes += bytes
 	r.settled += settles
-	r.headroom = max(r.headroom, c.ReserveTokens-settles)
+	r.headroom = max(r.headroom, gateway.ReservedTokens(command, c.ReserveTokens)-settles)
 }
 
 // meter is a models.SendFunc that measures each request and never sends

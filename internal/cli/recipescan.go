@@ -42,12 +42,13 @@ func (s *session) checkRecipes(ctx context.Context, tier calibrate.Tier, stderr 
 // hintedBudget adds the hint note to each step's cost when recipes may add
 // a HINT block, once per --stability sample, so the planner never plans
 // more hinted calls than the budget pays for. Like planBudget it counts the
-// note's bytes at the gateway's ratio (#520). A zero step stays zero
+// note's bytes as the gateway does (gateway.SendTokens: the ratio, #520, or
+// a token per byte for a command model, #488). A zero step stays zero
 // (planner.Build refuses it).
-func hintedBudget(b planner.Budget, hinted bool, samples int) planner.Budget {
+func hintedBudget(b planner.Budget, hinted bool, samples int, command bool) planner.Budget {
 	if !hinted || b.StepTokens == 0 {
 		return b
 	}
-	b.StepTokens += uint32(gateway.EstimateTokens(reader.HintNoteTokens) * min(max(samples, 1), maxStability)) //nolint:gosec // G115: 100 times at most maxStability
+	b.StepTokens += uint32(gateway.SendTokens(command, reader.HintNoteTokens) * min(max(samples, 1), maxStability)) //nolint:gosec // G115: a few hundred times at most maxStability
 	return b
 }

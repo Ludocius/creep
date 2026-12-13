@@ -345,9 +345,9 @@ func TestStabilityFlag(t *testing.T) {
 // only what the budget pays for at N samples (ADR 0024); out-of-range
 // sample counts never shrink the step cost below one call.
 func TestPlanBudgetCountsSamples(t *testing.T) {
-	one := planBudget(1_000_000, reader.TierM, 1).StepTokens
+	one := planBudget(1_000_000, reader.TierM, 1, false).StepTokens
 	for _, tt := range []struct{ samples, want int }{{0, 1}, {1, 1}, {3, 3}, {5, 5}, {9, 5}} {
-		if got := planBudget(1_000_000, reader.TierM, tt.samples).StepTokens; got != one*uint32(tt.want) { //nolint:gosec // G115: at most 5
+		if got := planBudget(1_000_000, reader.TierM, tt.samples, false).StepTokens; got != one*uint32(tt.want) { //nolint:gosec // G115: at most 5
 			t.Errorf("%d samples: step %d tokens, want %d", tt.samples, got, one*uint32(tt.want)) //nolint:gosec // G115: at most 5
 		}
 	}

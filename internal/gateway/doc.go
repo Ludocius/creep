@@ -196,8 +196,11 @@
 //     budget.max_tokens by their excess; every later call is refused
 //     (#546). An HTTP call with no reported usage keeps it spent. A
 //     successful command call, whose CLI reports none, is charged an
-//     estimate from the bytes sent and received (#483), marked
-//     "estimated" on its result line; a failed one keeps it spent.
+//     estimate (#483), marked "estimated" on its result line: a token per
+//     byte sent and received, the most any byte-level tokenizer bills,
+//     plus CommandOverheadTokens for the system prompt and reasoning the
+//     CLI adds unseen, measured on recorded claude -p calls (#488). Its
+//     reservation includes the overhead; a failed one keeps it spent.
 //   - Each endpoint origin has an AIMD concurrency limit: it starts at 1,
 //     grows by one per 2xx up to MaxConcurrency, and halves (never below 1)
 //     on 429 or 5xx. Waiting for a slot ends with ctx and returns the

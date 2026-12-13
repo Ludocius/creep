@@ -27,16 +27,20 @@ creep estimate
 
 ```output
 estimate: no model was called and no connection was opened
-walk: 3 files, up to 3 source files go to discovery whole and redacted; 0 files listed without reading
-calibration: not cached: the scan calibrates first, at least 68 calls (~38648 tokens in, ~5m40s at 5s per call, ~12m28s on a local CPU model), included in every tier; the tier it measures is not known yet
+walk: 2 files, up to 2 source files go to discovery whole and redacted; 0 paths listed without reading (an ignored, untracked tree counts once)
+calibration: not cached: the scan calibrates first, at least 68 calls (~35888 tokens in, ~5m40s at 5s per call, ~12m28s on a local CPU model), included in every tier; the tier it measures is not known yet
 tier    calls  cached  tokens in tokens out      time
-S          73       0      42357       2920      6m5s
-M          73       0      42758       2920      6m5s
-L          73       0      43475       2920      6m5s
+S          73       0      38583       2920      6m5s
+M          73       0      38935       2920      6m5s
+L          73       0      39519       2920      6m5s
 tier S: cost not computed: the command contract spends your subscription quota (see calls and tokens)
-  discovery: 1 calls send 3 whole source files; the reader plans 4 candidates (tripwire only; the model may propose more)
+  discovery: 1 calls send 2 whole source files; the reader plans 3 candidates (tripwire only; the model may propose more)
   calls are a lower bound, not a worst case: the scan can make up to 73 retries of invalid replies (1 per uncached call) and a reader call per sink the model proposes in 1 uncached discovery calls; budget.max_calls stops the scan at 500 uncached calls
+assumes ~4.5 bytes per token, ~40 output tokens per reply and ~5s per call (a hosted model; a local CPU model measured ~11s), one call at a time; cached calls are served from .creep/cache and cost nothing
+a model CLI reports no usage, so the gateway charges budget.max_tokens a token per byte sent and received plus 12288 tokens per call, the tool canary included; the plan and the budget values above count that charge, the token columns do not (#488)
 ```
+
+The calls include the tool canary a command-model scan sends before calibration. For a command model the token columns are at 4.5 bytes per token, but the budget checks and the `to finish` values use the gateway's charge: a token per byte sent and received plus 12,288 tokens per call for what the CLI adds unseen (its system prompt and reasoning).
 
 The calls are what the scan makes when every reply is valid. Replies already in `.creep/cache` are read as the scan would read them, so the sinks the model proposed and the retries it needed in an earlier run are counted; once a scan has recorded every reply, the estimate matches it call for call. For uncached calls the scan can make more: a retry for each invalid reply, and a reader call for each sink the model proposes, up to `budget.max_calls`.
 

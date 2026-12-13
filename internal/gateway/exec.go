@@ -25,11 +25,12 @@ const (
 // its working directory empty.
 //
 // A CLI reports no usage on the command contract, so a successful call's
-// tokens are estimated from the bytes sent and received (#483) unless
-// call.Usage reads a count from stdout. That number replaces the
-// reservation, so budget.max_tokens applies to command models as to HTTP
-// ones; the result line and the Reply mark it estimated. A failed call
-// keeps its reservation spent.
+// tokens are estimated (#483) unless call.Usage reads a count from stdout:
+// one token per byte sent and received plus CommandOverheadTokens for what
+// the CLI adds unseen (#488), which the reservation includes too. That
+// number replaces the reservation, so budget.max_tokens applies to command
+// models as to HTTP ones; the result line and the Reply mark it estimated.
+// A failed call keeps its reservation spent.
 func (l *EgressLog) Exec(ctx context.Context, cmd *Command, call Call) (*Reply, error) {
 	if cmd == nil {
 		return nil, errors.New("gateway exec: nil command")
@@ -47,6 +48,7 @@ func (l *EgressLog) Exec(ctx context.Context, cmd *Command, call Call) (*Reply, 
 	if err := l.consent.checkKey(cmd.endpoint); err != nil {
 		return nil, fmt.Errorf("gateway call: %w", err)
 	}
+	call.ReserveTokens = ReservedTokens(true, call.ReserveTokens) // logged on the request line, so a resume charges it
 	t, err := l.admitKey(ctx, cmd.endpoint, call.ReserveTokens)
 	if err != nil {
 		return nil, err

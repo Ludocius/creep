@@ -1,11 +1,15 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 
 	"github.com/Ludocius/creep/internal/config"
 	"github.com/Ludocius/creep/internal/models"
+	"github.com/Ludocius/creep/internal/reader"
+	"github.com/Ludocius/creep/internal/recipe"
+	"github.com/Ludocius/creep/internal/redact"
 )
 
 // unresolvedCommand stands for a model CLI estimate cannot resolve: the
@@ -43,6 +47,63 @@ func measureContract(m config.Model) string {
 		return m.Contract
 	}
 	return "openai"
+}
+
+// command reports whether the scan's model is a CLI, which the gateway
+// charges, and estimate and the planner count, by its own rule (#488).
+func (est *estimateRun) command() bool {
+	return measureContract(est.cfg.Model) == "command"
+}
+
+// measureCanary counts the tool canary a scan through a command model
+// sends once before calibration: at the gateway's command charge it costs
+// CommandOverheadTokens like any call (#488). It builds the trap request
+// and sends nothing; an HTTP model runs no canary.
+func (est *estimateRun) measureCanary(ctx context.Context) (requestMeasure, error) {
+	if !est.command() {
+		return requestMeasure{}, nil
+	}
+	m := &meter{}
+	model, err := measureModel(est.cfg.Model, m.send)
+	if err != nil {
+		return requestMeasure{}, err
+	}
+	call, err := models.CanaryCall(model)
+	if err != nil {
+		return requestMeasure{}, err
+	}
+	_, _ = m.send(ctx, call) // the meter counts it and answers errNoModelCall
+	return m.requestMeasure, nil
+}
+
+// inconclusiveAnswer is a valid reader answer, so a recipe check asks both
+// fixtures; the verdict does not change what is sent.
+const inconclusiveAnswer = `{"verdict":"inconclusive","evidence":[],"confidence":0}`
+
+// measureRecipeChecks counts the fixture calls a scan sends to check each
+// installed recipe at rtier before discovery (ADR 0028): two reader calls
+// per recipe file, through the scan's model and the run-state cache, once
+// per scan whatever --stability is. At a command model's charge each costs
+// CommandOverheadTokens, which the old reservation headroom used to hide
+// (#488). Nothing is sent: the meter answers.
+func (est *estimateRun) measureRecipeChecks(ctx context.Context, red *redact.Redactor, rtier reader.Tier) (requestMeasure, error) {
+	if len(est.installed) == 0 {
+		return requestMeasure{}, nil
+	}
+	m := est.answering(inconclusiveAnswer)
+	model, err := measureModel(est.cfg.Model, m.send)
+	if err != nil {
+		return requestMeasure{}, err
+	}
+	checker := recipe.Checker{Model: model, Redactor: red, Tier: rtier}
+	for _, in := range est.installed {
+		// A recipe that fails its fixtures fails the scan; the estimate
+		// still counts what the check sends.
+		if _, _, err := checker.Load(context.WithoutCancel(ctx), in.Data, checkRecipePoC); badRequest(err) {
+			return requestMeasure{}, err
+		}
+	}
+	return m.requestMeasure, nil
 }
 
 // commandEndpointOf is the endpoint the scan's model command would have.
