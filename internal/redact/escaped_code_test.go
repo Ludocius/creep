@@ -2,19 +2,26 @@ package redact
 
 import (
 	"math/rand/v2"
+	"strconv"
 	"strings"
 	"testing"
 )
 
-// Values with digits inside their runs of letters, or a random path after
-// a domain, are tokens, not code names: codeLike does not spare them as
-// list items or under their own name (A3 and T4 on #569).
+// Values with digits inside their runs of letters, a random path after a
+// domain, hex digits and dashes (a UUID, ace032-afe), a word that reads as
+// no word (db) or a word ending in a long number are tokens, not code
+// names: codeLike does not spare them as list items or under their own
+// name (A3 and T4 on #569, #578).
 func TestRedactCodeLikeTokensMasked(t *testing.T) {
 	t.Parallel()
-	random := fakeToken(rand.New(rand.NewPCG(569, 1)), alnum, 24) + "7"
+	rng := rand.New(rand.NewPCG(569, 1))
+	random := fakeToken(rng, alnum, 24) + "7"
 	values := []string{
 		"a1b2c3d4e5-f6a7b8c9d0-e1f2a3b4c5", "k9x2m4q7z1.p3w8r6t5y2.h4j7", "a3f9-b2c8-d1e7-f6a5",
 		"tr0ub4dor-3x-9kq", "deploy@k8s-prod.x9q2z", "aws4.hmac.sha256x9", "example.com/" + random,
+		"ace032-afe", "deadbeef-1234-5678-abcd-ef0123456789", fakeUUIDv4(rng), "ace0-fade-0bad-cafe",
+		"prod-db-pass-8812", "winter-garden-pass2024", "necic-imky1", "FilVocbsi1",
+		"CorrectHorseBattery42", "correct-horse-battery-staple9", "ulodoSiritaecu77",
 	}
 	forms := []string{`auth = "token=\"{v}\""`, `token = "\"a\" \"{v}\" \"b\""`}
 	for _, form := range forms {
@@ -32,6 +39,8 @@ func TestCodeLikeNames(t *testing.T) {
 	for _, v := range []string{
 		"aes128-ctr", "hmac-sha2-256", "chacha20-poly1305", "MyConfigKeyName1", "SomeSetting_Name2",
 		"maxRetryCount", "github.com/foo/bar", "user.profile.settings2", "api.example.com:8080",
+		"aes-128-gcm", "ssh-ed25519", "curve25519-sha256", "hmac-sha2-256-etm@openssh.com",
+		"ecdsa-sha2-nistp256", "isEnabledFlag", "myConfigName",
 	} {
 		if !codeLike(v) {
 			t.Errorf("codeLike(%q) = false, want true", v)
@@ -39,14 +48,85 @@ func TestCodeLikeNames(t *testing.T) {
 	}
 }
 
-// Not one of 200,000 random 16-character tokens reads as a code name, so
-// codeLike never spares a random token (tester T4 on #569 found 69).
+// fakeUUIDv4 returns a random version 4 UUID.
+func fakeUUIDv4(rng *rand.Rand) string {
+	const hex = "0123456789abcdef"
+	return fakeToken(rng, hex, 8) + "-" + fakeToken(rng, hex, 4) + "-4" + fakeToken(rng, hex, 3) + "-" +
+		fakeToken(rng, "89ab", 1) + fakeToken(rng, hex, 3) + "-" + fakeToken(rng, hex, 12)
+}
+
+// tokenAlphabets are the random token shapes #578 measured codeLike on.
+var tokenAlphabets = []struct{ name, alphabet string }{
+	{"alnum", alnum},
+	{"letters", "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"},
+	{"base64url", alnum + "-_"},
+	{"lowercase hex with dashes", "0123456789abcdef-"},
+}
+
+// The common words file is data codeLike trusts: lowercase words of three
+// letters or more that wordLike accepts, sorted and unique, so a bad edit
+// cannot add a token or an empty word to it.
+func TestCommonWordsFile(t *testing.T) {
+	t.Parallel()
+	words := strings.Split(strings.TrimSuffix(strings.ReplaceAll(commonWordsFile, "\r\n", "\n"), "\n"), "\n")
+	if len(words) < 1000 || len(commonWords) != len(words) {
+		t.Fatalf("codewords.txt holds %d lines, %d distinct words", len(words), len(commonWords))
+	}
+	for i, w := range words {
+		if len(w) < 3 || strings.ToLower(w) != w || !wordLike(w) || i > 0 && words[i-1] >= w {
+			t.Errorf("codewords.txt line %d: %q is not a sorted lowercase word", i+1, w)
+		}
+	}
+}
+
+// codeLikeToken returns a random token for the fuzzers: a UUID, or one of
+// tokenAlphabets from 10 to 40 bytes that starts with a letter or digit
+// and ends in a digit, so neither the generic rule's word exemption (#167)
+// nor a "-" at its edge decides whether it is masked; codeLike must.
+func codeLikeToken(rng *rand.Rand) string {
+	k := rng.IntN(len(tokenAlphabets) + 1)
+	if k == len(tokenAlphabets) {
+		return fakeUUIDv4(rng)
+	}
+	n := 10 + rng.IntN(31)
+	return fakeToken(rng, alnum, 1) + fakeToken(rng, tokenAlphabets[k].alphabet, n-2) + fakeToken(rng, digits, 1)
+}
+
+// Not one of 200,000 random tokens of each alphabet and each length from
+// 10 to 40 bytes (the generic rule's shape starts at 10), nor of random
+// UUIDs or groups of hex, reads as a code name, so codeLike spares no
+// random token of these shapes (#578; main spared up to 2,962 of 200,000).
 func TestCodeLikeSparesRandomTokens(t *testing.T) {
 	t.Parallel()
-	rng := rand.New(rand.NewPCG(569, 2))
-	for i := 0; i < 200_000; i++ {
-		if v := fakeToken(rng, alnum, 16); codeLike(v) {
-			t.Fatalf("codeLike(%q) = true, want false for a random token", v)
+	type shape struct {
+		name  string
+		token func(*rand.Rand) string
+	}
+	shapes := []shape{
+		{"uuid4", fakeUUIDv4},
+		{"hex groups", func(rng *rand.Rand) string {
+			const hex = "0123456789abcdef"
+			return fakeToken(rng, hex, 4) + "-" + fakeToken(rng, hex, 4) + "-" + fakeToken(rng, hex, 4) + "-" + fakeToken(rng, hex, 4)
+		}},
+	}
+	for _, a := range tokenAlphabets {
+		for n := 10; n <= 40; n++ {
+			shapes = append(shapes, shape{a.name + "/" + strconv.Itoa(n), func(rng *rand.Rand) string {
+				return fakeToken(rng, a.alphabet, n)
+			}})
 		}
+	}
+	seed := uint64(578)
+	for _, s := range shapes {
+		seed++
+		rng := rand.New(rand.NewPCG(578, seed))
+		t.Run(s.name, func(t *testing.T) {
+			t.Parallel()
+			for i := 0; i < 200_000; i++ {
+				if v := s.token(rng); codeLike(v) {
+					t.Fatalf("codeLike(%q) = true, want false for a random token", v)
+				}
+			}
+		})
 	}
 }

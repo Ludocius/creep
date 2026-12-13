@@ -136,7 +136,7 @@ func TestRedactAWSSecretKey(t *testing.T) {
 	}{
 		{"next to key id", id + "," + key + "\n", true},
 		{"key id elsewhere", "id: " + id + "\nother: x\nsk: " + key, true},
-		// The ordering limit in doc.go: with no id in the input the bare key
+		// The ordering limit in limits.go: with no id in the input the bare key
 		// is sent, unless its usual name sits next to it.
 		{"no key id", "sk: " + key, false},
 		{"env name, no id", "aws_secret_access_key = " + key, true},
