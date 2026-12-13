@@ -7,16 +7,16 @@ import (
 
 // byDesignOrder fixes the order reasons are counted in, so every format
 // prints the same summary for the same files.
-var byDesignOrder = []SkipReason{SkipVendor, SkipGenerated, SkipMinified, SkipNotCode, SkipBinary, SkipUnchanged}
+var byDesignOrder = []SkipReason{SkipVendor, SkipVendorTree, SkipGenerated, SkipMinified, SkipNotCode, SkipBinary, SkipUnchanged}
 
 // ByDesign reports whether a file listed with reason r was left out on
 // purpose (ADR 0009): it stays listed, but it is not a gap that makes the
 // run incomplete. An unchanged file is outside the scope the operator chose
 // with --changed (#26); a not_code or binary file holds no text discovery
-// could read (#366). Every other reason is a gap.
+// could read (#366); a vendor_tree entry is a whole installed tree (ADR 0043). Every other reason is a gap.
 func (r SkipReason) ByDesign() bool {
 	switch r {
-	case SkipVendor, SkipGenerated, SkipMinified, SkipNotCode, SkipBinary, SkipUnchanged:
+	case SkipVendor, SkipVendorTree, SkipGenerated, SkipMinified, SkipNotCode, SkipBinary, SkipUnchanged:
 		return true
 	}
 	return false

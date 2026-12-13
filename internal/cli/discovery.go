@@ -123,9 +123,12 @@ func readRepoFile(root *os.Root) func(string) ([]byte, error) {
 // whole files discovery may send and where (ADR 0017 D1, consent option A).
 // It returns every walked file, which the sandbox builds from, and the
 // files the scan evaluates: with --changed, only the listed ones (#26).
+// Each ignored, untracked tree is one vendor_tree entry, unwalked, under
+// an agreeing index (ADR 0043), and on a terminal the walk prints
+// counts-only progress (#476).
 func (s *session) walk(ctx context.Context, stderr io.Writer) (all, scanned repoFiles, err error) {
 	done := s.stats.start(phaseWalk)
-	all, err = walkRepo(ctx, s.repo)
+	all, err = walkRepoWith(ctx, s.repo, scanWalkOptions(stderr, s.repo))
 	done()
 	if err != nil {
 		return repoFiles{}, repoFiles{}, err
@@ -137,6 +140,12 @@ func (s *session) walk(ctx context.Context, stderr io.Writer) (all, scanned repo
 	}
 	noteNotRepository(stderr, "creep scan", s.repo)
 	return all, scanned, nil
+}
+
+// scanWalkOptions is how creep scan walks: each proven tree once, and
+// progress on stderr only when it is a terminal.
+func scanWalkOptions(stderr io.Writer, root *os.Root) walkOptions {
+	return walkOptions{treeOnce: true, progress: newWalkProgress(stderr, "creep scan", root)}
 }
 
 // noteWholeFiles is the scan-start notice: consent per endpoint carries

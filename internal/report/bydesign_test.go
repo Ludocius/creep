@@ -36,12 +36,12 @@ func TestByDesignSummary(t *testing.T) {
 	}
 }
 
-// TestByDesignReasons: exactly vendor, generated, minified and unchanged
+// TestByDesignReasons: exactly vendor, vendor_tree, generated, minified and unchanged
 // (outside a --changed list, #26) are by design; every other closed reason
 // is a gap that makes a run incomplete.
 func TestByDesignReasons(t *testing.T) {
 	for r := range skipReasons {
-		want := r == SkipVendor || r == SkipGenerated || r == SkipMinified || r == SkipUnchanged || r == SkipNotCode || r == SkipBinary
+		want := r == SkipVendor || r == SkipVendorTree || r == SkipGenerated || r == SkipMinified || r == SkipUnchanged || r == SkipNotCode || r == SkipBinary
 		if r.ByDesign() != want {
 			t.Errorf("%s.ByDesign() = %v, want %v", r, r.ByDesign(), want)
 		}

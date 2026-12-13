@@ -272,6 +272,13 @@ func sarifInvocationOf(r *Report) sarifInvocation {
 			Message:    sarifMessage{Text: v.Text()},
 		})
 	}
+	if v := VendorTreesText(r.Coverage.NotEvaluated); v != "" {
+		inv.Notifications = append(inv.Notifications, sarifNotification{
+			Descriptor: sarifDescriptor{ID: "creep/vendor-trees"},
+			Level:      "note",
+			Message:    sarifMessage{Text: v},
+		})
+	}
 	for _, n := range r.Coverage.NotEvaluated {
 		inv.Notifications = append(inv.Notifications, sarifNotification{
 			Descriptor: sarifDescriptor{ID: "creep/not-evaluated/" + string(n.Reason)},

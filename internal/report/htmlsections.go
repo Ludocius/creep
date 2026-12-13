@@ -129,6 +129,9 @@ func htmlCoverageNotes(c Coverage) []htmlPara {
 	if c.VendorSkipped != nil {
 		notes = append(notes, htmlPara{Text: c.VendorSkipped.Text() + "; each is listed under Not evaluated."})
 	}
+	if v := VendorTreesText(c.NotEvaluated); v != "" {
+		notes = append(notes, htmlPara{Text: v + "; each is listed under Not evaluated."})
+	}
 	if v := c.VendorNotProven.Text(); v != "" {
 		notes = append(notes, htmlPara{Text: v, Strong: true})
 	}

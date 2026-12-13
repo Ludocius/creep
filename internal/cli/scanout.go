@@ -199,6 +199,9 @@ func printScanText(w io.Writer, budget budgetLimits, cal calibrate.Calibration, 
 	if v := rep.Coverage.VendorSkipped.Text(); v != "" {
 		fmt.Fprintln(w, v)
 	}
+	if v := report.VendorTreesText(rep.Coverage.NotEvaluated); v != "" {
+		fmt.Fprintln(w, v)
+	}
 	if v := rep.Coverage.VendorNotProven.Text(); v != "" {
 		fmt.Fprintln(w, v)
 	}
