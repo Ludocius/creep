@@ -53,7 +53,7 @@ var credentialDetectors = slices.Concat([]patternDetector{
 		// its line are masked instead (judgeBare).
 		label: passwordLabel,
 		re: regexp.MustCompile(`(?i)\$?[A-Za-z0-9_.-]*(?:passw(?:or)?d|passphrase|pwd|secret)[A-Za-z0-9_.-]*["']?\]?[ \t]*(?::=|=>|=|:)[ \t]*` +
-			"(?:\"([^\"\\r\\n]*)\"|'([^'\\r\\n]*)'|`([^`\\r\\n]*)`|([^=" + valueStop + "][^" + valueStop + "]*))"),
+			"(?:\"(" + dqBody + ")\"|'(" + sqBody + ")'|`(" + btBody + ")`|([^=" + valueStop + "][^" + valueStop + "]*))"),
 		valid: notPlaceholder,
 		bare:  judgeBare,
 		when:  regexp.MustCompile(`(?i)passw|passphrase|pwd|secret`),
