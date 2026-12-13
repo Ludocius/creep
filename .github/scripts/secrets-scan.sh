@@ -2,8 +2,11 @@
 # Runs gitleaks for the required secrets check (#513). On a pull request it
 # scans only the pull request's commits (BASE_SHA..HEAD_SHA), so a flagged
 # commit on another branch cannot fail an unrelated pull request; on a push
-# to main it scans the history of the pushed commit. gitleaks without
-# --log-opts scans `git log --all`, every ref the checkout fetched.
+# to main it scans the history of the pushed commit. The weekly run
+# (schedule or workflow_dispatch, #524) scans `git log --all`, every ref the
+# full checkout fetched, so a branch that never gets a pull request is
+# scanned too; it runs main's copy of this script, which a pull request
+# cannot edit before review.
 # Env: GITLEAKS (the verified binary), EVENT_NAME, and on pull_request
 # BASE_SHA and HEAD_SHA. Exit 0: clean; 1: a secret; 2: a bad input, so the
 # check never passes on an empty or invalid SHA (a head already in the base
@@ -29,7 +32,8 @@ case "${EVENT_NAME:-}" in
     range="$BASE_SHA..$HEAD_SHA"
     ;;
   push) range=HEAD ;;
-  *) fail "unexpected event; want pull_request or push" ;;
+  schedule | workflow_dispatch) range=--all ;;
+  *) fail "unexpected event; want pull_request, push, schedule or workflow_dispatch" ;;
 esac
 
 exec "$gitleaks" git --redact --verbose --exit-code 1 --log-opts="$range" .

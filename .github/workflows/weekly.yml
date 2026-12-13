@@ -1,7 +1,8 @@
 name: Weekly
 
 # Temporal fitness functions (#137, docs/architecture.md §9): a vulnerability
-# published between PRs, and fuzz inputs the per-PR seed corpus never reaches.
+# published between PRs, a secret on a branch no pull request scans (#524),
+# and fuzz inputs the per-PR seed corpus never reaches.
 # A failure fails the run, which notifies the maintainer; the workflow never
 # commits, opens issues or holds a write token.
 on:
@@ -29,6 +30,36 @@ jobs:
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
           "$(go env GOPATH)/bin/govulncheck" ./...
+
+  # Every fetched branch, with main's copy of secrets-scan.sh: a schedule
+  # runs the default branch's workflow, so a pull request cannot edit what
+  # this scan runs (#524, threat model S5). The same pinned gitleaks as the
+  # required secrets check in ci.yml; a finding fails the run.
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      # sha256 of gitleaks_8.30.1_linux_x64.tar.gz, as in ci.yml.
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks
+        run: |
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${archive}"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/$archive" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" gitleaks
+      - name: Scan every branch
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: GITLEAKS="$RUNNER_TEMP/gitleaks" bash .github/scripts/secrets-scan.sh
 
   fuzz:
     runs-on: ubuntu-latest

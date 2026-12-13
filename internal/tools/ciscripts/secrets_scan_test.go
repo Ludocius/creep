@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -23,10 +24,12 @@ exit "${FAKE_CODE:-0}"
 `
 
 // history is a repository where main has base and then main2; other (a
-// branch with a flagged commit) and pr both start at base.
+// branch with a flagged commit) and pr both start at base; fetched is a
+// commit only a remote-tracking ref names, like a branch the CI checkout
+// fetched but never checked out.
 type history struct {
-	dir                    string
-	base, main2, other, pr string
+	dir                             string
+	base, main2, other, pr, fetched string
 }
 
 func git(t *testing.T, dir string, args ...string) string {
@@ -63,6 +66,11 @@ func newHistory(t *testing.T) history {
 	h.other = commitFile(t, h.dir, "other-fake-key")
 	git(t, h.dir, "checkout", "-q", "-b", "pr", h.base)
 	h.pr = commitFile(t, h.dir, "pr")
+	git(t, h.dir, "checkout", "-q", "-b", "fetched", h.base)
+	h.fetched = commitFile(t, h.dir, "fetched")
+	git(t, h.dir, "update-ref", "refs/remotes/origin/fetched", h.fetched)
+	git(t, h.dir, "checkout", "-q", "main")
+	git(t, h.dir, "branch", "-q", "-D", "fetched")
 	git(t, h.dir, "checkout", "-q", "main")
 	h.main2 = commitFile(t, h.dir, "main2")
 	return h
@@ -71,13 +79,15 @@ func newHistory(t *testing.T) history {
 // Protection (#513): the required secrets check scans a pull request's own
 // commits only, so a flagged commit on another fetched branch never fails
 // it, while a secret the pull request adds still does; a push scans main's
-// history; any SHA that is empty, malformed, option-like or not in the clone,
+// history; the weekly run (schedule or dispatch, #524) scans every ref,
+// remote-tracking ones included, and fails on a finding; any SHA that is empty, malformed, option-like or not in the clone,
 // and any other event, fails with 2 before gitleaks runs, so the check never
 // passes on an empty, invalid or attacker-chosen SHA.
 func TestSecretsScanRange(t *testing.T) {
 	h := newHistory(t)
 	gitleaks := filepath.Join(fakes(t, map[string]string{"gitleaks": fakeGitleaks}), "gitleaks")
 	unknown := strings.Repeat("ab", 20)
+	all := []string{h.base, h.main2, h.other, h.pr, h.fetched}
 	tests := []struct {
 		name      string
 		env       map[string]string
@@ -90,6 +100,10 @@ func TestSecretsScanRange(t *testing.T) {
 		{"secret in the pr fails", map[string]string{"EVENT_NAME": "pull_request", "BASE_SHA": h.main2, "HEAD_SHA": h.pr, "FAKE_CODE": "1"}, 1, []string{h.pr}, ""},
 		{"push scans main history", map[string]string{"EVENT_NAME": "push"}, 0, []string{h.main2, h.base}, ""},
 		{"secret on main fails the push", map[string]string{"EVENT_NAME": "push", "FAKE_CODE": "1"}, 1, []string{h.main2, h.base}, ""},
+		{"schedule scans every ref", map[string]string{"EVENT_NAME": "schedule"}, 0, all, ""},
+		{"dispatch scans every ref", map[string]string{"EVENT_NAME": "workflow_dispatch"}, 0, all, ""},
+		{"secret on any branch fails the weekly run", map[string]string{"EVENT_NAME": "schedule", "FAKE_CODE": "1"}, 1, all, ""},
+		{"weekly ignores pull request shas", map[string]string{"EVENT_NAME": "schedule", "BASE_SHA": "--bad", "HEAD_SHA": h.pr}, 0, all, ""},
 		{"empty base", map[string]string{"EVENT_NAME": "pull_request", "HEAD_SHA": h.pr}, 2, nil, "BASE_SHA is not a full commit SHA"},
 		{"empty head", map[string]string{"EVENT_NAME": "pull_request", "BASE_SHA": h.main2, "HEAD_SHA": ""}, 2, nil, "HEAD_SHA is not a full commit SHA"},
 		{"short sha", map[string]string{"EVENT_NAME": "pull_request", "BASE_SHA": h.main2[:12], "HEAD_SHA": h.pr}, 2, nil, "BASE_SHA is not a full commit SHA"},
@@ -117,11 +131,13 @@ func TestSecretsScanRange(t *testing.T) {
 				checkRefused(t, r, args, tt.wantError, env)
 				return
 			}
-			if want := strings.Join(tt.scanned, "\n") + "\n"; scanned != want {
-				t.Errorf("scanned commits:\n%s\nwant:\n%s", scanned, want)
-			}
-			if strings.Contains(scanned, h.other) {
-				t.Error("scanned the other branch's flagged commit")
+			// Exact set: a pull request or push never scans other's flagged
+			// commit. git log orders commits of the same second arbitrarily.
+			got, want := strings.Fields(scanned), slices.Clone(tt.scanned)
+			slices.Sort(got)
+			slices.Sort(want)
+			if !slices.Equal(got, want) {
+				t.Errorf("scanned commits:\n%s\nwant:\n%s", got, want)
 			}
 			for _, a := range []string{"git", "--redact", "--exit-code", "1"} {
 				if !strings.Contains("\n"+args, "\n"+a+"\n") {
