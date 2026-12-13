@@ -98,6 +98,7 @@ func openSession(ctx context.Context, e env, in scanInputs, open func(*session) 
 	s := &session{cfg: r.Config, limits: newBudgetLimits(r), opts: e.opts, deps: e.deps, stats: newRunStats(e.deps.now),
 		gate: in.gate, changed: in.changed, baseline: in.baseline, installed: in.recipes}
 	s.stats.maxTokens = r.Config.Budget.MaxTokens
+	s.stats.progress = newPhaseProgress(e.stderr, "creep scan", e.deps.now)
 	if err := open(s); err != nil {
 		s.close()
 		return nil, err
@@ -299,6 +300,7 @@ func (s *session) planAndRead(ctx context.Context, tier calibrate.Tier, rs repoS
 	stage := readStage{model: s.model, reruns: s.reruns, tier: rtier, reads: reads, slicer: reader.Slicer{Redactor: s.red, Tier: rtier, Read: reads.Read},
 		kept: map[int]reader.Slice{}, votes: map[int]uint8{}, recipes: s.recipes}
 	done = s.stats.start(phaseRead)
+	s.stats.planRead(len(plan.Hypotheses))
 	gaps, stop, err := stage.run(ctx, plan, rs, findings)
 	done()
 	if err != nil {

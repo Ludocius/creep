@@ -44,6 +44,9 @@ func (s *session) scanWithin(ctx context.Context, cancel context.CancelCauseFunc
 	stop := startDeadline(ctx, cancel, s.timeLeft())
 	res, err := s.scan(ctx, tier, files)
 	if err == nil {
+		if len(s.cfg.Scanners.Enabled) > 0 {
+			s.stats.enter(phaseScanners)
+		}
 		res.scanners = runScanners(ctx, s.cfg.Scanners.Enabled, s.deps.scannerRunner(), stderr)
 	}
 	if fired := stop(); err != nil || !fired {
