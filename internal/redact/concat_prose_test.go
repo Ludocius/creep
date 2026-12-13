@@ -82,6 +82,40 @@ func TestConcatTokenShapesStayMasked(t *testing.T) {
 	}
 }
 
+// A literal alone, or joined only to blank literals, is judged as main
+// judged it: prose and URLs are spared only in a concatenation of two
+// literals or more that are not blank (A2 and A3 on #591), so "" + "…"
+// cannot unmask a value main masked. {v} is the value that stays masked.
+func TestConcatSpareNeedsTwoFilledLiterals(t *testing.T) {
+	t.Parallel()
+	tests := []struct{ text, secret string }{
+		{"cfg['apiKey'] = \"{v}\"\n", "Enter to continue"},
+		{"if cfg['token'] == \"{v}\"\n", "https://api.example.com/v1"},
+		{"cfg['token'] = \"{v}\"\n", "correct horse battery staple"},
+		{"if apiKey != '{v}'\n", "correct horse battery staple"},
+	}
+	blank := []string{`"" + "{v}"`, `" " + "{v}"`, `"{v}" + ''`, `"{v}" + ""`, `" " + "{v}" + ""`, `("" . "{v}")`}
+	for _, form := range concatForms {
+		for _, value := range blank {
+			for _, secret := range []string{"correct horse battery staple", "https://api.example.com/v1"} {
+				tests = append(tests, struct{ text, secret string }{form + value + "\n", secret})
+			}
+		}
+	}
+	for _, tc := range tests {
+		text := strings.ReplaceAll(tc.text, "{v}", tc.secret)
+		file, err := newRedactor(t).File([]byte(text))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, out := range []string{mustRedact(t, newRedactor(t), text), file} {
+			if strings.Contains(out, tc.secret) {
+				t.Errorf("redact(%q) = %q, want %q masked", text, out, tc.secret)
+			}
+		}
+	}
+}
+
 // proseOrURL edge cases: what it spares and what it must not.
 func TestProseOrURL(t *testing.T) {
 	t.Parallel()
@@ -130,6 +164,7 @@ func TestProseOrURL(t *testing.T) {
 // (063_Vas_ol) longPart now refuses.
 func TestProseOrURLSparesNoRandomToken(t *testing.T) {
 	t.Parallel()
+	skipUnderRace(t)
 	wraps := []string{"{v}", "Bearer {v}", "Token {v} value", "/{v}", "https://api.example.com/v1/{v}", "/v1?id={v}"}
 	seed := uint64(0)
 	alphabets := append(slices.Clone(tokenAlphabets), struct{ name, alphabet string }{"base64", alnum + "+/"})

@@ -17,15 +17,17 @@ package redact
 //     rule's shape, a concatenation through a variable or across lines is
 //     not joined. Joining literals would need a pass per language's syntax
 //     over ordinary code. Under a generic word, a literal of a
-//     concatenation of two or more that reads as prose or a URL is sent
-//     (#547): words, numbers and punctuation ("Enter to continue"), or a
-//     URL or path ("api.example.com/v1"), where every run of 10 bytes or
-//     more is made of common words, one of four letters or more at least,
-//     lowercase words of up to three letters, numbers of up to five digits
-//     and versions (v1), and no URL
-//     segment of 10 bytes or more is hex digits and dashes alone. A token
-//     cut into such words in one of these literals (a passphrase of common
-//     words, "/v1/" + "ab/cd/ef") is sent too.
+//     concatenation of two or more literals that are not blank is sent
+//     when it reads as prose or a URL (#547); a single literal is judged
+//     as before. Prose is two words or more, each a word or a number, with
+//     punctuation around them ("Enter to continue"). A URL or path
+//     ("api.example.com/v1") is judged whole, and no segment of it of 10
+//     bytes or more may be hex digits and dashes alone. In both, every run
+//     of 10 bytes or more is made of common words, one of four letters or
+//     more at least, lowercase words of up to three letters, numbers of up
+//     to five digits and versions (v1). A token cut into such words in one
+//     of these literals (a passphrase of common words, "/v1/" + "ab/cd/ef")
+//     is sent too.
 //   - Escapes and raw literals (#548): a literal ends at its first
 //     unescaped quote; a concatenation with a backslash before a quote is
 //     also read as raw literals (Go, Rust, Visual Basic, SQL), and C#

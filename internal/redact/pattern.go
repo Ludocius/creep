@@ -18,7 +18,8 @@ import (
 // set, means the value is a concatenation of quoted literals (quotedValue):
 // valid judges each literal's content and each one it accepts is masked.
 // spare, when set, keeps a literal valid accepts when the concatenation
-// holds two literals or more: a part of prose or a URL (#547). part, when
+// holds two literals or more that are not blank: a part of prose or a URL
+// (#547). A blank literal ("" + "<value>") joins nothing. part, when
 // set, splits a quoted value into the parts it returns: valid judges each,
 // and only the parts it accepts are masked.
 type patternDetector struct {
@@ -135,11 +136,12 @@ func (d patternDetector) rawLiterals(out []span, padded string, start, end, rawT
 func (d patternDetector) literals(re *regexp.Regexp, padded string, start, end int) []span {
 	var out []span
 	all := re.FindAllStringSubmatchIndex(padded[start:end], -1)
+	joined := d.spare != nil && filled(padded[start:end], all) > 1
 	for _, m := range all {
 		s, e := firstGroup(m)
 		s, e = start+s, start+e
 		content := padded[s:e]
-		if s == e || d.valid != nil && !d.valid(content) || len(all) > 1 && d.spare != nil && d.spare(content) {
+		if s == e || d.valid != nil && !d.valid(content) || joined && d.spare(content) {
 			continue
 		}
 		out = append(out, span{start: s - 1, end: e - 1, label: d.label})
@@ -173,4 +175,16 @@ func firstGroup(m []int) (int, int) {
 		}
 	}
 	return m[0], m[1]
+}
+
+// filled counts the literals of matches in text whose content is not
+// blank.
+func filled(text string, matches [][]int) int {
+	n := 0
+	for _, m := range matches {
+		if s, e := firstGroup(m); strings.TrimSpace(text[s:e]) != "" {
+			n++
+		}
+	}
+	return n
 }
