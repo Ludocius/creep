@@ -25,7 +25,7 @@ const (
 // key may close a shell quote ("$API_TOKEN" != "…"). Like the generic
 // rule's comparedWord exemption, a plain word compared (secret !==
 // "undefined") stays readable; under the generic words the value also
-// needs the generic shape.
+// needs the generic shape (comparedShape).
 var compareDetectors = []patternDetector{
 	{
 		label: passwordLabel, re: regexp.MustCompile(comparedName(anyValueWords, compareOps) + quotedValue),
@@ -33,7 +33,7 @@ var compareDetectors = []patternDetector{
 	},
 	{
 		label: genericLabel, re: regexp.MustCompile(comparedName(shapedValueWords, notEqualOps) + quotedValue),
-		valid: genericShape, when: compareGate, skip: harmlessComparedName,
+		valid: comparedShape, when: compareGate, skip: harmlessComparedName,
 	},
 	{
 		label: passwordLabel, re: regexp.MustCompile(lookupPath(anyValueWords) + `[ \t]*` + compareOps + `[ \t]*` + quotedValue),
@@ -41,7 +41,7 @@ var compareDetectors = []patternDetector{
 	},
 	{
 		label: genericLabel, re: regexp.MustCompile(lookupPath(credentialWords) + `[ \t]*` + compareOps + `[ \t]*` + quotedValue),
-		valid: genericShape, when: lookupGate, skip: harmlessLookup,
+		valid: comparedShape, when: lookupGate, skip: harmlessLookup,
 	},
 }
 
@@ -68,6 +68,12 @@ var (
 // anything but a placeholder or a plain word.
 func comparedSecret(v string) bool {
 	return notPlaceholder(v) && !wordValueRe.MatchString(v)
+}
+
+// comparedShape is genericShape for a compared value, which is also not a
+// plain word: the generic rule's comparedWord exemption.
+func comparedShape(v string) bool {
+	return genericShape(v) && !wordValueRe.MatchString(shapeText(v))
 }
 
 // harmlessComparedName judges the key before the operator: the name the

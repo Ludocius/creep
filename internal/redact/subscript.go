@@ -51,8 +51,8 @@ var subscriptGate = regexp.MustCompile(`(?i)\[[ \t]*[:"'` + "`" + `]?[A-Za-z0-9_
 // the rules they extend: under a password or secret key any quoted value is
 // masked unless it only points at one (notPlaceholder), as the password rule
 // does; under the generic words a quoted value needs the generic rule's
-// shape (10 characters or more, not a plain word); a bare value is masked
-// when it has that shape too. A key that only contains a word (author,
+// shape (genericShape); a bare value is masked when it has that shape too.
+// A key that only contains a word (author,
 // keyboard_layout, api_version, token_type, public_key) is not a
 // credential and is skipped (harmlessKey).
 var subscriptDetectors = []patternDetector{
@@ -72,14 +72,23 @@ var subscriptDetectors = []patternDetector{
 	},
 }
 
-// genericShape is the generic-api-key value shape: 10 characters or more
-// and not a plain word (letters, "_", "." and "-" only, the gitleaks
-// allowlist), and not a reference to a value. Interpolations
-// (`Bearer ${token}`, f'Bearer {token}') are references, so only the text
-// around them must have the shape.
+// genericShape is the value check of the vendored generic-api-key rule for
+// an assigned value, as this package runs that rule (its entropy and
+// allowlists are ignored, doc.go): 10 characters or more, not a placeholder
+// and not a dotted reference to a value (referenceWord). A value of letters
+// only is masked here as it is in apiKey = "…" (weekly fuzz run): the rule
+// sees no difference between a word and a random letter-only key.
+// Interpolations (`Bearer ${token}`, f'Bearer {token}') are references, so
+// only the text around them must have the shape.
 func genericShape(v string) bool {
-	v = strings.TrimSpace(interpolationRe.ReplaceAllString(v, ""))
-	return len(v) >= 10 && notPlaceholder(v) && !wordValueRe.MatchString(v)
+	v = shapeText(v)
+	return len(v) >= 10 && notPlaceholder(v) && !referenceValue(v)
+}
+
+// shapeText is the part of a value its shape is judged on: the text around
+// its interpolations.
+func shapeText(v string) string {
+	return strings.TrimSpace(interpolationRe.ReplaceAllString(v, ""))
 }
 
 var interpolationRe = regexp.MustCompile(`\$?\{[A-Za-z_][A-Za-z0-9_.]*\}|\$\{[^}\r\n]*\}`)

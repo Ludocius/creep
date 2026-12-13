@@ -33,7 +33,8 @@
 //     assigned through
 //     a subscript whose key names a credential (x['SECRET_KEY'] = '…',
 //     headers["X-Api-Key"] = "…", config[:api_key] = '…'), which the
-//     vendored generic rule misses at the closing "]" (subscript.go). A
+//     vendored generic rule misses at the closing "]" (subscript.go); its
+//     value is judged as the generic rule judges it in apiKey = '…'. A
 //     value compared with such a key where the generic rule misses it too
 //     (compare.go): through "!=", "!==", "<>", "≠" or ".equals(", through a
 //     subscript or a call with the key as its only argument (secret !==

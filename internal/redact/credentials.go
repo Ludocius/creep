@@ -149,5 +149,11 @@ func (r secretRule) comparedWord(text string, start, end int) bool {
 // be a word in the gitleaks allowlist sense, so a token with a digit is
 // still masked, whatever its shape.
 func (r secretRule) referenceWord(value string) bool {
-	return r.label == genericLabel && wordValueRe.MatchString(value) && referencePath(value)
+	return r.label == genericLabel && referenceValue(value)
+}
+
+// referenceValue is the value test of referenceWord, which the subscript
+// detectors share with the generic rule.
+func referenceValue(value string) bool {
+	return wordValueRe.MatchString(value) && referencePath(value)
 }
