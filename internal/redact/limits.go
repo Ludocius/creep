@@ -13,9 +13,10 @@ package redact
 //     and a piece is masked only if it matches a rule alone. After a
 //     credential key each literal is judged with the key's rule (#538),
 //     joined by "+", ".", "&" or "||", in parentheses or after a type
-//     annotation (#549), but a piece with no key, a piece shorter than the
-//     rule's shape, a concatenation through a variable or across lines is
-//     not joined. Joining literals would need a pass per language's syntax
+//     annotation (#549), or by the operators and in the forms of the next
+//     item (#556), but a piece with no key, a piece shorter than the
+//     rule's shape, a concatenation through a variable or over more than
+//     one line break is not joined. Joining literals would need a pass per language's syntax
 //     over ordinary code. Under a generic word, a literal of a
 //     concatenation of two or more literals that are not blank is sent
 //     when it reads as prose or a URL (#547); a single literal is judged
@@ -28,6 +29,28 @@ package redact
 //     to five digits and versions (v1). A token cut into such words in one
 //     of these literals (a passphrase of common words, "/v1/" + "ab/cd/ef")
 //     is sent too.
+//   - Assignment forms (#556): after a credential key, the literals of a
+//     T-SQL or Visual Basic declaration with a size or "As"
+//     (DECLARE @token NVARCHAR(100) = '...'), a compound assignment (+=,
+//     ++=, .=, &=, ~=), a literal with a prefix (u8, L, U, N, E, $, b, f,
+//     r, u) or a verbatim one ($@"...", @$"..."), the operators "..", "~",
+//     "<>", "++", "&&", "??", "?:" and "or", a fallback after a value that
+//     is not a literal (os.getenv("X") || "..."), a conversion call
+//     (str, String, String::from, new String, []byte, bytes, Secret...,
+//     Secure..., Some, Ok, from), a heredoc and a concatenation continued
+//     on the next line are judged as a concatenation is. Under a generic
+//     word, a literal of these forms that reads as prose or a URL is sent
+//     even alone, since no rule judged these forms before. Still sent: a
+//     declaration with neither a size nor "As" (DECLARE @token sysname =
+//     '...'), a call not in that list, whose argument is a name far more
+//     often (getenv("API_TOKEN")), a fallback after nested parentheses or
+//     over 128 bytes, a heredoc's lines after its first, a continued
+//     concatenation's lines after its second or with more than three
+//     literals or one over 128 characters on its first line, and an
+//     escaped and a raw reading mixed past a literal that neither reading
+//     closes before an operator or the value's end. A prose or URL literal
+//     that one of these operators now joins to another is sent as #547
+//     sends it, where alone it was masked.
 //   - Escapes and raw literals (#548): a literal ends at its first
 //     unescaped quote; a concatenation with a backslash before a quote is
 //     also read as raw literals (Go, Rust, Visual Basic, SQL), and C#

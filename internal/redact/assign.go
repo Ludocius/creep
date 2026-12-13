@@ -1,0 +1,93 @@
+package redact
+
+import (
+	"regexp"
+	"strings"
+)
+
+// The assignment forms the vendored rules and the plain concatenation
+// detectors do not read (#556): a declaration with a type
+// (DECLARE @token NVARCHAR(100) = '…', Dim token As String = "…"), a
+// compound assignment (token += "…", $token .= 'a' . '…'), a fallback
+// after a value that is not a literal (os.getenv("X") || "…"), a
+// conversion call around the literal (str("…")), a prefixed literal
+// (u8"…", L"…", $@"…", N'…'), a heredoc and a concatenation continued on
+// the next line.
+
+// compoundOps are the compound assignments that append to a value: "+=",
+// Scala's "++=", PHP's ".=", Visual Basic's "&=" and D's "~=".
+const compoundOps = `(?:\+\+?=|\.=|&=|~=)`
+
+// declaredType is a declared type between a name and its "=": T-SQL's
+// NVARCHAR(100) or AS VARCHAR(MAX), Visual Basic's As String. A bare type
+// with no size and no "As" is Go's, which goTypedAssign reads.
+const declaredType = `[ \t]+(?:as[ \t]+[A-Za-z_][A-Za-z0-9_.]*(?:[ \t]*` + typeSize + `)?|[A-Za-z_][A-Za-z0-9_]*[ \t]*` +
+	typeSize + `)[ \t]*=[ \t]*`
+
+// typeSize is a SQL type's size: (100), (MAX), (10, 2).
+const typeSize = `\([ \t]*[A-Za-z0-9]{1,8}(?:[ \t]*,[ \t]*[0-9]{1,4})?[ \t]*\)`
+
+// fallbackLead is a value that is not a literal and the fallback operator
+// after it: os.getenv("X") ||, process.env.X ??, cfg.get("t") ?:, x or.
+const fallbackLead = `[A-Za-z_$][A-Za-z0-9_.$]{0,128}(?:\[[^\]\r\n]{0,64}\]|\([^()\r\n]{0,128}\)){0,3}` +
+	`[ \t]*(?:\|\||\?\?|\?:|&&|or\b)[ \t]*`
+
+// wrapLead is a conversion call around the literal: str("…"), String("…"),
+// String::from("…"), new String("…"), []byte("…"), SecretStr("…"),
+// Buffer.from("…"). Any other call is a lookup far more often
+// (getenv("API_TOKEN")), whose argument is a name and stays readable.
+const wrapLead = `(?:(?:new[ \t]+)?(?:[A-Za-z_][A-Za-z0-9_]*(?:\.|::))*` +
+	`(?:str|string|bytes?|bytearray|unicode|text|from|secret[a-z]*|secure[a-z]*|some|ok)|\[\]byte)[ \t]*\([ \t]*`
+
+// leadValue is a quotedValue, after a fallbackLead or a wrapLead or not.
+const leadValue = `(?:` + fallbackLead + `|` + wrapLead + `)?` + quotedValue
+
+// prefixedValue is a quotedValue whose first literal has a prefix or is
+// verbatim, which the vendored rules do not read.
+const prefixedValue = openParens + `((?:` + verbatimOpen + verbatimBody + `"|(?:u8|[bfruBFRULNE$]{1,2})(?:"` + dqBody +
+	`"|'` + sqBody + `'|` + "`" + btBody + "`))" + concatTail + `*)`
+
+// assignForm matches a plain name or a subscript holding one of words and
+// a value in one of the forms above. A plain "=" and a lone literal stay
+// with the rules that read them; a lead or a prefix must come first.
+func assignForm(words string) string {
+	name := `(?i)(?:` + strings.TrimPrefix(plainName(words), `(?i)`) + `|` + strings.TrimPrefix(subscriptPath(words), `(?i)`) + `[ \t]*)`
+	return name + `(?:(?:` + compoundOps + `[ \t]*|` + declaredType + `)` + leadValue +
+		`|` + plainAssignOps + `[ \t]*(?:(?:` + fallbackLead + `|` + wrapLead + `)` + quotedValue + `|` + prefixedValue + `)` +
+		`|===?[ \t]*` + prefixedValue + `)`
+}
+
+// assignGate opens the assignment form detectors.
+var assignGate = regexp.MustCompile(`(?i)(?:[.&~+]=|\|\||\?\?|\?:|&&|\bor|[=:][ \t]*(?:u8|[@$bfrulne]{1,2})|` +
+	`(?:str|string|bytes?|bytearray|unicode|text|from|secret[a-z]*|secure[a-z]*|some|ok|\[\]byte)[ \t]*\(|` +
+	`\)[ \t]*=|\bas[ \t]+[A-Za-z_][A-Za-z0-9_.]*[ \t]*=)[ \t(]*` + gatePrefix + "[\"'`]")
+
+// genericSingle is genericShape for a literal these detectors read alone
+// or joined: a literal that reads as prose or a URL is kept, as in a
+// concatenation (#547), since no vendored rule judged these forms before.
+func genericSingle(v string) bool {
+	return genericShape(v) && !proseOrURL(v)
+}
+
+// harmlessAssignName judges the name a match starts with: a subscript's
+// keys as harmlessKey does, a plain name as harmlessPlainName does.
+func harmlessAssignName(prefix string) bool {
+	if strings.HasPrefix(prefix, "[") {
+		return harmlessKey(prefix)
+	}
+	return harmlessPlainName(prefix)
+}
+
+// assignDetectors judge each literal of a value in an assignment form
+// (#556) with the rule of its key word: anything but a placeholder under a
+// password or secret word, genericSingle under the generic words.
+var assignDetectors = []patternDetector{
+	{
+		label: passwordLabel, re: regexp.MustCompile(assignForm(anyValueWords)),
+		valid: notPlaceholder, when: assignGate, skip: harmlessAssignName, concat: true,
+	},
+	{
+		label: genericLabel, re: regexp.MustCompile(assignForm(shapedValueWords)),
+		valid: genericSingle, when: assignGate, skip: harmlessAssignName, concat: true,
+	},
+}

@@ -39,6 +39,10 @@ func largeInputs() map[string]string {
 		"escaped literals": fill(literalShapes["escaped literals"]),
 		"raw literals":     fill(literalShapes["raw literals"]),
 		"typed values":     fill(literalShapes["typed values"]),
+		// Assignment forms, mixed readings and continued lines (#556).
+		"assignment forms": fill(literalShapes["assignment forms"]),
+		"mixed readings":   fill(literalShapes["mixed readings"]),
+		"continued lines":  fill(literalShapes["continued lines"]),
 		// Escaped tails and JSON pairs inside a literal (#553, #554).
 		"escaped tails": fill(escapedShapes["escaped tails"]),
 		"escaped pairs": fill(escapedShapes["escaped pairs"]),

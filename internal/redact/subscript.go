@@ -16,12 +16,13 @@ const (
 // assignment operator: app.config['SECRET_KEY'] =, headers["X-Api-Key"] =,
 // os.environ['API_TOKEN'] =, $cfg['api_key'] =, m["apiKey"] =,
 // config[:api_key] =, ENV['TOKEN'] ||=, opts['token'] ??=,
-// s['token'] +=. Further subscripts on the same line may follow the key
-// (cfg['api_key']['prod'] =). "==" and "===" are comparisons: the operator
-// is then followed by "=", which no value accepts; compareDetectors read
-// them.
+// s['token'] +=, a compound assignment (compoundOps) or a type annotation
+// (cfg['token']: str =, #556). Further subscripts on the same line may
+// follow the key (cfg['api_key']['prod'] =). "==" and "===" are
+// comparisons: the operator is then followed by "=", which no value
+// accepts; compareDetectors read them.
 func subscriptKey(words string) string {
-	return subscriptPath(words) + `[ \t]*(?:=|:=|\+=|\|\|=|\?\?=)[ \t]*`
+	return subscriptPath(words) + `[ \t]*(?:(?:=|:=|` + compoundOps + `|\|\|=|\?\?=)[ \t]*|` + annotatedAssign + `)`
 }
 
 // subscriptPath matches the subscripts of subscriptKey, up to the operator.

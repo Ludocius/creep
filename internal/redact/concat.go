@@ -42,9 +42,13 @@ const plainValue = `(?:` + concatValue + `|\([ \t]*` + quotedValue + `)`
 // concatGate opens the plain concatenation detectors: two literals joined
 // by an operator, a literal inside parentheses after an operator, or a
 // literal after a type annotation, somewhere in the text.
-var concatGate = regexp.MustCompile("[\"'`][ \\t]*" + concatOp + "[ \\t]*[@bfru]{0,2}[\"'`]|" +
-	"[=:>][ \\t]*\\([ \\t(]*[@bfru]{0,2}[\"'`]|" +
-	":[ \\t]*[A-Za-z_][^=\\r\\n]{0,96}=[ \\t(]*[@bfru]{0,2}[\"'`]")
+var concatGate = regexp.MustCompile("[\"'`][ \\t]*" + concatOp + "[ \\t]*" + gatePrefix + "[\"'`]|" +
+	"[=:>][ \\t]*\\([ \\t(]*" + gatePrefix + "[\"'`]|" +
+	":[ \\t]*[A-Za-z_][^=\\r\\n]{0,96}=[ \\t(]*" + gatePrefix + "[\"'`]")
+
+// gatePrefix is any opening a literal may have before its quote, a
+// verbatim one included, for the gates.
+const gatePrefix = `(?:u8|[@$bfruBFRULNE]{0,2})`
 
 // plainConcatDetectors judge each literal of a concatenation assigned to,
 // or compared with, a plain name that holds a credential word (#538):

@@ -147,6 +147,19 @@ var credentialMakers = []func(*rand.Rand) (string, string){
 		}
 		return fmt.Sprintf(forms[rng.IntN(len(forms))], v), v
 	},
+	// A value in an assignment form #556 reads: a declaration, a compound
+	// assignment, a prefix, another operator, a fallback, a conversion
+	// call, a heredoc or a concatenation continued on the next line.
+	func(rng *rand.Rand) (string, string) {
+		v := fakeToken(rng, alnum, 15) + fakeToken(rng, digits, 1)
+		forms := []string{
+			`DECLARE @token NVARCHAR(100) = N'%s'`, `Dim password As String = "%s"`, `$token .= 'a' . '%s';`,
+			`token += "%s"`, `token = $@"%s"`, `token = u8"%s"`, `apiKey = "a" .. "%s"`, `token = "a" ~ "%s"`,
+			`token = x ?? "%s"`, `token = os.getenv("X") || "%s"`, `token = str("%s")`, `cfg['token']: str = "%s"`,
+			"$token = <<<EOT\n%s\nEOT;", "token = \"a\" +\n    \"%s\"", `if token != L"%s"`, `password = E'%s'`,
+		}
+		return fmt.Sprintf(forms[rng.IntN(len(forms))], v), v
+	},
 }
 
 // fakePassword mixes letters, digits and the punctuation people put in

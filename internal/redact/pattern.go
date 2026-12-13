@@ -114,16 +114,45 @@ func (d patternDetector) judge(out []span, padded, key string, start, end, tail 
 // read with raw literals (rawLiteral), when padded[start:end] holds a
 // backslash before a quote, and returns how far that reading has gone. A
 // concatenation that starts inside one already read raw is not read again,
-// so each concatenation is read raw once and the scan stays linear.
+// so each concatenation is read raw once and the scan stays linear. The
+// concatenation is also read the mixed way (mixedLiterals).
 func (d patternDetector) rawLiterals(out []span, padded string, start, end, rawTail int) ([]span, int) {
 	if start < rawTail || !rawMarkRe.MatchString(padded[start:end]) {
 		return out, rawTail
 	}
+	mixed := mixedLiterals(padded[start:])
+	out = append(out, d.contents(padded, start, mixed)...)
+	tail := start
+	if len(mixed) > 0 {
+		tail = start + mixed[len(mixed)-1][1]
+	}
 	m := rawConcatRe.FindStringIndex(padded[start:])
 	if m == nil {
-		return out, rawTail
+		return out, max(rawTail, tail)
 	}
-	return append(out, d.literals(rawLiteralRe, padded, start, start+m[1])...), start + m[1]
+	return append(out, d.literals(rawLiteralRe, padded, start, start+m[1])...), max(tail, start+m[1])
+}
+
+// contents returns a span for each literal content at bounds, relative to
+// padded[start:], that valid accepts and spare, when the literals join two
+// or more that are not blank, does not keep.
+func (d patternDetector) contents(padded string, start int, bounds [][2]int) []span {
+	filledCount := 0
+	for _, b := range bounds {
+		if shapeText(escapeRe.ReplaceAllString(padded[start+b[0]:start+b[1]], "")) != "" {
+			filledCount++
+		}
+	}
+	var out []span
+	for _, b := range bounds {
+		s, e := start+b[0], start+b[1]
+		content := padded[s:e]
+		if s == e || d.valid != nil && !d.valid(content) || d.spare != nil && filledCount > 1 && d.spare(content) {
+			continue
+		}
+		out = append(out, span{start: s - 1, end: e - 1, label: d.label})
+	}
+	return out
 }
 
 // literals returns a span for each literal re finds in the concatenation
