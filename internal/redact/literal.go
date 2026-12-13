@@ -50,21 +50,26 @@ const literalSource = `@"(` + verbatimBody + `)"|[bfru]{0,2}(?:"(` + dqBody + `)
 // literalRe finds each literal of a quotedValue and captures its content.
 var literalRe = regexp.MustCompile(literalSource)
 
-// Raw literals, where a backslash escapes nothing: Go's `C:\` and Rust's
-// r"C:\". A JavaScript template or a Python r"a\"b" escapes the same
-// quote, and no regular reading tells them apart, so a concatenation that
-// holds a backtick or an r prefix is read both ways and each literal
-// either reading finds is judged (rawLiterals): `C:\` + `<value>` hides
-// nothing in Go, nor `a\`b` + `<value>` in JavaScript.
-const rawLiteral = "`[^`\\r\\n]*`|(?:b?r|rb)\"[^\"\\r\\n]*\""
+// Raw literals, where a backslash escapes nothing: Go's `C:\`, Rust's
+// r"C:\", and "C:\" in Visual Basic, SQL and Pascal. JavaScript, C or a
+// Python r"a\"b" escape the same quote, and no regular reading tells them
+// apart, so a concatenation with a backslash before a quote is read both
+// ways and each literal either reading finds is judged (rawLiterals):
+// "C:\" + "<value>" hides nothing in Visual Basic, nor "a\"b" + "<value>"
+// in C. Neither reading masks less than reading every literal raw did
+// before #548.
+const rawLiteral = "`[^`\\r\\n]*`|[bfruBFRU]{0,2}\"[^\"\\r\\n]*\"|[bfruBFRU]{0,2}'[^'\\r\\n]*'"
 
 var (
 	// rawConcatRe reads a concatenation at the start of the text with raw
-	// literals preferred.
+	// literals preferred. Its literals and blanks hold no line break, so
+	// it stops at the line's end.
 	rawConcatRe = regexp.MustCompile(`^(?:` + rawLiteral + `|` + quotedLiteral + `)(?:[ \t]*` + concatOp + `[ \t]*(?:` +
 		rawLiteral + `|` + quotedLiteral + `))*`)
 	// rawLiteralRe finds each literal of such a reading and captures its
 	// content.
-	rawLiteralRe = regexp.MustCompile("`([^`\\r\\n]*)`|(?:b?r|rb)\"([^\"\\r\\n]*)\"|" + literalSource)
-	rawMarkRe    = regexp.MustCompile("`|(?:^|[^A-Za-z0-9_])(?:b?r|rb)\"")
+	rawLiteralRe = regexp.MustCompile("`([^`\\r\\n]*)`|[bfruBFRU]{0,2}\"([^\"\\r\\n]*)\"|[bfruBFRU]{0,2}'([^'\\r\\n]*)'|" +
+		literalSource)
+	// rawMarkRe finds a backslash before a quote, where the readings differ.
+	rawMarkRe = regexp.MustCompile("\\\\[\"'`]")
 )

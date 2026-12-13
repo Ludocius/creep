@@ -136,12 +136,13 @@
 //     not joined. Joining literals would need a pass per language's syntax
 //     over ordinary code.
 //   - Escapes and raw literals (#548): a literal ends at its first
-//     unescaped quote; a concatenation holding a backtick or an r prefix is
-//     also read as raw literals (Go, Rust), and C# @"..." is read raw. A
-//     Rust r#"..."# literal is not. A single literal after a plain generic
-//     key is left to the generic rule, which stops at its first backslash
-//     (token = "a\"b<value>"): reading it whole would mask every escaped
-//     string under a key word, such as an HTTP request or JSON in a test.
+//     unescaped quote; a concatenation with a backslash before a quote is
+//     also read as raw literals (Go, Rust, Visual Basic, SQL), and C#
+//     @"..." is read raw. A Rust r#"..."# literal is not. A single literal
+//     after a plain generic key is left to the generic rule, which stops at
+//     its first backslash (token = "a\"b<value>", #553): reading it whole
+//     would mask every escaped string under a key word, such as an HTTP
+//     request or JSON in a test.
 //   - Short values: values of fewer than 8 bytes (minSweepLen) are masked
 //     where a rule matches them, but not re-masked where they show up later
 //     without their key, since a short value occurs inside ordinary words.

@@ -23,6 +23,15 @@ var literalValues = []struct {
 	{"go raw backslash", "`C:\\` + `{v}`", []string{"`C:\\`"}},
 	{"rust raw backslash", `r"C:\" + "{v}"`, []string{`r"C:\"`}},
 	{"c# verbatim backslash", `@"C:\keys\" + "{v}"`, []string{`@"C:\keys\"`}},
+	// Tester T1 on #552: a final backslash escapes nothing in Visual Basic,
+	// SQL and Pascal, as main read every literal before #548.
+	{"vb final backslash", `"C:\" + "{v}"`, []string{`"C:\"`}},
+	{"sql final backslash", `'C:\' + '{v}'`, []string{`'C:\'`}},
+	{"lone backslash", `'\' + '{v}'`, []string{`'\'`}},
+	{"odd backslashes", `"a\\\" + "{v}"`, []string{`"a\\\"`}},
+	{"raw then final backslash", "`C:\\` + \"C:\\\" + \"{v}\"", []string{"`C:\\`", `"C:\"`}},
+	{"python raw single", `r'C:\' + '{v}'`, []string{`r'C:\'`}},
+	{"upper raw prefix", `R"C:\" + "{v}"`, []string{`R"C:\"`}},
 	// #549: parentheses and operators other than "+".
 	{"parenthesized literal", `("{v}")`, nil},
 	{"parenthesized concat", `("ab" + "{v}")`, []string{`"ab"`}},
@@ -43,6 +52,7 @@ var literalForms = []struct {
 }{
 	{"plain", "apiKey = ", true},
 	{"plain or-assign", "TOKEN ||= ", true},
+	{"sql variable", "SET @api_key = ", true},
 	{"plain object key", `  "api_key": `, true},
 	{"plain compare", "if apiKey == ", true},
 	{"plain not-equal", "if token != ", true},
@@ -156,7 +166,7 @@ func TestRedactLiteralFormsKeeps(t *testing.T) {
 // joins, annotations, parentheses and each concatenation operator.
 var literalShapes = map[string]string{
 	"escaped literals": `api_key = "a\"b" + 'c\'d' + "e\\" + ` + "`f\\`g` + ",
-	"raw literals":     "token := `C:\\` + `Ab3x9Ab3x9` + r\"C:\\\" + @\"D:\\\" + ",
+	"raw literals":     "token := `C:\\` + `Ab3x9Ab3x9` + r\"C:\\\" + @\"D:\\\" + \"E:\\\" + 'F:\\' + ",
 	"typed values":     `token: Optional[str] = ("ab" . "Ab3x9Ab3x9" & 'x' || `,
 }
 

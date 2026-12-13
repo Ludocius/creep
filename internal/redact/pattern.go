@@ -102,16 +102,15 @@ func (d patternDetector) judge(out []span, padded, key string, start, end, tail 
 }
 
 // rawLiterals adds the literals of the concatenation at padded[start:]
-// read with raw literals (rawLiteral), when padded[start:end] holds one, and
-// returns how far that reading has gone. A concatenation inside a part an
-// earlier one already read is not read again, so each byte is read raw at
-// most once and the scan stays linear.
+// read with raw literals (rawLiteral), when padded[start:end] holds a
+// backslash before a quote, and returns how far that reading has gone. A
+// concatenation that starts inside one already read raw is not read again,
+// so each concatenation is read raw once and the scan stays linear.
 func (d patternDetector) rawLiterals(out []span, padded string, start, end, rawTail int) ([]span, int) {
 	if start < rawTail || !rawMarkRe.MatchString(padded[start:end]) {
 		return out, rawTail
 	}
-	line := padded[start : start+strings.IndexByte(padded[start:], '\n')]
-	m := rawConcatRe.FindStringIndex(line)
+	m := rawConcatRe.FindStringIndex(padded[start:])
 	if m == nil {
 		return out, rawTail
 	}
