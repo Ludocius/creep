@@ -112,5 +112,30 @@ func plainNames(rest, extra string) bool {
 	}
 	// The loop above let only ASCII through, so each rune is one byte.
 	words := strings.FieldsFunc(rest, func(r rune) bool { return !isIdentByte(byte(r)) }) //nolint:gosec // G115: ASCII only, checked above
-	return !slices.ContainsFunc(words, func(w string) bool { return slices.Contains(commandWords, w) })
+	if slices.ContainsFunc(words, func(w string) bool { return slices.Contains(commandWords, w) }) {
+		return false
+	}
+	return !callsBareWords(strings.Fields(rest))
+}
+
+// connectorWords may stand next to a bare name in a declaration ("import
+// a as b", "import static a.B", "use lib x"). Two bare words side by side
+// with neither one of these read as a call ("use lib eval readline
+// STDIN"), so the line is no declaration.
+var connectorWords = []string{
+	"as", "from", "import", "static", "type", "function", "const", "qualified", "hiding", "lib",
+}
+
+// callsBareWords reports two adjacent fields of identifier bytes only,
+// neither a connector word.
+func callsBareWords(fields []string) bool {
+	bare := func(f string) bool {
+		return !slices.Contains(connectorWords, f) && !strings.ContainsFunc(f, func(r rune) bool { return !isIdentByte(byte(r)) }) //nolint:gosec // G115: ASCII only, checked by plainNames
+	}
+	for i := 1; i < len(fields); i++ {
+		if bare(fields[i-1]) && bare(fields[i]) {
+			return true
+		}
+	}
+	return false
 }

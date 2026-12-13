@@ -4,7 +4,9 @@
 # and model proposals on it are dropped. The rest may hold only ASCII
 # letters, digits, blanks and _ . : , * / - " ' \ (and < > after a "#"
 # keyword), one last ";", and never the word qx (Perl's command, with any
-# delimiter). Anything else, a call, an assignment, an interpolation, a
+# delimiter), nor two bare words side by side unless one is a connector
+# (as, from, import, static, type, function, const, qualified, hiding,
+# lib), which reads as a call ("use lib eval readline STDIN"). Anything else, a call, an assignment, an interpolation, a
 # pipe, a block or a second statement, keeps the line a candidate; in
 # doubt a line is not a declaration. A row may name a second
 # word the rest must hold, blank on both sides ("from import": Python's
