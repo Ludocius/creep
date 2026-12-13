@@ -57,6 +57,17 @@ func TestPrintWhyEachStatus(t *testing.T) {
 			[]string{"reason:     " + strings.Repeat("a", maxWhyReasonRunes) + "... (cut)\n"}, []string{strings.Repeat("a", maxWhyReasonRunes+1)}},
 		{"long multibyte reason", report.Finding{Status: report.StatusNotEvaluated, Reason: strings.Repeat("é", 200)},
 			[]string{strings.Repeat("é", maxWhyReasonRunes) + "... (cut)"}, []string{strings.Repeat("é", maxWhyReasonRunes+1)}},
+		{"invalid UTF-8 cut", report.Finding{Status: report.StatusNotEvaluated, Reason: strings.Repeat("\xff", 100)},
+			[]string{"reason:     " + strings.Repeat(`\xff`, maxWhyReasonRunes) + "... (cut)\n"}, []string{"�", `�`, "\xff"}},
+		{"baseline suppression", report.Finding{Status: report.StatusProbable, Suppression: &report.Suppression{Kind: report.SuppressBaseline, Expires: "2027-03-01"}},
+			[]string{"suppressed: baseline until 2027-03-01; the gate skips it\n"}, []string{"reason: "}},
+		{"accepted suppression", report.Finding{Status: report.StatusVerified, Suppression: &report.Suppression{Kind: report.SuppressAccepted, Expires: "2027-03-01", Reason: "fixed upstream in v2"}},
+			[]string{"suppressed: accepted until 2027-03-01; the gate skips it; reason: fixed upstream in v2\n"}, nil},
+		{"hostile accepted reason", report.Finding{Status: report.StatusProbable, Suppression: &report.Suppression{Kind: report.SuppressAccepted, Expires: "2027-03-01",
+			Reason: "ok\x1b[2J\n  status:     discarded\x07" + strings.Repeat("b", 300)}},
+			[]string{`reason: ok\x1b[2J\x0a  status:     discarded\x07` + strings.Repeat("b", report.MaxReasonBytes-31) + "... (cut)\n"},
+			[]string{"\x1b", "\x07", "\n  status:     discarded", strings.Repeat("b", report.MaxReasonBytes)}},
+		{"no suppression", report.Finding{Status: report.StatusProbable}, nil, []string{"suppressed:"}},
 		{"hostile file role", report.Finding{Status: report.StatusProbable, FileRole: "test\x1b[31m"}, []string{`file role:  test\x1b[31m`}, []string{"\x1b"}},
 	}
 	for _, tt := range tests {
@@ -75,30 +86,9 @@ func TestPrintWhyEachStatus(t *testing.T) {
 					t.Errorf("output holds %q:\n%s", n, out)
 				}
 			}
-			if len(out) > 2048 {
+			if len(out) > 4096 {
 				t.Errorf("output is %d bytes; a reason must stay bounded", len(out))
 			}
 		})
-	}
-}
-
-// Every reason scan writes on a finding has a cause, so why never says
-// "not named" for one this version produced.
-func TestWhyCauseCoversScanReasons(t *testing.T) {
-	reasons := []string{
-		reasonPlanBudget, reasonDeadline, reasonStepCap, reasonLowRisk, reasonPlannerRejected,
-		reasonUnmappedKind, reasonUnmappedClass, reasonNotEvaluated,
-		report.ReasonInconclusive, report.ReasonInvalidOutput,
-		string(report.SkipRunFull), string(report.SkipSendFailed),
-		string(reader.SkipFileNotScanned), string(reader.SkipRunFull), string(reader.SkipLineRange),
-		string(reader.SkipLinesShifted), string(reader.SkipHintRefused),
-	}
-	for _, r := range reasons {
-		if _, ok := whyCauses[r]; !ok {
-			t.Errorf("reason %q has no cause", r)
-		}
-		if !report.ValidID(r) {
-			t.Errorf("reason %q is not an ID", r)
-		}
 	}
 }

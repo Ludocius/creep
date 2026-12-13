@@ -1,6 +1,9 @@
 package cli
 
 import (
+	"fmt"
+	"unicode/utf8"
+
 	"github.com/Ludocius/creep/internal/reader"
 	"github.com/Ludocius/creep/internal/report"
 )
@@ -44,10 +47,31 @@ func whyCause(reason string) string {
 
 // whyReason escapes a reason ID and bounds it to maxWhyReasonRunes, so even
 // a reason a report check missed cannot move the cursor or fill the screen.
-func whyReason(reason string) string {
-	runes := []rune(reason)
-	if len(runes) <= maxWhyReasonRunes {
-		return escapeControl(reason)
+func whyReason(reason string) string { return cutEscaped(reason, maxWhyReasonRunes) }
+
+// suppressionText is a finding's baseline entry on one line (#525). An
+// accepted risk's reason is the repository's own text, so it is escaped and
+// cut at report.MaxReasonBytes runes, the most a valid reason can hold.
+func suppressionText(s report.Suppression) string {
+	text := fmt.Sprintf("%s until %s; the gate skips it", cutEscaped(string(s.Kind), maxWhyReasonRunes), cutEscaped(s.Expires, maxWhyReasonRunes))
+	if s.Reason == "" {
+		return text
 	}
-	return escapeControl(string(runes[:maxWhyReasonRunes])) + "... (cut)"
+	return text + "; reason: " + cutEscaped(s.Reason, report.MaxReasonBytes)
+}
+
+// cutEscaped escapes s and keeps at most maxRunes runes of it, marking a cut. It
+// cuts at the byte offset of rune maxRunes and escapes the original bytes, so
+// invalid UTF-8 prints as \xNN, never as U+FFFD (each invalid byte counts as
+// one rune).
+func cutEscaped(s string, maxRunes int) string {
+	off := 0
+	for n := 0; n < maxRunes && off < len(s); n++ {
+		_, size := utf8.DecodeRuneInString(s[off:])
+		off += size
+	}
+	if off == len(s) {
+		return escapeControl(s)
+	}
+	return escapeControl(s[:off]) + "... (cut)"
 }

@@ -85,6 +85,9 @@ func printWhy(w io.Writer, f report.Finding) {
 	if f.UnreliableModel {
 		fmt.Fprintf(w, "  model:      %s; it failed the calibration fitness floor (--allow-unfit-model)\n", report.LabelUnreliableModel)
 	}
+	if s := f.Suppression; s != nil {
+		fmt.Fprintf(w, "  suppressed: %s\n", suppressionText(*s))
+	}
 	if f.Reason != "" {
 		fmt.Fprintf(w, "  reason:     %s\n", whyReason(f.Reason))
 	}
