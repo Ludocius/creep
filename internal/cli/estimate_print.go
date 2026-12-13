@@ -77,8 +77,9 @@ func (est *estimateRun) printTierNotes(w io.Writer, t tierEstimate, price pricin
 	}
 	if t.readNote != "" {
 		fmt.Fprintf(w, "  %s\n", escapeControl(t.readNote))
-		fmt.Fprintf(w, "  to read every sink at tier L's own prompt and slice, set at least %s: %d, %s: %d (#545)\n",
-			keyMaxCalls, t.depthFit.calls, keyMaxTokens, t.depthFit.tokens)
+		for _, line := range depthAdvice(t.depthFit, est.limits) {
+			fmt.Fprintf(w, "  %s\n", line)
+		}
 	}
 	if t.partial > 0 {
 		fmt.Fprintf(w, "  %d slices cut to fit the tier's budget (partial verdicts)\n", t.partial)

@@ -2,9 +2,11 @@ package cli
 
 import (
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -198,37 +200,81 @@ func TestEstimateTierLPlansAtLeastMWithSamples(t *testing.T) {
 	}
 }
 
-var depthAdvice = regexp.MustCompile(`to read every sink at tier L's own prompt and slice, set at least budget\.max_calls: (\d+), budget\.max_tokens: (\d+) \(#545\)`)
+var (
+	depthAdviceLine = regexp.MustCompile(`to read every sink at tier L's own prompt and slice \(#545\), set at least (.+?) in your user file \(~/\.creep/config\.yaml\) or the policy; the repository's creep\.yaml can only lower them`)
+	depthAdviceKey  = regexp.MustCompile(`(budget\.max_(?:calls|tokens|seconds)): (\d+)(?: at \d+s per call)? \(now (\d+)\)`)
+)
 
-// Regression (#566 audit A4): when tier L reads at tier M's step and that
-// plans every sink, estimate gives no "to finish" advice, so it prints the
-// switch and the budget that reads every sink at tier L's own step; at
-// that budget tier L keeps its own step and leaves no sink out.
+// Regression (#566 audit A4, #577): when tier L reads at tier M's step and
+// that plans every sink, estimate prints the switch and, as its "to finish"
+// advice does, each budget key that must rise for tier L to read every
+// sink at its own step, with its value now and where to set it: never a
+// key already high enough, and budget.max_seconds when the deadline would
+// cut those calls. At the advised budget tier L keeps its own step and
+// leaves no sink out.
 func TestEstimatePricesTierLDepth(t *testing.T) {
-	cfg := scanRepo(t, map[string]string{"app.py": manySinks(90)}, "budget:\n  max_tokens: 700000\n")
-	estimate := func() string {
-		code, out, errOut := runScanWith(offlineDeps(t, true), "estimate", "--config", cfg, "--stability", "3")
-		if code != exitcode.OK {
-			t.Fatalf("exit %d\n%s\n%s", code, out, errOut)
-		}
-		return out[strings.Index(out, "tier L:"):]
+	tests := []struct {
+		name   string
+		budget map[string]int // the configured budget keys
+		want   []string       // the keys advised, in print order
+		finish bool           // the same deadline also cuts the tier M run
+	}{
+		// budget.max_calls (500 by default) already fits the 90 sinks' calls.
+		{"tokens only", map[string]int{keyMaxTokens: 700000}, []string{keyMaxTokens}, false},
+		{"tokens and the deadline", map[string]int{keyMaxTokens: 700000, keyMaxSeconds: 600}, []string{keyMaxTokens, keyMaxSeconds}, true},
 	}
-	tierL := estimate()
-	d := depthAdvice.FindStringSubmatch(tierL)
-	if d == nil || !readNoteLine.MatchString(tierL) || strings.Contains(tierL, "to finish") || strings.Contains(tierL, "sinks not evaluated") {
-		t.Fatalf("tier L does not plan every sink at tier M's step with the switch and its depth advice:\n%s", tierL)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := scanRepo(t, map[string]string{"app.py": manySinks(90)}, budgetYAML(tt.budget))
+			tierL := tierLEstimate(t, cfg)
+			d := depthAdviceLine.FindStringSubmatch(tierL)
+			if d == nil || !readNoteLine.MatchString(tierL) || strings.Contains(tierL, "sinks not evaluated") || strings.Contains(tierL, "to finish") != tt.finish {
+				t.Fatalf("tier L does not plan every sink at tier M's step with the switch and its depth advice:\n%s", tierL)
+			}
+			raised := maps.Clone(tt.budget)
+			var got []string
+			for _, k := range depthAdviceKey.FindAllStringSubmatch(d[1], -1) {
+				need, now := mustAtoi(t, k[2]), mustAtoi(t, k[3])
+				if now != tt.budget[k[1]] || need <= now {
+					t.Errorf("%s: advises %d, now %d, configured %d", k[1], need, now, tt.budget[k[1]])
+				}
+				got, raised[k[1]] = append(got, k[1]), need
+			}
+			if !slices.Equal(got, tt.want) || len(got) != strings.Count(d[1], "(now ") {
+				t.Fatalf("advised keys %v, want %v, each with its value now: %s", got, tt.want, d[0])
+			}
+			base, err := os.ReadFile(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(cfg, []byte(strings.Split(string(base), "budget:\n")[0]+budgetYAML(raised)), 0o600); err != nil { //nolint:gosec // G703: the test's own file in t.TempDir()
+				t.Fatal(err)
+			}
+			if tierL = tierLEstimate(t, cfg); readNoteLine.MatchString(tierL) || strings.Contains(tierL, "sinks not evaluated") || strings.Contains(tierL, "to finish") {
+				t.Fatalf("at the depth advice %s tier L still reads at tier M's step, leaves sinks out or stops:\n%s", d[0], tierL)
+			}
+		})
 	}
-	base, err := os.ReadFile(cfg)
-	if err != nil {
-		t.Fatal(err)
+}
+
+// tierLEstimate runs creep estimate at --stability 3 and returns tier L's notes.
+func tierLEstimate(t *testing.T, cfg string) string {
+	t.Helper()
+	code, out, errOut := runScanWith(offlineDeps(t, true), "estimate", "--config", cfg, "--stability", "3")
+	if code != exitcode.OK {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errOut)
 	}
-	raised := strings.Split(string(base), "budget:\n")[0] + fmt.Sprintf("budget:\n  max_calls: %s\n  max_tokens: %s\n", d[1], d[2])
-	if err := os.WriteFile(cfg, []byte(raised), 0o600); err != nil { //nolint:gosec // G703: the test's own file in t.TempDir()
-		t.Fatal(err)
+	return out[strings.Index(out, "tier L:"):]
+}
+
+// budgetYAML is a config file setting the budget keys given, in name order.
+func budgetYAML(b map[string]int) string {
+	var s strings.Builder
+	s.WriteString("budget:\n")
+	for _, k := range slices.Sorted(maps.Keys(b)) {
+		fmt.Fprintf(&s, "  %s: %d\n", strings.TrimPrefix(k, "budget."), b[k])
 	}
-	if tierL = estimate(); readNoteLine.MatchString(tierL) || strings.Contains(tierL, "sinks not evaluated") {
-		t.Fatalf("at the depth advice %s tier L still reads at tier M's step or leaves sinks out:\n%s", d[0], tierL)
-	}
+	return s.String()
 }
 
 func mustAtoi(t *testing.T, s string) int {

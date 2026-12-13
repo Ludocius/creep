@@ -117,6 +117,26 @@ const scanLessAdvice = "or scan less: run creep from a subdirectory (its own cre
 // that fits, then where to set it; nil when every limit fits. A need equal
 // to its limit fits: the gateway refuses only past it (#473).
 func fitAdvice(f budgetFit, l budgetLimits) []string {
+	out := raiseAdvice("over budget, the scan stops early (budget, exit 4); to finish", f, l)
+	if out == nil {
+		return nil
+	}
+	return append(out, scanLessAdvice)
+}
+
+// depthAdvice is fitAdvice for the budget at which tier L reads every
+// sink at its own prompt and slice (#545, #577): the same keys, values
+// and where to set them, without the stop, which a run at tier M's step
+// does not make.
+func depthAdvice(f budgetFit, l budgetLimits) []string {
+	return raiseAdvice("to read every sink at tier L's own prompt and slice (#545)", f, l)
+}
+
+// raiseAdvice is why, then each key whose need passes its set limit with
+// the least value that fits and its value now, then where to set them;
+// nil when every limit fits. An unset limit (0) caps nothing, so it needs
+// no raise.
+func raiseAdvice(why string, f budgetFit, l budgetLimits) []string {
 	var keys, over []string
 	add := func(key, text string) {
 		keys = append(keys, key)
@@ -135,12 +155,12 @@ func fitAdvice(f budgetFit, l budgetLimits) []string {
 	if len(over) == 0 {
 		return nil
 	}
-	out := []string{"over budget, the scan stops early (budget, exit 4); to finish, set at least " + strings.Join(over, ", ") +
+	out := []string{why + ", set at least " + strings.Join(over, ", ") +
 		" in your user file (~/.creep/config.yaml) or the policy; the repository's creep.yaml can only lower them. These are lower bounds: leave room for retries"}
 	if note := l.projectNote(keys); note != "" {
 		out = append(out, note)
 	}
-	return append(out, scanLessAdvice)
+	return out
 }
 
 // secondsAdvice names the deadline a tier needs at callSeconds per call,
