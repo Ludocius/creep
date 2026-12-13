@@ -83,8 +83,8 @@ func find(root string) (files, error) {
 // readMain reads one main session and adds the bills of its subagents,
 // removing their directory from subs.
 func readMain(path string, subs map[string][]string) (sample, bool, error) {
-	data, read, err := readFile(path)
-	if err != nil || !read {
+	data, err := readFile(path)
+	if err != nil {
 		return sample{}, false, wrapSession(path, err)
 	}
 	s, id, ok, err := parseSession(data)
@@ -105,8 +105,8 @@ func readMain(path string, subs map[string][]string) (sample, bool, error) {
 }
 
 func addSubagentFile(s *sample, path string) error {
-	data, read, err := readFile(path)
-	if err != nil || !read {
+	data, err := readFile(path)
+	if err != nil {
 		return wrapSession(path, err)
 	}
 	sub, _, _, err := parseSession(data)
@@ -158,17 +158,20 @@ func sanitizeID(id string) string {
 	return b.String()
 }
 
-// readFile reads a file of at most maxFileBytes; read is false for a
-// larger one, which is skipped unread.
-func readFile(path string) (data []byte, read bool, err error) {
+// readFile reads a file of at most maxFileBytes. A larger one is an
+// error, not a skip: its bill would be lost from the sample unseen.
+func readFile(path string) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	defer f.Close()
-	data, err = io.ReadAll(io.LimitReader(f, maxFileBytes+1))
+	data, err := io.ReadAll(io.LimitReader(f, maxFileBytes+1))
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
-	return data, len(data) <= maxFileBytes, nil
+	if len(data) > maxFileBytes {
+		return nil, fmt.Errorf("larger than %d bytes", maxFileBytes)
+	}
+	return data, nil
 }

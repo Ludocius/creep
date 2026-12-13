@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	maxFileBytes = 32 << 20 // a session larger than this is skipped, not read
+	maxFileBytes = 32 << 20 // a session larger than this is refused unread
 	maxSessions  = 100_000
 )
 
@@ -24,7 +24,8 @@ func header(cli string, rows []sample) string {
 # %s to %s, make command-usage-gemini, #560). Numbers only: the bytes sent
 # (user turn) and received (model text) and the provider's billed input
 # (input, cached included, plus tool-use prompt) and output (thoughts
-# included) tokens.
+# included) tokens. Not counted: calls the CLI makes but records in no
+# session file (checkNextSpeaker and similar), so the bills may be low.
 model,stdin_bytes,stdout_bytes,billed_input,billed_output
 `, cli, from, to)
 }

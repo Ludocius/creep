@@ -88,10 +88,15 @@ func TestRun(t *testing.T) {
 			main1(t, h)
 			write(t, filepath.Join(chats(h), "session-x.jsonl"), jsonl(meta, `{"id":"u","type":"user","content":"`+promptText+`"}`))
 		}, nil, cli, 0, "gemini-3.5-pro,4,2,9005,340\n", ""},
-		{"an oversized session is skipped unread", func(t *testing.T, h string) {
+		{"an oversized session fails, its bill is not lost unseen", func(t *testing.T, h string) {
 			main1(t, h)
 			write(t, filepath.Join(chats(h), "session-z.jsonl"), strings.Repeat("x", maxFileBytes+1))
-		}, nil, cli, 0, "gemini-3.5-pro,4,2,9005,340\n", ""},
+		}, nil, cli, 2, "", "larger than 33554432 bytes"},
+		{"an oversized subagent fails, its bill is not lost unseen", func(t *testing.T, h string) {
+			main1(t, h)
+			write(t, filepath.Join(chats(h), "aaaa0001-x", "sub-1.jsonl"), subagent+strings.Repeat(" ", maxFileBytes))
+		}, nil, cli, 2, "", "larger than 33554432 bytes"},
+		{"the header says what is not counted", main1, nil, cli, 0, "(checkNextSpeaker and similar)|gemini-3.5-pro,4,2,9005,340\n", ""},
 		{"no session day gives unknown dates", func(t *testing.T, h string) {
 			write(t, filepath.Join(chats(h), "session-1.jsonl"), jsonl(`{"sessionId":"s","projectHash":"ph"}`, user1, gem1))
 		}, nil, cli, 0, "# unknown to unknown,|gemini-3.5-pro,4,2,9005,340\n", ""},

@@ -37,8 +37,8 @@
 // The tool reads local files only: it opens no network connection, starts
 // no process and reads no key. It never prints what a session says, only
 // counts, a model name reduced to [a-z0-9.-] and a day parsed as a time.
-// It does not follow links, reads only regular files, skips one larger than
-// maxFileBytes, refuses a JSONL line past maxLineBytes and token counts past
+// It does not follow links, reads only regular files, refuses one larger
+// than maxFileBytes, a JSONL line past maxLineBytes and token counts past
 // maxTurnTokens, and stops past maxSessions files, so a planted tree cannot
 // make it hang or leak content. A model turn whose tokens hold no input
 // count is an error, so renamed fields never read as a zero bill.
