@@ -133,22 +133,33 @@ func checkCommandLimits(opts CommandOptions) error {
 // separator would be relative to the repository; a device or UNC path
 // would reach a device or another host. The final path must lie outside
 // RepoDir and the current directory, compared by file identity, so no
-// spelling (\\?\, 8.3 names, case) or link reaches into them.
+// spelling (\\?\, 8.3 names, case) or link reaches into them. Device and
+// UNC PATH entries and link targets are never stat'ed (#487).
 func resolveProgram(name, repoDir string) (string, error) {
+	return osProgramFS().resolveProgram(name, repoDir)
+}
+
+func (pfs programFS) resolveProgram(name, repoDir string) (string, error) {
 	if isDeviceOrUNC(name) {
 		return "", fmt.Errorf("%w: program %q is a device or network path", ErrCommand, name)
 	}
-	if !filepath.IsAbs(stripVerbatim(name)) && strings.ContainsAny(name, `/\`) {
+	if !filepath.IsAbs(stripVerbatim(name)) && strings.ContainsAny(name, nameSeparators()) {
 		return "", fmt.Errorf("%w: program %q must be a name on PATH or an absolute path", ErrCommand, name)
 	}
-	found, err := exec.LookPath(name)
+	found, err := pfs.lookPath(name)
 	if errors.Is(err, exec.ErrDot) {
 		return "", fmt.Errorf("%w: program %q resolves to the current directory; only absolute PATH entries are searched", ErrCommand, name)
+	}
+	if errors.Is(err, errNetworkPath) {
+		return "", fmt.Errorf("%w: program %q is in a network directory: %w", ErrCommand, name, err)
 	}
 	if err != nil {
 		return "", fmt.Errorf("%w: program %q not found", ErrCommand, name)
 	}
-	final, err := finalPath(found)
+	final, err := pfs.finalPath(found)
+	if errors.Is(err, errNetworkPath) {
+		return "", fmt.Errorf("%w: program %q resolves to a network path: %w", ErrCommand, name, err)
+	}
 	if err != nil {
 		return "", fmt.Errorf("%w: program %q: cannot follow its links or junctions to a final path: %w", ErrCommand, name, err)
 	}

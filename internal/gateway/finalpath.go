@@ -22,22 +22,39 @@ const maxLinkHops = 64
 var errNotAbsolute = errors.New("not an absolute path")
 
 // isDeviceOrUNC reports a Windows device path (\\.\, //./) or a UNC path
-// (\\host\share), after any verbatim prefix is removed. Running a program
-// from a share would authenticate to that host over SMB, outside the
-// gateway's allowlist.
+// (\\host\share). After a verbatim prefix (\\?\, \??\, //?/) only a drive
+// letter or a Volume{GUID} is local; anything else, such as \\?\UNC\,
+// \\?\GLOBALROOT\Device\Mup\ or \\?\pipe\, is a device or network path
+// (#487). Running or even stat'ing a program on a share would
+// authenticate to that host over SMB, outside the gateway's allowlist.
 func isDeviceOrUNC(p string) bool {
 	if runtime.GOOS != "windows" {
 		return false
 	}
-	p = stripVerbatim(p)
+	if rest, ok := cutVerbatim(p); ok {
+		return !isDriveOrVolume(rest)
+	}
 	return len(p) >= 2 && isSeparator(rune(p[0])) && isSeparator(rune(p[1]))
+}
+
+// isDriveOrVolume reports a path that starts with a drive letter and a
+// colon, or with Volume{.
+func isDriveOrVolume(p string) bool {
+	if len(p) >= 2 && p[1] == ':' && 'a' <= p[0]|0x20 && p[0]|0x20 <= 'z' {
+		return true
+	}
+	return len(p) >= len("Volume{") && strings.EqualFold(p[:len("Volume{")], "Volume{")
 }
 
 // finalPath returns the absolute path p names once every symbolic link
 // and, on Windows, every junction is resolved, with any \\?\ verbatim
 // prefix removed. filepath.EvalSymlinks does not follow mount points
-// (Go 1.23), so this walks the components itself.
-func finalPath(p string) (string, error) {
+// (Go 1.23), so this walks the components itself. A device or UNC path,
+// as given or as a link target, is refused before it is stat'ed (#487).
+func (pfs programFS) finalPath(p string) (string, error) {
+	if isDeviceOrUNC(p) {
+		return "", fmt.Errorf("%q: %w", p, errNetworkPath)
+	}
 	p = filepath.Clean(stripVerbatim(p))
 	if !filepath.IsAbs(p) {
 		return "", fmt.Errorf("%s: %w", p, errNotAbsolute)
@@ -47,7 +64,7 @@ func finalPath(p string) (string, error) {
 	for hops := 0; len(rest) > 0; {
 		next := filepath.Join(done, rest[0])
 		rest = rest[1:]
-		info, err := os.Lstat(next)
+		info, err := pfs.lstat(next)
 		if err != nil {
 			return "", err
 		}
@@ -58,7 +75,7 @@ func finalPath(p string) (string, error) {
 		if hops++; hops > maxLinkHops {
 			return "", fmt.Errorf("%s: too many links", p)
 		}
-		target, err := linkTarget(next, done)
+		target, err := linkTarget(pfs.readlink, next, done)
 		if err != nil {
 			return "", err
 		}
@@ -69,11 +86,16 @@ func finalPath(p string) (string, error) {
 }
 
 // linkTarget reads link and makes its target absolute against dir, the
-// directory that holds the link.
-func linkTarget(link, dir string) (string, error) {
-	target, err := os.Readlink(link)
+// directory that holds the link. A device or UNC target is refused as
+// read, before its verbatim prefix is stripped: \\?\GLOBALROOT\... would
+// otherwise read as a relative path (#487).
+func linkTarget(readlink func(string) (string, error), link, dir string) (string, error) {
+	target, err := readlink(link)
 	if err != nil {
 		return "", err
+	}
+	if isDeviceOrUNC(target) {
+		return "", fmt.Errorf("%q: link target %q: %w", link, target, errNetworkPath)
 	}
 	target = stripVerbatim(target)
 	switch {
@@ -127,20 +149,28 @@ func isLink(info fs.FileInfo) bool {
 // forward-slash spellings), so a verbatim path compares like a normal one;
 // \\?\UNC\host\share becomes \\host\share.
 func stripVerbatim(p string) string {
-	if runtime.GOOS != "windows" {
+	rest, ok := cutVerbatim(p)
+	if !ok {
 		return p
 	}
-	for _, prefix := range []string{`\\?\`, `\??\`, `//?/`} {
-		if len(p) < len(prefix) || !strings.EqualFold(p[:len(prefix)], prefix) {
-			continue
-		}
-		rest := p[len(prefix):]
-		if len(rest) >= 4 && strings.EqualFold(rest[:4], `UNC\`) {
-			return `\\` + rest[4:]
-		}
-		return rest
+	if len(rest) >= 4 && strings.EqualFold(rest[:4], `UNC\`) {
+		return `\\` + rest[4:]
 	}
-	return p
+	return rest
+}
+
+// cutVerbatim returns p without a Windows \\?\, \??\ or //?/ prefix, and
+// whether it had one.
+func cutVerbatim(p string) (string, bool) {
+	if runtime.GOOS != "windows" {
+		return p, false
+	}
+	for _, prefix := range []string{`\\?\`, `\??\`, `//?/`} {
+		if len(p) >= len(prefix) && strings.EqualFold(p[:len(prefix)], prefix) {
+			return p[len(prefix):], true
+		}
+	}
+	return p, false
 }
 
 func splitPath(p string) []string {
