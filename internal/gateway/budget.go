@@ -44,9 +44,9 @@ func (e *BudgetError) Error() string {
 
 func (e *BudgetError) Unwrap() error { return ErrBudgetExhausted }
 
-// maxBudgetLimit caps every BudgetOptions limit. With limits and per-call
-// charges at most 2^31-1, the int64 counters stay below 2^62 even when every
-// call of a run is in flight and reports the maximum, so no sum overflows.
+// maxBudgetLimit caps every BudgetOptions limit. Reservations and settled
+// usage never take the run counter past MaxTokens (#546), and each per-call
+// charge is at most 2^31-1, so no int64 sum overflows.
 const maxBudgetLimit = math.MaxInt32
 
 // BudgetOptions configures NewBudget. MaxTokens and MaxCalls come from the
@@ -64,8 +64,9 @@ type BudgetOptions struct {
 //
 // Send reserves Call.ReserveTokens and one call before writing anything, so
 // concurrent calls can never jointly overspend. When the reply reports
-// usage, the reservation is replaced by the reported tokens; otherwise
-// (no Usage, transport error) the reservation stays spent.
+// usage, the reservation is replaced by the reported tokens, counted at most
+// up to the limit; otherwise (no Usage, transport error) the reservation
+// stays spent.
 type Budget struct {
 	mu          sync.Mutex
 	opts        BudgetOptions
@@ -165,7 +166,11 @@ func (b *Budget) refund(key string, n int) {
 }
 
 // settle replaces a reservation with the tokens the provider reported. A
-// missing or negative report keeps the reservation.
+// missing or negative report keeps the reservation. A usage past the
+// reservation (provider overhead, a command model's output past its reply
+// cap) is counted only up to what each limit has left (#546): the counted
+// spend never passes budget.max_tokens or the endpoint limit, and a run it
+// fills refuses every later call. The full usage stays on the result line.
 func (b *Budget) settle(key string, reserved int, used *Usage) {
 	if used == nil || used.InputTokens < 0 || used.OutputTokens < 0 {
 		return
@@ -173,7 +178,11 @@ func (b *Budget) settle(key string, reserved int, used *Usage) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	delta := int64(spentTokens(*used, b.opts.MaxTokens) - reserved)
+	delta = min(delta, int64(b.opts.MaxTokens)-b.tokens)
 	b.tokens += delta
+	if b.opts.EndpointMaxTokens > 0 {
+		delta = min(delta, int64(b.opts.EndpointMaxTokens)-b.endpoint[key])
+	}
 	b.endpoint[key] += delta
 }
 
