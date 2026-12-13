@@ -37,6 +37,7 @@ type ciStep struct {
 }
 
 type ciJob struct {
+	Env             map[string]string `yaml:"env"`
 	If              any               `yaml:"if"`
 	ContinueOnError any               `yaml:"continue-on-error"`
 	Permissions     map[string]string `yaml:"permissions"`
@@ -64,7 +65,7 @@ func secretsJobProblems(data []byte) []string {
 		problems = append(problems, fmt.Sprintf("secrets job permissions %v, want exactly contents: read", job.Permissions))
 	}
 	problems = append(problems, checkoutProblems(job.Steps)...)
-	return append(problems, scanStepProblems(job.Steps)...)
+	return append(problems, scanStepProblems(job.Steps, scanEnv)...)
 }
 
 // checkoutProblems wants one checkout with the full history (base..head
@@ -86,16 +87,16 @@ func checkoutProblems(steps []ciStep) []string {
 	return []string{"secrets job has no actions/checkout step"}
 }
 
-// scanStepProblems wants exactly one step running secrets-scan.sh with the
-// event's SHAs, and no other gitleaks run or action.
-func scanStepProblems(steps []ciStep) []string {
+// scanStepProblems wants exactly one step running secrets-scan.sh with
+// exactly env, and no other gitleaks run or action.
+func scanStepProblems(steps []ciStep, env map[string]string) []string {
 	var problems []string
 	scans := 0
 	for _, s := range steps {
 		switch {
 		case strings.Contains(s.Run, "secrets-scan.sh"):
 			scans++
-			problems = append(problems, oneScanStep(s)...)
+			problems = append(problems, oneScanStep(s, env)...)
 		case strings.Contains(strings.ToLower(s.Uses), "gitleaks"):
 			problems = append(problems, "secrets job runs a gitleaks action: "+s.Uses)
 		case gitleaksCommand.MatchString(s.Run):
@@ -108,7 +109,7 @@ func scanStepProblems(steps []ciStep) []string {
 	return problems
 }
 
-func oneScanStep(s ciStep) []string {
+func oneScanStep(s ciStep, env map[string]string) []string {
 	var problems []string
 	if strings.TrimSpace(s.Run) != scanRun {
 		problems = append(problems, fmt.Sprintf("scan step runs %q, want %q", s.Run, scanRun))
@@ -116,10 +117,10 @@ func oneScanStep(s ciStep) []string {
 	if s.If != nil || s.ContinueOnError != nil {
 		problems = append(problems, "scan step sets if or continue-on-error, so it can pass without scanning")
 	}
-	if len(s.Env) != len(scanEnv) {
-		problems = append(problems, fmt.Sprintf("scan step env %v, want exactly %v", s.Env, scanEnv))
+	if len(s.Env) != len(env) {
+		problems = append(problems, fmt.Sprintf("scan step env %v, want exactly %v", s.Env, env))
 	}
-	for k, want := range scanEnv {
+	for k, want := range env {
 		if s.Env[k] != want {
 			problems = append(problems, fmt.Sprintf("scan step env %s = %q, want %q", k, s.Env[k], want))
 		}
