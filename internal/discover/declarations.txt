@@ -7,14 +7,20 @@
 # any delimiter), readpipe, eval or require (Perl operators that run $_
 # when they take no argument). The rest is split into words on every
 # byte but letters, digits, _ and the name joiners . : / \, a quoted
-# string is one word, and "," separates list items. No two words may
-# stand side by side unless one is a connector (as, from, import,
-# static, type, qualified, hiding): Perl reads "readpipe readline*STDIN",
-# "readpipe 'id'" and "readpipe-readline" as calls (#517). A "use" rest
-# must be one module path (letters, digits, _, : and \) and then nothing,
-# "::*", " as <name>", or quoted strings separated by ",": any other word
-# after the module is a Perl operator run at compile time ("use lib
-# readpipe;"). Anything else, a call, an assignment, an interpolation, a
+# string is one word if it holds no \ (in Perl \' escapes the quote, so
+# the string may run on into code), and "," separates list items. No two
+# words may stand side by side unless one is a connector (as, from,
+# import, static, type, qualified, hiding): Perl reads "readpipe
+# readline*STDIN", "readpipe 'id'" and "readpipe-readline" as calls
+# (#517). A "use" rest must be one module path (letters, digits, _, :
+# and \) and then nothing, "::*", " as <Name>" (an uppercase first
+# letter, so never a Perl builtin), or quoted strings with no \
+# separated by ",": Perl runs a lowercase word after the module as a
+# builtin at compile time ("use lib readpipe;", "use function
+# readline;"). A path holding \ must be PHP's shape: no ":", every
+# segment after the first capitalized, or after "function " or "const "
+# every segment but the last, no leading \ and nothing after it ("use
+# lib\system 'id'" runs system; #532). Anything else, a call, an assignment, an interpolation, a
 # pipe, a block or a second statement, keeps the line a candidate; in
 # doubt a line is not a declaration. A row may name a second
 # word the rest must hold, blank on both sides ("from import": Python's
@@ -24,6 +30,9 @@
 # Known gaps that keep noise, never a sink hidden:
 # - Go's aliased import ("import f \"fmt\""), Perl versions ("use 5.010;")
 #   and import lists of bare words after a "use" module stay candidates;
+# - lowercase aliases ("use a::b as c;", PHP's "use function A\b as c;"),
+#   PHP lists and lowercase namespaces ("use A\B, C\D;", "use Foo\bar;")
+#   and quoted paths holding \ ("use lib 'C:\perl\lib';") stay candidates;
 # - the later lines of an import that spans lines
 #   ("} from \"child_process\";") are not declarations here;
 # - imports with braces ("import { exec } from \"child_process\"",

@@ -89,11 +89,45 @@ func TestIsDeclaration(t *testing.T) {
 		{"empty", "", false},
 		// #517: a word glued to another byte, a string after a name, and a
 		// Perl operator with no argument are calls; real imports stay true.
-		{"rust alias", "use a::b as c;", true},
+		{"rust alias", "use std::io::Result as IoResult;", true},
+		{"rust lowercase alias stays a candidate", "use a::b as c;", false},
+		// #532 T1: in Perl "function" and "const" are the module and the
+		// next word a builtin run at compile time.
+		{"perl const readline", "use const readline;", false},
+		{"perl function readline", "use function readline;", false},
+		{"perl const unlink", "use const unlink;", false},
+		{"perl function glob", "use function glob;", false},
+		{"perl alias builtin", "use Foo::Bar as unlink;", false},
+		{"perl backslash lowercase alias", `use lib\System as c;`, false},
 		{"rust glob", "use std::io::*;", true},
 		{"php function", `use function Foo\bar;`, true},
-		{"php const alias", `use const Foo\BAR as B;`, true},
+		{"php const", `use const Foo\BAR;`, true},
 		{"php leading backslash", `use \Foo\Bar;`, true},
+		{"php alias", `use Foo\Bar as Baz;`, true},
+		{"php deep namespace", `use App\Http\Controllers\Controller;`, true},
+		{"csharp namespace", "using System.Collections.Generic;", true},
+		{"java nested", "import java.util.Map.Entry;", true},
+		// #532 A1: Perl reads "X\word" as module X and \word(...), a call
+		// run at compile time; PHP's shape only is a declaration.
+		{"perl backslash system string", `use lib\system "id";`, false},
+		{"perl backslash module list", `use POSIX\system 'cmd';`, false},
+		{"perl function leading backslash", `use function \system 'cmd';`, false},
+		{"perl backslash alias", `use lib\system as c;`, false},
+		{"perl backslash bare", `use lib\system;`, false},
+		{"perl function list", `use function system 'id';`, false},
+		{"perl function alias", "use function system as c;", false},
+		{"php function alias stays a candidate", `use function Foo\bar as baz;`, false},
+		{"php const alias stays a candidate", `use const Foo\BAR as B;`, false},
+		{"php function leading backslash", `use function \Foo\bar;`, false},
+		{"php lowercase namespace", `use Foo\bar;`, false},
+		{"backslash and colon", `use Foo\Bar::Baz;`, false},
+		{"empty segment", `use Foo\\Bar;`, false},
+		// #532 A2: in Perl "\'" escapes the quote, so a string holding "\"
+		// may run on past where creep would end it.
+		{"perl escaped quote", `use lib 'a\', ' . system "id" . '`, false},
+		{"perl escaped double quote", `use lib "a\", " . system 'id' . "`, false},
+		{"perl windows path stays a candidate", `use lib 'C:\perl\lib';`, false},
+		{"import escaped quote", `import "a\" b "c"`, false},
 		{"perl pragma", "use strict;", true},
 		{"perl module list", "use POSIX 'floor', 'ceil';", true},
 		{"perl lib list", `use lib '/opt/lib', "/usr/lib";`, true},
@@ -205,6 +239,19 @@ func TestDeclarationNeverHidesSink(t *testing.T) {
 		{"perl readpipe no argument, model", "use lib readpipe;\n", true, []uint32{1}},
 		{"perl minus glued to module, model", "use lib-system\"id\";\n", true, []uint32{1}},
 		{"perl module list, model", "use strict;\nuse lib '/opt/lib';\nuse POSIX 'floor';\n", true, nil},
+		// #532 A1 and A2: perl 5.38 runs each of these at compile time.
+		{"perl backslash system string, tripwire", "use lib\\system \"id\";\n", false, []uint32{1}},
+		{"perl backslash system string, model", "use lib\\system \"id\";\n", true, []uint32{1}},
+		{"perl backslash module list, model", "use POSIX\\system 'cmd';\n", true, []uint32{1}},
+		{"perl function leading backslash, model", "use function \\system 'cmd';\n", true, []uint32{1}},
+		{"perl backslash alias, model", "use lib\\system as c;\n", true, []uint32{1}},
+		{"perl escaped quote, tripwire", "use lib 'a\\', ' . system \"id\" . '\n';\n", false, []uint32{1}},
+		{"perl escaped quote, model", "use lib 'a\\', ' . system \"id\" . '\n';\n", true, []uint32{1, 2}},
+		{"perl const unlink, model", "use const unlink;\n", true, []uint32{1}},
+		{"perl function readline, model", "use function readline;\n", true, []uint32{1}},
+		{"perl function glob, model", "use function glob;\n", true, []uint32{1}},
+		{"perl alias builtin, model", "use Foo::Bar as unlink;\n", true, []uint32{1}},
+		{"php imports, model", "use App\\Http\\Controller;\nuse function Foo\\bar;\nuse Foo\\Bar as Baz;\n", true, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

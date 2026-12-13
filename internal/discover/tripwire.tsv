@@ -20,8 +20,8 @@
 # code span); calls of a bare name imported from elsewhere with no
 # tell-tale argument ("from subprocess import run", then "run(argv)":
 # "run(" and "call(" alone would hit most files, and an import line is
-# never a candidate, #481; "run(cmd, shell=True)" hits the shell=True
-# row, #507); calls split across lines; Swift Process and NSTask (the names are too
+# never a candidate, #481; "run(cmd, shell=True)" and "shell = True"
+# hit rows of their own, #507); calls split across lines; Swift Process and NSTask (the names are too
 # common to match alone); string-interpolated SQL literals with no call
 # name (Scala sql"...", Kotlin and Groovy GString queries).
 #
@@ -295,6 +295,7 @@ shell	Popen(	p = Popen(cmd, shell=True)
 shell	check_output(	out = check_output(cmd, shell=True)
 shell	check_call(	check_call(cmd, shell=True)
 shell	shell=True	run(cmd, shell=True)
+shell	shell = True	run(cmd, shell = True)
 shell	:os.cmd(	:os.cmd(to_charlist(cmd))
 shell	system "	system "ls #{dir}"
 shell	exec "	exec "ls #{dir}"

@@ -150,8 +150,20 @@ const (
 // and ">", so "readline*STDIN" is two words (#517).
 const nameJoiners = `.:/\`
 
-// tokenize splits rest into tokens. A quote with no closing quote on the
-// line reports false.
+// quotedSpan returns the length of the quoted string s starts with,
+// quotes included. A string not closed on the line, or holding a "\",
+// reports false: in Perl "\'" escapes the quote, so the string would run
+// on past where creep ends it ("'a\', ' . system ..."; #532 A2).
+func quotedSpan(s string) (int, bool) {
+	end := strings.IndexByte(s[1:], s[0])
+	if end < 0 || strings.Contains(s[1:end+1], `\`) {
+		return 0, false
+	}
+	return end + 2, true
+}
+
+// tokenize splits rest into tokens. A quoted string that quotedSpan
+// refuses reports false.
 func tokenize(rest string) ([]tokenKind, bool) {
 	var toks []tokenKind
 	for i := 0; i < len(rest); {
@@ -160,11 +172,11 @@ func tokenize(rest string) ([]tokenKind, bool) {
 		case c == ',':
 			toks, i = append(toks, tokComma), i+1
 		case c == '"' || c == '\'':
-			end := strings.IndexByte(rest[i+1:], c)
-			if end < 0 {
+			n, ok := quotedSpan(rest[i:])
+			if !ok {
 				return nil, false
 			}
-			toks, i = append(toks, tokString), i+end+2
+			toks, i = append(toks, tokString), i+n
 		case isNameByte(c):
 			j := i + 1
 			for j < len(rest) && isNameByte(rest[j]) {
@@ -200,16 +212,20 @@ func juxtaposed(toks []tokenKind) bool {
 	return false
 }
 
-// moduleList reports a "use" rest that is one module path and then only
-// an alias or a list of quoted strings: Rust's "use a::b as c" and "use
-// a::*", PHP's `use function A\b`, Perl's "use lib '/opt/lib'". Perl runs
-// any other word after the module name as an operator at compile time
-// ("use lib readpipe;", "use lib-readpipe'id'"), so such a rest is no
-// declaration (#517).
+// moduleList reports a "use" rest that is one module path and then
+// nothing, "::*", an alias or a list of quoted strings: Rust's "use a::b
+// as C" and "use a::*", PHP's `use function A\b`, Perl's "use lib
+// '/opt/lib'". Perl runs a lowercase word after the module name as a
+// builtin at compile time ("use lib readpipe;", "use lib-readpipe'id'",
+// "use function readline;"), so no lowercase word may follow it and
+// such a rest is no declaration (#517, #532).
 func moduleList(rest string) bool {
+	prefixed := false
 	for _, kw := range []string{"function ", "const "} {
-		if r, ok := strings.CutPrefix(rest, kw); ok {
-			rest = r
+		// Only PHP's shape takes the prefix: in Perl "function" and
+		// "const" are the module and the path is its import list.
+		if r, ok := strings.CutPrefix(rest, kw); ok && strings.Contains(r, `\`) {
+			rest, prefixed = r, true
 			break
 		}
 	}
@@ -221,29 +237,69 @@ func moduleList(rest string) bool {
 	switch {
 	case !strings.ContainsFunc(module, func(r rune) bool { return isIdentByte(byte(r)) }): //nolint:gosec // G115: ASCII only, checked by plainNames
 		return false
+	case prefixed && (tail != "" || !strings.Contains(module, `\`)):
+		return false
+	case strings.Contains(module, `\`):
+		return phpPath(module, tail, prefixed)
 	case tail == "":
 		return true
 	case tail == "*":
 		return strings.HasSuffix(module, "::")
 	}
 	if alias, ok := strings.CutPrefix(tail, " as "); ok {
-		return alias != "" && !strings.ContainsFunc(alias, func(r rune) bool { return !isIdentByte(byte(r)) }) //nolint:gosec // G115: ASCII only, checked by plainNames
+		return capitalWord(alias)
 	}
 	return strings.HasPrefix(tail, " ") && quotedList(strings.TrimLeft(tail, " "))
 }
 
-// quotedList reports a non-empty list of quoted strings, each closed on
-// the line, separated by "," and blanks, and nothing else.
+// phpPath reports a "use" path holding "\" in PHP's shape only. Perl
+// reads "lib\system 'id'" as module lib and then \system('id'), a builtin
+// run at compile time (#532 A1). Perl builtins are lowercase and PHP
+// namespaces are capitalized, so every segment Perl could read as a call
+// must start with an uppercase letter: each one after the module name,
+// or, after "function " or "const " (where Perl's module is that word),
+// each one but the last, with no leading "\". The path never holds ":"
+// and takes at most an alias, never quoted strings.
+func phpPath(module, tail string, prefixed bool) bool {
+	segs := strings.Split(module, `\`)
+	if strings.Contains(module, ":") || prefixed && segs[0] == "" {
+		return false
+	}
+	capitalized := segs[1:]
+	if prefixed {
+		capitalized = segs[:len(segs)-1]
+	}
+	if slices.ContainsFunc(capitalized, func(s string) bool { return s == "" || !isUpper(s[0]) }) {
+		return false
+	}
+	if tail == "" {
+		return true
+	}
+	alias, ok := strings.CutPrefix(tail, " as ")
+	return ok && capitalWord(alias)
+}
+
+// capitalWord reports a word of identifier bytes that starts with an
+// uppercase letter, so never a Perl builtin ("as unlink" would run
+// unlink($_)).
+func capitalWord(w string) bool {
+	return w != "" && isUpper(w[0]) && !strings.ContainsFunc(w, func(r rune) bool { return !isIdentByte(byte(r)) }) //nolint:gosec // G115: ASCII only, checked by plainNames
+}
+
+func isUpper(c byte) bool { return c >= 'A' && c <= 'Z' }
+
+// quotedList reports a non-empty list of quoted strings that quotedSpan
+// accepts, separated by "," and blanks, and nothing else.
 func quotedList(s string) bool {
 	for {
 		if s == "" || s[0] != '"' && s[0] != '\'' {
 			return false
 		}
-		end := strings.IndexByte(s[1:], s[0])
-		if end < 0 {
+		n, ok := quotedSpan(s)
+		if !ok {
 			return false
 		}
-		s = strings.TrimLeft(s[end+2:], " ")
+		s = strings.TrimLeft(s[n:], " ")
 		if s == "" {
 			return true
 		}

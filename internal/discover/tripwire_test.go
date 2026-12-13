@@ -99,6 +99,9 @@ func TestSignatureBoundary(t *testing.T) {
 		{"shell=True", "use_shell=True", false},
 		{"shell=True", "loginshell=True", false},
 		{"shell=True", "shell=False", false},
+		{"shell = True", "run(cmd, shell = True)", true},
+		{"shell = True", "use_shell = True", false},
+		{"shell = True", "run(cmd, shell  = True)", false},
 	}
 	for _, tt := range tests {
 		s, err := parseSignature("sql\t" + tt.token + "\tfixture")
