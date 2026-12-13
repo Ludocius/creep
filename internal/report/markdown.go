@@ -43,6 +43,9 @@ func writeRunStatus(w io.Writer, run RunInfo) {
 	if run.UnreliableModel {
 		fmt.Fprint(w, "> **"+UnreliableModelNote+"**\n\n")
 	}
+	if line := run.line(codeSpan); line != "" {
+		fmt.Fprint(w, line+"\n\n")
+	}
 	if !run.Incomplete {
 		fmt.Fprint(w, "**Run complete.** Every planned step and file was evaluated, except the files listed under Not evaluated.\n\n")
 		return

@@ -6,7 +6,11 @@
     "commit": "0000000"
   },
   "run": {
-    "incomplete": false
+    "incomplete": false,
+    "tier": "M",
+    "contract": "openai",
+    "model": "m-large",
+    "calibration": "measured"
   },
   "findings": [
     {

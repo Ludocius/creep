@@ -123,6 +123,9 @@ type RunInfo struct {
 	// calibration fitness floor (ADR 0036): even with no findings it is no
 	// clean result. Added to v1 additively.
 	UnreliableModel bool `json:"unreliable_model,omitempty"`
+	// RunModel is the calibrated tier, the contract, the preset or model
+	// name and the calibration source (#484), inline in the run object.
+	RunModel
 }
 
 // Finding is one hypothesis and its verdict. Path comes from the scanned
@@ -266,6 +269,8 @@ type Input struct {
 	Baseline        BaselineUse
 	// UnreliableModel is RunInfo.UnreliableModel (--allow-unfit-model).
 	UnreliableModel bool
+	// Model is RunInfo.RunModel: what model ran and how it was calibrated.
+	Model RunModel
 }
 
 // New validates in and builds the report. Unknown statuses, reasons or
@@ -273,6 +278,10 @@ type Input struct {
 func New(in Input) (*Report, error) {
 	run := runInfo(in.Run, in.ScanIncomplete)
 	run.UnreliableModel = in.UnreliableModel
+	if err := in.Model.check(); err != nil {
+		return nil, err
+	}
+	run.RunModel = in.Model
 	findings, err := checkFindings(in.Findings)
 	if err != nil {
 		return nil, err
