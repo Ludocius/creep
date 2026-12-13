@@ -43,7 +43,7 @@ func plannedAt(t *testing.T, tier calibrate.Tier, maxTokens, samples int, hinted
 
 // Acceptance (#520): at the default budget tier L plans at least as many
 // sinks as tier M. S and M stop at their step caps (32, 256); L plans
-// what 2,000,000 tokens pay for at its settled step cost (3,445 tokens, or
+// what 2,000,000 tokens pay for at its estimated settled step cost (3,445 tokens, or
 // 3,545 with a recipe hint). With --stability 3 or more each hypothesis
 // costs three tier L calls and L plans fewer than M's cap: the operator
 // asked for that spend, and estimate prints the budget that completes it.
@@ -159,6 +159,37 @@ func TestRequestMeasureTokensNeeded(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Regression (#542 audit A2): the advised budget.max_tokens admits the
+// calls estimate counted followed by the unplanned sinks' worst-slice
+// tier L reader calls, the largest reservation last; without room for
+// that call's reservation gap the gateway refuses it.
+func TestFitAdmitsWorstStepLast(t *testing.T) {
+	call, err := reader.CallTokens(reader.TierL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	worst := gateway.Call{Payload: make([]byte, call), ReserveTokens: call + replyTokens}
+	measured := []gateway.Call{
+		{Payload: make([]byte, 900), ReserveTokens: 900 + replyTokens},
+		{Payload: make([]byte, 3000), ReserveTokens: 3000 + replyTokens},
+	}
+	var r requestMeasure
+	for _, c := range measured {
+		r.add(c)
+	}
+	const unplanned, planned = 2, 2
+	step := int(planBudget(config.Defaults().Budget.MaxTokens, reader.TierL, 1).StepTokens)
+	tier := tierEstimate{tier: calibrate.TierL, room: budgetRoom{unplanned: unplanned, stepTokens: step, planTokens: (planned + unplanned) * step}}
+	need := (&estimateRun{}).fit(tier, r).tokens
+	order := append(append([]gateway.Call{}, measured...), worst, worst)
+	if !admitsAll(order, need) {
+		t.Fatalf("advised %d tokens, but the gateway refuses the last worst-slice call", need)
+	}
+	if old := r.tokensNeeded() + unplanned*step; admitsAll(order, old) {
+		t.Fatalf("the case does not reach the gap: %d tokens already admit every call", old)
 	}
 }
 

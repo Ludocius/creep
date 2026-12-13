@@ -311,9 +311,10 @@ func rejectedScan(findings []report.Finding, gaps []report.NotEvaluated) scanRes
 // tokens at the gateway's ratio, plus the whole reply, once per
 // --stability sample, since every sample asks it (ADR 0024).
 //
-// It is what the gateway settles a step to, not what it reserves: the
-// gateway reserves every request byte as a token and the reply cap, then
-// replaces that with the tokens the provider reports (#520). Reserving
+// It is an estimate of what the gateway settles a step to (4.5 bytes per
+// token), not what it reserves: the gateway reserves every request byte
+// as a token and the reply cap, then replaces that with the tokens the
+// provider reports (#520). Reserving
 // bytes here planned about a quarter of the sinks the budget pays for, and
 // fewer at tier L than at M. The gateway stays the hard cap: when real
 // spend runs ahead of this, it refuses the next call and the reader lists
