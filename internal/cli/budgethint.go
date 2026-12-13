@@ -43,7 +43,7 @@ func (l budgetLimits) projectNote(keys []string) string {
 	if len(lowered) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("the repository's creep.yaml lowered %s, so the user file cannot raise it: raise it in that creep.yaml, or pass --config <file> with your own settings, which replaces it", strings.Join(lowered, " and "))
+	return fmt.Sprintf("the repository's creep.yaml lowered %s, so neither the user file nor the policy's defaults raise it (both apply before creep.yaml): raise it in that creep.yaml, or pass --config <file> with your own settings, which replaces it", strings.Join(lowered, " and "))
 }
 
 // printIncomplete prints the incomplete mark and, when the run stopped

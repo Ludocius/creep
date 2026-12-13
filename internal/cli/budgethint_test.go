@@ -29,7 +29,7 @@ func TestIncompleteHint(t *testing.T) {
 	}{
 		{"budget, text", reasonPlanBudget, true, "text", budgetHint, nil},
 		{"budget, json on stderr", reasonPlanBudget, true, "json", budgetHint, nil},
-		{"budget lowered by creep.yaml", reasonPlanBudget, true, "text", append([]string{"the repository's creep.yaml lowered budget.max_calls and budget.max_seconds, so the user file cannot raise it", "pass --config <file>"}, budgetHint...), map[string]bool{keyMaxCalls: true, keyMaxSeconds: true}},
+		{"budget lowered by creep.yaml", reasonPlanBudget, true, "text", append([]string{"the repository's creep.yaml lowered budget.max_calls and budget.max_seconds, so neither the user file nor the policy's defaults raise it", "pass --config <file>"}, budgetHint...), map[string]bool{keyMaxCalls: true, keyMaxSeconds: true}},
 		{"step cap", reasonStepCap, true, "text", []string{"step cap stopped the plan, and no budget raises it", "run creep from a subdirectory", "--changed"}, map[string]bool{keyMaxCalls: true}},
 		{"other reason", string(report.SkipTooLarge), true, "text", nil, map[string]bool{keyMaxCalls: true}},
 		{"reason with control characters", "budget\x1b[2J", true, "text", nil, nil},

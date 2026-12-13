@@ -53,7 +53,7 @@ The default budget (`budget.max_tokens` 2,000,000, `budget.max_calls` 500, `budg
      max_seconds: 14400
    ```
 
-   `--config <file>` replaces both the user file and the repository's `creep.yaml` (the organization policy still applies), so a separate budget file must hold the model settings too. `creep config explain` shows which file each value came from. If the repository's `creep.yaml` lowered a key, your user file cannot raise it: the estimate and the scan say so, and you raise it in that `creep.yaml` or pass `--config`.
+   `--config <file>` replaces both the user file and the repository's `creep.yaml` (the organization policy still applies), so a separate budget file must hold the model settings too. `creep config explain` shows which file each value came from. If the repository's `creep.yaml` lowered a key, neither your user file nor the policy's `defaults` can raise it, since both apply before `creep.yaml`: the estimate and the scan say so, and you raise it in that `creep.yaml` or pass `--config`.
 
 3. The estimated calls are a lower bound: a retry per invalid reply, and a reader call per sink the model proposes in an uncached discovery call, come on top. After a first scan, `creep estimate` reads the recorded replies in `.creep/cache` and its figures come close to the real run.
 

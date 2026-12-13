@@ -34,7 +34,7 @@ func TestFitAdvice(t *testing.T) {
 		{"seconds past the largest deadline", budgetFit{calls: 1, tokens: 1, seconds: config.MaxScanSeconds + 1}, limits, []string{fmt.Sprintf("past its maximum %d, so scan less", config.MaxScanSeconds)}, nil, nil},
 		{"seconds at the largest deadline", budgetFit{seconds: config.MaxScanSeconds}, config.Budget{MaxSeconds: config.MaxScanSeconds - 1}, []string{fmt.Sprintf("budget.max_seconds: %d at", config.MaxScanSeconds)}, []string{"past its maximum"}, nil},
 		{"all three over", budgetFit{calls: 1310, tokens: 12_500_000, seconds: 7300}, limits, []string{"budget.max_calls: 1310", "budget.max_tokens: 12500000", "budget.max_seconds: 7300"}, nil, nil},
-		{"over a key creep.yaml lowered", budgetFit{calls: 501, tokens: 2_000_001}, limits, []string{"the repository's creep.yaml lowered budget.max_calls, so the user file cannot raise it", "raise it in that creep.yaml, or pass --config <file>"}, []string{"lowered budget.max_calls and budget.max_tokens", "budget.max_seconds"}, map[string]bool{keyMaxCalls: true}},
+		{"over a key creep.yaml lowered", budgetFit{calls: 501, tokens: 2_000_001}, limits, []string{"the repository's creep.yaml lowered budget.max_calls, so neither the user file nor the policy's defaults raise it", "raise it in that creep.yaml, or pass --config <file>"}, []string{"lowered budget.max_calls and budget.max_tokens", "budget.max_seconds"}, map[string]bool{keyMaxCalls: true}},
 		{"creep.yaml lowered a key that fits", budgetFit{tokens: 2_000_001}, limits, []string{"budget.max_tokens: 2000001"}, []string{"creep.yaml lowered"}, map[string]bool{keyMaxCalls: true, keyMaxSeconds: true}},
 		{"unset limits cap nothing", budgetFit{calls: 1 << 20, tokens: 1 << 30, seconds: 1 << 20}, config.Budget{}, nil, nil, nil},
 	}
