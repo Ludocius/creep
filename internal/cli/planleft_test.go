@@ -17,20 +17,13 @@ import (
 // default step cost when the run has left what left says.
 func plannedLeft(t *testing.T, tier calibrate.Tier, left budgetLeft, samples int, hinted bool, sinks int) (int, planner.Budget) {
 	t.Helper()
-	return plannedLeftBy(t, tier, left, samples, hinted, false, sinks)
-}
-
-// plannedLeftBy is plannedLeft for an HTTP or a command model (command),
-// the budget built as planAndRead builds it.
-func plannedLeftBy(t *testing.T, tier calibrate.Tier, left budgetLeft, samples int, hinted, command bool, sinks int) (int, planner.Budget) {
-	t.Helper()
 	ptier, rtier, err := planReadTiers(tier)
 	if err != nil {
 		t.Fatal(err)
 	}
 	in := highRiskSinks(sinks)
 	in.Tier = ptier
-	in.Budget = leftBudget(hintedBudget(planBudget(config.Defaults().Budget.MaxTokens, rtier, samples, command), hinted, samples, command), left, samples)
+	in.Budget = leftBudget(hintedBudget(planBudget(config.Defaults().Budget.MaxTokens, rtier, samples, false), hinted, samples, false), left, samples)
 	p, err := planner.Build(in)
 	if err != nil {
 		t.Fatal(err)

@@ -269,8 +269,7 @@ func (s *session) scan(ctx context.Context, tier calibrate.Tier, files repoFiles
 // hypothesis. A repository with no candidate plans nothing and reads
 // nothing; whether that is complete is the files' to say (ADR 0017 D2).
 func (s *session) planAndRead(ctx context.Context, tier calibrate.Tier, rs repoScan) (scanResult, error) {
-	ptier, rtier, err := planReadTiers(tier)
-	if err != nil {
+	if _, _, err := planReadTiers(tier); err != nil {
 		return scanResult{}, err
 	}
 	findings := baseFindings(rs)
@@ -280,9 +279,13 @@ func (s *session) planAndRead(ctx context.Context, tier calibrate.Tier, rs repoS
 	}
 	done := s.stats.start(phasePlan)
 	command := s.cfg.Model.Contract == "command"
-	step := hintedBudget(planBudget(s.cfg.Budget.MaxTokens, rtier, s.opts.stability, command), len(s.recipes) > 0, s.opts.stability, command)
-	budget := leftBudget(step, left, s.opts.stability)
-	plan, err := planSinks(rs, ptier, budget, findings, s.deps.planned)
+	st, err := choosePlanStep(rs, tier, s.cfg.Budget.MaxTokens, left, s.opts.stability, len(s.recipes) > 0, command)
+	if err != nil {
+		done()
+		return scanResult{}, err
+	}
+	rtier := st.rtier
+	plan, err := planSinks(rs, st.ptier, st.budget, findings, s.deps.planned)
 	done()
 	if errors.Is(err, planner.ErrInput) {
 		return rejectedScan(findings, rs.gaps), nil

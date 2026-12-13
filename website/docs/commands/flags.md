@@ -60,7 +60,7 @@ Every other source file is listed `unchanged` and not evaluated, and the reports
 
 ## `--stability`
 
-`--stability <n>`: `scan` and `estimate` run discovery and every hypothesis `n` times (1 to 5, default 1). A probable finding seen in fewer runs is labeled `unstable discovery: seen in 2 of 3 runs`. It never lowers a finding or changes the gate, and costs about `n` times the calls.
+`--stability <n>`: `scan` and `estimate` run discovery and every hypothesis `n` times (1 to 5, default 1). A probable finding seen in fewer runs is labeled `unstable discovery: seen in 2 of 3 runs`. It never lowers a finding or changes the gate, and costs about `n` times the calls: at a fixed budget a scan reads about `1/n` as many sinks, and `creep estimate --stability <n>` prints the budget that completes it.
 
 ## `--price-in`
 

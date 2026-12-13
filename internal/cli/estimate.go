@@ -220,20 +220,23 @@ func (est *estimateRun) tier(ctx context.Context, tier calibrate.Tier) (tierEsti
 	t.requests = t.requests.plus(checks)
 	findings := baseFindings(rs)
 	t.prePlan = est.rowMeasure(t) // canary, calibration unless cached, recipe checks and discovery
-	command, samples := est.command(), est.opts.stability
-	step := hintedBudget(planBudget(est.cfg.Budget.MaxTokens, rtier, samples, command), len(est.installed) > 0, samples, command)
-	budget := leftBudget(step, est.leftAfter(t.prePlan), samples)
-	plan, err := planSinks(rs, ptier, budget, findings, nil)
+	st, err := choosePlanStep(rs, tier, est.cfg.Budget.MaxTokens, est.leftAfter(t.prePlan), est.opts.stability, len(est.installed) > 0, est.command())
+	if err != nil {
+		return t, err
+	}
+	plan, err := planSinks(rs, ptier, st.budget, findings, nil)
 	if errors.Is(err, planner.ErrInput) {
 		return t.rejected(findings, rs.gaps), nil
 	}
 	if err != nil {
 		return t, err
 	}
-	if t.room, err = roomFor(rs, ptier, budget, plan, findings); err != nil {
+	// The advice prices every sink at the tier's own reader step: at that
+	// budget the tier plans them all and reads at full depth (#545).
+	if t.room, err = roomFor(rs, ptier, st.depth, plan, findings); err != nil {
 		return t, err
 	}
-	stop, err := est.measureReads(ctx, red, rtier, plan, rs, findings, &t)
+	stop, err := est.measureReads(ctx, red, st.rtier, plan, rs, findings, &t)
 	if err != nil {
 		return t, err
 	}

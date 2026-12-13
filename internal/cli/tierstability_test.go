@@ -1,50 +1,134 @@
 package cli
 
 import (
+	"fmt"
 	"math/rand/v2"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/Ludocius/creep/internal/calibrate"
 	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/discover"
+	"github.com/Ludocius/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/reader"
 )
 
-// Acceptance (#545): at the whole default budget, budget.max_tokens and
-// budget.max_calls, a fresh HTTP scan plans as many sinks at tier L as at
-// tier M for every --stability sample count: each sample is one call, so
-// max_calls (500) binds both tiers at 500/N steps before tier L's tokens
-// do (2,000,000 tokens pay for 580 tier L calls, more than 500). The
-// 193 of TestTierSinkCountsAtDefaultBudget is the token bound alone, which
-// a scan never plans past since #544.
-//
-// A command model is billed the CLI's overhead per call (#488): its tokens
-// bind first, and tier L plans fewer sinks than M at one sample as at five,
-// by the ratio of their step costs, not because of the samples.
+// highRiskScan is a scan of n unauthenticated shell sinks with a dynamic
+// argument: every tier evaluates them, so only the step cap and the
+// budget bind.
+func highRiskScan(n int) repoScan {
+	rs := repoScan{
+		res:   discover.Result{Routes: []discover.Route{{ID: 1, Methods: discover.AllMethods}}},
+		paths: []string{"app.js"},
+	}
+	for i := range n {
+		rs.res.Sinks = append(rs.res.Sinks, discover.Sink{ID: discover.SinkID(i + 1), Route: 1, Line: uint32(i + 1), Kind: discover.SinkShell, DynamicArg: true}) //nolint:gosec // G115: small test counts
+	}
+	return rs
+}
+
+// plannedChosen plans sinks high-risk sinks at tier as planAndRead does,
+// against what left says at the default budget.max_tokens, and returns the
+// hypotheses planned and the step chosen.
+func plannedChosen(t *testing.T, tier calibrate.Tier, left budgetLeft, samples int, hinted, command bool, sinks int) (int, planStep) {
+	t.Helper()
+	rs := highRiskScan(sinks)
+	st, err := choosePlanStep(rs, tier, config.Defaults().Budget.MaxTokens, left, samples, hinted, command)
+	if err != nil {
+		t.Fatal(err)
+	}
+	findings := baseFindings(rs)
+	p, err := planSinks(rs, st.ptier, st.budget, findings, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Hypotheses)+len(p.Skipped) != sinks {
+		t.Fatalf("plan lists %d of %d sinks", len(p.Hypotheses)+len(p.Skipped), sinks)
+	}
+	return len(p.Hypotheses), st
+}
+
+// Acceptance (#545): tier L plans at least as many sinks as tier M at every
+// --stability sample count. A fresh HTTP scan at the default budget is
+// bound by budget.max_calls (500 calls, 500/N steps) at both tiers. Once
+// calibration and discovery spent more than a tier L step (3,445 tokens)
+// per call left, tier L's tokens bind first and, from two samples on, it
+// planned fewer than M (96 against 133 at 1,000,000 tokens and 400 calls
+// with three samples); it now reads those sinks with tier M's prompt and
+// slice and plans what M's step cost pays for, past M's cap when it can.
+// A command model is billed the CLI's overhead per call (#488), so its
+// tokens bind first and tier L reads at tier M's cost from one sample.
 func TestTierSinkCountsPerSampleCount(t *testing.T) {
 	d := config.Defaults().Budget
 	fresh := budgetLeft{tokens: d.MaxTokens, calls: d.MaxCalls}
+	spent := budgetLeft{tokens: 1_000_000, calls: 400}
+	costly := budgetLeft{tokens: 1_500_000, calls: 470}
 	tests := []struct {
 		name    string
+		left    budgetLeft
 		samples int
 		command bool
-		want    [3]int // tiers S, M, L
+		want    [3]int      // tiers S, M, L
+		read    reader.Tier // tier L's reader tier
 	}{
-		{"HTTP, one sample", 1, false, [3]int{32, 256, 500}},
-		{"HTTP, two samples", 2, false, [3]int{32, 250, 250}},
-		{"HTTP, three samples", 3, false, [3]int{32, 166, 166}},
-		{"HTTP, four samples", 4, false, [3]int{32, 125, 125}},
-		{"HTTP, five samples", 5, false, [3]int{32, 100, 100}},
-		{"HTTP, past the maximum counts five", 9, false, [3]int{32, 100, 100}},
-		{"command, one sample", 1, true, [3]int{32, 102, 82}},
-		{"command, three samples", 3, true, [3]int{32, 34, 27}},
-		{"command, five samples", 5, true, [3]int{23, 20, 16}},
+		{"HTTP fresh, one sample", fresh, 1, false, [3]int{32, 256, 500}, reader.TierL},
+		{"HTTP fresh, two samples", fresh, 2, false, [3]int{32, 250, 250}, reader.TierL},
+		{"HTTP fresh, three samples", fresh, 3, false, [3]int{32, 166, 166}, reader.TierL},
+		{"HTTP fresh, five samples", fresh, 5, false, [3]int{32, 100, 100}, reader.TierL},
+		{"HTTP fresh, past the maximum counts five", fresh, 9, false, [3]int{32, 100, 100}, reader.TierL},
+		{"HTTP spent, one sample: M's cap hides it", spent, 1, false, [3]int{32, 256, 290}, reader.TierL},
+		{"HTTP spent, two samples", spent, 2, false, [3]int{32, 200, 200}, reader.TierM},
+		{"HTTP spent, three samples", spent, 3, false, [3]int{32, 133, 133}, reader.TierM},
+		{"HTTP spent, five samples", spent, 5, false, [3]int{32, 80, 80}, reader.TierM},
+		{"HTTP costly discovery, three samples", costly, 3, false, [3]int{32, 156, 156}, reader.TierM},
+		{"HTTP costly discovery, five samples", costly, 5, false, [3]int{32, 94, 94}, reader.TierM},
+		{"command fresh, one sample", fresh, 1, true, [3]int{32, 102, 102}, reader.TierM},
+		{"command fresh, three samples", fresh, 3, true, [3]int{32, 34, 34}, reader.TierM},
+		{"command fresh, five samples", fresh, 5, true, [3]int{23, 20, 20}, reader.TierM},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			for i, tier := range []calibrate.Tier{calibrate.TierS, calibrate.TierM, calibrate.TierL} {
-				got, _ := plannedLeftBy(t, tier, fresh, tt.samples, false, tt.command, 2000)
+				got, st := plannedChosen(t, tier, tt.left, tt.samples, false, tt.command, 2000)
 				if got != tt.want[i] {
 					t.Errorf("tier %s plans %d sinks, want %d", tier, got, tt.want[i])
 				}
+				if tier == calibrate.TierL && st.rtier != tt.read {
+					t.Errorf("tier L reads at tier %s, want %s", st.rtier, tt.read)
+				}
+			}
+		})
+	}
+}
+
+// Tier L reads at tier M's cost only when its own would plan fewer of the
+// scan's sinks than M: a scan whose sinks fit at tier L keeps tier L's
+// prompt and slice, and tiers S and M never change their reader tier.
+func TestChoosePlanStepKeepsDepthWhenItFits(t *testing.T) {
+	spent := budgetLeft{tokens: 1_000_000, calls: 400}
+	tests := []struct {
+		name  string
+		tier  calibrate.Tier
+		sinks int
+		want  reader.Tier
+	}{
+		{"L, sinks fit at its own cost", calibrate.TierL, 90, reader.TierL},
+		{"L, one sink past it", calibrate.TierL, 97, reader.TierM},
+		{"L, no sinks", calibrate.TierL, 0, reader.TierL},
+		{"M stays", calibrate.TierM, 2000, reader.TierM},
+		{"S stays", calibrate.TierS, 2000, reader.TierS},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, st := plannedChosen(t, tt.tier, spent, 3, false, false, tt.sinks)
+			if st.rtier != tt.want {
+				t.Errorf("reads at tier %s, want %s", st.rtier, tt.want)
+			}
+			if _, own, _ := planReadTiers(tt.tier); st.depth.StepTokens != planBudget(1, own, 3, false).StepTokens {
+				t.Errorf("depth step %d is not the tier's own", st.depth.StepTokens)
 			}
 		})
 	}
@@ -52,32 +136,73 @@ func TestTierSinkCountsPerSampleCount(t *testing.T) {
 
 // Property (#545): whatever calibration and discovery left, at any sample
 // count, hint and model contract, tier L plans at least as many sinks as
-// tier M while the tokens left, never more than budget.max_tokens, pay
-// for one tier L step per call left:
-// the calls then bind tier L at calls/N steps, and tier M never plans more
-// steps than the calls pay for. Only a run whose earlier calls spent more
-// than that plans fewer sinks at L, at one sample as at five; a plan never
-// passes what is left (TestLeftBudgetNeverPlansPastWhatIsLeft).
-func TestTierLPlansAtLeastMWhileCallsBind(t *testing.T) {
+// tier M, and no plan needs more tokens or calls than are left
+// (TestLeftBudgetNeverPlansPastWhatIsLeft for one reader tier).
+func TestTierLPlansAtLeastM(t *testing.T) {
 	rng := rand.New(rand.NewPCG(545, 1)) //nolint:gosec // G404: a fixed seed keeps the property test reproducible
-	checked := 0
-	for i := range 600 {
+	for i := range 300 {
 		hinted, command := rng.IntN(2) == 0, rng.IntN(2) == 0
 		left := budgetLeft{tokens: rng.IntN(2_500_000), calls: rng.IntN(600)}
-		_, one := plannedLeftBy(t, calibrate.TierL, budgetLeft{tokens: 1 << 30, calls: 1 << 30}, 1, hinted, command, 1)
-		if min(left.tokens, config.Defaults().Budget.MaxTokens) < int(one.StepTokens)*left.calls {
-			continue
+		samples := 1 + rng.IntN(maxStability)
+		sinks := rng.IntN(1100)
+		l, st := plannedChosen(t, calibrate.TierL, left, samples, hinted, command, sinks)
+		m, _ := plannedChosen(t, calibrate.TierM, left, samples, hinted, command, sinks)
+		if l < m {
+			t.Fatalf("case %d (left %+v, %d samples, hinted %v, command %v): tier L plans %d sinks, tier M %d", i, left, samples, hinted, command, l, m)
 		}
-		checked++
-		for samples := 1; samples <= maxStability; samples++ {
-			l, _ := plannedLeftBy(t, calibrate.TierL, left, samples, hinted, command, 1100)
-			m, _ := plannedLeftBy(t, calibrate.TierM, left, samples, hinted, command, 1100)
-			if l < m {
-				t.Fatalf("case %d (left %+v, %d samples, hinted %v, command %v): tier L plans %d sinks, tier M %d", i, left, samples, hinted, command, l, m)
-			}
+		if l*int(st.budget.StepTokens) > left.tokens || l*samples > left.calls {
+			t.Fatalf("case %d (left %+v, %d samples): %d sinks at %d tokens pass what is left", i, left, samples, l, st.budget.StepTokens)
 		}
 	}
-	if checked < 100 {
-		t.Fatalf("only %d cases leave tier L bound by calls", checked)
+}
+
+var budgetSkipLine = regexp.MustCompile(`sinks not evaluated: (\d+) budget`)
+
+// Acceptance (#545): estimate plans as the scan does. With --stability 3
+// and tokens that bind tier L before its calls, tier L lists no more sinks
+// left out for budget than tier M, and its advice prices every sink at
+// tier L's own step, so at the advised budget tier L plans them all.
+func TestEstimateTierLPlansAtLeastMWithSamples(t *testing.T) {
+	cfg := scanRepo(t, map[string]string{"app.py": manySinks(300)}, "budget:\n  max_tokens: 700000\n")
+	estimate := func() string {
+		code, out, errOut := runScanWith(offlineDeps(t, true), "estimate", "--config", cfg, "--stability", "3")
+		if code != exitcode.OK {
+			t.Fatalf("exit %d\n%s\n%s", code, out, errOut)
+		}
+		return out
 	}
+	out := estimate()
+	tierM, tierL := out[strings.Index(out, "tier M:"):strings.Index(out, "tier L:")], out[strings.Index(out, "tier L:"):]
+	m, l := budgetSkipLine.FindStringSubmatch(tierM), budgetSkipLine.FindStringSubmatch(tierL)
+	if m == nil || l == nil {
+		t.Fatalf("no budget line at M (%v) or L (%v):\n%s", m, l, out)
+	}
+	if mustAtoi(t, l[1]) > mustAtoi(t, m[1]) {
+		t.Fatalf("tier L leaves %s sinks out for budget, tier M %s:\n%s", l[1], m[1], out)
+	}
+	need := map[string]int{}
+	for _, v := range adviceValue.FindAllStringSubmatch(tierL, -1) {
+		need[v[1]] = mustAtoi(t, v[2])
+	}
+	base, err := os.ReadFile(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raised := strings.Split(string(base), "budget:\n")[0] + fmt.Sprintf("budget:\n  max_tokens: %d\n  max_calls: %d\n", need[keyMaxTokens], need[keyMaxCalls])
+	if err := os.WriteFile(cfg, []byte(raised), 0o600); err != nil { //nolint:gosec // G703: the test's own file in t.TempDir()
+		t.Fatal(err)
+	}
+	out = estimate()
+	if tierL = out[strings.Index(out, "tier L:"):]; strings.Contains(tierL, "to finish") || strings.Contains(tierL, "sinks not evaluated") {
+		t.Fatalf("at the advised %v tier L still leaves sinks out:\n%s", need, tierL)
+	}
+}
+
+func mustAtoi(t *testing.T, s string) int {
+	t.Helper()
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
 }
