@@ -3,6 +3,8 @@ package main
 import (
 	"os"
 	"regexp"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -48,20 +50,24 @@ func TestNetImportFailsBudget(t *testing.T) {
 }
 
 // TestMakeCheckRunsBudget pins the wiring the tests rely on: `make check`
-// depends on the budget target, which runs this tool, and on tidy.
+// depends on the budget target, which runs this tool, and on tidy, through
+// the static checks it splits across the CI shards (STATIC_1, STATIC_2;
+// TestStaticChecksRunOnce).
 func TestMakeCheckRunsBudget(t *testing.T) {
 	data, err := os.ReadFile("../../../Makefile")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !regexp.MustCompile(`(?m)^check:[^\n]*\sbudget(\s|$)`).Match(data) {
+	static := strings.Fields(makeVar(t, string(data), "STATIC_1") + " " + makeVar(t, string(data), "STATIC_2"))
+	checkRunsStatic := regexp.MustCompile(`(?m)^check: \$\(STATIC_1\) \$\(STATIC_2\) `).Match(data)
+	if !checkRunsStatic || !slices.Contains(static, "budget") {
 		t.Error("Makefile: check does not depend on budget")
 	}
 	if !regexp.MustCompile(`(?m)^budget:\r?\n\tgo run \./internal/tools/budget\r?\n\tgo run \./internal/tools/linkcheck\s*$`).Match(data) {
 		t.Error("Makefile: budget does not run ./internal/tools/budget, then ./internal/tools/linkcheck (ADR 0027)")
 	}
 	// directModules trusts go.mod's // indirect marks only because tidy -diff checks them.
-	if !regexp.MustCompile(`(?m)^check:[^\n]*\stidy(\s|$)`).Match(data) || !regexp.MustCompile(`(?m)^tidy:\r?\n\tgo mod tidy -diff\s*$`).Match(data) {
+	if !checkRunsStatic || !slices.Contains(static, "tidy") || !regexp.MustCompile(`(?m)^tidy:\r?\n\tgo mod tidy -diff\s*$`).Match(data) {
 		t.Error("Makefile: check does not run go mod tidy -diff")
 	}
 }

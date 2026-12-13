@@ -261,7 +261,10 @@ func TestMakeCheckRunsMapCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, re := range []string{
-		`(?m)^check:[^\n]*\smap-check(\s|$)`,
+		// make check runs both halves of the static checks, one of which
+		// holds map-check (budget's TestStaticChecksRunOnce, #512).
+		`(?m)^check: \$\(STATIC_1\) \$\(STATIC_2\) `,
+		`(?m)^STATIC_[12] :=[^\n]*\smap-check(\s|$)`,
 		`(?m)^map-check:\r?\n\tgo run \./internal/tools/pkgmap -check\s*$`,
 		`(?m)^map:\r?\n\tgo run \./internal/tools/pkgmap\s*$`,
 	} {

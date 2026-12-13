@@ -159,6 +159,10 @@ func fakeDeps(m *fakeModel, tier calibrate.Tier) scanDeps {
 // scanRepo makes a repository in a temporary directory, changes into it,
 // and returns the path of a model config outside it. files maps names to
 // contents; "@flask" or "@express" copies that vulnerable test app.
+// A scan reads its repository from the working directory and its user
+// config from the environment, both process-wide, so a scan test stays
+// serial (no t.Parallel); make check runs internal/cli as several
+// processes instead (.github/scripts/test-shard.sh, #512).
 func scanRepo(t *testing.T, files map[string]string, extraConfig string) string {
 	t.Helper()
 	isolateUserConfig(t)
