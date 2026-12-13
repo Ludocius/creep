@@ -189,6 +189,10 @@ var escapedShapes = map[string]string{
 	"escaped pairs": `{\"api_key\": \"Ab3x9Ab3x9\", \"password\":\"x\", \"token\": \\\"`,
 	"open escapes":  `token = "\"\"\"\" auth\": \"`,
 	"quote forms":   `{&quot;api_key&quot;: &quot;Ab3x9Ab3x9&quot;, \x22token\x22:\x22x\u0022, token = "\\\"a\\\";" `,
+	// Named values, lists and other quote encodings (#565).
+	"named values": `token=\"Ab3x9Ab3x9\" X-Api-Key: Bearer \"x\" api_key = &#34;`,
+	"listed parts": `token = "\"a\" \"Ab3x9Ab3x9\" \"b\" \"c\"!" `,
+	"more quotes":  `{&#x22;token&#x22;: &amp;quot;x&amp;quot;, \u{22}api_key\u{22}:'Ab3x9Ab3x9', \042token\042: \U00000022`,
 }
 
 // The escaped forms stay linear: each doubling of the text, 16, 32 and

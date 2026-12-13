@@ -143,33 +143,46 @@
 //     up to its first backslash, the parts around its escaped quotes, of
 //     any quote kind, are judged: the text before the first one
 //     ("<value>\"x"), and the text after the last one ("a\"<value>") or,
-//     when only blanks, punctuation, an escaped "\n", "\t" or "\0" follow
-//     it, the value between the last two ("\"<value>\";", '\"<value>\"').
-//     A part is judged only when it reads as one token, with no blank,
-//     brace, bracket or angle bracket (#553). Reading the whole literal
+//     when only blanks, punctuation (; , . : ) ! ? '), an escaped "\n",
+//     "\t", "\0" or backslash follow it, the value between the last two
+//     ("\"<value>\";", '\"<value>\"'), and a value in escaped quotes
+//     before those in a list ("\"a\" \"<value>\" \"b\"", #565). A part is
+//     judged only when it reads as one token, with no blank, brace,
+//     bracket or angle bracket (#553), and, under a generic word, not as a
+//     dotted code path or a host and port (user.profile.settings2,
+//     api.example.com:8080, T10 on #559). Reading the whole literal
 //     masked HTTP requests and JSON under key or auth in this repository
 //     (4 of 5 new masks were wrong, #552), so JSON, markup or prose in one
 //     literal under a generic key is sent when the key word names the
 //     literal and not a pair inside it (token = "{\"k\":\"<value>\"}",
-//     token = "\"Bearer <value>\"", a middle part of three or more). So is
-//     a header or attribute value, after "=" or ":" (realm=\"<value>\",
-//     Host: \"<value>\"\r\n, c = \"<value>\";), a value followed by "\r"
-//     or by a character other than the filler above (], }, !, ?, -, /, '),
-//     and, when filler follows it, a value after a word
-//     (path \"<value>\";): these are code context far more often than a
-//     secret (T5 on #559). Where a literal is masked whole, its parts are
-//     also remembered alone, so a later fragment with the bare token is
-//     masked.
+//     token = "\"Bearer <value>\""). So is a header or attribute value,
+//     after "=" or ":", under a name that is no credential
+//     (realm=\"<value>\", Host: \"<value>\"\r\n, c = \"<value>\";); under
+//     a credential name (token=\"<value>\", X-Api-Key: \"<value>\",
+//     Authorization: Bearer \"<value>\") it is judged with that name's
+//     rule, except a plain word or a regex under a generic word, which
+//     is a config key name (DbPassword) far more often (#565). Also
+//     sent: a value followed by "\r" (an HTTP header
+//     line), "]" or "}" (a JSON array or object: masking it would mask
+//     every list of names under a key word) or "-" or "/" (a path or
+//     URL); a value after a word when filler follows it
+//     (path \"<value>\";); an unquoted word between quoted ones
+//     ("\"a\" <value> \"b\"", prose); a value among an odd count of
+//     escaped quotes ("a\"<value>\"b\"c"), whose pairs cannot be told
+//     apart; and a "\x00" or no-break space after a value. These are code
+//     context far more often than a secret (T5 on #559, #565). Where a
+//     literal is masked whole, its parts are also remembered alone, so a
+//     later fragment with the bare token is masked.
 //   - Escaped JSON in a literal (#554): a credential key inside it
 //     (body = "{\"api_key\": \"<value>\"}") is judged as the same pair
 //     unescaped is, whatever its quotes: escaped once or more, \' and \"
-//     mixed, \x22, \u0022 or &quot;. A value with a quote, a backslash
+//     mixed, a hex, octal or Unicode escape (\x22, \x27, \042, \u0022,
+//     \u{22}, \U00000022), an HTML entity once or twice encoded (&quot;,
+//     &#34;, &#x22;, &apos;, &amp;quot;), or a value in plain single quotes
+//     (\"api_key\": '<value>', #565). A value with a quote, a backslash
 //     or "&" inside it (\"api_key\": \"ab\\ncd\"), or a pair with an
 //     operator other than ":", is not read: a quote would read the code
 //     around a literal (\"token\":\"" + token + "\") as a value.
-//     Other quote encodings (&#34;, &#x22;, &amp;quot;, \x27, octal
-//     \042, \u{22}) and a middle part of three or more are not read
-//     either (#565).
 //   - Short values: values of fewer than 8 bytes (minSweepLen) are masked
 //     where a rule matches them, but not re-masked where they show up later
 //     without their key, since a short value occurs inside ordinary words.
