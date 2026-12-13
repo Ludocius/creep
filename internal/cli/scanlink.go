@@ -34,6 +34,10 @@ type scanDeps struct {
 	now             func() time.Time // --stats clock; nil is time.Now
 	date            func() time.Time // the baseline's today (#27); nil is time.Now
 	timeEvery       time.Duration    // how often the deadline phase persists its time; 0 is timeEvery
+	// estimateWall is the wall time creep estimate's deadline arms for a
+	// budget.max_seconds of limit; nil is limit. A test sets it so the
+	// estimate's figures never depend on how fast the machine is (#533).
+	estimateWall func(limit time.Duration) time.Duration
 	// runScanner runs one optional scanner; nil is scanrun.Run, the only
 	// code that starts a program (ADR 0013).
 	runScanner func(ctx context.Context, job scanrun.Job) scanrun.Result
@@ -58,6 +62,15 @@ func (d scanDeps) scannerRunner() func(context.Context, scanrun.Job) scanrun.Res
 		return d.runScanner
 	}
 	return scanrun.Run
+}
+
+// estimateDeadline is the wall time the estimate's deadline arms for
+// limit: limit itself unless a test set estimateWall.
+func (d scanDeps) estimateDeadline(limit time.Duration) time.Duration {
+	if d.estimateWall != nil {
+		return d.estimateWall(limit)
+	}
+	return limit
 }
 
 // modelLink is the model transport of one run.

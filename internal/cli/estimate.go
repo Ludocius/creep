@@ -87,7 +87,7 @@ func runEstimate(e env, args []string) int {
 	// and a cut estimate fails closed (exit 4), never reading as whole.
 	ctx, cancel := context.WithCancelCause(context.Background())
 	defer cancel(nil)
-	stop := startDeadline(ctx, cancel, time.Duration(est.cfg.Budget.MaxSeconds)*time.Second)
+	stop := startDeadline(ctx, cancel, e.deps.estimateDeadline(time.Duration(est.cfg.Budget.MaxSeconds)*time.Second))
 	noteNotRepository(e.stderr, "creep estimate", est.repo)
 	est.progress = newWalkProgress(e.stderr, "creep estimate", est.repo)
 	err = est.run(ctx, e.deps)
