@@ -43,7 +43,7 @@ func (d patternDetector) applies(text string) bool {
 func (d patternDetector) scan(text string) []span {
 	padded := "\n" + text + "\n"
 	var out []span
-	tail := 0
+	tail, rawTail := 0, 0
 	for pos := 0; pos < len(padded); {
 		m := d.re.FindStringSubmatchIndex(padded[pos:])
 		if m == nil {
@@ -59,7 +59,8 @@ func (d patternDetector) scan(text string) []span {
 		case bare:
 			out, tail = d.judge(out, padded, key, start, end, tail)
 		case d.concat:
-			out = append(out, d.literals(padded, start, end)...)
+			out = append(out, d.literals(literalRe, padded, start, end)...)
+			out, rawTail = d.rawLiterals(out, padded, start, end, rawTail)
 		case d.valid == nil || d.valid(padded[start:end]):
 			out = append(out, span{start: start - 1, end: end - 1, label: d.label})
 		}
@@ -100,11 +101,28 @@ func (d patternDetector) judge(out []span, padded, key string, start, end, tail 
 	return append(out, literals...), lineEnd
 }
 
-// literals returns a span for each literal of the concatenation
+// rawLiterals adds the literals of the concatenation at padded[start:]
+// read with raw literals (rawLiteral), when padded[start:end] holds one, and
+// returns how far that reading has gone. A concatenation inside a part an
+// earlier one already read is not read again, so each byte is read raw at
+// most once and the scan stays linear.
+func (d patternDetector) rawLiterals(out []span, padded string, start, end, rawTail int) ([]span, int) {
+	if start < rawTail || !rawMarkRe.MatchString(padded[start:end]) {
+		return out, rawTail
+	}
+	line := padded[start : start+strings.IndexByte(padded[start:], '\n')]
+	m := rawConcatRe.FindStringIndex(line)
+	if m == nil {
+		return out, rawTail
+	}
+	return append(out, d.literals(rawLiteralRe, padded, start, start+m[1])...), start + m[1]
+}
+
+// literals returns a span for each literal re finds in the concatenation
 // padded[start:end] whose content valid accepts, in the unpadded text.
-func (d patternDetector) literals(padded string, start, end int) []span {
+func (d patternDetector) literals(re *regexp.Regexp, padded string, start, end int) []span {
 	var out []span
-	for _, m := range literalRe.FindAllStringSubmatchIndex(padded[start:end], -1) {
+	for _, m := range re.FindAllStringSubmatchIndex(padded[start:end], -1) {
 		s, e := firstGroup(m)
 		if s == e || d.valid != nil && !d.valid(padded[start+s:start+e]) {
 			continue

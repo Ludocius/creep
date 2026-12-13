@@ -34,6 +34,11 @@ func largeInputs() map[string]string {
 		"lookups":       fill(`os.getenv("api_key") <> "Ab3x9" || "$TOKEN" ≠ 'a' || pwd.equals("x1") `),
 		"adjacent":      fill(`"a" "b",  'c' + b"d"; `),
 		"plain concats": fill(`self.api_key = "ab" + "Ab3x9Ab3x9" + token == 'a' + `),
+		// Escapes, raw literals read both ways, annotations, parentheses
+		// and the other concatenation operators (#548, #549).
+		"escaped literals": fill(literalShapes["escaped literals"]),
+		"raw literals":     fill(literalShapes["raw literals"]),
+		"typed values":     fill(literalShapes["typed values"]),
 		// Encoded separators run the URL-shaped rules a second time (#151).
 		"json slashes": fill("discord" + ".com\\/api\\/webhooks\\/" + strings.Repeat("1", 18) + "\\/" + strings.Repeat("Ab3x", 11) + "\\/"),
 		"percent":      fill("hooks.slack" + ".com%2Fservices%2F" + strings.Repeat("Ab3x", 12) + "%3a%2f"),

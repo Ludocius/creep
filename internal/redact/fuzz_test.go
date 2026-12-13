@@ -109,6 +109,18 @@ var credentialMakers = []func(*rand.Rand) (string, string){
 		}
 		return fmt.Sprintf(forms[rng.IntN(len(forms))], v), v
 	},
+	// A value after an escaped quote or a raw literal (#548), a type
+	// annotation, parentheses or another concatenation operator (#549).
+	func(rng *rand.Rand) (string, string) {
+		v := fakeToken(rng, alnum, 15) + fakeToken(rng, digits, 1)
+		forms := []string{
+			`token = "a\"b" + "%s"`, `cfg['api_key'] = 'a\'b' + '%s'`, `if token != "a\"b" + "%s":`,
+			"authToken := `C:\\` + `%s`", `apiKey = @"C:\k\" + "%s"`, `token: str = "%s"`,
+			`val apiKey: String = "ab" + "%s"`, `token = ("ab" + "%s")`, `$token = 'ab' . '%s';`,
+			`apiKey = "ab" & "%s"`, `if cfg['token'] == 'ab' || '%s'`, `password: Final[str] = ("%s")`,
+		}
+		return fmt.Sprintf(forms[rng.IntN(len(forms))], v), v
+	},
 }
 
 // fakePassword mixes letters, digits and the punctuation people put in

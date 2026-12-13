@@ -95,6 +95,9 @@ func TestPlainConcatenationMatchesSubscript(t *testing.T) {
 	values := []string{
 		`"Bearer " + "{v}"`, `'ab' + '{v}' + 'zz'`, `"{v}" + "zz"`, "b'ab' + `{v}`",
 		`'prefix_' + 'production_value'`, `"ab" + "cd"`, `"${A}" + "{v}"`,
+		// #548 and #549: escapes, raw literals, parentheses, other operators.
+		`"a\"b" + "{v}"`, "`C:\\` + `{v}`", `("ab" + "{v}")`, `("{v}")`, `'ab' . '{v}'`, `"ab" & "{v}"`,
+		`'ab' || '{v}'`, `("a\"b" . "cd")`,
 	}
 	forms := []struct{ plain, subscript string }{
 		{"apiKey = ", "cfg['apiKey'] = "},

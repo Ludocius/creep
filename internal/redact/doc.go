@@ -129,11 +129,19 @@
 //   - Concatenated tokens: a token built from pieces ("ghp_" + "abc...",
 //     adjacent literals, a join or format call) is matched piece by piece,
 //     and a piece is masked only if it matches a rule alone. After a
-//     credential key each literal is judged with the key's rule (#538), but
-//     a piece with no key, a piece shorter than the rule's shape, a
-//     concatenation through a variable or across lines is not joined.
-//     Joining literals would need a pass per language's syntax over
-//     ordinary code.
+//     credential key each literal is judged with the key's rule (#538),
+//     joined by "+", ".", "&" or "||", in parentheses or after a type
+//     annotation (#549), but a piece with no key, a piece shorter than the
+//     rule's shape, a concatenation through a variable or across lines is
+//     not joined. Joining literals would need a pass per language's syntax
+//     over ordinary code.
+//   - Escapes and raw literals (#548): a literal ends at its first
+//     unescaped quote; a concatenation holding a backtick or an r prefix is
+//     also read as raw literals (Go, Rust), and C# @"..." is read raw. A
+//     Rust r#"..."# literal is not. A single literal after a plain generic
+//     key is left to the generic rule, which stops at its first backslash
+//     (token = "a\"b<value>"): reading it whole would mask every escaped
+//     string under a key word, such as an HTTP request or JSON in a test.
 //   - Short values: values of fewer than 8 bytes (minSweepLen) are masked
 //     where a rule matches them, but not re-masked where they show up later
 //     without their key, since a short value occurs inside ordinary words.
