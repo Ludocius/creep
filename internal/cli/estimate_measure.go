@@ -58,7 +58,8 @@ func (r requestMeasure) tokensNeeded() int { return r.settled + r.headroom }
 func (r requestMeasure) live() int { return r.calls - r.cached }
 
 func (r requestMeasure) inputTokens() int {
-	// The gateway's ratio, so estimate and the charge of a command call agree.
+	// The gateway's typical ratio. A command call is charged more: a token
+	// per byte plus gateway.CommandOverheadTokens (#488).
 	return gateway.EstimateTokens(r.inBytes)
 }
 

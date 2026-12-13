@@ -1,0 +1,139 @@
+package gateway
+
+import (
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/csv"
+	"math"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"unicode/utf8"
+)
+
+// denseBytes is n deterministic bytes with no structure a tokenizer could
+// merge: chained SHA-256 blocks.
+func denseBytes(n int) []byte {
+	var out []byte
+	block := sha256.Sum256([]byte("creep #488"))
+	for len(out) < n {
+		out = append(out, block[:]...)
+		block = sha256.Sum256(block[:])
+	}
+	return out[:n]
+}
+
+// Acceptance (#488): the input a command call is charged is never below
+// one token per byte sent plus CommandOverheadTokens, the bound that holds
+// for any byte-level BPE or byte-fallback tokenizer whatever the text. The
+// 4.5 bytes per token ratio is not such a bound: dense text (CJK at one
+// token per character, base64, random bytes) bills more than it counts.
+func TestCommandTokensBoundDenseText(t *testing.T) {
+	b64 := base64.StdEncoding.EncodeToString(denseBytes(3000))
+	cjk := strings.Repeat("漏洞扫描器读取源代码并检查输入。", 40)
+	emoji := strings.Repeat("🔒🐛🧪", 40)
+	tests := []struct {
+		name string
+		text string
+		// floor is a low count of what a real tokenizer bills for text:
+		// a token per CJK or emoji character, per 3 base64 characters, per
+		// byte with no valid UTF-8 (byte fallback); 0 claims nothing.
+		floor int
+		// ratioBelow: the 4.5 bytes per token ratio counts under floor.
+		ratioBelow bool
+	}{
+		{"empty", "", 0, false},
+		{"English prose", strings.Repeat("The reader decides whether input reaches the sink. ", 40), 0, false},
+		{"Go code", strings.Repeat("if err != nil { return fmt.Errorf(\"x %s: %w\", p, err) }\n", 40), 0, false},
+		{"CJK", cjk, utf8.RuneCountInString(cjk), true},
+		{"emoji", emoji, utf8.RuneCountInString(emoji), true},
+		{"base64 of random bytes", b64, len(b64) / 3, true},
+		{"random bytes, invalid UTF-8", string(denseBytes(4000)), 4000, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			n := len(tt.text)
+			got := commandTokens(n)
+			if bound := n + CommandOverheadTokens; got < bound || got < tt.floor {
+				t.Fatalf("commandTokens(%d) = %d, below the one-token-per-byte bound %d or the floor %d", n, got, bound, tt.floor)
+			}
+			if below := EstimateTokens(n) < tt.floor; below != tt.ratioBelow {
+				t.Errorf("EstimateTokens(%d) = %d against floor %d: below = %v, want %v", n, EstimateTokens(n), tt.floor, below, tt.ratioBelow)
+			}
+		})
+	}
+}
+
+// commandTokens stays within a 32-bit int and never charges less than the
+// overhead, whatever byte count it is given.
+func TestCommandTokensEdges(t *testing.T) {
+	tests := []struct {
+		n, want int
+	}{
+		{-1, CommandOverheadTokens},
+		{0, CommandOverheadTokens},
+		{1, 1 + CommandOverheadTokens},
+		{math.MaxInt32 - CommandOverheadTokens, math.MaxInt32},
+		{math.MaxInt32, math.MaxInt32},
+		{math.MaxInt, math.MaxInt32},
+	}
+	for _, tt := range tests {
+		if got := commandTokens(tt.n); got != tt.want {
+			t.Errorf("commandTokens(%d) = %d, want %d", tt.n, got, tt.want)
+		}
+	}
+}
+
+// Acceptance (#488): on 1,582 recorded claude-code calls the charge (a
+// token per byte each way plus CommandOverheadTokens) is at least what the
+// provider billed, except one call the CLI answered in two internal turns,
+// 19,325 tokens short: the gap threat-model M4 states.
+func TestCommandChargeCoversRecordedBills(t *testing.T) {
+	const wantSamples, maxMisses, maxShortfall = 1582, 1, 19_325
+	rows := readBillSamples(t, filepath.Join("testdata", "command_usage", "claude-code.csv"))
+	if len(rows) != wantSamples {
+		t.Fatalf("%d samples, want %d", len(rows), wantSamples)
+	}
+	misses, worst := 0, 0
+	for _, r := range rows {
+		charged := commandTokens(r[0]) + r[1]
+		billed := r[2] + r[3]
+		if charged < billed {
+			misses++
+			worst = max(worst, billed-charged)
+		}
+	}
+	if misses > maxMisses || worst > maxShortfall {
+		t.Fatalf("%d calls charged below the bill, worst by %d; want at most %d, by at most %d", misses, worst, maxMisses, maxShortfall)
+	}
+}
+
+// readBillSamples reads stdin bytes, stdout bytes, billed input and billed
+// output per call.
+func readBillSamples(t *testing.T, path string) [][4]int {
+	t.Helper()
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	cr := csv.NewReader(f)
+	cr.Comment = '#'
+	records, err := cr.ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows [][4]int
+	for _, rec := range records[1:] { // header
+		var row [4]int
+		for i := range row {
+			if row[i], err = strconv.Atoi(rec[i+1]); err != nil || row[i] < 0 {
+				t.Fatalf("bad sample %v: %v", rec, err)
+			}
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}

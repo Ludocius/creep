@@ -165,8 +165,8 @@ func (s *egressSummary) addResult(l egressLine) error {
 
 // estimatedTokensNote says what an estimated count is, under the table.
 const estimatedTokensNote = "Token counts are as the model reported them, except where marked estimated: " +
-	"a model CLI reports none, so creep estimates its tokens from the bytes sent and received " +
-	"(about 4.5 bytes per token) and charges that estimate to budget.max_tokens."
+	"a model CLI reports none, so creep charges budget.max_tokens one token per byte sent and received " +
+	"plus 12288 tokens per call for the CLI's own prompt and reasoning, more than the provider usually bills."
 
 // TokensEstimated reports whether any endpoint's tokens are estimated.
 func (d DataHandling) TokensEstimated() bool {
