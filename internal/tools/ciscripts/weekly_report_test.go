@@ -17,9 +17,15 @@ import (
 // a tracking issue (#531).
 const reportJob = "report"
 
-// reportIf runs the report only for a failed scheduled run: a dispatch is
-// watched by whoever started it.
-const reportIf = "failure() && github.event_name == 'schedule'"
+// reportIf runs the report only for a scheduled run in which a job failed
+// or was canceled, as its timeout-minutes does; always() lets it run after
+// a canceled job. A dispatch is watched by whoever started it.
+const reportIf = "always() && github.event_name == 'schedule' && " +
+	"(contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))"
+
+// reportList is the issue lookup: only open issues the workflow itself
+// opened, so an issue anyone else titles the same never takes the comment.
+const reportList = `gh issue list --app github-actions --state open`
 
 // reportEnv is the exact env of the report step: the run's own token and
 // repository, the run link, the fixed title and each job's result enum.
@@ -143,7 +149,7 @@ func reportStepProblems(steps []ciStep) []string {
 			problems = append(problems, fmt.Sprintf("report step run holds %q", bad))
 		}
 	}
-	for _, want := range []string{`gh issue comment "$number"`, `gh issue create --title "$TITLE"`, "$RUN_URL", "this issue is public", "SECURITY.md"} {
+	for _, want := range []string{reportList, `[ "$t" = "$TITLE" ]`, `gh issue comment "$number"`, `gh issue create --title "$TITLE"`, "$RUN_URL", "this issue is public", "SECURITY.md"} {
 		if !strings.Contains(s.Run, want) {
 			problems = append(problems, fmt.Sprintf("report step run lacks %q", want))
 		}
@@ -180,7 +186,10 @@ func TestWeeklyReportOpensOneIssueWithoutLogs(t *testing.T) {
 		{"one job needed", needs, "    needs: fuzz\n", "want every other job"},
 		{"new job not needed", "\n  report:\n", "\n  extra:\n    runs-on: ubuntu-latest\n    permissions:\n      contents: read\n    steps:\n      - run: true\n\n  report:\n", "want every other job"},
 		{"runs on success", cond, "    if: always()\n", "want exactly"},
-		{"runs on dispatch", cond, "    if: failure()\n", "want exactly"},
+		{"runs on dispatch", cond, strings.Replace(cond, "github.event_name == 'schedule' && ", "", 1), "want exactly"},
+		{"misses a timeout", cond, "    if: failure() && github.event_name == 'schedule'\n", "want exactly"},
+		{"any author's issue", reportList, "gh issue list --state open", reportList},
+		{"title not matched", `[ "$t" = "$TITLE" ]`, `[ -n "$t" ]`, `lacks "[ \"$t\"`},
 		{"may fail silently", cond, cond + "    continue-on-error: true\n", "no continue-on-error"},
 		{"contents write", perms, perms + "      contents: write\n", "exactly issues: write"},
 		{"no issues write", perms, strings.Replace(perms, "issues: write", "issues: read", 1), "exactly issues: write"},
@@ -236,13 +245,26 @@ func reportScript(t *testing.T) string {
 	return path
 }
 
-// fakeReportGh answers issue list with $FAKE_OPEN (what gh prints after its
-// --jq filter), fails it when FAKE_LIST_FAILS is set, and logs every other
-// call's arguments, one per line, to $FAKE_LOG.
+// fakeReportGh plays gh's side of the lookup: issue list prints, as the
+// step's --jq does, "number<TAB>title" for each open issue in $FAKE_ISSUES
+// (one "number|title|author" line each), keeping only author
+// app/github-actions when --app github-actions is passed. GitHub's title
+// search is loose, so every title comes back and the script must match it
+// exactly. issue list fails when FAKE_LIST_FAILS is set; every other call's
+// arguments are logged, one per line, to $FAKE_LOG.
 const fakeReportGh = `#!/bin/bash
 if [ "$1 $2" = "issue list" ]; then
   [ -z "$FAKE_LIST_FAILS" ] || exit 1
-  printf '%s\n' "$FAKE_OPEN"
+  app=""
+  while [ $# -gt 0 ]; do
+    [ "$1" = "--app" ] && app="app/$2"
+    shift
+  done
+  while IFS='|' read -r n t a; do
+    [ -n "$n" ] || continue
+    [ -z "$app" ] || [ "$a" = "$app" ] || continue
+    printf '%s\t%s\n' "$n" "$t"
+  done <<< "$FAKE_ISSUES"
   exit 0
 fi
 printf '%s\n' "$@" >> "$FAKE_LOG"
@@ -250,33 +272,44 @@ echo ---- >> "$FAKE_LOG"
 `
 
 // Protection (#531): the report script comments on the open tracking issue
-// when there is one, opens one otherwise, puts only the run link, the job
-// results and fixed text in the body, and fails the job (so the run shows
-// it) when gh cannot list the issues, without creating a duplicate.
+// the workflow opened, with exactly its title, and opens one otherwise, so
+// an issue someone else opened with that title, or a near title, never
+// takes the comment; it puts only the run link, the job results and fixed
+// text in the body, and fails the job (so the run shows it) when gh cannot
+// list the issues, without creating a duplicate.
 func TestWeeklyReportScript(t *testing.T) {
 	script := reportScript(t)
-	const body = "The scheduled Weekly run failed: https://github.com/o/r/actions/runs/7\n" +
-		"Job results: vuln success, secrets failure, fuzz skipped.\n" +
-		"Triage from the run. Do not paste logs, findings or crasher inputs here: this issue is public. " +
-		"A secrets or fuzz failure may be a vulnerability; report it privately (SECURITY.md).\n"
+	const (
+		title = "Weekly checks failed on main"
+		body  = "The scheduled Weekly run failed: https://github.com/o/r/actions/runs/7\n" +
+			"Job results: vuln success, secrets failure, fuzz skipped.\n" +
+			"Triage from the run. Do not paste logs, findings or crasher inputs here: this issue is public. " +
+			"A secrets or fuzz failure may be a vulnerability; report it privately (SECURITY.md).\n"
+		bot     = "|app/github-actions\n"
+		comment = "issue\ncomment\n12\n--body\n" + body + "----\n"
+		create  = "issue\ncreate\n--title\n" + title + "\n--body\n" + body + "----\n"
+	)
 	cases := []struct {
 		name      string
-		open      string
+		issues    string
 		listFails bool
 		wantCode  int
 		wantLog   string
 	}{
-		{"open issue gets a comment", "12", false, 0, "issue\ncomment\n12\n--body\n" + body + "----\n"},
-		{"no open issue creates one", "", false, 0, "issue\ncreate\n--title\nWeekly checks failed on main\n--body\n" + body + "----\n"},
-		{"list fails", "", true, 1, ""},
+		{"own open issue gets a comment", "12|" + title + bot, false, 0, comment},
+		{"no open issue creates one", "", false, 0, create},
+		{"someone else's issue is not reused", "5|" + title + "|mallory\n", false, 0, create},
+		{"near title is not reused", "9|" + title + " (old)" + bot + "8|Re: " + title + bot, false, 0, create},
+		{"exact title after near and foreign ones", "9|" + title + " (old)" + bot + "5|" + title + "|mallory\n12|" + title + bot, false, 0, comment},
+		{"list fails", "12|" + title + bot, true, 1, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			bin := fakes(t, map[string]string{"gh": fakeReportGh})
 			log := filepath.Join(t.TempDir(), "gh.log")
 			env := map[string]string{
-				"FAKE_LOG": log, "FAKE_OPEN": tc.open,
-				"RUN_URL": "https://github.com/o/r/actions/runs/7", "TITLE": "Weekly checks failed on main",
+				"FAKE_LOG": log, "FAKE_ISSUES": tc.issues,
+				"RUN_URL": "https://github.com/o/r/actions/runs/7", "TITLE": title,
 				"VULN": "success", "SECRETS": "failure", "FUZZ": "skipped",
 			}
 			if tc.listFails {

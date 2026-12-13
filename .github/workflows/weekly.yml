@@ -119,7 +119,9 @@ jobs:
   # a vulnerability goes through SECURITY.md's private reporting.
   report:
     needs: [vuln, secrets, fuzz]
-    if: failure() && github.event_name == 'schedule'
+    # always(), then the results: a job stopped by its timeout-minutes ends
+    # cancelled, not failed, and must still open the issue.
+    if: always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -135,7 +137,18 @@ jobs:
           SECRETS: ${{ needs.secrets.result }}
           FUZZ: ${{ needs.fuzz.result }}
         run: |
-          number="$(gh issue list --state open --search "in:title $TITLE" --json number,title --jq 'map(select(.title == env.TITLE)) | .[0].number // empty')"
+          # Only an open issue this workflow opened (author github-actions)
+          # with exactly this title is reused: anyone can open an issue with
+          # the same title, and a comment there would go unseen. Re-running
+          # the failed jobs of a run adds one more comment.
+          list="$(gh issue list --app github-actions --state open --search "in:title $TITLE" --json number,title --jq '.[] | "\(.number)\t\(.title)"')"
+          number=""
+          while IFS=$'\t' read -r n t; do
+            if [ "$t" = "$TITLE" ]; then
+              number="$n"
+              break
+            fi
+          done <<< "$list"
           body="The scheduled Weekly run failed: $RUN_URL
           Job results: vuln $VULN, secrets $SECRETS, fuzz $FUZZ.
           Triage from the run. Do not paste logs, findings or crasher inputs here: this issue is public. A secrets or fuzz failure may be a vulnerability; report it privately (SECURITY.md)."
