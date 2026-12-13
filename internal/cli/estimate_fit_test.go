@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Ludocius/creep/internal/config"
 	"github.com/Ludocius/creep/internal/exitcode"
@@ -66,7 +67,10 @@ var adviceValue = regexp.MustCompile(`(budget\.max_(?:calls|tokens|seconds)): (\
 // Acceptance (#473): the values an over-budget estimate prints complete
 // the run. A second estimate with the largest value printed for each key
 // plans every sink, prints no advice and predicts no budget stop; a budget
-// that already fits prints no advice at all.
+// that already fits prints no advice at all. The estimate's own deadline
+// is stretched (#533): the advice is arithmetic over the configured
+// budget, so a slow runner must not cut the estimate that prints it, and
+// the second estimate must still arm the advised budget.max_seconds.
 func TestEstimateAdviceCompletesTheRun(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -80,7 +84,7 @@ func TestEstimateAdviceCompletesTheRun(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := scanRepo(t, map[string]string{"app.py": "@flask"}, tt.budget)
-			out := estimateOK(t, cfg)
+			out, _ := estimateUnhurried(t, cfg)
 			if !strings.Contains(out, "to finish, set at least") || !strings.Contains(out, "run creep from a subdirectory") {
 				t.Fatalf("over-budget estimate gives no advice:\n%s", out)
 			}
@@ -105,11 +109,14 @@ func TestEstimateAdviceCompletesTheRun(t *testing.T) {
 			if err := os.WriteFile(cfg, []byte(kept+raised), 0o600); err != nil { //nolint:gosec
 				t.Fatal(err)
 			}
-			out = estimateOK(t, cfg)
+			out, armed := estimateUnhurried(t, cfg)
 			for _, absent := range []string{"to finish", "reason budget", "over budget"} {
 				if strings.Contains(out, absent) {
 					t.Errorf("with %v the estimate still prints %q:\n%s", need, absent, out)
 				}
+			}
+			if n, ok := need[keyMaxSeconds]; ok && armed != time.Duration(n)*time.Second {
+				t.Errorf("the second estimate armed a %v deadline, want the advised %d s", armed, n)
 			}
 		})
 	}
@@ -117,11 +124,53 @@ func TestEstimateAdviceCompletesTheRun(t *testing.T) {
 
 func estimateOK(t *testing.T, cfg string) string {
 	t.Helper()
-	code, out, errOut := runScanWith(offlineDeps(t, true), "estimate", "--config", cfg)
+	return estimateExitOK(t, offlineDeps(t, true), cfg)
+}
+
+func estimateExitOK(t *testing.T, deps scanDeps, cfg string) string {
+	t.Helper()
+	code, out, errOut := runScanWith(deps, "estimate", "--config", cfg)
 	if code != exitcode.OK {
 		t.Fatalf("exit %d\n%s\n%s", code, out, errOut)
 	}
 	return out
+}
+
+// estimateUnhurried runs an estimate whose deadline no machine reaches and
+// returns the deadline its budget.max_seconds asked for.
+func estimateUnhurried(t *testing.T, cfg string) (out string, armed time.Duration) {
+	t.Helper()
+	deps := offlineDeps(t, true)
+	deps.estimateWall = func(limit time.Duration) time.Duration {
+		armed = limit
+		return time.Hour
+	}
+	return estimateExitOK(t, deps, cfg), armed
+}
+
+// Protection (#533): only a test stretches the estimate's deadline; with
+// no seam set it arms budget.max_seconds as configured.
+func TestEstimateDeadlineArmsTheBudget(t *testing.T) {
+	stretch := func(time.Duration) time.Duration { return time.Hour }
+	largest := time.Duration(config.MaxScanSeconds) * time.Second
+	tests := []struct {
+		name  string
+		wall  func(time.Duration) time.Duration
+		limit time.Duration
+		want  time.Duration
+	}{
+		{"no seam arms the budget", nil, time.Second, time.Second},
+		{"no seam keeps a zero budget", nil, 0, 0},
+		{"no seam keeps the largest budget", nil, largest, largest},
+		{"a test seam stretches it", stretch, time.Second, time.Hour},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := (scanDeps{estimateWall: tt.wall}).estimateDeadline(tt.limit); got != tt.want {
+				t.Errorf("deadline %v, want %v", got, tt.want)
+			}
+		})
+	}
 }
 
 // manySinks is a Flask app with n command-injection sinks, one per route.
