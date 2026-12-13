@@ -95,7 +95,7 @@ Other files are listed `unchanged`. A flow from a changed file into an unchanged
 
 ## Which files does creep skip?
 
-Known non-code formats (images, archives, Markdown, lockfiles...) are listed but not read, and so is a tree your `.gitignore` ignores and git does not track (`vendor`). Committed code, a committed `vendor/` included, is read like your own.
+Known non-code formats (images, archives, Markdown, lockfiles...) are listed but not read, and so is a tree your `.gitignore` ignores and git does not track (`vendor`; under a git index that agrees with the working tree it is listed once by its directory as `vendor_tree`, without being walked). Committed code, a committed `vendor/` included, is read like your own.
 
 ## Where does creep keep its files?
 

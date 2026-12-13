@@ -126,7 +126,7 @@ func TestScanListsFilesEscaped(t *testing.T) {
 	if code != exitcode.Incomplete {
 		t.Fatalf("exit %d, want 4\n%s", code, out)
 	}
-	for _, want := range []string{`bidi\u202egnp.py  too_large`, "deps/x/index.js  vendor", "files not evaluated in full: 2"} {
+	for _, want := range []string{`bidi\u202egnp.py  too_large`, "deps  vendor_tree", "files not evaluated in full: 1 file and 1 directory\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}

@@ -71,7 +71,7 @@ func TestPlantedIndexNeverExitsZero(t *testing.T) {
 		{"inconsistent index, large install", plantedIndex(install, tracked, nil), exitcode.Incomplete, string(report.SkipVendorExceedsRead),
 			[]string{"node_modules/lib/big.js  vendor_exceeds_read"}},
 		{"consistent index, large install", withGitIndex(install, []string{"node_modules"}), exitcode.OK, "",
-			[]string{"node_modules/lib/big.js  vendor", "coverage excludes 1 file left out by design (vendor 1), listed above"}},
+			[]string{"node_modules  vendor_tree", "coverage excludes 1 directory left out by design (vendor_tree 1), listed above"}},
 		{"inconsistent index, small install", plantedIndex(map[string]string{"main.py": helloRoute, ".gitignore": "deps/\n", "deps/x.py": "x = 1\n"}, tracked, nil), exitcode.OK, "",
 			[]string{"deps/x.py  vendor"}},
 	})

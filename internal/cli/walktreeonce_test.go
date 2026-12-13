@@ -39,12 +39,12 @@ func gapList(f repoFiles) []string {
 	return out
 }
 
-// TestWalkListsInstalledTreeOnce: with treeOnce (estimate, #472) an
-// ignored, untracked tree is one vendor entry and is not walked; a tree
-// that is not ignored, one that holds a tracked file and any tree under an
-// index that disagrees with the working tree are walked file by file, as
-// a scan walks them (ADR 0039), so gitignoring a directory never hides
-// tracked code.
+// TestWalkListsInstalledTreeOnce: with treeOnce (scan and estimate, #472,
+// #476, ADR 0043) an ignored, untracked tree is one vendor_tree entry and
+// is not walked; a tree that is not ignored, one that holds a tracked file
+// and any tree under an index that disagrees with the working tree, or no
+// index, are walked file by file (ADR 0039), so gitignoring a directory
+// never hides tracked code.
 func TestWalkListsInstalledTreeOnce(t *testing.T) {
 	app := map[string]string{".gitignore": "node_modules/\nbuild/\n", "main.js": "require('x')\n"}
 	with := func(extra map[string]string) map[string]string {
@@ -68,14 +68,14 @@ func TestWalkListsInstalledTreeOnce(t *testing.T) {
 		wantGaps  []string
 	}{
 		{"root install listed once", withGitIndex(deps, []string{"node_modules"}), true,
-			[]string{".gitignore", "main.js"}, []string{"node_modules:vendor"}},
+			[]string{".gitignore", "main.js"}, []string{"node_modules:vendor_tree"}},
 		{"nested install listed once", withGitIndex(nested, []string{"web/node_modules"}), true,
-			[]string{".gitignore", "main.js", "web/app.js"}, []string{"web/node_modules:vendor"}},
+			[]string{".gitignore", "main.js", "web/app.js"}, []string{"web/node_modules:vendor_tree"}},
 		{"ignored directory holding a tracked file is walked", withGitIndex(tracked, []string{"build/out.js"}), true,
 			[]string{".gitignore", "build/keep.js", "build/out.js", "main.js"}, nil},
 		{"directory no pattern ignores is walked", withGitIndex(unignored, []string{"node_modules"}), true,
 			[]string{".gitignore", "main.js", "node_modules/a/index.js"}, nil},
-		{"scan walks the install file by file", withGitIndex(deps, []string{"node_modules"}), false,
+		{"without treeOnce (reproduce) the install is walked file by file", withGitIndex(deps, []string{"node_modules"}), false,
 			[]string{".gitignore", "main.js"}, []string{"node_modules/a/index.js:vendor", "node_modules/a/node_modules/b/b.js:vendor"}},
 		{"index that disagrees walks the install file by file", disagreeingIndex(deps), true,
 			[]string{".gitignore", "main.js"}, []string{"node_modules/a/index.js:vendor", "node_modules/a/node_modules/b/b.js:vendor"}},
@@ -256,8 +256,10 @@ func TestEstimateListsInstallOnce(t *testing.T) {
 }
 
 // BenchmarkWalkInstalledTree weighs one walk of a repository of 50 tracked
-// files beside an install of n files: listed once (treeOnce, estimate) its
-// cost stays flat as n grows; walked file by file (scan) it grows with n.
+// files beside an install of n files under an agreeing index: as creep scan
+// walks (scanWalkOptions, the tree listed once, ADR 0043) its cost stays
+// flat as n grows, bounded by the tracked files; walked file by file (the
+// zero walkOptions, as before #476) it grows with n.
 func BenchmarkWalkInstalledTree(b *testing.B) {
 	for _, n := range []int{0, 2_000, 20_000} {
 		files := map[string]string{".gitignore": "node_modules/\n"}
@@ -268,10 +270,10 @@ func BenchmarkWalkInstalledTree(b *testing.B) {
 			files[fmt.Sprintf("node_modules/p%d/q/index%d.js", i/100, i%100)] = "x\n"
 		}
 		root := treeOnceRepo(b, withGitIndex(files, []string{"node_modules"}))
-		for _, treeOnce := range []bool{true, false} {
-			b.Run(fmt.Sprintf("install %d, treeOnce %v", n, treeOnce), func(b *testing.B) {
+		for name, opts := range map[string]walkOptions{"scan": scanWalkOptions(io.Discard, root), "file by file": {}} {
+			b.Run(fmt.Sprintf("install %d, %s", n, name), func(b *testing.B) {
 				for b.Loop() {
-					if _, err := walkRepoWith(context.Background(), root, walkOptions{treeOnce: treeOnce}); err != nil {
+					if _, err := walkRepoWith(context.Background(), root, opts); err != nil {
 						b.Fatal(err)
 					}
 				}

@@ -77,6 +77,10 @@ const (
 	// SkipVendorExceedsRead is a vendor file of a walk where vendor would
 	// hide more code bytes than discovery reads (#380): a gap, not by design.
 	SkipVendorExceedsRead SkipReason = "vendor_exceeds_read"
+	// SkipVendorTree is a whole ignored, untracked directory listed once
+	// and never walked, under a git index that agrees with the working tree
+	// (ADR 0043): by design, like vendor; its files and bytes are not counted.
+	SkipVendorTree SkipReason = "vendor_tree"
 )
 
 var skipReasons = map[SkipReason]bool{
@@ -85,7 +89,7 @@ var skipReasons = map[SkipReason]bool{
 	SkipVendor: true, SkipGenerated: true, SkipMinified: true, SkipNotRegular: true,
 	SkipInvalidPath: true, SkipParseFailed: true, SkipSyntaxError: true, SkipTruncated: true,
 	SkipUnsupported: true, SkipUnchanged: true, SkipNotCode: true, SkipBinary: true,
-	SkipVendorExceedsRead: true,
+	SkipVendorExceedsRead: true, SkipVendorTree: true,
 }
 
 // Incomplete reasons when the run state gives none.

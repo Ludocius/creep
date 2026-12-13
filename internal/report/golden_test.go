@@ -76,7 +76,10 @@ func sampleInput(t *testing.T, incomplete bool) Input {
 		in.Run = state.Summary{Ended: true, Outcome: state.OutcomeIncomplete, Reason: "redact_run_full"}
 		in.NotEvaluated = append(in.NotEvaluated,
 			NotEvaluated{Path: "lib/after.py", Reason: SkipRunFull},
-			NotEvaluated{Path: "lib/later.py", Reason: SkipRunFull})
+			NotEvaluated{Path: "lib/later.py", Reason: SkipRunFull},
+			// A whole installed tree listed once (ADR 0043): counted as a
+			// directory, never a file, in every format.
+			NotEvaluated{Path: "web/node_modules", Reason: SkipVendorTree})
 		in.Scanners = []ScannerCoverage{
 			{Name: "gitleaks", Status: ScannerEvaluated, Classes: []string{"hardcoded_secret"}, RepoIgnoreSkipped: true},
 			{Name: "osv-scanner", Status: ScannerFailed, Classes: []string{"vulnerable_dependency"}},

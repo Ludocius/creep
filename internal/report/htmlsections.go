@@ -109,11 +109,11 @@ func htmlNotEvaluatedSection(c Coverage) htmlSection {
 		s.Before = append(s.Before, htmlPara{Text: "Every file was evaluated."})
 		return s
 	}
-	count := fmt.Sprintf("%d files were", len(files))
+	verb := " were"
 	if len(files) == 1 {
-		count = "1 file was"
+		verb = " was"
 	}
-	s.Before = append(s.Before, htmlPara{Text: count + " not evaluated in full; do not read this report as covering them."})
+	s.Before = append(s.Before, htmlPara{Text: EntryCount(files) + verb + " not evaluated in full; do not read this report as covering them."})
 	s.Table = &htmlTable{Head: []string{"File", "Reason"}}
 	for _, n := range files {
 		s.Table.Rows = append(s.Table.Rows, []htmlCell{code(n.Path), enumCell(string(n.Reason))})
@@ -128,6 +128,9 @@ func htmlCoverageNotes(c Coverage) []htmlPara {
 	}
 	if c.VendorSkipped != nil {
 		notes = append(notes, htmlPara{Text: c.VendorSkipped.Text() + "; each is listed under Not evaluated."})
+	}
+	if v := VendorTreesText(c.NotEvaluated); v != "" {
+		notes = append(notes, htmlPara{Text: v + "; each is listed under Not evaluated."})
 	}
 	if v := c.VendorNotProven.Text(); v != "" {
 		notes = append(notes, htmlPara{Text: v, Strong: true})

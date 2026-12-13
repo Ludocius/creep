@@ -18,6 +18,14 @@ func TestByDesignSummary(t *testing.T) {
 		{"none listed", nil, ""},
 		{"only gaps", []NotEvaluated{{Path: "a.py", Reason: SkipSyntaxError}, {Path: "b.go", Reason: SkipUnsupported}}, ""},
 		{"one vendor file", []NotEvaluated{{Path: "node_modules/a/i.js", Reason: SkipVendor}}, "1 file left out by design (vendor 1)"},
+		// A vendor_tree entry is a directory listed once, never a file (ADR 0043).
+		{"one vendor tree", []NotEvaluated{{Path: "node_modules", Reason: SkipVendorTree}}, "1 directory left out by design (vendor_tree 1)"},
+		{"trees beside files", []NotEvaluated{
+			{Path: "web/node_modules", Reason: SkipVendorTree}, {Path: "g.py", Reason: SkipGenerated}, {Path: "x.py", Reason: SkipTooLarge},
+			{Path: "node_modules", Reason: SkipVendorTree}, {Path: "deps/a.js", Reason: SkipVendor},
+		}, "2 files and 2 directories left out by design (vendor 1, vendor_tree 2, generated 1)"},
+		{"one file and one tree", []NotEvaluated{{Path: "a.min.js", Reason: SkipMinified}, {Path: "build", Reason: SkipVendorTree}},
+			"1 file and 1 directory left out by design (vendor_tree 1, minified 1)"},
 		{"fixed order whatever the listing", []NotEvaluated{
 			{Path: "m.js", Reason: SkipMinified}, {Path: "g.py", Reason: SkipGenerated},
 			{Path: "x.py", Reason: SkipTooLarge}, {Path: "venv/v.py", Reason: SkipVendor}, {Path: "n.js", Reason: SkipMinified},
@@ -36,12 +44,12 @@ func TestByDesignSummary(t *testing.T) {
 	}
 }
 
-// TestByDesignReasons: exactly vendor, generated, minified and unchanged
+// TestByDesignReasons: exactly vendor, vendor_tree, generated, minified and unchanged
 // (outside a --changed list, #26) are by design; every other closed reason
 // is a gap that makes a run incomplete.
 func TestByDesignReasons(t *testing.T) {
 	for r := range skipReasons {
-		want := r == SkipVendor || r == SkipGenerated || r == SkipMinified || r == SkipUnchanged || r == SkipNotCode || r == SkipBinary
+		want := r == SkipVendor || r == SkipVendorTree || r == SkipGenerated || r == SkipMinified || r == SkipUnchanged || r == SkipNotCode || r == SkipBinary
 		if r.ByDesign() != want {
 			t.Errorf("%s.ByDesign() = %v, want %v", r, r.ByDesign(), want)
 		}
