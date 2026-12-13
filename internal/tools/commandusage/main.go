@@ -24,8 +24,10 @@ func header(cli string, rows []sample) string {
 # %s to %s, make command-usage-gemini, #560). Numbers only: the bytes sent
 # (user turn) and received (model text) and the provider's billed input
 # (input, cached included, plus tool-use prompt) and output (thoughts
-# included) tokens. Not counted: calls the CLI makes but records in no
-# session file (checkNextSpeaker and similar), so the bills may be low.
+# included) tokens. Not counted, so the bills may be low: calls the CLI
+# makes but records in no session file (checkNextSpeaker and similar),
+# attempts it discards before recording tokens (InvalidStreamError
+# retries) and turns a rewind removes.
 model,stdin_bytes,stdout_bytes,billed_input,billed_output
 `, cli, from, to)
 }

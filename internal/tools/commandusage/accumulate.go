@@ -76,8 +76,8 @@ func newConversation() *conversation {
 // readConversation replays a session file: a legacy .json file, one
 // metadata record holding every message (however it is laid out), or
 // JSONL, one record per line. A JSONL line that is not JSON is skipped, as
-// the CLI skips it (a run cut off mid write leaves one); a file with no
-// record at all is an error.
+// the CLI skips it (a run cut off mid write leaves one); a JSON line that
+// does not decode, and a file with no record at all, are errors.
 func readConversation(data []byte) (*conversation, error) {
 	c := newConversation()
 	if json.Valid(data) { // a legacy file, or a JSONL file of one record
@@ -96,9 +96,14 @@ func readConversation(data []byte) (*conversation, error) {
 		if len(raw) == 0 {
 			continue
 		}
+		if !json.Valid(raw) {
+			continue // a torn line, as a run cut off mid write leaves
+		}
 		var l line
-		if json.Unmarshal(raw, &l) != nil {
-			continue
+		if err := json.Unmarshal(raw, &l); err != nil {
+			// Valid JSON of the wrong shape ("input":"9000", 1.5, 1e30)
+			// is a changed layout; skipping it would drop its bill.
+			return nil, errors.New("a session record has fields of the wrong type")
 		}
 		records++
 		c.apply(l)

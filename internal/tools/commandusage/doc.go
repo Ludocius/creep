@@ -31,8 +31,16 @@
 //     parent session is an error, never a lost bill.
 //
 // The sample may undercount: side calls the CLI makes through its
-// BaseLlmClient (checkNextSpeaker and similar) are billed but not recorded
-// in any session file.
+// BaseLlmClient (checkNextSpeaker and similar), attempts it discards before
+// recording tokens (InvalidStreamError retries) and turns a rewind removes
+// are billed but not in the replayed session.
+//
+// A JSONL line that is not JSON is skipped as the CLI skips it; a JSON line
+// of the wrong shape (a count as a string, a fraction, past int) is an
+// error, since skipping it would drop its bill. encoding/json matches keys
+// case-insensitively and the CLI does not; token counts are read by exact
+// key, so a case variant there is ignored, while other fields (type,
+// content, model) still match case variants.
 //
 // The tool reads local files only: it opens no network connection, starts
 // no process and reads no key. It never prints what a session says, only

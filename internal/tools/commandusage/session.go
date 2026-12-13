@@ -25,11 +25,31 @@ type sample struct {
 // tokens is the CLI's summary of a turn's usage metadata: input is
 // promptTokenCount, which includes cached; output excludes thoughts.
 type tokens struct {
-	Input    int `json:"input"`
-	Output   int `json:"output"`
-	Cached   int `json:"cached"`
-	Thoughts int `json:"thoughts"`
-	Tool     int `json:"tool"`
+	Input, Output, Cached, Thoughts, Tool int
+}
+
+// UnmarshalJSON reads only the exact keys the CLI writes: encoding/json
+// would also match "Input" or "INPUT", which the CLI never reads, so a
+// case variant is ignored (and a turn left with no input is refused by
+// bill). A count that is not an integer is an error.
+func (t *tokens) UnmarshalJSON(data []byte) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	for key, dst := range map[string]*int{
+		"input": &t.Input, "output": &t.Output, "cached": &t.Cached,
+		"thoughts": &t.Thoughts, "tool": &t.Tool,
+	} {
+		raw, ok := fields[key]
+		if !ok {
+			continue
+		}
+		if err := json.Unmarshal(raw, dst); err != nil {
+			return fmt.Errorf("token count %q is not an integer", key)
+		}
+	}
+	return nil
 }
 
 // parseSession sums one session file. The first user turn that is not the
