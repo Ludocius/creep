@@ -133,6 +133,39 @@ func printIncremental(w io.Writer, rep *report.Report) {
 	}
 }
 
+// splitUnchanged parts the not-evaluated entries the text summary lists
+// one per line from the unchanged ones it only counts (#573): an
+// incremental scan of a large tree would otherwise print a line per file
+// it left out. Order is kept; the reports still list every entry.
+func splitUnchanged(gaps []report.NotEvaluated) (listed, unchanged []report.NotEvaluated) {
+	for _, g := range gaps {
+		if g.Reason == report.SkipUnchanged {
+			unchanged = append(unchanged, g)
+			continue
+		}
+		listed = append(listed, g)
+	}
+	return listed, unchanged
+}
+
+// printUnchangedCount is the one text line for every unchanged entry; it
+// holds a count only, never a path.
+func printUnchangedCount(w io.Writer, unchanged []report.NotEvaluated) {
+	if len(unchanged) == 0 {
+		return
+	}
+	fmt.Fprintf(w, "  %s: %s outside --changed\n", report.SkipUnchanged, report.EntryCount(unchanged))
+}
+
+// gapsShown says how the text summary shows the not-evaluated entries:
+// "listed", or "listed or counted" once unchanged entries are only counted.
+func gapsShown(gaps []report.NotEvaluated) string {
+	if _, unchanged := splitUnchanged(gaps); len(unchanged) > 0 {
+		return "listed or counted"
+	}
+	return "listed"
+}
+
 // changedCommands are the commands --changed limits; any other command
 // refuses it rather than run a scope nobody asked for.
 var changedCommands = map[string]bool{"scan": true, "estimate": true, "resume": true}

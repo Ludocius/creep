@@ -87,7 +87,7 @@ git diff --name-only -z origin/main > changed.txt
 creep scan --changed changed.txt
 ```
 
-Other files are listed `unchanged`. A flow from a changed file into an unchanged one is not evaluated, so keep a full scan too.
+Other files are listed `unchanged` in the reports and counted on one line in the terminal text. A flow from a changed file into an unchanged one is not evaluated, so keep a full scan too.
 
 ## A scan was interrupted
 
