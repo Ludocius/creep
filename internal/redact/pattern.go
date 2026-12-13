@@ -178,13 +178,18 @@ func firstGroup(m []int) (int, int) {
 }
 
 // filled counts the literals of matches in text whose content is not
-// blank.
+// blank once its escapes and interpolations are removed: "\n" + "<value>"
+// and "${x}" + "<value>" join nothing either (T5 on #591).
 func filled(text string, matches [][]int) int {
 	n := 0
 	for _, m := range matches {
-		if s, e := firstGroup(m); strings.TrimSpace(text[s:e]) != "" {
+		if s, e := firstGroup(m); shapeText(escapeRe.ReplaceAllString(text[s:e], "")) != "" {
 			n++
 		}
 	}
 	return n
 }
+
+// escapeRe finds an escape in a literal: hex, Unicode, octal, or a
+// backslash and the character after it.
+var escapeRe = regexp.MustCompile(`\\(?:x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|[0-7]{1,3}|.)`)

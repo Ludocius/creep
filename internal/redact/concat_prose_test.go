@@ -94,7 +94,10 @@ func TestConcatSpareNeedsTwoFilledLiterals(t *testing.T) {
 		{"cfg['token'] = \"{v}\"\n", "correct horse battery staple"},
 		{"if apiKey != '{v}'\n", "correct horse battery staple"},
 	}
-	blank := []string{`"" + "{v}"`, `" " + "{v}"`, `"{v}" + ''`, `"{v}" + ""`, `" " + "{v}" + ""`, `("" . "{v}")`}
+	blank := []string{`"" + "{v}"`, `" " + "{v}"`, `"{v}" + ''`, `"{v}" + ""`, `" " + "{v}" + ""`, `("" . "{v}")`,
+		// T5 on #591: an escape or an interpolation alone is blank too.
+		`"\n" + "{v}"`, `"{v}" + "\t"`, `"\r\n" + "{v}"`, `"\x20" + "{v}"`, `" " + "{v}"`,
+		`"${x}" + "{v}"`, "`${sep}` + `{v}`", `"{v}" + f"{x}"`}
 	for _, form := range concatForms {
 		for _, value := range blank {
 			for _, secret := range []string{"correct horse battery staple", "https://api.example.com/v1"} {
