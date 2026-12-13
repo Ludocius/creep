@@ -121,6 +121,16 @@ var credentialMakers = []func(*rand.Rand) (string, string){
 		}
 		return fmt.Sprintf(forms[rng.IntN(len(forms))], v), v
 	},
+	// A value after the last escaped quote of a single literal (#553), or
+	// under a credential key in JSON inside a literal (#554).
+	func(rng *rand.Rand) (string, string) {
+		v := fakeToken(rng, alnum, 15) + fakeToken(rng, digits, 1)
+		forms := []string{
+			`token = "a\"%s"`, `auth_token = "\"a\" %s"`, `apiKey = "\"%s\""`, `if token == '\'%s\''`, `cfg['token'] = "\"%s\""`,
+			`body = "{\"api_key\": \"%s\"}"`, `body = '{\"password\":\"%s\"}'`, "s := `{\\\"token\\\": \\\"%s\\\"}`",
+		}
+		return fmt.Sprintf(forms[rng.IntN(len(forms))], v), v
+	},
 }
 
 // fakePassword mixes letters, digits and the punctuation people put in

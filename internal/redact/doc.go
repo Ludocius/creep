@@ -138,11 +138,24 @@
 //   - Escapes and raw literals (#548): a literal ends at its first
 //     unescaped quote; a concatenation with a backslash before a quote is
 //     also read as raw literals (Go, Rust, Visual Basic, SQL), and C#
-//     @"..." is read raw. A Rust r#"..."# literal is not. A single literal
-//     after a plain generic key is left to the generic rule, which stops at
-//     its first backslash (token = "a\"b<value>", #553): reading it whole
-//     would mask every escaped string under a key word, such as an HTTP
-//     request or JSON in a test.
+//     @"..." is read raw. A Rust r#"..."# literal is not. In a single
+//     literal after a plain generic key, which the generic rule reads only
+//     up to its first backslash, only the part after the last escaped
+//     quote, or the value inside escaped quotes ("\"<value>\""), is judged,
+//     and only when it reads as one token, with no blank, brace or bracket
+//     (#553). Reading the whole literal masked HTTP requests and JSON under
+//     key or auth in this repository (4 of 5 new masks were wrong, #552),
+//     so JSON or prose in one literal under a generic key is sent when the
+//     key word names the literal and not a pair inside it
+//     (token = "{\"k\":\"<value>\"}", token = "\"Bearer <value>\"").
+//     Where a literal is masked whole, its part after the last escaped
+//     quote is remembered alone, so a later fragment with the bare token
+//     is masked.
+//   - Escaped JSON in a literal (#554): a credential key inside it
+//     (body = "{\"api_key\": \"<value>\"}", doubly escaped too) is judged
+//     as the same pair unescaped is. A value with a backslash inside it
+//     (\"api_key\": \"ab\\ncd\"), or a pair with an operator other than
+//     ":", is not read.
 //   - Short values: values of fewer than 8 bytes (minSweepLen) are masked
 //     where a rule matches them, but not re-masked where they show up later
 //     without their key, since a short value occurs inside ordinary words.
