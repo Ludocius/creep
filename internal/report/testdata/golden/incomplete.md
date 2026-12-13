@@ -2,6 +2,8 @@
 
 creep `v0.0.0-test` (commit `0000000`) · report schema 1
 
+Model: `m-large`, contract `openai`, tier `M`, calibration measured in this run.
+
 > **INCOMPLETE RUN** (reason `redact_run_full`): not everything was evaluated. This is not a clean result, whatever the findings below say.
 
 ## Findings

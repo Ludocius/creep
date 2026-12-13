@@ -2,6 +2,8 @@
 
 creep `v0.0.0-test` (commit `0000000`) · report schema 1
 
+Model: `m-large`, contract `openai`, tier `M`, calibration measured in this run.
+
 **Run complete.** Every planned step and file was evaluated, except the files listed under Not evaluated.
 
 ## Findings

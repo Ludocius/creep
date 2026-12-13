@@ -29,7 +29,15 @@
         "unreliable_model": {
           "description": "Set when the scan ran with --allow-unfit-model past the calibration fitness floor (ADR 0036): no clean result, even with no findings.",
           "const": true
-        }
+        },
+        "tier": { "description": "The tier calibration gave the model. Added to v1 additively by #484.", "enum": ["S", "M", "L"] },
+        "contract": { "description": "How creep talked to the model. Added to v1 additively by #484.", "enum": ["openai", "anthropic", "command"] },
+        "model": {
+          "description": "The model CLI preset's name for a preset, else the model name sent to an HTTP endpoint; absent for a custom model command. Never an endpoint URL, a command line, an environment value or a secret. Added to v1 additively by #484.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]{0,127}$"
+        },
+        "calibration": { "description": "Where the tier came from: the user's calibration cache, or a calibration measured in this run. Added to v1 additively by #484.", "enum": ["cached", "measured"] }
       }
     },
     "findings": {

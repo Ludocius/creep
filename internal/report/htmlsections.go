@@ -23,6 +23,9 @@ func htmlRunSection(r *Report) htmlSection {
 	if r.Run.UnreliableModel {
 		s.Before = append(s.Before, htmlPara{Text: UnreliableModelNote, Strong: true})
 	}
+	if text := r.Run.Text(); text != "" {
+		s.Before = append(s.Before, htmlPara{Text: text})
+	}
 	if r.Run.Incomplete {
 		s.Before = append(s.Before, htmlPara{Strong: true, Text: fmt.Sprintf("INCOMPLETE RUN (reason %s): not everything was evaluated. "+
 			"This is not a clean result, whatever the findings below say.", r.Run.Reason)})

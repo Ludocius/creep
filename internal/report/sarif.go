@@ -34,6 +34,8 @@ type sarifRunProps struct {
 	DataHandling  DataHandling `json:"data_handling"`
 	// The run was scanned past the fitness floor (ADR 0036).
 	UnreliableModel bool `json:"unreliable_model,omitempty"`
+	// The model the run used and how it was calibrated (#484).
+	RunModel
 }
 
 type sarifTool struct {
@@ -134,7 +136,7 @@ func WriteSARIF(w io.Writer, r *Report) error {
 		Tool:        sarifTool{Driver: sarifDriver{Name: r.Tool.Name, Version: r.Tool.Version, InformationURI: toolURI, Rules: rules}},
 		Invocations: []sarifInvocation{sarifInvocationOf(r)},
 		Results:     sarifResults(r.Findings, index),
-		Properties:  sarifRunProps{SchemaVersion: r.SchemaVersion, Incomplete: r.Run.Incomplete, Coverage: r.Coverage, DataHandling: r.DataHandling, UnreliableModel: r.Run.UnreliableModel},
+		Properties:  sarifRunProps{SchemaVersion: r.SchemaVersion, Incomplete: r.Run.Incomplete, Coverage: r.Coverage, DataHandling: r.DataHandling, UnreliableModel: r.Run.UnreliableModel, RunModel: r.Run.RunModel},
 	}
 	if err := writeInertJSON(w, sarifLog{Schema: sarifSchema, Version: sarifVersion, Runs: []sarifRun{run}}); err != nil {
 		return fmt.Errorf("write SARIF report: %w", err)

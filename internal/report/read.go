@@ -36,6 +36,9 @@ func ReadJSON(r io.Reader) (*Report, error) {
 	if rep.SchemaVersion != SchemaVersion {
 		return nil, fmt.Errorf("%w: schema_version %d, want %d", ErrInvalid, rep.SchemaVersion, SchemaVersion)
 	}
+	if err := rep.Run.check(); err != nil {
+		return nil, err
+	}
 	if _, err := checkFindings(rep.Findings); err != nil {
 		return nil, err
 	}

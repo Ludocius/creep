@@ -7,7 +7,11 @@
   },
   "run": {
     "incomplete": true,
-    "reason": "redact_run_full"
+    "reason": "redact_run_full",
+    "tier": "L",
+    "contract": "command",
+    "model": "claude-code",
+    "calibration": "cached"
   },
   "findings": [
     {

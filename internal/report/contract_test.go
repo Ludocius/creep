@@ -83,6 +83,8 @@ func TestContractFixtureUsesEveryField(t *testing.T) {
 	switch {
 	case !r.Run.Incomplete || r.Run.Reason == "":
 		t.Error("fixture run must be incomplete with a reason")
+	case r.Run.Tier == "" || r.Run.Contract == "" || r.Run.Model == "" || r.Run.Calibration == "":
+		t.Error("fixture run needs a tier, a contract, a model and a calibration source (#484)")
 	case len(r.Findings) == 0 || len(r.Coverage.Classes) == 0 || len(r.Coverage.NotEvaluated) == 0:
 		t.Error("fixture needs findings, classes and not-evaluated files")
 	case len(r.DataHandling.Endpoints) == 0 || len(r.DataHandling.Redactions) == 0:

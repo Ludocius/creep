@@ -537,7 +537,11 @@
             "AWS_KEY": 3,
             "EMAIL": 1
           }
-        }
+        },
+        "tier": "M",
+        "contract": "openai",
+        "model": "m-large",
+        "calibration": "measured"
       }
     }
   ]

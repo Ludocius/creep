@@ -69,6 +69,7 @@ func sampleInput(t *testing.T, incomplete bool) Input {
 		},
 		VendorBytes:  48213,
 		DataHandling: dh,
+		Model:        RunModel{Tier: "M", Contract: "openai", Model: "m-large", Calibration: CalibrationMeasured},
 	}
 	if incomplete {
 		in.ScanIncomplete = true
