@@ -79,8 +79,8 @@ type run struct {
 	inv     inventoryTable
 	formats formatTable
 	trip    []signature
-	decl    []declaration // declarations.txt
-	budget  int           // user turn bytes for real files: the batch budget minus the canary
+	decl    *declarationTable // declarations.txt and perlwords.txt
+	budget  int               // user turn bytes for real files: the batch budget minus the canary
 	work    []fileWork
 	pending []section
 	used    int
@@ -226,7 +226,7 @@ func (r *run) addSource(ctx context.Context, i int, content []byte) {
 		return
 	}
 	w.hits, w.file.TripwireCut = tripwire(r.trip, []byte(text))
-	w.decls = declarationLines(r.decl, text)
+	w.decls = declarationLines(r.decl, text, w.file.Language == perlLanguage)
 	switch {
 	case r.stop != ReasonNone:
 		w.fail(r.stopCov, r.stop)

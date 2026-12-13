@@ -1,0 +1,278 @@
+package discover
+
+import (
+	"maps"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// perlPositions are declaration lines with a W where a word goes: every
+// position the shape rules let a name stand in, for each keyword row.
+var perlPositions = []string{
+	"import W", "import W;", "import a.W", "import a.W.B;", "import a, W", "import a, b, W;",
+	"import a as W", "import static a.W;", "import qualified a.W as M", "import a.B hiding W",
+	"import W from \"x\";", "import type W from \"x\";",
+	"from W import a", "from a import W", "from a.W import b", "from a import b as W", "from a import b, W",
+	"package W", "package W;", "package a.W;", "package a::W;",
+	"using W;", "using a.W;", "using a.W.B;",
+	"use W;", "use a::W;", "use W::a;", "use a::b as W;", "use lib W;", "use lib 'x', W;",
+	"use function W;", "use const W;", `use A\W;`, `use W\A;`, `use function A\W;`,
+	"use lib-W;", "use a::b, W;", "import a, -W", "import a.W'x'", "import CORE::W",
+}
+
+// #541: no Perl keyword, in any position a name may stand in, leaves a
+// line a declaration, in any file or in a Perl file's header. Perl reads
+// each as a builtin, an operator or a quote-like operator.
+func TestPerlKeywordsNeverDeclare(t *testing.T) {
+	table, err := loadDeclarations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range slices.Sorted(maps.Keys(table.perl)) {
+		for _, p := range perlPositions {
+			line := strings.ReplaceAll(p, "W", w)
+			if isDeclaration(table, line) {
+				t.Errorf("isDeclaration(%q) = true, want false", line)
+			}
+			if perlDeclaration(table.perl, line) {
+				t.Errorf("perlDeclaration(%q) = true, want false", line)
+			}
+		}
+	}
+}
+
+// #541: lines perl 5.38 runs a builtin or a file test on that the
+// lexical rules of #517 and #532 read as declarations (checked with
+// perl -MO=Deparse), and real declarations that stay true.
+func TestIsDeclarationPerlReading(t *testing.T) {
+	table, err := loadDeclarations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name, line string
+		want       bool
+	}{
+		{"dotted unlink", "import a.unlink;", false}, // 'a'->import . unlink($_)
+		{"dotted kill", "using System.kill;", false}, // 'System'->using . kill()
+		{"list fork", "import Foo, fork;", false},
+		{"list chdir", "import Foo, chdir", false},
+		{"list open", "from a import open", false},
+		{"file test", "import a, -e, b;", false}, // -e $_
+		{"file test last", "import a, -d", false},
+		{"core scoped", "import CORE::system;", false},
+		{"old package separator", "import Foo'system;", false},
+		{"glob quote", "import a, *'x, unlink, *'y;", false},
+		{"glob quote no keyword", "import a, *'x, b, *'y;", false},
+		{"regex", "import a, /x/, b;", false},
+		{"slash in name", "import net/http", false},
+		{"hex prefix", "import a, 0xsystem;", false},
+		{"number word", "import a, 1e5", false},
+		{"quote glued after", `import "a"b`, false},
+		{"quote glued before", `use lib x"a";`, false},
+		{"tr operator", "import a.y.b", false},
+		{"substitution", "import a, s.x.y.", false},
+		{"quote op dot delimiter", "import a, q.x.", false},
+		{"repetition", "import a x b", false},
+		{"string operator", "import a eq b", false},
+		{"perl if pragma", "use if;", false},
+		{"perl open pragma", "use open 'x';", false},
+		{"end of program", "import a, __END__", false},
+		{"begin block name", "import a, BEGIN", false},
+		{"go os exec stays true", `import "os/exec"`, true},
+		{"string holding keyword", `use POSIX 'system';`, true},
+		{"java", "import java.util.Map.Entry;", true},
+		{"version digits only", "import a, 5", true},
+		{"minus long word", "import a, -foo", true},
+		{"include comment", "#include <unlink.h>", true},
+		{"include quoted keyword", `#include "system.h"`, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := isDeclaration(table, tt.line); got != tt.want {
+				t.Errorf("isDeclaration(%q) = %v, want %v", tt.line, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestPerlDeclaration(t *testing.T) {
+	table, err := loadDeclarations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name, line string
+		want       bool
+	}{
+		{"use", "use strict;", true},
+		{"use scoped", "use Foo::Bar;", true},
+		{"use list", "use POSIX 'floor', 'ceil';", true},
+		{"use lib", `use lib '/opt/lib', "/usr/lib";`, true},
+		{"use blanks", "use  Foo  'a' ;", true},
+		{"package", "package Foo::Bar;", true},
+		{"package version", "package Foo 1.02;", true},
+		{"package v-string", "package Foo v1.2.3;", true},
+		{"no semicolon", "use strict", false},
+		{"two statements", "use strict; use warnings;", false},
+		{"import", "import Foo;", false},
+		{"no name", "use ;", false},
+		{"version only", "use 5.010;", false},
+		{"keyword module", "use if 'x';", false},
+		{"keyword segment", "use Foo::system;", false},
+		{"core", "use CORE::GLOBAL;", false},
+		{"leading scope", "use ::Foo;", false},
+		{"trailing scope", "use Foo::;", false},
+		{"old separator", "use Foo'Bar;", false},
+		{"bare list", "use Foo bar;", false},
+		{"interpolation", `use lib "$x";`, false},
+		{"array interpolation", `use lib "@x";`, false},
+		{"backslash", `use lib 'a\';`, false},
+		{"unclosed", "use lib 'a;", false},
+		{"unseparated strings", "use lib 'a' 'b';", false},
+		{"qw", "use POSIX qw(floor);", false},
+		{"tab inside", "use\tstrict;", false},
+		{"control byte", "use lib 'a\x00';", false},
+		{"non-ascii", "use lib 'ä';", false},
+		{"package list", "package Foo, Bar;", false},
+		{"package block", "package Foo { }", false},
+		{"package short v-string", "package Foo v1;", false},
+		{"package bad version", "package Foo 1..2;", false},
+		{"package word version", "package Foo bar;", false},
+		{"empty", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := perlDeclaration(table.perl, tt.line); got != tt.want {
+				t.Errorf("perlDeclaration(%q) = %v, want %v", tt.line, got, tt.want)
+			}
+		})
+	}
+}
+
+// #541: in a Perl file only the header counts, so no line after one that
+// may leave a string, a regex or a q{} open is a declaration.
+func TestPerlHeaderLines(t *testing.T) {
+	table, err := loadDeclarations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name, text string
+		want       []uint32
+	}{
+		{"header", "#!/usr/bin/perl\n\nuse strict;\n  use lib '/opt/lib';\r\npackage Foo;\n", []uint32{3, 4, 5}},
+		{"code ends header", "use strict;\nmy $x = 1;\nuse POSIX;\n", []uint32{1}},
+		{"q with letter delimiter", "my $s = q X\nuse Xunlink;\n", nil},
+		{"open string", "my $s = '\nuse lib ', unlink, ';\n", nil},
+		{"pod", "=pod\n\nuse strict;\n", nil},
+		{"import is no perl declaration", "import Foo;\nuse strict;\n", nil},
+		{"form feed", "\fuse strict;\n", nil},
+		{"empty", "", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := declarationLines(table, tt.text, true); !slices.Equal(got, tt.want) {
+				t.Errorf("declarationLines(%q, perl) = %v, want %v", tt.text, got, tt.want)
+			}
+		})
+	}
+}
+
+// #541 through Run: a file the inventory labels perl keeps every sink
+// after its header, even on a line that reads as a declaration elsewhere.
+func TestPerlFileNeverHidesSink(t *testing.T) {
+	tests := []struct {
+		name, path, file string
+		want             []uint32
+	}{
+		{"header only", "app.pl", "use strict;\nuse POSIX 'floor';\n", nil},
+		{"q delimiter", "app.pl", "my $s = q X\nuse Xunlink;\n", []uint32{1, 2}},
+		{"open string", "app.pm", "my $s = '\nimport a, ', unlink, ';\n", []uint32{1, 2}},
+		{"late use", "app.cgi", "print 1;\nuse Foo;\n", []uint32{1, 2}},
+		{"dotted builtin elsewhere", "app.txt", "import a.unlink;\nimport Foo, fork;\n", []uint32{1, 2}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			model := fakeClient(t, answering(func(secs []promptSection) any {
+				a := honest(secs)
+				a.Sinks = append(a.Sinks, citeEveryLine(secs)...)
+				return a
+			}), nil)
+			res, err := discoverFiles(t, TierM, map[string]string{tt.path: tt.file}, model)
+			if err != nil || !res.Complete() {
+				t.Fatalf("run: %v, %+v", err, res.Files)
+			}
+			var got []uint32
+			for _, s := range res.Sinks {
+				if !slices.Contains(got, s.Line) {
+					got = append(got, s.Line)
+				}
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("sink lines = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestParsePerlWords(t *testing.T) {
+	for _, data := range []string{"", "# only a comment\n", "a-b\n", "ünï\n", strings.Repeat("x", maxPerlWordBytes+1)} {
+		if words, err := parsePerlWords(data); err == nil {
+			t.Errorf("parsePerlWords(%q) = %d words, want an error", data, len(words))
+		}
+	}
+	table, err := loadDeclarations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{"system", "exec", "unlink", "readpipe", "readline", "qx", "eval", "require", "do", "open", "fork", "kill", "CORE", "s", "y", "tr", "__END__"} {
+		if !table.perl[w] {
+			t.Errorf("perlwords.txt lacks %q", w)
+		}
+	}
+}
+
+// FuzzPerlKeywordSwap: in a declaration with no quote, putting a Perl
+// keyword in place of any word but the first makes it no declaration.
+func FuzzPerlKeywordSwap(f *testing.F) {
+	for _, s := range []string{"import a.b.C;", "from a import b, c as d", "use a::b;", "package main", "using A.B;"} {
+		f.Add(s, uint16(0))
+	}
+	table, err := loadDeclarations()
+	if err != nil {
+		f.Fatal(err)
+	}
+	keywords := slices.Sorted(maps.Keys(table.perl))
+	f.Fuzz(func(t *testing.T, line string, k uint16) {
+		perlDeclaration(table.perl, line)
+		if !isDeclaration(table, line) || strings.ContainsAny(line, `"'#`) {
+			return
+		}
+		kw := keywords[int(k)%len(keywords)]
+		for i, j := range identRuns(line)[1:] {
+			swapped := line[:j[0]] + kw + line[j[1]:]
+			if isDeclaration(table, swapped) {
+				t.Errorf("word %d of %q swapped for %q: %q is a declaration", i+1, line, kw, swapped)
+			}
+		}
+	})
+}
+
+// identRuns returns the [start, end) of each identifier run in s.
+func identRuns(s string) [][2]int {
+	var runs [][2]int
+	for i := 0; i < len(s); {
+		if !isIdentByte(s[i]) {
+			i++
+			continue
+		}
+		j := i + 1
+		for j < len(s) && isIdentByte(s[j]) {
+			j++
+		}
+		runs, i = append(runs, [2]int{i, j}), j
+	}
+	return runs
+}

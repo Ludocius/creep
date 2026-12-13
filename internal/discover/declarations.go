@@ -25,12 +25,6 @@ const (
 	includeBytes   = "<>"
 )
 
-// commandWords are words a rest of plain-name bytes may still run as a
-// command or as code, anywhere in the rest: Perl's qx with any delimiter
-// (qx/ls/, qx!id!), and the Perl operators that run a command, code or a
-// file named by $_ when they take no argument ("import x as readpipe").
-var commandWords = []string{"qx", "readpipe", "eval", "require"}
-
 // declaration is one row of declarations.txt: a first word and, when set,
 // a word the rest of the line must also hold, blank on both sides.
 type declaration struct {
@@ -40,9 +34,24 @@ type declaration struct {
 //go:embed declarations.txt
 var declarationData string
 
-// loadDeclarations parses the embedded keyword table once.
-var loadDeclarations = sync.OnceValues(func() ([]declaration, error) {
-	return parseDeclarations(declarationData)
+// declarationTable is the declaration keyword table and Perl's keywords,
+// which every declaration line is also read against (perl.go).
+type declarationTable struct {
+	rows []declaration
+	perl map[string]bool
+}
+
+// loadDeclarations parses the embedded keyword tables once.
+var loadDeclarations = sync.OnceValues(func() (*declarationTable, error) {
+	rows, err := parseDeclarations(declarationData)
+	if err != nil {
+		return nil, err
+	}
+	perl, err := parsePerlWords(perlWordData)
+	if err != nil {
+		return nil, err
+	}
+	return &declarationTable{rows: rows, perl: perl}, nil
 })
 
 // parseDeclarations reads one row per line: a keyword, optionally a blank
@@ -72,11 +81,16 @@ func validDeclarationWord(w string) bool {
 }
 
 // declarationLines returns, in order, the 1-based numbers of the lines of
-// text that only import code from elsewhere (#481).
-func declarationLines(rows []declaration, text string) []uint32 {
+// text that only import code from elsewhere (#481). In a file the
+// inventory labels perl only the header's strict declarations count
+// (#541).
+func declarationLines(t *declarationTable, text string, perl bool) []uint32 {
+	if perl {
+		return perlHeaderLines(t.perl, text)
+	}
 	var out []uint32
 	for i, line := range strings.Split(text, "\n") {
-		if isDeclaration(rows, line) {
+		if isDeclaration(t, line) {
 			out = append(out, uint32(i+1)) //nolint:gosec // G115: at most redact.MaxFileBytes lines
 		}
 	}
@@ -85,8 +99,10 @@ func declarationLines(rows []declaration, text string) []uint32 {
 
 // isDeclaration reports a line whose first word is a row's keyword
 // followed by a blank, whose rest holds the row's second word if it names
-// one, and whose rest is plain names with at most one last ";".
-func isDeclaration(rows []declaration, line string) bool {
+// one, whose rest is plain names with at most one last ";", and on which
+// perl runs no builtin (perlInert).
+func isDeclaration(t *declarationTable, line string) bool {
+	rows := t.rows
 	line = strings.ReplaceAll(strings.Trim(line, " \t\r"), "\t", " ")
 	word, rest, ok := strings.Cut(line, " ")
 	i := slices.IndexFunc(rows, func(d declaration) bool { return d.word == word })
@@ -98,7 +114,7 @@ func isDeclaration(rows []declaration, line string) bool {
 	if strings.HasPrefix(word, "#") {
 		extra += includeBytes
 	}
-	if rest == "" || !plainNames(rest, extra) || !listsNames(word, rest) {
+	if rest == "" || !plainNames(rest, extra) || !listsNames(word, rest) || !perlInert(t.perl, word, rest) {
 		return false
 	}
 	return rows[i].needs == "" || strings.Contains(" "+rest+" ", " "+rows[i].needs+" ")
@@ -112,20 +128,17 @@ func listsNames(word, rest string) bool {
 		return moduleList(rest)
 	}
 	toks, ok := tokenize(rest)
-	return ok && !juxtaposed(toks) && !slices.Contains(toks, tokBuiltin)
+	return ok && !juxtaposed(toks)
 }
 
-// plainNames reports a rest of only identifier bytes, blanks and extra,
-// with no command word.
+// plainNames reports a rest of only identifier bytes, blanks and extra.
 func plainNames(rest, extra string) bool {
 	for i := range len(rest) {
 		if c := rest[i]; !isIdentByte(c) && c != ' ' && !strings.ContainsRune(extra, rune(c)) {
 			return false
 		}
 	}
-	// The loop above let only ASCII through, so each rune is one byte.
-	words := strings.FieldsFunc(rest, func(r rune) bool { return !isIdentByte(byte(r)) }) //nolint:gosec // G115: ASCII only, checked above
-	return !slices.ContainsFunc(words, func(w string) bool { return slices.Contains(commandWords, w) })
+	return true
 }
 
 // connectorWords may stand next to a name in a declaration ("import a as
@@ -142,16 +155,7 @@ const (
 	tokString                     // a quoted span
 	tokConnector                  // one of connectorWords
 	tokComma                      // a list separator: its two sides are not side by side
-	tokBuiltin                    // one of perlBuiltins, alone: never a declaration
 )
-
-// perlBuiltins are Perl builtins that read, delete or run something when
-// they stand alone as a list item, taking $_ or a default handle
-// ("import Foo, unlink;" deletes the file $_ names; #532 T2). A dotted
-// or scoped name holding one ("os.system") is not one of these tokens.
-var perlBuiltins = []string{
-	"readline", "unlink", "rmdir", "glob", "readpipe", "system", "exec", "eval", "require", "qx", "do",
-}
 
 // nameJoiners glue identifier bytes into one dotted, scoped or path name
 // ("a.b.C", "a::b", `A\B`, "net/http"). Every other byte but a quote and
@@ -202,11 +206,8 @@ func tokenize(rest string) ([]tokenKind, bool) {
 func isNameByte(c byte) bool { return isIdentByte(c) || strings.IndexByte(nameJoiners, c) >= 0 }
 
 func nameKind(w string) tokenKind {
-	switch {
-	case slices.Contains(connectorWords, w):
+	if slices.Contains(connectorWords, w) {
 		return tokConnector
-	case slices.Contains(perlBuiltins, w):
-		return tokBuiltin
 	}
 	return tokName
 }

@@ -104,9 +104,14 @@ func TestIsDeclaration(t *testing.T) {
 		{"python import glob stays a candidate", "import glob", false},
 		{"python import list", "import os, sys", true},
 		{"python dotted builtin name", "import os.path, xml.etree.ElementTree", true},
-		{"python from dotted", "from os.path import join, exists", true},
-		{"java package holding exec", "import org.apache.commons.exec.CommandLine;", true},
-		{"python module named like a builtin", "from mylib.system import Runner", true},
+		// #541: perl 5.38 reads a dotted name as concatenation, so a Perl
+		// keyword in it is a builtin call: exec(), system(Runner->import).
+		// join and exists only stop perl compiling, but every keyword is
+		// refused rather than judged.
+		{"python from dotted", "from os.path import join, exists", false},
+		{"java package holding exec", "import org.apache.commons.exec.CommandLine;", false},
+		{"python module named like a builtin", "from mylib.system import Runner", false},
+		{"python from dotted plain", "from os.path import basename, dirname", true},
 		{"perl const readline", "use const readline;", false},
 		{"perl function readline", "use function readline;", false},
 		{"perl const unlink", "use const unlink;", false},
@@ -194,7 +199,7 @@ func TestDeclarationLines(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := "package app\n\nimport a.B\nval x = B()\n  import c.D;\n"
-	if got := declarationLines(words, text); !slices.Equal(got, []uint32{1, 3, 5}) {
+	if got := declarationLines(words, text, false); !slices.Equal(got, []uint32{1, 3, 5}) {
 		t.Errorf("declarationLines = %v, want [1 3 5]", got)
 	}
 }
@@ -268,7 +273,8 @@ func TestDeclarationNeverHidesSink(t *testing.T) {
 		{"perl import list readline, model", "import Foo, readline;\n", true, []uint32{1}},
 		{"perl import list of three, model", "import Foo, Bar, readline;\n", true, []uint32{1}},
 		{"perl import list unlink, model", "import Foo, unlink;\n", true, []uint32{1}},
-		{"python imports stay declarations, model", "import os, sys\nfrom os.path import join\n", true, nil},
+		{"python imports stay declarations, model", "import os, sys\nfrom os.path import dirname\n", true, nil},
+		{"python import of a perl keyword stays a candidate, model", "import os, sys\nfrom os.path import join\n", true, []uint32{2}},
 		{"php imports, model", "use App\\Http\\Controller;\nuse function Foo\\bar;\nuse Foo\\Bar as Baz;\n", true, nil},
 	}
 	for _, tt := range tests {

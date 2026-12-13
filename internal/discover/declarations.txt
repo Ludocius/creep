@@ -3,9 +3,7 @@
 # imports code from elsewhere. It is never a sink candidate: tripwire hits
 # and model proposals on it are dropped. The rest may hold only ASCII
 # letters, digits, blanks and _ . : , * / - " ' \ (and < > after a "#"
-# keyword), one last ";", and never the words qx (Perl's command, with
-# any delimiter), readpipe, eval or require (Perl operators that run $_
-# when they take no argument). The rest is split into words on every
+# keyword), and one last ";". The rest is split into words on every
 # byte but letters, digits, _ and the name joiners . : / \, a quoted
 # string is one word if it holds no \ (in Perl \' escapes the quote, so
 # the string may run on into code), and "," separates list items. No two
@@ -27,19 +25,26 @@
 # "from x import y", never SQL's "from t where ..."). One row per line,
 # a keyword of 2 to 16 bytes, matched case-sensitively.
 #
-# A Perl builtin that reads, deletes or runs something on $_ (readline,
-# unlink, rmdir, glob, readpipe, system, exec, eval, require, qx, do)
-# standing alone as a word is never a declaration ("import Foo, unlink;").
-#
-# Residual (accepted by the maintainer, #532; follow-up #541): this rule
-# is lexical and cannot prove every Perl line inert, so a model proposal
-# on an unusual Perl use, import or package line may still be dropped.
-# Only the repository's author can write such a line, and the tripwire
-# still applies to it.
+# Perl reading (#541, perl.go): any line may be Perl, so every line is
+# also read as perl 5.38 reads it. Outside quoted strings no word may be
+# a Perl keyword (perlwords.txt: every builtin, operator, quote-like
+# operator and CORE, so "import a.unlink" and "import Foo, fork" are
+# calls), no word starting with a digit may hold a letter, no one-letter
+# word may follow "-" (a file test), no "/" may appear, and a quote must
+# stand alone (after the start, a blank or ",", before the end, a blank
+# or ","), so perl splits the line where creep does. A "#" line is a
+# Perl comment. What is left is a class, a string or a sub defined or
+# imported elsewhere called with no argument: its code is a candidate
+# where it is written. In a file the inventory labels perl, only the
+# header counts (the lines before the first that is not blank, a "#"
+# comment or "use Name;", "use Name 'string', ...;", "package Name;" or
+# "package Name VERSION;"), so no declaration can close a string or q{}
+# opened on an earlier line.
 #
 # Known gaps that keep noise, never a sink hidden:
-# - Python imports naming one of those builtins alone ("import glob",
-#   "from os import system") stay candidates;
+# - imports naming a Perl keyword ("import glob", "from os import
+#   system", "from os.path import join", "import java.time.LocalDate")
+#   and, in a Perl file, every line after the header stay candidates;
 # - Go's aliased import ("import f \"fmt\""), Perl versions ("use 5.010;")
 #   and import lists of bare words after a "use" module stay candidates;
 # - lowercase aliases ("use a::b as c;", PHP's "use function A\b as c;"),
@@ -54,6 +59,13 @@
 #   line names no call, so no tripwire call row can hit it;
 # - imports with non-ASCII names, Haskell's "import X (f)" and Scala's
 #   "import a._ =>" forms stay candidates.
+#
+# Boundary: perl runs a file the inventory does not label perl only when
+# another line names it (a perl command, do or require), and that line
+# is no declaration, so nothing found on it is dropped. Such a file's
+# lines are read one by one, so a line
+# inside a Perl string opened on an earlier line is not read as perl
+# would read it.
 #
 # Java, Kotlin, Scala, Python, JavaScript, TypeScript, Go, Swift, Dart, Haskell
 import
