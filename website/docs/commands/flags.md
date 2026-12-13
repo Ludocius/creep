@@ -21,7 +21,7 @@ Every flag is global: it may come before or after the command (`creep --config m
 
 ## `--format`
 
-`--format <format>`: what a command prints on stdout: `text` (default), `json`, `sarif`, `markdown` or `html`. The report files in `.creep/` follow `report.formats` instead.
+`--format <format>`: what a command prints on stdout: `text` (default), `json`, `sarif`, `markdown` or `html`. The report files in `.creep/` follow `report.formats` instead. In any format but `text`, the notes the text summary carries, such as the incomplete mark and the `reader:` line of a tier L scan that reads at tier M's step, go to stderr, so the report on stdout holds only the report.
 
 ## `--log-level`
 
@@ -45,7 +45,7 @@ Calibrate the model again even if a calibration is cached (calibrations are kept
 
 ## `--stats`
 
-`scan`: print phase times, model calls, cache hits and tokens, what calibration spent and, when the tokens this invocation sent passed `budget.max_tokens`, by how much. With `--price-in` and `--price-out`, a cost.
+`scan`: print phase times, model calls, cache hits and tokens, what calibration spent and, when the tokens this invocation sent passed `budget.max_tokens`, by how much. With `--price-in` and `--price-out`, a cost. The block goes to stdout in `text`, and to stderr in any other format or when the run fails.
 
 ## `--changed`
 

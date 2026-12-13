@@ -24,8 +24,8 @@ var (
 // Acceptance (#545): a command-model scan calibrated to tier L, whose own
 // step plans fewer of its 40 sinks than tier M's at --stability 3, reads
 // every hypothesis with tier M's prompt, asks each the same request once
-// per sample, plans only what the gateway then admits, and says so on
-// stderr, in the text summary and in --stats. Estimate meters the same
+// per sample, plans only what the gateway then admits, and says so in the
+// text summary and in --stats (on stdout only, #576). Estimate meters the same
 // tier M requests: they are the scan's recordings.
 func TestScanTierLReadsAtTierMStep(t *testing.T) {
 	cfg, prompts := commandScan(t, "answer", "")
@@ -37,9 +37,10 @@ func TestScanTierLReadsAtTierMStep(t *testing.T) {
 	if code != exitcode.OK && code != exitcode.GateExceeded && code != exitcode.Incomplete {
 		t.Fatalf("exit %d\n%s\n%s", code, out, errOut)
 	}
-	note := readNoteLine.FindStringSubmatch(errOut)
-	if note == nil || strings.Count(out, note[0]) != 2 {
-		t.Fatalf("the switch is not on stderr and twice on stdout (summary, --stats):\nstdout %s\nstderr %s", out, errOut)
+	// In text, once in the summary and once in --stats, both on stdout (#576).
+	note := readNoteLine.FindStringSubmatch(out)
+	if note == nil || strings.Count(out, note[0]) != 2 || readNoteLine.MatchString(errOut) {
+		t.Fatalf("the switch is not twice on stdout (summary, --stats) and never on stderr:\nstdout %s\nstderr %s", out, errOut)
 	}
 	planned, own := mustAtoi(t, note[1]), mustAtoi(t, note[2])
 	if planned <= own || planned > 40 {
@@ -61,7 +62,10 @@ func TestScanTierLReadsAtTierMStep(t *testing.T) {
 	}
 	// Estimate counts each reply at its assumed size, so its plan may differ
 	// from the scan's by a step; the switch and the requests must agree.
-	if m := readNoteLine.FindStringSubmatch(est); m == nil || !strings.Contains(est, "to read every sink at tier L's own prompt and slice, set at least") {
+	// Its tier L row advises either the full-depth budget or, when the run
+	// would stop for its budget, only how to finish (#589 review T1).
+	tierL := est[strings.Index(est, "tier L:"):]
+	if m := readNoteLine.FindStringSubmatch(tierL); m == nil || depthAdviceLine.MatchString(tierL) == strings.Contains(tierL, "to finish, set at least") {
 		t.Fatalf("estimate does not show the scan's switch (%q):\n%s\n%s", note[0], est, estErr)
 	}
 	row := tierLRow.FindStringSubmatch(est)

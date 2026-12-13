@@ -67,7 +67,8 @@ func (st planStep) readNote(planned int) string {
 	return fmt.Sprintf("reader: tier L reads at tier M's prompt and slice: the budget left plans %d sinks that way, %d at tier L's own (#545)", planned, st.own)
 }
 
-// depthFit is the least budget.max_calls and budget.max_tokens at which
+// depthFit is the least budget.max_calls, budget.max_tokens and
+// budget.max_seconds (at callSeconds per call, as fit's) at which
 // tier L plans, at its own step, every sink it would plan with no limit,
 // so it reads them at full depth (#545): the requests before the plan,
 // every step at tier L's own cost, and room for the largest gap between a
@@ -78,7 +79,8 @@ func (est *estimateRun) depthFit(rs repoScan, t tierEstimate, st planStep) budge
 	steps := plannedCount(rs, st.ptier, b)
 	samples := min(max(est.opts.stability, 1), maxStability)
 	headroom := max(t.prePlan.headroom, readerHeadroom(t.tier, est.command()))
-	return budgetFit{calls: t.prePlan.live() + steps*samples, tokens: t.prePlan.settled + steps*int(st.depth.StepTokens) + headroom}
+	calls := t.prePlan.live() + steps*samples
+	return budgetFit{calls: calls, tokens: t.prePlan.settled + steps*int(st.depth.StepTokens) + headroom, seconds: calls * callSeconds}
 }
 
 // plannedCount is how many hypotheses the planner plans for the scan's
