@@ -155,6 +155,41 @@ func TestLookPathRefusesNetworkLinkTargets(t *testing.T) {
 	}
 }
 
+// LookPath reads PATHEXT as exec.LookPath does (#528 review T1): an entry
+// without its leading dot still names the extension, case is ignored, and
+// an extension not listed is not tried.
+func TestLookPathPathExt(t *testing.T) {
+	bin := t.TempDir()
+	fakeBinary(t, bin, "creep-ext-cli", 0o755)
+	tests := []struct {
+		pathExt string
+		found   bool
+	}{
+		{"EXE", true},
+		{".EXE", true},
+		{".exe", true},
+		{"COM;EXE", true},
+		{";;EXE;", true},
+		{"", true}, // the default list holds .EXE
+		{".COM;.BAT", false},
+		{"COM", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.pathExt, func(t *testing.T) {
+			got, err := guardedOSPathFS(t).LookPath("creep-ext-cli", bin, tt.pathExt)
+			if !tt.found {
+				if !errors.Is(err, ErrNotFound) {
+					t.Fatalf("LookPath = %q, %v; want ErrNotFound", got, err)
+				}
+				return
+			}
+			if err != nil || !sameFile(t, got, filepath.Join(bin, "creep-ext-cli.exe")) {
+				t.Fatalf("LookPath = %q, %v; want the .exe in %q", got, err, bin)
+			}
+		})
+	}
+}
+
 // Security (#527): OutsideRepo refuses a device or UNC program path, or
 // one whose directory links to a share, before it is stat'ed: internal/
 // scanrun and internal/sandbox check every program and PATH entry with it.

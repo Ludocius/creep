@@ -173,5 +173,3 @@ func splitPath(p string) []string {
 	}
 	return out
 }
-
-func isSeparator(r rune) bool { return r == filepath.Separator || r == '/' }

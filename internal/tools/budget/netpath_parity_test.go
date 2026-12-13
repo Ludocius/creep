@@ -14,7 +14,7 @@ import (
 // netPathRules are the device and UNC functions internal/gateway and
 // internal/repofile each hold (#527): the gateway may not import repofile
 // (its layer-table row), so the copies are kept identical by this test.
-var netPathRules = []string{"isDeviceOrUNC", "isDriveOrVolume", "cutVerbatim", "stripVerbatim"}
+var netPathRules = []string{"isDeviceOrUNC", "isDriveOrVolume", "cutVerbatim", "stripVerbatim", "isSeparator"}
 
 // TestNetPathRulesMatch (#527 review A1) fails when the gateway's and
 // repofile's copies of the device and UNC rule drift apart, so a fix in one

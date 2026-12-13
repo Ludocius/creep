@@ -47,7 +47,10 @@ func (pfs PathFS) LookPath(name, path, pathExt string) (string, error) {
 
 // executable resolves file in the PATH entry dir to its final path, then
 // reports that path when it is a file the OS would run: any regular file
-// on Windows, where PATHEXT decides, one with an execute bit elsewhere.
+// on Windows, where PATHEXT decides, one with any execute bit elsewhere.
+// exec.LookPath asks the kernel (faccessat X_OK) whether this user may run
+// it; this package may not import syscall, so a file only another user may
+// run counts as found here and then fails to start (ADR 0016, #527).
 // Only finalPath's Lstat and Readlink touch anything before the Stat of
 // the final, local path.
 func (pfs PathFS) executable(dir, file string) (string, bool) {
@@ -95,9 +98,13 @@ func candidateNames(name, pathExt string) []string {
 	}
 	var out []string
 	for _, ext := range strings.Split(pathExt, ";") {
-		if ext != "" {
-			out = append(out, name+strings.ToLower(ext))
+		if ext == "" {
+			continue
 		}
+		if !strings.HasPrefix(ext, ".") {
+			ext = "." + ext // as exec.LookPath does
+		}
+		out = append(out, name+strings.ToLower(ext))
 	}
 	return out
 }

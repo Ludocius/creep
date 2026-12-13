@@ -2,6 +2,7 @@ package repofile
 
 import (
 	"errors"
+	"path/filepath"
 	"runtime"
 	"strings"
 )
@@ -66,3 +67,5 @@ func cutVerbatim(p string) (string, bool) {
 	}
 	return p, false
 }
+
+func isSeparator(r rune) bool { return r == filepath.Separator || r == '/' }
