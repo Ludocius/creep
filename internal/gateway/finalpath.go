@@ -36,8 +36,12 @@ func isDeviceOrUNC(p string) bool {
 // finalPath returns the absolute path p names once every symbolic link
 // and, on Windows, every junction is resolved, with any \\?\ verbatim
 // prefix removed. filepath.EvalSymlinks does not follow mount points
-// (Go 1.23), so this walks the components itself.
-func finalPath(p string) (string, error) {
+// (Go 1.23), so this walks the components itself. A device or UNC path,
+// as given or as a link target, is refused before it is stat'ed (#487).
+func (pfs programFS) finalPath(p string) (string, error) {
+	if isDeviceOrUNC(p) {
+		return "", fmt.Errorf("%q: %w", p, errNetworkPath)
+	}
 	p = filepath.Clean(stripVerbatim(p))
 	if !filepath.IsAbs(p) {
 		return "", fmt.Errorf("%s: %w", p, errNotAbsolute)
@@ -47,7 +51,7 @@ func finalPath(p string) (string, error) {
 	for hops := 0; len(rest) > 0; {
 		next := filepath.Join(done, rest[0])
 		rest = rest[1:]
-		info, err := os.Lstat(next)
+		info, err := pfs.lstat(next)
 		if err != nil {
 			return "", err
 		}
@@ -58,9 +62,12 @@ func finalPath(p string) (string, error) {
 		if hops++; hops > maxLinkHops {
 			return "", fmt.Errorf("%s: too many links", p)
 		}
-		target, err := linkTarget(next, done)
+		target, err := linkTarget(pfs.readlink, next, done)
 		if err != nil {
 			return "", err
+		}
+		if isDeviceOrUNC(target) {
+			return "", fmt.Errorf("%q: link target %q: %w", next, target, errNetworkPath)
 		}
 		vol = filepath.VolumeName(target)
 		done, rest = vol+string(filepath.Separator), append(splitPath(target[len(vol):]), rest...)
@@ -70,8 +77,8 @@ func finalPath(p string) (string, error) {
 
 // linkTarget reads link and makes its target absolute against dir, the
 // directory that holds the link.
-func linkTarget(link, dir string) (string, error) {
-	target, err := os.Readlink(link)
+func linkTarget(readlink func(string) (string, error), link, dir string) (string, error) {
+	target, err := readlink(link)
 	if err != nil {
 		return "", err
 	}

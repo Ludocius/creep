@@ -211,7 +211,9 @@
 // without a shell and refuses shell syntax; the program comes from an
 // absolute PATH entry or an absolute path whose final path (links,
 // junctions and \\?\ resolved) is outside the repository and the current
-// directory by file identity; device and UNC paths are refused. On Windows
+// directory by file identity; device and UNC paths are refused, and a
+// device or UNC PATH entry or link target is skipped or refused before it
+// is stat'ed, since that stat alone opens an SMB session (#487). On Windows
 // a .cmd or .bat program (an npm shim, trailing dots and spaces ignored)
 // runs under cmd.exe, so its path or an argument holding a character
 // cmd.exe reinterprets (%^&|<>!") is refused. Each run
