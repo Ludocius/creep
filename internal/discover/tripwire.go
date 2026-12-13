@@ -26,6 +26,7 @@ type signature struct {
 	kind    SinkKind
 	token   []byte // searched bytes: the row without a call's final "("
 	call    bool   // the row ends in "(" after an identifier byte: blanks may come before it
+	args    bool   // the row ends in "(+": a call that closes with no argument does not match (#481)
 	bounded bool   // starts with an identifier byte, so must not follow one
 	fixture string
 }
@@ -78,6 +79,10 @@ func parseSignature(line string) (signature, error) {
 		return signature{}, fmt.Errorf("signature of %d bytes, want %d to %d", len(token), minSignatureBytes, maxSignatureBytes)
 	}
 	s := signature{kind: kind, token: []byte(token), bounded: isIdentByte(token[0]), fixture: cols[2]}
+	if base, ok := strings.CutSuffix(token, "(+"); ok && base != "" && isIdentByte(base[len(base)-1]) {
+		s.token, s.call, s.args = []byte(base), true, true
+		return s, nil
+	}
 	if n := len(token); token[n-1] == '(' && isIdentByte(token[n-2]) {
 		s.token, s.call = s.token[:n-1], true
 	}
@@ -159,11 +164,24 @@ func (r signature) allowed(text []byte, at int) bool {
 	if !r.call {
 		return true
 	}
-	j := at + len(r.token)
+	j := skipBlanks(text, at+len(r.token))
+	if j >= len(text) || text[j] != '(' {
+		return false
+	}
+	if !r.args {
+		return true
+	}
+	j = skipBlanks(text, j+1)
+	return j >= len(text) || text[j] != ')'
+}
+
+// skipBlanks returns the offset of the first byte at or after j that is
+// not a space or a tab.
+func skipBlanks(text []byte, j int) int {
 	for j < len(text) && (text[j] == ' ' || text[j] == '\t') {
 		j++
 	}
-	return j < len(text) && text[j] == '('
+	return j
 }
 
 func isIdentByte(c byte) bool {

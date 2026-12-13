@@ -77,6 +77,21 @@ func TestSignatureBoundary(t *testing.T) {
 		{"exec(", "exec ", false},
 		{"system \"", "system \"ls\"", true},
 		{"system \"", "system  \"ls\"", false},
+		// #481: "(+" asks for an argument, so a statement whose SQL was
+		// given elsewhere (jOOQ, a prepared statement) is not a hit.
+		{"execute(+", "cursor.execute(q)", true},
+		{"execute(+", "dsl.execute(\"DELETE FROM t WHERE id = \" + id)", true},
+		{"execute(+", "cursor.execute (q)", true},
+		{"execute(+", "dsl.insertInto(T).set(T.A, a).execute()", false},
+		{"execute(+", "ps.execute( \t)", false},
+		{"execute(+", "ps.execute ()", false},
+		{"execute(+", "ps.execute(); stmt.execute(sql)", true},
+		{"execute(+", "dsl.execute(", true},
+		{"execute(+", "dsl.execute(\n  sql)", true},
+		{"execute(+", "reexecute(q)", false},
+		{"execute(+", "execute", false},
+		{"fetch(+", "dsl.selectFrom(USERS).fetch()", false},
+		{"fetch(+", "const r = await fetch(url)", true},
 	}
 	for _, tt := range tests {
 		s, err := parseSignature("sql\t" + tt.token + "\tfixture")
@@ -111,6 +126,8 @@ func TestTripwireSpellings(t *testing.T) {
 		{`$r = $db->query("SELECT * FROM t WHERE id = $id");`, SinkSQL},
 		{`Cursor c = db.rawQuery("SELECT * FROM t WHERE id = " + id, null);`, SinkSQL},
 		{`res = PQexec(conn, buf);`, SinkSQL},
+		{`rs = ps.executeQuery("SELECT * FROM t WHERE id = " + id);`, SinkSQL},
+		{`stmt.executeUpdate(sql);`, SinkSQL},
 	}
 	for _, tt := range tests {
 		hits, _ := tripwire(rows, []byte(tt.line))

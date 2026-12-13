@@ -7,19 +7,25 @@
 # with an identifier byte (A-Z, a-z, 0-9, _) must not follow one, so
 # "open(" does not match "fopen(". A signature ending in "(" after an
 # identifier byte also matches with spaces or tabs before the "(", so
-# "exec(" matches "exec (cmd)". The fixture line must match its row
-# (tripwire_test.go). A hit is a candidate for the reader, never a finding.
+# "exec(" matches "exec (cmd)". A signature ending in "(+" after an
+# identifier byte is such a call that must not close with no argument:
+# "execute(+" matches "execute(sql)", not "execute()", which runs a
+# statement whose SQL was given elsewhere (a prepared statement, or a
+# type-safe query builder such as jOOQ, #481). The fixture line must match
+# its row (tripwire_test.go). A hit is a candidate for the reader, never a
+# finding, and never on an import or package line (declarations.txt).
 #
 # Known gaps, left to discovery: Ruby and Perl backtick commands (a
 # backtick row would hit every JavaScript template literal and Markdown
 # code span); calls of a bare name imported from elsewhere ("from
-# subprocess import run", then "run(cmd)"; the import line is the hit);
+# subprocess import run", then "run(cmd)"; an import line is never a
+# candidate, #481);
 # calls split across lines; Swift Process and NSTask (the names are too
 # common to match alone); string-interpolated SQL literals with no call
 # name (Scala sql"...", Kotlin and Groovy GString queries).
 #
 # SQL
-sql	execute(	cursor.execute(query)
+sql	execute(+	cursor.execute(query)
 sql	executemany(	cur.executemany(sql, rows)
 sql	executescript(	conn.executescript(script)
 sql	exec_query(	ActiveRecord::Base.connection.exec_query(sql)
@@ -31,8 +37,8 @@ sql	QueryRow(	row := db.QueryRow(q)
 sql	QueryRowContext(	row := db.QueryRowContext(ctx, q)
 sql	Exec(	_, err := db.Exec(q)
 sql	ExecContext(	_, err := db.ExecContext(ctx, q)
-sql	executeQuery(	ResultSet rs = stmt.executeQuery(sql);
-sql	executeUpdate(	stmt.executeUpdate(sql);
+sql	executeQuery(+	ResultSet rs = stmt.executeQuery(sql);
+sql	executeUpdate(+	stmt.executeUpdate(sql);
 sql	createQuery(	em.createQuery(jpql)
 sql	createNativeQuery(	em.createNativeQuery(sql)
 sql	createSQLQuery(	session.createSQLQuery(sql)
@@ -209,7 +215,7 @@ http_client	urlopen(	urllib.request.urlopen(url)
 http_client	urllib.request.	req = urllib.request.Request(url)
 http_client	httpx.	resp = httpx.post(hook.url, json=body)
 http_client	aiohttp.	async with aiohttp.ClientSession() as s:
-http_client	fetch(	const r = await fetch(url)
+http_client	fetch(+	const r = await fetch(url)
 http_client	axios	const r = await axios.get(url)
 http_client	got(	const r = await got(url)
 http_client	needle(	needle("get", url)
@@ -287,8 +293,6 @@ sql	jdbcTemplate.update(	jdbcTemplate.update(sql);
 shell	Popen(	p = Popen(cmd, shell=True)
 shell	check_output(	out = check_output(cmd, shell=True)
 shell	check_call(	check_call(cmd, shell=True)
-shell	from subprocess import	from subprocess import run
-shell	import subprocess	import subprocess
 shell	:os.cmd(	:os.cmd(to_charlist(cmd))
 shell	system "	system "ls #{dir}"
 shell	exec "	exec "ls #{dir}"

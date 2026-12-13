@@ -53,6 +53,7 @@ type fileWork struct {
 	file    File
 	config  bool // formatConfig: too large is not_code
 	hits    []hit
+	decls   []uint32 // declaration lines, sorted: never a sink (#481)
 	entries []entryProp
 	sinks   []sinkProp
 	auth    []Span
@@ -78,7 +79,8 @@ type run struct {
 	inv     inventoryTable
 	formats formatTable
 	trip    []signature
-	budget  int // user turn bytes for real files: the batch budget minus the canary
+	decl    []string // declaration keywords (declarations.txt)
+	budget  int      // user turn bytes for real files: the batch budget minus the canary
 	work    []fileWork
 	pending []section
 	used    int
@@ -135,12 +137,16 @@ func (d Discoverer) newRun(paths []string) (*run, error) {
 	if err != nil {
 		return nil, err
 	}
+	decl, err := loadDeclarations()
+	if err != nil {
+		return nil, err
+	}
 	work := make([]fileWork, len(paths))
 	for i, p := range paths {
 		work[i] = fileWork{path: p, file: File{ID: FileID(i)}} //nolint:gosec // G115: checked above
 	}
 	budget := batchBudget[d.Tier] - canarySize()
-	return &run{d: d, system: system, inv: inv, formats: formats, trip: trip, budget: budget, work: work}, nil
+	return &run{d: d, system: system, inv: inv, formats: formats, trip: trip, decl: decl, budget: budget, work: work}, nil
 }
 
 // addFile labels path i and, for a text file, runs the tripwire and
@@ -220,6 +226,7 @@ func (r *run) addSource(ctx context.Context, i int, content []byte) {
 		return
 	}
 	w.hits, w.file.TripwireCut = tripwire(r.trip, []byte(text))
+	w.decls = declarationLines(r.decl, text)
 	switch {
 	case r.stop != ReasonNone:
 		w.fail(r.stopCov, r.stop)

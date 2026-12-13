@@ -1,0 +1,24 @@
+# Declaration keywords (ADR 0017, #481): a line whose first word is one of
+# these, followed by a blank, and whose rest holds no "(", ")", "=" and no
+# ";" but a last one, only names code from elsewhere. It is never a sink
+# candidate: tripwire hits and model proposals on it are dropped. The rest
+# rule keeps every call, assignment and second statement on the line a
+# candidate, so a declaration cannot hide a sink. One keyword per line, 2
+# to 16 bytes, matched case-sensitively.
+#
+# Known gap: the later lines of an import that spans lines
+# ("} from \"child_process\";") are not declarations here.
+#
+# Java, Kotlin, Scala, Python, JavaScript, TypeScript, Go, Swift, Dart, Haskell
+import
+# Java, Kotlin, Scala, Go, Perl
+package
+# Python "from x import y"
+from
+# C#, C++
+using
+# Rust, PHP, Perl
+use
+# C, C++, Objective-C
+#include
+#import
