@@ -28,8 +28,11 @@ var letterRunRe = regexp.MustCompile(`[A-Za-z]+`)
 // and unique, so a bad edit cannot add a token, an empty word or a
 // credential word. With the toolchain go.mod pins, it must also be exactly
 // what buildCommonWords derives from that toolchain's sources; with
-// -update-words it is rewritten from them.
+// -update-words it is rewritten from them. Walking those sources takes
+// 15 to 47 s, so -short skips only that comparison; CI runs the tests
+// without -short (TESTFLAGS in ci.yml, test-shard.sh), so it compares.
 func TestCommonWordsFile(t *testing.T) {
+	t.Parallel()
 	if *updateWords {
 		built, err := buildCommonWords(pinnedStdlib(t))
 		if err != nil {
@@ -48,6 +51,9 @@ func TestCommonWordsFile(t *testing.T) {
 		if len(w) < 3 || strings.ToLower(w) != w || !wordLike(w) || excludedWord(w) || i > 0 && words[i-1] >= w {
 			t.Errorf("codewords.txt word %d: %q is not a sorted lowercase word outside secretWords", i+1, w)
 		}
+	}
+	if testing.Short() {
+		t.Skip("-short: not comparing with the standard library sources")
 	}
 	src := pinnedStdlib(t)
 	built, err := buildCommonWords(src)
