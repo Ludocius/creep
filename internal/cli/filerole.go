@@ -82,17 +82,33 @@ var generatedMarks = []string{".pb.", "_pb2.", "_pb2_grpc.", "_generated.", ".ge
 // generated; a build script under a test directory is a test. Directory
 // names below a production root, or around a Go file, never demote (#492).
 func fileRole(rel string) planner.FileRole {
+	byPath, byRoot := fileRoles(rel)
+	return min(byPath, byRoot)
+}
+
+// fileRoles reads rel twice: byPath by every directory name, the rule
+// before #492, and byRoot with the production-root and Go rules. fileRole
+// keeps the earlier in the planner's read order (production first), so the
+// root rules only promote: a name inside src/main/ (src/main/java/test/
+// build.gradle) can never move a sink later than its path alone did.
+func fileRoles(rel string) (byPath, byRoot planner.FileRole) {
 	dir, base := path.Split(filepath.ToSlash(rel))
 	dirs := strings.Split(strings.Trim(strings.ToLower(dir), "/"), "/")
 	lower := strings.ToLower(base)
 	if dirs[0] != "" && ciDirs[dirs[0]] || ciFiles[lower] {
-		return planner.RoleProduction
+		return planner.RoleProduction, planner.RoleProduction
 	}
-	dirs = outsideProductionRoot(dirs)
 	tests, builds := testDirs, buildDirs
 	if path.Ext(lower) == ".go" {
 		tests, builds = goTestDirs, nil
 	}
+	return namedRole(dirs, base, lower, testDirs, buildDirs),
+		namedRole(outsideProductionRoot(dirs), base, lower, tests, builds)
+}
+
+// namedRole reads the role from the directory names in dirs, matched
+// against the given test and build sets, and the base name.
+func namedRole(dirs []string, base, lower string, tests, builds map[string]bool) planner.FileRole {
 	switch {
 	case anyIn(dirs, generatedDirs) || containsAny(lower, generatedMarks):
 		return planner.RoleGenerated

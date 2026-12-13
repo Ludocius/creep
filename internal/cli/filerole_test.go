@@ -115,6 +115,13 @@ func TestFileRole(t *testing.T) {
 		{"src/main/java/com/acme/Api.pb.java", planner.RoleGenerated},
 		{"src/main/Makefile", planner.RoleBuild},
 		{"src/main", planner.RoleProduction},
+		// The root only promotes: a test directory inside it never turns a
+		// build script into build, later in the plan than test.
+		{"src/main/docker/test/Dockerfile", planner.RoleTest},
+		{"src/main/java/test/build.gradle", planner.RoleTest},
+		{"src/main/java/com/acme/test/Makefile", planner.RoleTest},
+		{"migrations/src/main/test/A.java", planner.RoleTest},
+		{"src/main/java/test/Api.pb.java", planner.RoleGenerated},
 		// A Go file is a test only by _test.go or testdata/, as the go tool
 		// builds it; other directory names do not demote it (#492).
 		{"internal/spec/handler.go", planner.RoleProduction},
@@ -140,6 +147,41 @@ func TestFileRole(t *testing.T) {
 	for _, tt := range tests {
 		if got := fileRole(tt.path); got != tt.want {
 			t.Errorf("fileRole(%q) = %d, want %d", tt.path, got, tt.want)
+		}
+	}
+}
+
+// TestFileRoleOnlyPromotes pins #492's rule: over every path of up to three
+// directories from a fixed set of names (26,180 paths), fileRole never
+// reads a file later in the plan than its full path did before the
+// production-root and Go rules, so a repository cannot use them to demote.
+func TestFileRoleOnlyPromotes(t *testing.T) {
+	segments := []string{
+		"src", "main", "resources", "java", "test", "spec", "e2e", "testdata",
+		"migrations", "gradle", "generated", ".github", "internal",
+	}
+	bases := []string{
+		"App.java", "AppTest.java", "handler.go", "handler_test.go", "x.pb.go",
+		"Makefile", "build.gradle", "Dockerfile", "V1__init.sql", "user.spec.ts", "Jenkinsfile",
+	}
+	level := []string{""}
+	dirs := level
+	for range 3 {
+		var next []string
+		for _, d := range level {
+			for _, s := range segments {
+				next = append(next, d+s+"/")
+			}
+		}
+		dirs, level = append(dirs, next...), next
+	}
+	for _, d := range dirs {
+		for _, b := range bases {
+			p := d + b
+			byPath, _ := fileRoles(p)
+			if got := fileRole(p); got > byPath {
+				t.Fatalf("fileRole(%q) = %d, later than its full-path role %d", p, got, byPath)
+			}
 		}
 	}
 }
