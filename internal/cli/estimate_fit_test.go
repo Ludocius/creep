@@ -149,8 +149,11 @@ func estimateUnhurried(t *testing.T, cfg string) (out string, armed time.Duratio
 }
 
 // Protection (#533): only a test stretches the estimate's deadline; with
-// no seam set it arms budget.max_seconds as configured.
+// no seam set, as in production, it arms budget.max_seconds as configured.
 func TestEstimateDeadlineArmsTheBudget(t *testing.T) {
+	if got := productionDeps().estimateDeadline(time.Second); got != time.Second {
+		t.Fatalf("production arms a %v deadline for 1 s", got)
+	}
 	stretch := func(time.Duration) time.Duration { return time.Hour }
 	largest := time.Duration(config.MaxScanSeconds) * time.Second
 	tests := []struct {
