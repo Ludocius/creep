@@ -53,7 +53,7 @@ var subscriptDetectors = []patternDetector{
 	},
 	{
 		label: genericLabel, re: regexp.MustCompile(subscriptKey(shapedValueWords) + quotedValue),
-		valid: genericShape, when: subscriptGate, skip: harmlessKey, concat: true,
+		valid: genericShape, when: subscriptGate, skip: harmlessKey, concat: true, spare: proseOrURL,
 	},
 	{
 		label: genericLabel,

@@ -67,11 +67,11 @@ var plainConcatDetectors = []patternDetector{
 	},
 	{
 		label: genericLabel, re: regexp.MustCompile(plainAssign(shapedValueWords)),
-		valid: genericShape, when: concatGate, skip: harmlessPlainName, concat: true,
+		valid: genericShape, when: concatGate, skip: harmlessPlainName, concat: true, spare: proseOrURL,
 	},
 	{
 		label: genericLabel, re: regexp.MustCompile(plainName(shapedValueWords) + plainCompareOps + `[ \t]*` + plainValue),
-		valid: comparedShape, when: concatGate, skip: harmlessPlainName, concat: true,
+		valid: comparedShape, when: concatGate, skip: harmlessPlainName, concat: true, spare: proseOrURL,
 	},
 }
 
