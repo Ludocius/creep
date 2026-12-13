@@ -34,11 +34,15 @@ func subscriptPath(words string) string {
 // quotedLiteral is a quoted literal with an optional b, f, r or u prefix.
 const quotedLiteral = "[bfru]{0,2}(?:\"[^\"\\r\\n]*\"|'[^'\\r\\n]*'|`[^`\\r\\n]*`)"
 
-// quotedValue captures the last literal of a concatenation, so the secret
-// in "Bearer " + '<value>' is the value, not its prefix (auditor A2 on
-// #231).
-const quotedValue = "(?:" + quotedLiteral + "[ \\t]*\\+[ \\t]*)*" +
-	"[bfru]{0,2}(?:\"([^\"\\r\\n]*)\"|'([^'\\r\\n]*)'|`([^`\\r\\n]*)`)"
+// quotedValue captures a concatenation of literals as one group; the
+// detectors that use it set concat, so each literal is judged on its own:
+// the secret in "Bearer " + '<value>' is the value, not its prefix (auditor
+// A2 on #231), and a secret followed by more literals ('<value>' + 'zz')
+// is masked too.
+const quotedValue = "(" + quotedLiteral + "(?:[ \\t]*\\+[ \\t]*" + quotedLiteral + ")*)"
+
+// literalRe finds each literal of a quotedValue and captures its content.
+var literalRe = regexp.MustCompile("[bfru]{0,2}(?:\"([^\"\\r\\n]*)\"|'([^'\\r\\n]*)'|`([^`\\r\\n]*)`)")
 
 // subscriptGate opens the subscript detectors: a credential key word right
 // after a subscript's opening bracket.
@@ -51,18 +55,18 @@ var subscriptGate = regexp.MustCompile(`(?i)\[[ \t]*[:"'` + "`" + `]?[A-Za-z0-9_
 // the rules they extend: under a password or secret key any quoted value is
 // masked unless it only points at one (notPlaceholder), as the password rule
 // does; under the generic words a quoted value needs the generic rule's
-// shape (10 characters or more, not a plain word); a bare value is masked
-// when it has that shape too. A key that only contains a word (author,
+// shape (genericShape); a bare value is masked when it has that shape too.
+// A key that only contains a word (author,
 // keyboard_layout, api_version, token_type, public_key) is not a
 // credential and is skipped (harmlessKey).
 var subscriptDetectors = []patternDetector{
 	{
 		label: passwordLabel, re: regexp.MustCompile(subscriptKey(anyValueWords) + quotedValue),
-		valid: notPlaceholder, when: subscriptGate, skip: harmlessKey,
+		valid: notPlaceholder, when: subscriptGate, skip: harmlessKey, concat: true,
 	},
 	{
 		label: genericLabel, re: regexp.MustCompile(subscriptKey(shapedValueWords) + quotedValue),
-		valid: genericShape, when: subscriptGate, skip: harmlessKey,
+		valid: genericShape, when: subscriptGate, skip: harmlessKey, concat: true,
 	},
 	{
 		label: genericLabel,
@@ -72,14 +76,23 @@ var subscriptDetectors = []patternDetector{
 	},
 }
 
-// genericShape is the generic-api-key value shape: 10 characters or more
-// and not a plain word (letters, "_", "." and "-" only, the gitleaks
-// allowlist), and not a reference to a value. Interpolations
-// (`Bearer ${token}`, f'Bearer {token}') are references, so only the text
-// around them must have the shape.
+// genericShape is the value check of the vendored generic-api-key rule for
+// an assigned value, as this package runs that rule (its entropy and
+// allowlists are ignored, doc.go): 10 characters or more, not a placeholder
+// and not a dotted reference to a value (referenceWord). A value of letters
+// only is masked here as it is in apiKey = "…" (weekly fuzz run): the rule
+// sees no difference between a word and a random letter-only key.
+// Interpolations (`Bearer ${token}`, f'Bearer {token}') are references, so
+// only the text around them must have the shape.
 func genericShape(v string) bool {
-	v = strings.TrimSpace(interpolationRe.ReplaceAllString(v, ""))
-	return len(v) >= 10 && notPlaceholder(v) && !wordValueRe.MatchString(v)
+	v = shapeText(v)
+	return len(v) >= 10 && notPlaceholder(v) && !referenceValue(v)
+}
+
+// shapeText is the part of a value its shape is judged on: the text around
+// its interpolations.
+func shapeText(v string) string {
+	return strings.TrimSpace(interpolationRe.ReplaceAllString(v, ""))
 }
 
 var interpolationRe = regexp.MustCompile(`\$?\{[A-Za-z_][A-Za-z0-9_.]*\}|\$\{[^}\r\n]*\}`)

@@ -14,14 +14,17 @@ import (
 // detectors that only make sense in some context. skip, when set, rejects a
 // match by the text before its value (a key that only looks like a
 // credential). bare, when set, judges a value its regex's last group
-// captured, an unquoted one, in place of valid (judgeBare).
+// captured, an unquoted one, in place of valid (judgeBare). concat, when
+// set, means the value is a concatenation of quoted literals (quotedValue):
+// valid judges each literal's content and each one it accepts is masked.
 type patternDetector struct {
-	label string
-	re    *regexp.Regexp
-	valid func(string) bool
-	when  *regexp.Regexp
-	skip  func(match string) bool
-	bare  func(key, value, after string) bareVerdict
+	label  string
+	re     *regexp.Regexp
+	valid  func(string) bool
+	when   *regexp.Regexp
+	skip   func(match string) bool
+	bare   func(key, value, after string) bareVerdict
+	concat bool
 }
 
 // applies reports whether the context gate, if any, matches text.
@@ -55,6 +58,8 @@ func (d patternDetector) scan(text string) []span {
 		case start == end || (d.skip != nil && d.skip(key)):
 		case bare:
 			out, tail = d.judge(out, padded, key, start, end, tail)
+		case d.concat:
+			out = append(out, d.literals(padded, start, end)...)
 		case d.valid == nil || d.valid(padded[start:end]):
 			out = append(out, span{start: start - 1, end: end - 1, label: d.label})
 		}
@@ -93,6 +98,20 @@ func (d patternDetector) judge(out []span, padded, key string, start, end, tail 
 	}
 	literals, lineEnd := tailLiterals(padded, max(from, tail), d.label)
 	return append(out, literals...), lineEnd
+}
+
+// literals returns a span for each literal of the concatenation
+// padded[start:end] whose content valid accepts, in the unpadded text.
+func (d patternDetector) literals(padded string, start, end int) []span {
+	var out []span
+	for _, m := range literalRe.FindAllStringSubmatchIndex(padded[start:end], -1) {
+		s, e := firstGroup(m)
+		if s == e || d.valid != nil && !d.valid(padded[start+s:start+e]) {
+			continue
+		}
+		out = append(out, span{start: start + s - 1, end: start + e - 1, label: d.label})
+	}
+	return out
 }
 
 // firstGroup returns the bounds of the first group that took part in the
