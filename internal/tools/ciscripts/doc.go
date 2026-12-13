@@ -17,7 +17,10 @@
 // the SHAs from the event, on a full-history checkout without stored
 // credentials and a read-only token, and runs gitleaks nowhere else; the
 // weekly secrets job in weekly.yml is pinned the same way, to ci.yml's
-// gitleaks release and install step and to the default branch. The drift
+// gitleaks release and install step and to the default branch, and its
+// report job (#531), the only one with a write permission (issues only),
+// turns a failed scheduled run into one public tracking issue that holds
+// the run link and job results but never a log, finding or crasher. The drift
 // check must report an environment that is not on GitHub yet, or
 // whose deployment branch policy is null, as drift, which make rulesets
 // applies, and still fail on any other failed read. The tests run each
