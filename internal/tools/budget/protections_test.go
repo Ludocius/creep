@@ -58,9 +58,9 @@ func TestNonRaceTestJobIsRequired(t *testing.T) {
 		"two shards per OS":         `(?m)^  test:\n    name: test \(\$\{\{ matrix\.os \}\}, \$\{\{ matrix\.shard \}\}\)\n(    .*\n|\n)*?        shard: \[1, 2\]\n    runs-on:`,
 		"cgo disabled on Windows":   `(?m)^      - name: Disable cgo on Windows\n        if: ` + docsOnlyGuard + ` && runner\.os == 'Windows'\n        run: echo "CGO_ENABLED=0" >> "\$GITHUB_ENV"$`,
 		// The step's only "if" is the docs-only skip, so the Windows jobs run
-		// it too (reviewer on #293; ADR 0018 amendment); shard 1 runs make
-		// check, any other shard its go test half.
-		"make check in every test job": `(?m)^      - name: make check\n        if: ` + docsOnlyGuard + `\n        env:\n          SHARD: \$\{\{ matrix\.shard \}\}\n        run: \|\n(          .*\n)*?          if \[ "\$SHARD" = 1 \]; then\n            "\$make_bin" check\n            "\$make_bin" build\n          else\n            "\$make_bin" check-tests\n          fi$`,
+		// it too (reviewer on #293; ADR 0018 amendment); every shard runs its
+		// half of make check (TestStaticChecksRunOnce).
+		"make check in every test job": `(?m)^      - name: make check\n        if: ` + docsOnlyGuard + `\n        env:\n          SHARD: \$\{\{ matrix\.shard \}\}\n        run: \|\n(          .*\n)*?          "\$make_bin" check-shard\n          if \[ "\$SHARD" = 1 \]; then\n            "\$make_bin" build\n          fi$`,
 		// TESTFLAGS reaches every go test make check runs, so a -run, -skip,
 		// -short or -count=0 there would drop tests silently (#495 A1).
 		"TESTFLAGS fixed to -count=1 -p=8": `(?m)^      - name: Never reuse cached test results\n        if: ` + docsOnlyGuard + `\n        run: echo "TESTFLAGS=-count=1 -p=8" >> "\$GITHUB_ENV"$`,
@@ -74,7 +74,8 @@ func TestNonRaceTestJobIsRequired(t *testing.T) {
 	}
 	makefile := readRepoFile(t, "Makefile")
 	for what, want := range map[string]string{
-		"check runs check-tests":        "\ncheck: fmt-check lint tidy vet test386 budget map-check check-tests\n",
+		"check runs check-tests":        "\ncheck: $(STATIC_1) $(STATIC_2) check-tests\n",
+		"check-shard runs check-tests":  "\ncheck-shard: shard-arg $(STATIC_$(SHARD)) check-tests\n",
 		"every shard by default":        "\nSHARD ?= all\n",
 		"-race when cgo is on":          `bash .github/scripts/test-shard.sh "$(SHARD)" -race $(TESTFLAGS) -timeout $(TEST_TIMEOUT);`,
 		"no -race when cgo is off":      `without -race, shard $(SHARD)"; bash .github/scripts/test-shard.sh "$(SHARD)" $(TESTFLAGS) -timeout $(TEST_TIMEOUT);`,
