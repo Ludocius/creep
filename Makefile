@@ -103,6 +103,14 @@ budget:
 	go run ./internal/tools/linkcheck
 	go run ./internal/tools/doclint
 
+# Billed tokens of the gemini preset's calls, numbers only (#560): run creep
+# scans with the gemini preset first, then this with the same
+# GEMINI_CLI_HOME as model.env. It reads that home's session records only;
+# no key, network or process. Then add a gemini row to
+# TestCommandChargeCoversRecordedBills (internal/gateway).
+command-usage-gemini:
+	go run ./internal/tools/commandusage -home "$(GEMINI_CLI_HOME)" -out internal/gateway/testdata/command_usage/gemini.csv
+
 # docs/map.md: every package with its doc.go first sentence and its layer.
 map:
 	go run ./internal/tools/pkgmap

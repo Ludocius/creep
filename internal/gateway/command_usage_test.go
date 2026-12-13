@@ -131,16 +131,41 @@ func TestCallTokensMatchTheCharge(t *testing.T) {
 // Acceptance (#488): on 1,582 recorded claude-code calls the charge (a
 // token per byte each way plus CommandOverheadTokens) is at least what the
 // provider billed, except one call the CLI answered in two internal turns,
-// 19,325 tokens short: the gap threat-model M4 states.
+// 19,325 tokens short: the gap threat-model M4 states. Each preset's sample
+// is one row, its CSV written by make command-usage-<preset> (#560).
 func TestCommandChargeCoversRecordedBills(t *testing.T) {
-	// maxExcess is the most a covered call was billed past its bytes; the
-	// overhead must keep room above it (CommandOverheadTokens' comment).
-	const wantSamples, maxMisses, maxShortfall, maxExcess = 1582, 1, 19_325, 10_337
-	rows := readBillSamples(t, filepath.Join("testdata", "command_usage", "claude-code.csv"))
-	if len(rows) != wantSamples {
-		t.Fatalf("%d samples, want %d", len(rows), wantSamples)
+	tests := []struct {
+		preset       string
+		samples      int
+		maxMisses    int
+		maxShortfall int
+		// maxExcess is the most a covered call was billed past its bytes;
+		// the overhead must keep minSpare above it (CommandOverheadTokens).
+		maxExcess, minSpare int
+	}{
+		{"claude-code", 1582, 1, 19_325, 10_337, 1951},
 	}
-	misses, worst, excess := 0, 0, 0
+	for _, tt := range tests {
+		t.Run(tt.preset, func(t *testing.T) {
+			rows := readBillSamples(t, filepath.Join("testdata", "command_usage", tt.preset+".csv"))
+			if len(rows) != tt.samples {
+				t.Fatalf("%d samples, want %d", len(rows), tt.samples)
+			}
+			misses, worst, excess := chargeGaps(rows)
+			if misses > tt.maxMisses || worst > tt.maxShortfall {
+				t.Fatalf("%d calls charged below the bill, worst by %d; want at most %d, by at most %d", misses, worst, tt.maxMisses, tt.maxShortfall)
+			}
+			if excess != tt.maxExcess || CommandOverheadTokens-excess < tt.minSpare {
+				t.Fatalf("largest covered excess past the bytes = %d, want %d with %d tokens to spare", excess, tt.maxExcess, tt.minSpare)
+			}
+		})
+	}
+}
+
+// chargeGaps compares each sample's charge with its bill: how many calls
+// were charged below the bill, the worst shortfall, and the largest excess
+// past the bytes among the covered calls.
+func chargeGaps(rows [][4]int) (misses, worst, excess int) {
 	for _, r := range rows {
 		charged := commandTokens(r[0]) + r[1]
 		billed := r[2] + r[3]
@@ -151,11 +176,31 @@ func TestCommandChargeCoversRecordedBills(t *testing.T) {
 		}
 		excess = max(excess, billed-r[0]-r[1])
 	}
-	if misses > maxMisses || worst > maxShortfall {
-		t.Fatalf("%d calls charged below the bill, worst by %d; want at most %d, by at most %d", misses, worst, maxMisses, maxShortfall)
+	return misses, worst, excess
+}
+
+// The comparison counts a miss, its shortfall and the covered excess
+// exactly at the boundary, so a new preset's row is read right.
+func TestChargeGaps(t *testing.T) {
+	o := CommandOverheadTokens
+	tests := []struct {
+		name                      string
+		rows                      [][4]int
+		misses, worst, wantExcess int
+	}{
+		{"none", nil, 0, 0, 0},
+		{"billed exactly the charge", [][4]int{{100, 10, 100 + o, 10}}, 0, 0, o},
+		{"one token over the charge", [][4]int{{100, 10, 100 + o + 1, 10}}, 1, 1, 0},
+		{"billed under the bytes", [][4]int{{100, 10, 5, 5}}, 0, 0, 0},
+		{"worst of two misses", [][4]int{{0, 0, o + 7, 0}, {0, 0, o, 3}, {0, 0, 10, 0}}, 2, 7, 10},
 	}
-	if excess != maxExcess || CommandOverheadTokens-excess < 1951 {
-		t.Fatalf("largest covered excess past the bytes = %d, want %d with 1,951 tokens to spare", excess, maxExcess)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m, w, e := chargeGaps(tt.rows)
+			if m != tt.misses || w != tt.worst || e != tt.wantExcess {
+				t.Fatalf("chargeGaps = %d, %d, %d; want %d, %d, %d", m, w, e, tt.misses, tt.worst, tt.wantExcess)
+			}
+		})
 	}
 }
 
