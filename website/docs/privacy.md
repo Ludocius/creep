@@ -19,7 +19,7 @@ A vulnerability scanner that uses a model has to send code somewhere. creep is b
 
 Before any text reaches the gateway, creep replaces secrets and personal data (API keys and tokens, passwords, private keys, e-mail addresses and similar) with stable markers. It redacts the **whole file** before cutting it into slices, so a secret's context is never split away from it. The markers are counted per request in `egress.log`.
 
-Redaction works by the shape and context of a value and has known gaps: a token built by concatenation (`"ghp_" + "..."`), a value on a later line than its key, look-alike characters and a few others. The full list is in [`internal/redact/doc.go`](https://github.com/Ludocius/creep/blob/main/internal/redact/doc.go).
+Redaction works by the shape and context of a value and has known gaps: a token built by concatenation (`"ghp_" + "..."`), a value on a later line than its key, look-alike characters and a few others. The full list is in [`internal/redact/limits.go`](https://github.com/Ludocius/creep/blob/main/internal/redact/limits.go).
 
 ## Consent
 

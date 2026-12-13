@@ -1,0 +1,156 @@
+package redact
+
+// This file holds no code. It keeps the Detection limits that doc.go
+// summarizes, so a fix that adds a limit does not push doc.go past the
+// file size cap (#575).
+//
+// Detection limits: what follows is not masked, or not always. Each needs a
+// secret written in a shape no rule knows, mostly on purpose by whoever wrote
+// the code; covering it would mask large amounts of ordinary code or cost a
+// pass per shape.
+//   - Concatenated tokens: a token built from pieces ("ghp_" + "abc...",
+//     adjacent literals, a join or format call) is matched piece by piece,
+//     and a piece is masked only if it matches a rule alone. After a
+//     credential key each literal is judged with the key's rule (#538),
+//     joined by "+", ".", "&" or "||", in parentheses or after a type
+//     annotation (#549), but a piece with no key, a piece shorter than the
+//     rule's shape, a concatenation through a variable or across lines is
+//     not joined. Joining literals would need a pass per language's syntax
+//     over ordinary code.
+//   - Escapes and raw literals (#548): a literal ends at its first
+//     unescaped quote; a concatenation with a backslash before a quote is
+//     also read as raw literals (Go, Rust, Visual Basic, SQL), and C#
+//     @"..." is read raw. A Rust r#"..."# literal is not. In a single
+//     literal after a plain generic key, which the generic rule reads only
+//     up to its first backslash, the parts around its escaped quotes, of
+//     any quote kind, are judged: the text before the first one
+//     ("<value>\"x"), and the text after the last one ("a\"<value>") or,
+//     when only blanks, punctuation (; , . : ) ! ? '), an escaped "\n",
+//     "\t", "\0" or backslash follow it, the value between the last two
+//     ("\"<value>\";", '\"<value>\"'). A part is judged only when it reads
+//     as one token, with no blank, brace, bracket or angle bracket (#553);
+//     a dotted code path or a host and port there (\"user.profile.set2\",
+//     \"api.example.com:8080\", T10 on #559) is still masked, so no value
+//     masked before #565 is sent now. Since #565 a value in escaped quotes
+//     that reads as an item of a list is judged too, the last one when
+//     filler follows it ("\"a\" \"<value>\" \"b\"", "\"a\"; \"b\"; \"<value>\";"):
+//     the list starts at the first pair, or after a "," or "(", and its
+//     items are separated by blanks, ",", ";", "|", an escaped "\r", "\n"
+//     or "\t". Not read: a list opened by "[" (its first item, as in
+//     "[\"<value>\", \"b\"]", and every item when blanks alone separate
+//     them), and a list after a JSON key or after prose; they hold names
+//     far more often. Such an item, and a value under its own credential
+//     name below, is left out when it names code (codeLike: a dotted path,
+//     a host and port, an algorithm name such as aes128-ctr or a domain
+//     and path of lowercase words, each word ending in digits at most, or
+//     an identifier of words such as MyConfigKeyName1, whose words are
+//     common English or code words, all but one from 16 bytes on, none a
+//     credential word such as password, secret or token, with numbers of
+//     at most five digits, and which is not hex digits and dashes alone).
+//     Not one of 200,000
+//     random tokens of each length from 10 to 40 bytes, alphanumeric,
+//     letters, base64url or lowercase hex with dashes, nor of random
+//     UUIDs, is left out (#578), but a passphrase of common words is
+//     (NewServerConfig42), since it is spelled as a code name is. Reading
+//     the whole literal masked HTTP requests and JSON under key or auth in
+//     this repository (4 of 5 new masks were wrong, #552), so JSON, markup
+//     or prose in one literal under a generic key is sent when the key
+//     word names the literal and not a pair inside it
+//     (token = "{\"k\":\"<value>\"}", token = "\"Bearer <value>\""). So is
+//     a header or attribute value, after "=" or ":", under a name that is
+//     no credential (realm=\"<value>\", Host: \"<value>\"\r\n,
+//     c = \"<value>\";); under a credential name (token=\"<value>\",
+//     X-Api-Key: \"<value>\", Authorization: Bearer \"<value>\") it is
+//     judged with that name's rule (#565), except, under a generic word, a
+//     plain word, a regex or a code name, a config key name far more often
+//     (<add key=\"DbPassword\"/>, key=\"github.com/foo/bar\"). Also sent:
+//     a value followed by "\r" (an HTTP header line), "]" or "}" (a JSON
+//     array or object: masking it would mask every list of names under a
+//     key word) or "-" or "/" (a path or URL); a value after a word when
+//     filler follows it (path \"<value>\";), and a list after prose
+//     (say \"a\" \"<value>\";); an unquoted word between quoted ones
+//     ("\"a\" <value> \"b\"", prose); a value among an odd count of
+//     escaped quotes ("a\"<value>\"b\"c"), whose pairs cannot be told
+//     apart; and a "\x00" or no-break space after a value. These are code
+//     context far more often than a secret (T5 on #559, #565). Where a
+//     literal is masked whole, its parts are also remembered alone, so a
+//     later fragment with the bare token is masked.
+//   - Escaped JSON in a literal (#554): a credential key inside it
+//     (body = "{\"api_key\": \"<value>\"}") is judged as the same pair
+//     unescaped is, whatever its quotes: escaped once or more, \' and \"
+//     mixed, a hex, octal or Unicode escape (\x22, \x27, \x{22}, \042,
+//     \u0022, \u{22}, \U00000022), an HTML entity encoded once or more
+//     (&quot;, &#34;, &#x22;, &apos;, &amp;quot;, &amp;amp;quot;), or a
+//     value in plain single quotes (\"api_key\": '<value>'), with blanks or
+//     an escaped "\n" or "\t" around the ":" (#565). Not read: a value
+//     with a quote, a backslash or "&" inside it (\"api_key\": \"ab\\ncd\"),
+//     or a pair with an operator other than ":", since a quote would read
+//     the code around a literal (\"token\":\"" + token + "\") as a value;
+//     a URL-encoded quote (%22), which a value may hold, so the value would
+//     run to the last one on the line; an entity without its ";"
+//     (&quot), which HTML allows only in some places; and a key split by an
+//     escape (api\_key), which no rule reads in plain JSON either.
+//   - Short values: values of fewer than 8 bytes (minSweepLen) are masked
+//     where a rule matches them, but not re-masked where they show up later
+//     without their key, since a short value occurs inside ordinary words.
+//   - AWS ordering: a bare 40-character AWS secret key is masked only when an
+//     access key id is in the same Redact input or File call. If the id only
+//     comes in a later file, the secret has already been sent. Masking every
+//     40-character base64 run would mask paths and identifiers of that length.
+//     A secret key next to its usual name (aws_secret_access_key,
+//     SecretAccessKey) is masked by the password and generic rules anyway.
+//   - A format character at a token's edge next to a word character, plus
+//     one inside the token ("word", U+200B, "AK", U+200B, "IA..."), gets past
+//     a rule anchored on \b, such as the AWS key id: the original text has
+//     the inner one, and the copy glues the token to the word. That reads
+//     like a key glued to a word, which such a rule misses in plain text too.
+//     Rules with no boundary (GitHub, Slack) still match. Telling an edge
+//     from an inside character would take a third pass per shape.
+//   - Other invisible or look-alike characters: only category Cf is removed.
+//     Invisible characters outside it, such as variation selectors (U+FE0F,
+//     U+E0100), the combining grapheme joiner (U+034F), the Mongolian free
+//     variation selectors (U+180B), Khmer inherent vowels (U+17B4), Hangul
+//     fillers (U+3164, U+115F), the braille blank (U+2800) and unusual
+//     spaces, and homoglyphs (a Cyrillic er for the "p" of "ghp_") break a
+//     rule, and so do encodings other than the separators doc.go lists
+//     (Encoded separators).
+//   - A value split from its key by other text (see Performance in doc.go).
+//   - A compared value before its key ("…" == token, "…".equals(token)), or
+//     in a triple-quoted literal; a key body in an array whose separator
+//     holds more than four blanks on a side or a no-break space.
+//   - Fragments only: a key body with no header or footer whose first line
+//     follows an assignment prefix (KEY = "MIIE..., {"private_key": "...)
+//     can leave that first line visible when Redact runs on a fragment cut
+//     next to it (#190). File on the whole file masks it, and callers send
+//     only File output (see Whole files in doc.go).
+//   - Literals the password detector leaves next to code (#71), as main did
+//     before it: the first argument of a lookup or getter
+//     (getSecret("..."), d["..."], os.environ['...']), which is taken for the
+//     name it reads; a value on a later line than its key or call
+//     (os.environ.get(\n "X", "..."), password=(\n"..."), a line
+//     continuation, YAML block scalars "|" and ">-", anchors and tags); a
+//     literal after "#" or "//" outside a string, read as a comment
+//     (cfg.Secret || this.#x || "..."); a literal glued to a kept value
+//     (None"..."); a no-break space before "=", and curly quotes.
+//   - A key the password detector does not name: pass = "...", a setter or
+//     a pair of arguments (setPassword("..."), set("password", "...")), a
+//     command-line option (--password ..., mysql -p'...'). Since the v0.2
+//     release pentest a masked bare value also masks the literals after it
+//     on its line (b"...", []byte("..."), PREFIX + "..."), and an XML
+//     element or a key/value attribute pair named like a password is
+//     masked (<password>...</password>, <add key="DbPassword" value="..."/>),
+//     as are an element whose key or name attribute names one
+//     (<entry key="password">...</entry>), the text on its own line or in
+//     CDATA, and the key and value attributes in either order or on
+//     separate lines. Still sent: a value on the lines after a bare one
+//     (password = [ then "..." below), an XML value over 256 characters or
+//     with a raw "<", and attributes more than three apart.
+//   - A digit-free dotted passphrase that starts with one of the receivers
+//     doc.go names for a bare password value (config.is.sparta,
+//     env.monkey.island) reads as a config path and
+//     is sent; the password and generic rules both keep it (#71).
+//   - A value repeated in the same input: a value a rule finds only by its
+//     context (a URL password, a key's value) and that shows up again
+//     without that context later in the same Redact or File call is not
+//     masked there, at any length. The sweep re-masks only values stored by
+//     earlier calls, so the repeat is masked from the next call on.
