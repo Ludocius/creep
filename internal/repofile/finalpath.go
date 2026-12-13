@@ -16,15 +16,35 @@ const maxLinkHops = 64
 
 var errNotAbsolute = errors.New("not an absolute path")
 
+// PathFS holds the filesystem calls that place a program, so a test can
+// prove a device or UNC path is never stat'ed (#527). OSPathFS is the real
+// one.
+type PathFS struct {
+	Stat     func(string) (fs.FileInfo, error) // os.Stat
+	Lstat    func(string) (fs.FileInfo, error) // os.Lstat
+	Readlink func(string) (string, error)      // os.Readlink
+}
+
+// OSPathFS returns the PathFS backed by package os.
+func OSPathFS() PathFS {
+	return PathFS{Stat: os.Stat, Lstat: os.Lstat, Readlink: os.Readlink}
+}
+
 // OutsideRepo resolves bin to its final path and reports it when neither
 // that path nor any directory above it is the repository or the current
 // directory. Any error fails closed (ok is false): a binary creep cannot
-// place is never run (ADR 0013).
+// place is never run (ADR 0013). A device or UNC path, or a link to one,
+// fails before it is stat'ed (#527).
 func OutsideRepo(bin, repo string) (final string, ok bool) {
+	return OSPathFS().OutsideRepo(bin, repo)
+}
+
+// OutsideRepo is the package function OutsideRepo through pfs.
+func (pfs PathFS) OutsideRepo(bin, repo string) (final string, ok bool) {
 	if repo == "" || !filepath.IsAbs(repo) {
 		return "", false
 	}
-	final, err := finalPath(bin)
+	final, err := pfs.finalPath(bin)
 	if err != nil {
 		return "", false
 	}
@@ -33,7 +53,7 @@ func OutsideRepo(bin, repo string) (final string, ok bool) {
 		return "", false
 	}
 	for _, root := range []string{repo, cwd} {
-		if under, err := underDir(final, root); err != nil || under {
+		if under, err := pfs.underDir(final, root); err != nil || under {
 			return "", false
 		}
 	}
@@ -44,13 +64,13 @@ func OutsideRepo(bin, repo string) (final string, ok bool) {
 // directory as root. It compares file identities, not strings, so case,
 // 8.3 short names, a substituted drive or a root reached through a link or
 // junction all match. path must be final (no links left).
-func underDir(path, root string) (bool, error) {
-	rootInfo, err := os.Stat(root)
+func (pfs PathFS) underDir(path, root string) (bool, error) {
+	rootInfo, err := pfs.Stat(root)
 	if err != nil {
 		return false, fmt.Errorf("stat %s: %w", root, err)
 	}
 	for dir := path; ; dir = filepath.Dir(dir) {
-		info, err := os.Stat(dir)
+		info, err := pfs.Stat(dir)
 		if err != nil {
 			return false, fmt.Errorf("stat %s: %w", dir, err)
 		}
@@ -66,8 +86,13 @@ func underDir(path, root string) (bool, error) {
 // finalPath returns the absolute path p names once every symbolic link
 // and, on Windows, every junction (mount point) is resolved, with any
 // \\?\ verbatim prefix removed. filepath.EvalSymlinks no longer follows
-// mount points (Go 1.23), so this walks the components itself.
-func finalPath(p string) (string, error) {
+// mount points (Go 1.23), so this walks the components itself. A device or
+// UNC path, as given or as a link target, is refused before it is stat'ed
+// (#527).
+func (pfs PathFS) finalPath(p string) (string, error) {
+	if isDeviceOrUNC(p) {
+		return "", fmt.Errorf("%q: %w", p, errNetworkPath)
+	}
 	p = filepath.Clean(stripVerbatim(p))
 	if !filepath.IsAbs(p) {
 		return "", fmt.Errorf("%s: %w", p, errNotAbsolute)
@@ -77,7 +102,7 @@ func finalPath(p string) (string, error) {
 	for hops := 0; len(rest) > 0; {
 		next := filepath.Join(done, rest[0])
 		rest = rest[1:]
-		info, err := os.Lstat(next)
+		info, err := pfs.Lstat(next)
 		if err != nil {
 			return "", err
 		}
@@ -88,7 +113,7 @@ func finalPath(p string) (string, error) {
 		if hops++; hops > maxLinkHops {
 			return "", fmt.Errorf("%s: too many links", p)
 		}
-		target, err := linkTarget(next, done)
+		target, err := pfs.linkTarget(next, done)
 		if err != nil {
 			return "", err
 		}
@@ -99,11 +124,16 @@ func finalPath(p string) (string, error) {
 }
 
 // linkTarget reads link and makes its target absolute against dir, the
-// directory that holds the link.
-func linkTarget(link, dir string) (string, error) {
-	target, err := os.Readlink(link)
+// directory that holds the link. A device or UNC target is refused as
+// read, before its verbatim prefix is stripped: \\?\GLOBALROOT\... would
+// otherwise read as a relative path.
+func (pfs PathFS) linkTarget(link, dir string) (string, error) {
+	target, err := pfs.Readlink(link)
 	if err != nil {
 		return "", err
+	}
+	if isDeviceOrUNC(target) {
+		return "", fmt.Errorf("%q: link target %q: %w", link, target, errNetworkPath)
 	}
 	target = stripVerbatim(target)
 	switch {
@@ -134,26 +164,6 @@ func isLink(info fs.FileInfo) bool {
 	return runtime.GOOS == "windows" && info.Mode()&fs.ModeIrregular != 0
 }
 
-// stripVerbatim removes the Windows \\?\ and \??\ prefixes, so a verbatim
-// path compares like a normal one. A volume GUID path keeps no drive and
-// is then refused as not absolute.
-func stripVerbatim(p string) string {
-	if runtime.GOOS != "windows" {
-		return p
-	}
-	for _, prefix := range []string{`\\?\`, `\??\`} {
-		if !strings.HasPrefix(p, prefix) {
-			continue
-		}
-		rest := p[len(prefix):]
-		if len(rest) >= 4 && strings.EqualFold(rest[:4], `UNC\`) {
-			return `\\` + rest[4:]
-		}
-		return rest
-	}
-	return p
-}
-
 func splitPath(p string) []string {
 	var out []string
 	for _, part := range strings.FieldsFunc(p, isSeparator) {
@@ -163,5 +173,3 @@ func splitPath(p string) []string {
 	}
 	return out
 }
-
-func isSeparator(r rune) bool { return r == filepath.Separator || r == '/' }

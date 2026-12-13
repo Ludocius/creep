@@ -5,12 +5,13 @@ import (
 	"context"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/Ludocius/creep/internal/repofile"
 )
 
 const (
@@ -172,9 +173,9 @@ func TestDetectRefusesPlantedBinary(t *testing.T) {
 		want  Reason
 	}{
 		{"in the repository", planted, nil, ReasonInRepository},
-		{"current directory", "docker", exec.ErrDot, ReasonRelativePath},
+		{"current directory", "docker", repofile.ErrRelativePath, ReasonRelativePath},
 		{"relative path without ErrDot", filepath.Join("bin", "docker"), nil, ReasonRelativePath},
-		{"missing", "", exec.ErrNotFound, ReasonNotFound},
+		{"missing", "", repofile.ErrNotFound, ReasonNotFound},
 		{"missing file", filepath.Join(t.TempDir(), "gone"), nil, ReasonNotFound},
 	}
 	if runtime.GOOS == "windows" {
