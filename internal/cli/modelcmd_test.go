@@ -63,7 +63,11 @@ func fakeCLI(mode string) int {
 		return 0
 	}
 	sink, _ := strconv.Atoi(string(match[3]))
-	out, _ := json.Marshal(map[string]any{"verdict": "not_vulnerable", "evidence": []map[string]int{{"start": sink, "end": sink}}, "confidence": 80})
+	verdict := "not_vulnerable"
+	if mode == "recipe" && string(match[1]) == "sql_injection" && sink == 9 {
+		verdict = "vulnerable" // the template recipe's vulnerable fixture
+	}
+	out, _ := json.Marshal(map[string]any{"verdict": verdict, "evidence": []map[string]int{{"start": sink, "end": sink}}, "confidence": 80})
 	fmt.Print(string(out))
 	return 0
 }

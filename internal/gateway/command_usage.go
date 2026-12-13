@@ -16,8 +16,8 @@ const BytesPerTenTokens = 45
 // stdin and stdout never show (its own system prompt, hidden reasoning).
 // Measured on 1,582 claude -p calls of creep runs (Claude Code 2.1.327 and
 // 2.1.337, Opus, Sonnet and Haiku, testdata/command_usage): the provider
-// billed at most 8,997 tokens past the bytes, except one call the CLI
-// answered in two internal turns (#488).
+// billed at most 10,337 tokens past the bytes, 1,951 under this, except
+// one call the CLI answered in two internal turns (#488).
 const CommandOverheadTokens = 12_288
 
 // commandUsage is the token count a finished command call charges: the

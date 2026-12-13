@@ -133,22 +133,29 @@ func TestCallTokensMatchTheCharge(t *testing.T) {
 // provider billed, except one call the CLI answered in two internal turns,
 // 19,325 tokens short: the gap threat-model M4 states.
 func TestCommandChargeCoversRecordedBills(t *testing.T) {
-	const wantSamples, maxMisses, maxShortfall = 1582, 1, 19_325
+	// maxExcess is the most a covered call was billed past its bytes; the
+	// overhead must keep room above it (CommandOverheadTokens' comment).
+	const wantSamples, maxMisses, maxShortfall, maxExcess = 1582, 1, 19_325, 10_337
 	rows := readBillSamples(t, filepath.Join("testdata", "command_usage", "claude-code.csv"))
 	if len(rows) != wantSamples {
 		t.Fatalf("%d samples, want %d", len(rows), wantSamples)
 	}
-	misses, worst := 0, 0
+	misses, worst, excess := 0, 0, 0
 	for _, r := range rows {
 		charged := commandTokens(r[0]) + r[1]
 		billed := r[2] + r[3]
 		if charged < billed {
 			misses++
 			worst = max(worst, billed-charged)
+			continue
 		}
+		excess = max(excess, billed-r[0]-r[1])
 	}
 	if misses > maxMisses || worst > maxShortfall {
 		t.Fatalf("%d calls charged below the bill, worst by %d; want at most %d, by at most %d", misses, worst, maxMisses, maxShortfall)
+	}
+	if excess != maxExcess || CommandOverheadTokens-excess < 1951 {
+		t.Fatalf("largest covered excess past the bytes = %d, want %d with 1,951 tokens to spare", excess, maxExcess)
 	}
 }
 

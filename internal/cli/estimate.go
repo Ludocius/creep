@@ -63,7 +63,10 @@ type estimateRun struct {
 	cal    calibrationEstimate
 	// canary is the tool canary a command-model scan sends first (#488).
 	canary requestMeasure
-	tiers  []tierEstimate
+	// installed are the recipes creep.lock verified, as the scan loads
+	// them: their fixture checks and hints cost tokens (#488).
+	installed []installedRecipe
+	tiers     []tierEstimate
 	// progress goes to stderr on a terminal, nil otherwise (#472).
 	progress *walkProgress
 
@@ -128,6 +131,9 @@ func newEstimate(e env, args []string) (*estimateRun, error) {
 		return nil, err
 	}
 	est := &estimateRun{cfg: resolved.Config, limits: newBudgetLimits(resolved), opts: e.opts}
+	if est.installed, err = loadInstalledRecipes(resolved); err != nil {
+		return nil, err // the scan would refuse to start too (exit 2)
+	}
 	if est.changed, err = readChangedList(e.opts.changed); err != nil {
 		return nil, err
 	}
@@ -207,9 +213,16 @@ func (est *estimateRun) tier(ctx context.Context, tier calibrate.Tier) (tierEsti
 	if err != nil {
 		return t, err
 	}
+	checks, err := est.measureRecipeChecks(ctx, red, rtier)
+	if err != nil {
+		return t, err
+	}
+	t.requests = t.requests.plus(checks)
 	findings := baseFindings(rs)
-	t.prePlan = est.rowMeasure(t) // calibration, unless cached, and discovery
-	budget := leftBudget(planBudget(est.cfg.Budget.MaxTokens, rtier, est.opts.stability, est.command()), est.leftAfter(t.prePlan), est.opts.stability)
+	t.prePlan = est.rowMeasure(t) // canary, calibration unless cached, recipe checks and discovery
+	command, samples := est.command(), est.opts.stability
+	step := hintedBudget(planBudget(est.cfg.Budget.MaxTokens, rtier, samples, command), len(est.installed) > 0, samples, command)
+	budget := leftBudget(step, est.leftAfter(t.prePlan), samples)
 	plan, err := planSinks(rs, ptier, budget, findings, nil)
 	if errors.Is(err, planner.ErrInput) {
 		return t.rejected(findings, rs.gaps), nil
