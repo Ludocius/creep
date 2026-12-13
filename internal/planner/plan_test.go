@@ -205,6 +205,9 @@ func TestBuildSpendsPartialBudgetOnProduction(t *testing.T) {
 		role(7, SinkSQL, RoleProduction),
 	}
 	literal := Sink{ID: 8, Route: 1, Kind: SinkFile} // RiskLow, production
+	// The CLI places CI configuration in production (#491): a script
+	// injection in a pull_request_target workflow outranks production SQL.
+	workflow := role(10, SinkShell, RoleProduction)
 	tests := []struct {
 		name    string
 		in      Input
@@ -216,6 +219,8 @@ func TestBuildSpendsPartialBudgetOnProduction(t *testing.T) {
 		{"budget for one more goes to a test sink", input(TierL, 3, field...), []SinkID{7, 6, 4},
 			[]Skipped{{3, SkipBudget}, {1, SkipBudget}, {2, SkipBudget}, {5, SkipBudget}}},
 		{"low-risk production still above a high-risk test sink", input(TierL, 3, append(field, literal)...), []SinkID{7, 6, 8},
+			[]Skipped{{4, SkipBudget}, {3, SkipBudget}, {1, SkipBudget}, {2, SkipBudget}, {5, SkipBudget}}},
+		{"a CI workflow sink ranks with production, before tests and build", input(TierL, 3, append(field, workflow)...), []SinkID{10, 7, 6},
 			[]Skipped{{4, SkipBudget}, {3, SkipBudget}, {1, SkipBudget}, {2, SkipBudget}, {5, SkipBudget}}},
 		{"tier S still skips low risk, whatever the role", input(TierS, 1, literal, role(9, SinkSQL, RoleTest)), []SinkID{9},
 			[]Skipped{{8, SkipLowRisk}}},

@@ -43,12 +43,31 @@ func TestFileRole(t *testing.T) {
 		{"app/attestation.go", planner.RoleProduction},
 		{"app/testimonials/view.py", planner.RoleProduction},
 		{"src/main/kotlin/LatestTesting.kt", planner.RoleProduction},
-		// Build and CI.
+		// Build scripts.
 		{"Makefile", planner.RoleBuild},
 		{"Dockerfile", planner.RoleBuild},
-		{".github/workflows/ci.yml", planner.RoleBuild},
 		{"scripts/deps.mk", planner.RoleBuild},
 		{"pom.xml", planner.RoleBuild},
+		// CI configuration ranks with production: outsiders trigger it (#491),
+		// whatever test, build or generated name sits in its path.
+		{".github/workflows/ci.yml", planner.RoleProduction},
+		{".GitHub/Workflows/PR.yml", planner.RoleProduction},
+		{".github/actions/test/action.yml", planner.RoleProduction},
+		{".github/scripts/Makefile", planner.RoleProduction},
+		{".github/generated/x.pb.go", planner.RoleProduction},
+		{".gitlab/ci/deploy.yml", planner.RoleProduction},
+		{".gitlab-ci.yml", planner.RoleProduction},
+		{"ci/Jenkinsfile", planner.RoleProduction},
+		{".circleci/config.yml", planner.RoleProduction},
+		{".buildkite/pipeline.yml", planner.RoleProduction},
+		{"azure-pipelines.yml", planner.RoleProduction},
+		{"bitbucket-pipelines.yml", planner.RoleProduction},
+		{".travis.yml", planner.RoleProduction},
+		// Names that only look like CI stay in their own role.
+		{"test/github/workflow.yml", planner.RoleTest},
+		{"migrations/.github.bak/x.sql", planner.RoleBuild},
+		{"src/test/.gitlab-ci.yml.bak", planner.RoleTest},
+		{"gradle/github.gradle", planner.RoleBuild},
 		// Generated code, even under a test directory.
 		{"api/v1/user.pb.go", planner.RoleGenerated},
 		{"gen/user_pb2.py", planner.RoleGenerated},
@@ -96,11 +115,13 @@ func TestRoleNamesAreClosed(t *testing.T) {
 
 // TestPartialBudgetSpentOnProduction is the field case of #479 through the
 // CLI: discovery numbers files, and so sinks, alphabetically, so build
-// scripts, migrations and tests come first by ID. A budget for two steps
-// plans the two production sinks; every other sink is listed not
-// evaluated for budget, with its file role, and the run is incomplete.
+// scripts, migrations and tests come first by ID. A budget for three steps
+// plans the CI workflow sink (#491) and the two production sinks; every
+// other sink is listed not evaluated for budget, with its file role, and
+// the run is incomplete.
 func TestPartialBudgetSpentOnProduction(t *testing.T) {
 	paths := []string{
+		".github/workflows/pr-title.yml",
 		"build.gradle.kts",
 		"gradlew",
 		"src/main/kotlin/api/ApiController.kt",
@@ -109,7 +130,7 @@ func TestPartialBudgetSpentOnProduction(t *testing.T) {
 		"src/test/kotlin/api/ApiControllerTest.kt",
 		"src/test/kotlin/listings/ListingRepositoryTest.kt",
 	}
-	kinds := []discover.SinkKind{discover.SinkShell, discover.SinkShell, discover.SinkFile, discover.SinkSQL, discover.SinkSQL, discover.SinkShell, discover.SinkSQL}
+	kinds := []discover.SinkKind{discover.SinkShell, discover.SinkShell, discover.SinkShell, discover.SinkFile, discover.SinkSQL, discover.SinkSQL, discover.SinkShell, discover.SinkSQL}
 	rs := repoScan{paths: paths}
 	for i, k := range kinds {
 		id := uint32(i + 1) //nolint:gosec // G115: small test count
@@ -118,7 +139,7 @@ func TestPartialBudgetSpentOnProduction(t *testing.T) {
 	}
 	findings := baseFindings(rs)
 	var seen planner.Input
-	plan, err := planSinks(rs, planner.TierL, planner.Budget{Tokens: 2, StepTokens: 1}, findings, func(in planner.Input) { seen = in })
+	plan, err := planSinks(rs, planner.TierL, planner.Budget{Tokens: 3, StepTokens: 1}, findings, func(in planner.Input) { seen = in })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,15 +147,15 @@ func TestPartialBudgetSpentOnProduction(t *testing.T) {
 	for _, h := range plan.Hypotheses {
 		got = append(got, paths[sinkIndex(h.Sink)])
 	}
-	if want := []string{paths[3], paths[2]}; !slices.Equal(got, want) {
-		t.Fatalf("planned %v, want the production sinks %v", got, want)
+	if want := []string{paths[0], paths[4], paths[3]}; !slices.Equal(got, want) {
+		t.Fatalf("planned %v, want the CI and production sinks %v", got, want)
 	}
-	wantRole := []string{"build", "build", "", "", "build", "test", "test"}
+	wantRole := []string{"", "build", "build", "", "", "build", "test", "test"}
 	for i, f := range findings {
 		if f.FileRole != wantRole[i] || seen.Sinks[i].Role != fileRole(paths[i]) {
 			t.Errorf("%s: report role %q, planner role %d, want %q", paths[i], f.FileRole, seen.Sinks[i].Role, wantRole[i])
 		}
-		if planned := i == 2 || i == 3; !planned && (f.Status != report.StatusNotEvaluated || f.Reason != reasonPlanBudget) {
+		if planned := i == 0 || i == 3 || i == 4; !planned && (f.Status != report.StatusNotEvaluated || f.Reason != reasonPlanBudget) {
 			t.Errorf("%s: status %s reason %q, want not evaluated for budget", paths[i], f.Status, f.Reason)
 		}
 	}
