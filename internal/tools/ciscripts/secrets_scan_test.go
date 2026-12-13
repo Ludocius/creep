@@ -73,7 +73,7 @@ func newHistory(t *testing.T) history {
 // it, while a secret the pull request adds still does; a push scans main's
 // history; any SHA that is empty, malformed, option-like or not in the clone,
 // and any other event, fails with 2 before gitleaks runs, so the check never
-// passes on an empty or attacker-chosen range.
+// passes on an empty, invalid or attacker-chosen SHA.
 func TestSecretsScanRange(t *testing.T) {
 	h := newHistory(t)
 	gitleaks := filepath.Join(fakes(t, map[string]string{"gitleaks": fakeGitleaks}), "gitleaks")

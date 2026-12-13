@@ -6,7 +6,8 @@
 # --log-opts scans `git log --all`, every ref the checkout fetched.
 # Env: GITLEAKS (the verified binary), EVENT_NAME, and on pull_request
 # BASE_SHA and HEAD_SHA. Exit 0: clean; 1: a secret; 2: a bad input, so the
-# check never passes on an empty or unknown range.
+# check never passes on an empty or invalid SHA (a head already in the base
+# leaves no commits to scan, which passes).
 set -euo pipefail
 
 fail() { echo "secrets-scan: $*" >&2; exit 2; }

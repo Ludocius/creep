@@ -6,9 +6,13 @@
 // protection: a pull request scans only its own commits, so a flagged commit
 // on another fetched branch cannot fail it, while a secret the pull request
 // adds still does; a push scans the pushed commit's history; and an empty,
-// malformed or unknown SHA, or an unknown event, fails the check instead of
-// scanning an empty range. The drift check must report a fresh environment
-// whose deployment branch policy is null as drift, which make rulesets
+// malformed or unknown SHA, or an unknown event, fails the check before
+// gitleaks runs (a head already in the base still scans no commits). The
+// secrets job in ci.yml is pinned too: it runs the script once, with the
+// SHAs from the event, on a full-history checkout without stored
+// credentials and a read-only token, and runs gitleaks nowhere else. The
+// drift check must report an environment that is not on GitHub yet, or
+// whose deployment branch policy is null, as drift, which make rulesets
 // applies, and still fail on any other failed read. The tests run each
 // script under bash in t.TempDir() with a fake gitleaks (on a real git
 // repository) or fake gh and go on PATH, so they need no network, token or

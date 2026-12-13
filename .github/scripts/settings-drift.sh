@@ -77,13 +77,19 @@ env_shape='{
   reviewers: [.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[] | {type, id: .reviewer.id}],
   deployment_branch_policy
 }'
-fetch environments/release "$env_shape"
-compare "environment release" .github/settings/release-environment.json
-# bench-cloud holds the cloud bench key (#36): reviewer approval, the main
-# branch only, by a custom deployment policy. presets-live holds the model CLI
-# keys of the weekly preset check (#419): the main branch only, no reviewer.
-# github-pages publishes the docs site (#460): the main branch only, no reviewer.
-for env in bench-cloud presets-live github-pages; do
+# An environment declared in .github/settings but not created yet answers 404
+# to every read, so it is listed first: missing is drift for make rulesets to
+# apply, while a failed list still exits 2.
+live_envs="$(gh api --paginate "repos/$repo/environments" --jq '.environments[].name')" || fail "cannot list environments"
+
+# check_env ENV TYPE NAME compares ENV with its file and wants its deployment
+# policies to be exactly the TYPE named NAME.
+check_env() {
+  local env="$1" type="$2" name="$3" custom policies n
+  if ! printf '%s\n' "$live_envs" | grep -qxF -- "$env"; then
+    report "environment $env: not on GitHub"
+    return
+  fi
   fetch "environments/$env" "$env_shape"
   compare "environment $env" ".github/settings/$env-environment.json"
   # Without custom branch policies live (a fresh environment: the policy is
@@ -93,21 +99,25 @@ for env in bench-cloud presets-live github-pages; do
     fail "cannot read environments/$env"
   if [ "$custom" != true ]; then
     report "environment $env: no custom deployment branch policies"
-    continue
+    return
   fi
   policies="$(gh api --paginate "repos/$repo/environments/$env/deployment-branch-policies" \
-    --jq '.branch_policies[] | select(.name != "main" or .type != "branch") | "\(.type) \(.name)"')" || fail "cannot read $env deployment policies"
-  [ -z "$policies" ] || report "environment $env: deployment policies other than the main branch: $(printf '%s' "$policies" | LC_ALL=C tr -c '[:graph:]' ' ')"
+    --jq ".branch_policies[] | select(.name != \"$name\" or .type != \"$type\") | \"\\(.type) \\(.name)\"")" || fail "cannot read $env deployment policies"
+  [ -z "$policies" ] || report "environment $env: deployment policies other than the $name $type: $(printf '%s' "$policies" | LC_ALL=C tr -c '[:graph:]' ' ')"
   n="$(gh api "repos/$repo/environments/$env/deployment-branch-policies" \
-    --jq '[.branch_policies[] | select(.name == "main" and .type == "branch")] | length')" || fail "cannot read $env deployment policies"
-  [ "$n" != 0 ] || report "environment $env: no main branch deployment policy"
+    --jq "[.branch_policies[] | select(.name == \"$name\" and .type == \"$type\")] | length")" || fail "cannot read $env deployment policies"
+  [ "$n" != 0 ] || report "environment $env: no $name $type deployment policy"
+}
+
+# release deploys only v* tags. bench-cloud holds the cloud bench key (#36):
+# reviewer approval, the main branch only, by a custom deployment policy.
+# presets-live holds the model CLI keys of the weekly preset check (#419): the
+# main branch only, no reviewer. github-pages publishes the docs site (#460):
+# the main branch only, no reviewer.
+check_env release tag 'v*'
+for env in bench-cloud presets-live github-pages; do
+  check_env "$env" branch main
 done
-policies="$(gh api --paginate "repos/$repo/environments/release/deployment-branch-policies" \
-  --jq '.branch_policies[] | select(.name != "v*" or .type != "tag") | "\(.type) \(.name)"')" || fail "cannot read release deployment policies"
-[ -z "$policies" ] || report "environment release: deployment policies other than the v* tag: $(printf '%s' "$policies" | LC_ALL=C tr -c '[:graph:]' ' ')"
-n="$(gh api "repos/$repo/environments/release/deployment-branch-policies" \
-  --jq '[.branch_policies[] | select(.name == "v*" and .type == "tag")] | length')" || fail "cannot read release deployment policies"
-[ "$n" != 0 ] || report "environment release: no v* tag deployment policy"
 
 [ "$drift" = 0 ] && echo "no drift"
 exit "$drift"

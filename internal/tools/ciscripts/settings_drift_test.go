@@ -13,7 +13,9 @@ const driftScript = "../../../.github/scripts/settings-drift.sh"
 // whose settings match their files. An environment listed in FAKE_NULL has
 // a null deployment branch policy, so its policies list answers 404 as
 // GitHub does (#499); FAKE_ENV_FAIL fails that environment's read and
-// FAKE_POLICY_FAIL that environment's policies read. Every call is logged.
+// FAKE_POLICY_FAIL that environment's policies read. An environment in
+// FAKE_MISSING is not on GitHub, so the list leaves it out (every read of it
+// would answer 404); FAKE_LIST_FAIL fails the list. Every call is logged.
 const fakeDriftGH = `#!/usr/bin/env bash
 echo "$*" >>"$GH_LOG"
 has() { case " $2 " in *" $1 "*) return 0 ;; esac; return 1; }
@@ -23,6 +25,9 @@ case "$args" in
 "api repos/o/r --jq .permissions.admin") echo true ;;
 "api --paginate repos/o/r/rulesets --jq "*) echo "1 main" ;;
 "api repos/o/r/actions/permissions --jq .allowed_actions") echo selected ;;
+"api --paginate repos/o/r/environments --jq .environments[].name")
+  if [ -n "${FAKE_LIST_FAIL:-}" ]; then echo "gh: Server Error (HTTP 502)" >&2; exit 1; fi
+  for e in release bench-cloud presets-live github-pages; do has "$e" "${FAKE_MISSING:-}" || echo "$e"; done ;;
 "api repos/o/r/environments/"*"/deployment-branch-policies --jq "*|"api --paginate repos/o/r/environments/"*"/deployment-branch-policies --jq "*)
   env="${args#*environments/}"; env="${env%%/*}"
   if has "$env" "${FAKE_NULL:-}" || has "$env" "${FAKE_POLICY_FAIL:-}"; then notfound; fi
@@ -49,10 +54,11 @@ build) printf '#!/usr/bin/env bash\nexit 0\n' >"$3"; chmod +x "$3" ;;
 esac
 `
 
-// TestSettingsDriftFreshEnvironment (#499): an environment whose live
-// deployment branch policy is null is drift (exit 1) that make rulesets then
-// applies, and its policies list, which GitHub answers with 404, is never
-// read; any other failed read still exits 2, so the check never passes on one.
+// TestSettingsDriftFreshEnvironment (#499): an environment not on GitHub yet,
+// or whose live deployment branch policy is null, release included, is drift
+// (exit 1) that make rulesets then applies, and the reads GitHub answers with
+// 404 for it are never made; any other failed read still exits 2, so the
+// check never passes on one.
 func TestSettingsDriftFreshEnvironment(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -69,6 +75,13 @@ func TestSettingsDriftFreshEnvironment(t *testing.T) {
 		{"policies read fails", map[string]string{"FAKE_POLICY_FAIL": "presets-live"}, 2, []string{"cannot read presets-live deployment policies"}, ""},
 		{"environment read fails", map[string]string{"FAKE_ENV_FAIL": "bench-cloud"}, 2, []string{"cannot read environments/bench-cloud"}, ""},
 		{"release policies read fails", map[string]string{"FAKE_POLICY_FAIL": "release"}, 2, []string{"cannot read release deployment policies"}, ""},
+		{"release null", map[string]string{"FAKE_NULL": "release"}, 1,
+			[]string{"drift environment release: no custom deployment branch policies"}, "environments/release/deployment-branch-policies"},
+		{"github-pages not on GitHub", map[string]string{"FAKE_MISSING": "github-pages"}, 1,
+			[]string{"drift environment github-pages: not on GitHub"}, "repos/o/r/environments/github-pages"},
+		{"release not on GitHub", map[string]string{"FAKE_MISSING": "release"}, 1,
+			[]string{"drift environment release: not on GitHub"}, "repos/o/r/environments/release"},
+		{"environment list fails", map[string]string{"FAKE_LIST_FAIL": "1"}, 2, []string{"cannot list environments"}, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
