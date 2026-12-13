@@ -41,7 +41,11 @@
 //     "…", os.environ["API_KEY"] == "…", os.getenv("TOKEN") != "…"), or
 //     behind a shell quote ("$API_TOKEN" != "…"), when it has the generic
 //     rule's shape; under a password or secret word at any length, as
-//     assigned (password == "hunter2!").
+//     assigned (password == "hunter2!"). Each literal of a concatenation
+//     assigned to or compared with such a key, plain or subscript, is
+//     judged on its own the same way (concat.go, #538): in
+//     token = "Bearer " + "…" or apiKey == "ab" + "…" the value is masked
+//     and the short prefix stays readable.
 //   - Private keys cut by a fragment boundary, which the gitleaks rule misses
 //     because it needs BEGIN and END in the same text (pem.go). After a BEGIN
 //     ... PRIVATE KEY line (any variant, PGP BLOCK included) everything is
@@ -124,8 +128,12 @@
 // pass per shape.
 //   - Concatenated tokens: a token built from pieces ("ghp_" + "abc...",
 //     adjacent literals, a join or format call) is matched piece by piece,
-//     and a piece is masked only if it matches a rule alone. Joining literals
-//     would need a pass per language's syntax over ordinary code.
+//     and a piece is masked only if it matches a rule alone. After a
+//     credential key each literal is judged with the key's rule (#538), but
+//     a piece with no key, a piece shorter than the rule's shape, a
+//     concatenation through a variable or across lines is not joined.
+//     Joining literals would need a pass per language's syntax over
+//     ordinary code.
 //   - Short values: values of fewer than 8 bytes (minSweepLen) are masked
 //     where a rule matches them, but not re-masked where they show up later
 //     without their key, since a short value occurs inside ordinary words.
