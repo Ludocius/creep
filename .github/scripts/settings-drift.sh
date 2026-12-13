@@ -86,6 +86,15 @@ compare "environment release" .github/settings/release-environment.json
 for env in bench-cloud presets-live github-pages; do
   fetch "environments/$env" "$env_shape"
   compare "environment $env" ".github/settings/$env-environment.json"
+  # Without custom branch policies live (a fresh environment: the policy is
+  # null), GitHub answers 404 to the policies list (#499). That is drift for
+  # make rulesets to apply, not a failed read.
+  custom="$(gh api "repos/$repo/environments/$env" --jq '.deployment_branch_policy.custom_branch_policies == true')" ||
+    fail "cannot read environments/$env"
+  if [ "$custom" != true ]; then
+    report "environment $env: no custom deployment branch policies"
+    continue
+  fi
   policies="$(gh api --paginate "repos/$repo/environments/$env/deployment-branch-policies" \
     --jq '.branch_policies[] | select(.name != "main" or .type != "branch") | "\(.type) \(.name)"')" || fail "cannot read $env deployment policies"
   [ -z "$policies" ] || report "environment $env: deployment policies other than the main branch: $(printf '%s' "$policies" | LC_ALL=C tr -c '[:graph:]' ' ')"
