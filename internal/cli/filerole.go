@@ -41,8 +41,10 @@ var camelTestExts = map[string]bool{
 // ciDirs hold CI configuration (#491). A pipeline runs on events an
 // outsider can trigger (a pull request, an issue comment) with the
 // repository's secrets, so a script-injection sink there is reachable like
-// a request handler: CI ranks with production code, even under a test or
-// generated directory name (.github/actions/test/action.yml).
+// a request handler: CI ranks with production code, even with a test or
+// generated directory name inside (.github/actions/test/action.yml). A CI
+// directory counts only as the first path segment, where CI services read
+// it, so a test fixture such as testdata/.github/ stays a test.
 var ciDirs = map[string]bool{".github": true, ".gitlab": true, ".circleci": true, ".buildkite": true}
 
 // ciFiles are CI configuration files by base name, in lower case.
@@ -73,15 +75,15 @@ var generatedDirs = map[string]bool{"generated": true, "__generated__": true, "g
 var generatedMarks = []string{".pb.", "_pb2.", "_pb2_grpc.", "_generated.", ".generated.", ".g.dart", ".designer.cs", ".g.cs"}
 
 // fileRole says what the file at rel, a repository-relative path, is for.
-// CI configuration is production wherever it sits; a generated file under
-// a test directory is generated; a build script under a test directory is
-// a test.
+// CI configuration is production: a CI directory at the repository root or
+// a CI file name anywhere; a generated file under a test directory is
+// generated; a build script under a test directory is a test.
 func fileRole(rel string) planner.FileRole {
 	dir, base := path.Split(filepath.ToSlash(rel))
 	dirs := strings.Split(strings.Trim(strings.ToLower(dir), "/"), "/")
 	lower := strings.ToLower(base)
 	switch {
-	case anyIn(dirs, ciDirs) || ciFiles[lower]:
+	case dirs[0] != "" && ciDirs[dirs[0]] || ciFiles[lower]:
 		return planner.RoleProduction
 	case anyIn(dirs, generatedDirs) || containsAny(lower, generatedMarks):
 		return planner.RoleGenerated

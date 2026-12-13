@@ -66,6 +66,16 @@ func TestFileRole(t *testing.T) {
 		// Names that only look like CI stay in their own role.
 		{"test/github/workflow.yml", planner.RoleTest},
 		{"migrations/.github.bak/x.sql", planner.RoleBuild},
+		// A CI directory counts only at the repository root; deeper it is
+		// a fixture or a nested project and keeps the role of its path.
+		{"src/test/resources/.github/workflows/x.yml", planner.RoleTest},
+		{"testdata/.github/workflows/x.yml", planner.RoleTest},
+		{"packages/a/.github/workflows/x.yml", planner.RoleProduction},
+		{"packages/a/generated/.gitlab/ci.yml", planner.RoleGenerated},
+		{"migrations/.circleci/config.yml", planner.RoleBuild},
+		// A CI file name counts at any depth.
+		{"testdata/ci/Jenkinsfile", planner.RoleProduction},
+		{"/.github/workflows/x.yml", planner.RoleProduction},
 		{"src/test/.gitlab-ci.yml.bak", planner.RoleTest},
 		{"gradle/github.gradle", planner.RoleBuild},
 		// Generated code, even under a test directory.
