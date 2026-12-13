@@ -76,6 +76,12 @@ func (est *estimateRun) printTierNotes(w io.Writer, t tierEstimate, price pricin
 	for _, line := range est.budgetWarnings(r) {
 		fmt.Fprintf(w, "  %s\n", line)
 	}
+	for _, line := range fitAdvice(est.fit(t, r), est.cfg.Budget) {
+		fmt.Fprintf(w, "  %s\n", line)
+	}
+	if n := t.skipped[reasonStepCap]; n > 0 {
+		fmt.Fprintf(w, "  %s\n", stepCapAdvice(n))
+	}
 	if t.incomplete != "" {
 		fmt.Fprintf(w, "  the scan would end incomplete (reason %s, exit 4)\n", t.incomplete)
 	}

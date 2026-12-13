@@ -80,6 +80,11 @@ type Log struct {
 	Level string `yaml:"level" desc:"Log level (flag --log-level)."`
 }
 
+// MaxScanSeconds is the largest budget.max_seconds accepted: estimate
+// says when a repository needs more, so its guidance never names a value
+// the config would refuse (#473).
+const MaxScanSeconds = 86400
+
 // Value ranges for integer keys.
 const (
 	minCacheDays      = 1
@@ -87,7 +92,7 @@ const (
 	minTimeoutSeconds = 1
 	maxTimeoutSeconds = 3600
 	minScanSeconds    = 1
-	maxScanSeconds    = 86400
+	maxScanSeconds    = MaxScanSeconds
 	minOutputBytes    = 1 << 10
 	maxOutputBytes    = 8 << 20
 )
@@ -160,7 +165,11 @@ func Enum(key string) []string {
 }
 
 // Defaults returns the built-in safe defaults (design.md: CI gates, 30-day
-// calibration cache, sandbox off until v0.2).
+// calibration cache, sandbox off until v0.2). The budget is fixed, never
+// scaled to the repository: it is the operator's spending cap, and a
+// repository that set its own (by holding more sinks) would choose what
+// the operator pays. A larger repository gets the values it needs from
+// creep estimate instead (ADR 0011 amendment, #473).
 func Defaults() Config {
 	return Config{
 		Model:       Model{Contract: "openai", Tier: "medium", Env: []string{}, TimeoutSeconds: 300, MaxOutputBytes: 1 << 20},

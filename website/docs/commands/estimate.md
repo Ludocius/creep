@@ -40,6 +40,8 @@ tier S: cost not computed: the command contract spends your subscription quota (
 
 The calls are what the scan makes when every reply is valid. Replies already in `.creep/cache` are read as the scan would read them, so the sinks the model proposed and the retries it needed in an earlier run are counted; once a scan has recorded every reply, the estimate matches it call for call. For uncached calls the scan can make more: a retry for each invalid reply, and a reader call for each sink the model proposes, up to `budget.max_calls`.
 
+When a tier would end incomplete for its budget, the estimate prints `to finish, set at least` with each budget key over its limit and the least value that fits, then the alternative of scanning a subdirectory or with `--changed`. Sinks past the tier's step cap get their own line, since no budget reaches them. See [Sizing the budget for a large repository](../troubleshooting.md#sizing-the-budget-for-a-large-repository).
+
 With an HTTP model, add your provider's prices per 1M tokens, for example `creep estimate --price-in 3 --price-out 15`.
 
 **Exit codes:** `0` estimated, `2` usage or configuration, `4` partial estimate.

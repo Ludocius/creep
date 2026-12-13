@@ -15,6 +15,8 @@ creep config explain [--config <path>] [--mode pr|nightly]
 creep config explain
 ```
 
-Use it to check that the model comes from your file and not from the repository, and which gate a scan will use. See [Configure a model](../models.md#where-the-model-setting-goes).
+Use it to check that the model comes from your file and not from the repository, and which gate a scan will use.
+
+The budget keys (`budget.max_tokens`, `budget.max_calls`, `budget.max_seconds`) have fixed defaults sized for a small or medium repository. Raise them in your user file or the policy; the repository's `creep.yaml` may only lower them. `creep estimate` prints the values a large repository needs: see [Sizing the budget for a large repository](../troubleshooting.md#sizing-the-budget-for-a-large-repository). See [Configure a model](../models.md#where-the-model-setting-goes).
 
 **Exit codes:** `0` shown, `2` configuration error (the message names the key and the file).

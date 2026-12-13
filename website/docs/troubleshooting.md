@@ -28,9 +28,36 @@ The model could not be used:
 The run finished and wrote its report, but did not evaluate everything. The report lists what and why, for example:
 
 - `too_large`: a file did not fit one discovery call at the model's tier. Use a model with a larger tier, or accept the gap.
-- `budget`: the token or call budget, or the `budget.max_seconds` deadline (default 7200 s), ran out. Raise it in your user file or policy, or scan with `--changed`.
+- `budget`: the token or call budget, or the `budget.max_seconds` deadline (default 7200 s), ran out. The scan prints the three keys and their values; see [Sizing the budget for a large repository](#sizing-the-budget-for-a-large-repository).
+- `step_cap`: the tier plans at most 32 (S), 256 (M) or 1024 (L) sinks per run, and no budget raises that. Scan a subdirectory or with `--changed`, or use a model that calibrates to a larger tier.
 - `not_regular`: a link or Windows junction that could point outside the repository. creep never follows links.
 - A missed discovery canary or a model reply outside the schema: try `--stability`, a larger model, or a larger context for a local model.
+
+## Sizing the budget for a large repository
+
+The default budget (`budget.max_tokens` 2,000,000, `budget.max_calls` 500, `budget.max_seconds` 7200) fits a small or medium repository. It is fixed on purpose: it caps what a scan can spend, and a repository must never be able to raise it by holding more code. On a repository of a thousand files or more, a scan often needs more, and tier L most of all: each sink reserves about 12,000 tokens, so 2M tokens plan at most 167 sinks.
+
+1. Run `creep estimate` first. When a tier would not finish, it prints the least values that would, for example:
+
+   ```output
+   to finish, set at least budget.max_calls: 1310 (now 500), budget.max_tokens: 12500000 (now 2000000) in your user file (~/.creep/config.yaml) or the policy; the repository's creep.yaml can only lower them. These are lower bounds: leave room for retries
+   or scan less: run creep from a subdirectory (its own creep.yaml applies), or scan with --changed
+   ```
+
+2. Put those values, with some headroom, in your user file (or the organization policy), never in the repository's `creep.yaml`, which can only lower them:
+
+   ```yaml title="~/.creep/config.yaml"
+   budget:
+     max_calls: 1600
+     max_tokens: 15000000
+     max_seconds: 14400
+   ```
+
+   `--config <file>` replaces the user file, so a separate budget file must hold the model settings too. `creep config explain` shows which file each value came from.
+
+3. The estimated calls are a lower bound: a retry per invalid reply, and a reader call per sink the model proposes in an uncached discovery call, come on top. After a first scan, `creep estimate` reads the recorded replies in `.creep/cache` and its figures come close to the real run.
+
+4. If the numbers are too large to pay for, scan less instead: run creep from a subdirectory (a service or module; that directory's own `creep.yaml` applies), or scan only what changed with `--changed`. Sinks past the tier's step cap (`step_cap`) need this too: no budget reaches them.
 
 ## Do I need Docker?
 
