@@ -56,10 +56,16 @@ func TestNonRaceTestJobIsRequired(t *testing.T) {
 		// The step's only "if" is the docs-only skip, so the Windows job runs
 		// it too (reviewer on #293; ADR 0018 amendment).
 		"make check in every test job": `(?m)^      - name: make check\n        if: ` + docsOnlyGuard + `\n        run: \|\n(          .*\n)*?          "\$make_bin" check$`,
+		// TESTFLAGS reaches every go test make check runs, so a -run, -skip,
+		// -short or -count=0 there would drop tests silently (#495 A1).
+		"TESTFLAGS fixed to -count=1 -p=8": `(?m)^      - name: Never reuse cached test results\n        if: ` + docsOnlyGuard + `\n        run: echo "TESTFLAGS=-count=1 -p=8" >> "\$GITHUB_ENV"$`,
 	} {
 		if !regexp.MustCompile(re).MatchString(ci) {
 			t.Errorf("ci.yml: no %s", what)
 		}
+	}
+	if n := strings.Count(ci, "TESTFLAGS"); n != 1 {
+		t.Errorf("ci.yml: TESTFLAGS appears %d times, want only the pinned step", n)
 	}
 	makefile := readRepoFile(t, "Makefile")
 	if !strings.Contains(makefile, `without -race"; go test $(TESTFLAGS) -timeout $(TEST_TIMEOUT) ./...;`) {

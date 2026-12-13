@@ -33,20 +33,29 @@ func TestTaskkillPath(t *testing.T) {
 	}
 }
 
-// TestTaskkillEnv (#477): taskkill gets SystemDrive from its own path and
-// nothing else of the operator's environment.
-func TestTaskkillEnv(t *testing.T) {
+// TestTaskkillCmd (#477): the tree kill runs bin with fixed arguments from
+// bin's directory, with SystemDrive from bin's own drive as its whole
+// environment: none of the operator's, and never an empty one, which made
+// taskkill too slow to beat its timeout.
+func TestTaskkillCmd(t *testing.T) {
 	t.Setenv("SystemDrive", `\attacker\share`)
 	tests := []struct {
-		bin  string
-		want []string
+		bin, dir string
+		env      []string
 	}{
-		{`C:\Windows\System32\taskkill.exe`, []string{"SystemDrive=C:"}},
-		{`D:\WinNT\System32\taskkill.exe`, []string{"SystemDrive=D:"}},
+		{`C:\Windows\System32\taskkill.exe`, `C:\Windows\System32`, []string{"SystemDrive=C:"}},
+		{`D:\WinNT\System32\taskkill.exe`, `D:\WinNT\System32`, []string{"SystemDrive=D:"}},
 	}
 	for _, tt := range tests {
-		if got := taskkillEnv(tt.bin); !slices.Equal(got, tt.want) {
-			t.Errorf("taskkillEnv(%q) = %q, want %q", tt.bin, got, tt.want)
+		kill := taskkillCmd(t.Context(), tt.bin, 42)
+		if want := []string{tt.bin, "/T", "/F", "/PID", "42"}; !slices.Equal(kill.Args, want) {
+			t.Errorf("taskkillCmd(%q).Args = %q, want %q", tt.bin, kill.Args, want)
+		}
+		if kill.Dir != tt.dir {
+			t.Errorf("taskkillCmd(%q).Dir = %q, want %q", tt.bin, kill.Dir, tt.dir)
+		}
+		if !slices.Equal(kill.Env, tt.env) {
+			t.Errorf("taskkillCmd(%q).Env = %q, want %q", tt.bin, kill.Env, tt.env)
 		}
 	}
 }
