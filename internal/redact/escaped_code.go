@@ -26,21 +26,84 @@ var codeNameRe = regexp.MustCompile(`^(?:` +
 	`|[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:/` + codeWord + `(?:[-_]` + codeWord + `)*)+/?` +
 	`)$`)
 
-// codeLike reports a value that names code: codeNameRe, or an identifier
-// of words (identifierLike).
+// codeLike reports a value that names code: codeNameRe whose words read as
+// words (codeNameWords), or an identifier of words (identifierLike). A
+// value of hex digits and separators only is a token (a UUID, ace032-afe,
+// deadbeef-1234), whatever words its letters spell. Not one of 200,000
+// random tokens of each length from 10 to 40 bytes, alphanumeric, letters,
+// base64url or lowercase hex with dashes, nor of random UUIDs, reads as a
+// code name (TestCodeLikeSparesRandomTokens, #578). A passphrase of
+// common words does (NewServerConfig42): it is spelled as a code name is.
 func codeLike(v string) bool {
 	v = strings.TrimSpace(v)
-	return codeNameRe.MatchString(v) || identifierLike(v)
+	if hexOnly(v) {
+		return false
+	}
+	return codeNameRe.MatchString(v) && codeNameWords(v) || identifierLike(v)
+}
+
+// hexOnly reports a value of hex digits and the separators codeNameRe
+// takes, with no other letter.
+func hexOnly(v string) bool {
+	return strings.Trim(v, "0123456789abcdefABCDEF-.@:/_") == ""
+}
+
+// maxNumberDigits bounds a number in a code name: a port or a key size
+// (8080, 25519) has at most five digits, a year or a random number used as
+// a password more (pass-8273645192, md5-8273645192).
+const maxNumberDigits = 5
+
+// codeNameWords reports a code name whose every part is code
+// (codeNamePart) and whose words are common, all but one in a long value
+// (uncommonAllowed): prod-db-pass-8812 and pass2024 are not code, while
+// hmac-sha2-256, aes-128-gcm and api.example.com:8080 are.
+func codeNameWords(v string) bool {
+	uncommon := uncommonAllowed(v)
+	for _, part := range strings.FieldsFunc(v, isCodeNameSeparator) {
+		ok, common := codeNamePart(part)
+		if !ok {
+			return false
+		}
+		if !common {
+			if uncommon == 0 {
+				return false
+			}
+			uncommon--
+		}
+	}
+	return true
+}
+
+// codeNamePart reports whether one part of a code name is code, and
+// whether it is common. A number of at most maxNumberDigits digits is; a
+// cipher, hash or protocol name (algorithmWords) is, ending in a number
+// of that size (sha256, poly1305, curve25519); any other word must read as
+// one (wordLike), end in at most two digits and name no credential
+// (credentialWord), and is common when commonWord says so.
+func codeNamePart(part string) (ok, common bool) {
+	letters := strings.TrimRight(part, "0123456789")
+	digits := len(part) - len(letters)
+	if letters == "" || algorithmWords[letters] {
+		return digits <= maxNumberDigits, true
+	}
+	if digits > 2 || !wordLike(letters) || credentialWord(letters) {
+		return false, false
+	}
+	return true, commonWord(letters)
+}
+
+// isCodeNameSeparator reports the characters codeNameRe puts between words.
+func isCodeNameSeparator(r rune) bool {
+	return strings.ContainsRune(".-@:/_", r)
 }
 
 // identifierLike reports a camel or snake case identifier of two words or
 // more, with at most two digits at its end: MyConfigKeyName1,
-// SomeSetting_Name2. Each word must read as one: a vowel, no run of four
-// consonants or three vowels, a "q" only before a "u", and the letters
+// SomeSetting_Name2. Each word must read as one (identifierWord), name no
+// credential (SuperSecretPassword1, credentialWord) and be common, all but
+// one in a long value (uncommonAllowed), and the letters
 // hold vowels as words do (a third or more). A random token of letters has
-// its capitals and vowels where no word puts them, so not one of 200,000
-// random 16-character tokens reads as an identifier
-// (TestCodeLikeSparesRandomTokens).
+// its capitals and vowels where no word puts them.
 func identifierLike(v string) bool {
 	body := strings.TrimRight(v, "0123456789")
 	if len(v)-len(body) > 2 || body == "" {
@@ -50,12 +113,32 @@ func identifierLike(v string) bool {
 	if len(words) < 2 {
 		return false
 	}
+	uncommon := uncommonAllowed(v)
 	for i, w := range words {
-		if len(w) < 3 && (i > 0 || len(w) < 2) || !wordLike(w) {
+		if !identifierWord(i, w) || credentialWord(w) {
 			return false
+		}
+		if len(w) > 2 && !commonWord(w) {
+			if uncommon == 0 {
+				return false
+			}
+			uncommon--
 		}
 	}
 	return vowelShare(body) >= 0.3 && rareLetters(body) <= 1
+}
+
+// identifierWord reports the word at index i of an identifier that reads
+// as one: a vowel, no run of four consonants or three vowels, a "q" only
+// before a "u" (wordLike). A word of one or two letters counts only first
+// and only when it is a word (shortWords: myConfig, isEnabled), since
+// random letters split into short words at their capitals (UsUfyemGes)
+// far more often than names do.
+func identifierWord(i int, w string) bool {
+	if len(w) < 3 {
+		return i == 0 && shortWords[strings.ToLower(w)]
+	}
+	return wordLike(w)
 }
 
 // rareLetters counts the letters words seldom hold: j, q, x and z.
@@ -135,6 +218,9 @@ var onsets = map[string]bool{
 // wordOnset reports a word that starts with a vowel, one consonant or
 // one of onsets.
 func wordOnset(w string) bool {
+	if len(w) > 1 && w[0] == 'y' && !strings.ContainsRune("aeiou", rune(w[1])) {
+		return false // a "y" before a consonant starts no word (ykfu, yttrium aside)
+	}
 	n := strings.IndexAny(w, "aeiouy")
 	return n <= 1 || onsets[w[:n]]
 }
