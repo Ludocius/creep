@@ -8,7 +8,9 @@
 // adds still does; a push scans the pushed commit's history; and an empty,
 // malformed or unknown SHA, or an unknown event, fails the check before
 // gitleaks runs (a head already in the base still scans no commits). The
-// weekly run (schedule or workflow_dispatch, #524) scans every fetched ref.
+// weekly run (schedule or workflow_dispatch, #524) scans every fetched ref,
+// and every mode diffs a merge against each parent (-m), so a secret added
+// only in a conflict resolution is scanned.
 // The secrets job in ci.yml is pinned too: it runs the script once, with
 // the SHAs from the event, on a full-history checkout without stored
 // credentials and a read-only token, and runs gitleaks nowhere else; the

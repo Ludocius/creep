@@ -11,25 +11,39 @@ import (
 
 const scanScript = "../../../.github/scripts/secrets-scan.sh"
 
-// fakeGitleaks records its arguments and the commits its --log-opts range
-// names, as git log lists them, then exits with $FAKE_CODE.
+// leakMarker stands for a secret; it is added only in a merge's conflict
+// resolution, which git log -p shows only with -m.
+const leakMarker = "FAKE-LEAK-ONLY-IN-MERGE"
+
+// fakeGitleaks records its arguments and the commits its --log-opts name, as
+// git log lists them. Like gitleaks it splits --log-opts on spaces and reads
+// git log -p -U0 with them, and exits 1 when that patch holds $FAKE_LEAK;
+// otherwise it exits with $FAKE_CODE.
 const fakeGitleaks = `#!/usr/bin/env bash
 printf '%s\n' "$@" >"$FAKE_DIR/args"
+opts=
 for a in "$@"; do
   case "$a" in
-    --log-opts=*) git log --format=%H "${a#--log-opts=}" >"$FAKE_DIR/scanned" || exit 3 ;;
+    --log-opts=*) opts=${a#--log-opts=} ;;
   esac
 done
+if [ -n "$opts" ]; then
+  # shellcheck disable=SC2086 # split like gitleaks does
+  git log --format=%H $opts >"$FAKE_DIR/scanned" || exit 3
+  # shellcheck disable=SC2086
+  if [ -n "${FAKE_LEAK:-}" ] && git log -p -U0 $opts | grep -qF -- "$FAKE_LEAK"; then exit 1; fi
+fi
 exit "${FAKE_CODE:-0}"
 `
 
 // history is a repository where main has base and then main2; other (a
 // branch with a flagged commit) and pr both start at base; fetched is a
 // commit only a remote-tracking ref names, like a branch the CI checkout
-// fetched but never checked out.
+// fetched but never checked out; main then merges side in merge, whose
+// conflict resolution alone adds leakMarker.
 type history struct {
-	dir                             string
-	base, main2, other, pr, fetched string
+	dir                                          string
+	base, main2, other, pr, fetched, side, merge string
 }
 
 func git(t *testing.T, dir string, args ...string) string {
@@ -71,23 +85,49 @@ func newHistory(t *testing.T) history {
 	git(t, h.dir, "update-ref", "refs/remotes/origin/fetched", h.fetched)
 	git(t, h.dir, "checkout", "-q", "main")
 	git(t, h.dir, "branch", "-q", "-D", "fetched")
-	git(t, h.dir, "checkout", "-q", "main")
 	h.main2 = commitFile(t, h.dir, "main2")
+	h.side, h.merge = evilMerge(t, h.dir)
 	return h
+}
+
+// evilMerge merges a side branch into main and adds leakMarker in the merge
+// commit alone, as a conflict resolution would; it checks that git log -p
+// without -m misses it, so the merge cases prove the script needs -m.
+func evilMerge(t *testing.T, dir string) (side, merge string) {
+	t.Helper()
+	git(t, dir, "checkout", "-q", "-b", "side")
+	side = commitFile(t, dir, "side")
+	git(t, dir, "checkout", "-q", "main")
+	git(t, dir, "merge", "-q", "--no-ff", "--no-commit", "side")
+	if err := os.WriteFile(filepath.Join(dir, "resolved"), []byte(leakMarker+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	git(t, dir, "add", "resolved")
+	git(t, dir, "commit", "-q", "-m", "merge side")
+	merge = git(t, dir, "rev-parse", "HEAD")
+	git(t, dir, "branch", "-q", "-D", "side")
+	if strings.Contains(git(t, dir, "log", "-p", "-U0", "--all"), leakMarker) {
+		t.Fatal("git log -p shows the merge resolution without -m; the merge cases prove nothing")
+	}
+	return side, merge
 }
 
 // Protection (#513): the required secrets check scans a pull request's own
 // commits only, so a flagged commit on another fetched branch never fails
 // it, while a secret the pull request adds still does; a push scans main's
 // history; the weekly run (schedule or dispatch, #524) scans every ref,
-// remote-tracking ones included, and fails on a finding; any SHA that is empty, malformed, option-like or not in the clone,
-// and any other event, fails with 2 before gitleaks runs, so the check never
-// passes on an empty, invalid or attacker-chosen SHA.
+// remote-tracking ones included, and fails on a finding; every mode sees a
+// secret added only in a merge's conflict resolution (-m); any SHA that is
+// empty, malformed, option-like or not in the clone, and any other event,
+// fails with 2 before gitleaks runs, so the check never passes on an empty,
+// invalid or attacker-chosen SHA.
 func TestSecretsScanRange(t *testing.T) {
 	h := newHistory(t)
 	gitleaks := filepath.Join(fakes(t, map[string]string{"gitleaks": fakeGitleaks}), "gitleaks")
 	unknown := strings.Repeat("ab", 20)
-	all := []string{h.base, h.main2, h.other, h.pr, h.fetched}
+	onMain := []string{h.base, h.main2, h.side, h.merge}
+	all := append([]string{h.other, h.pr, h.fetched}, onMain...)
+	leak := map[string]string{"FAKE_LEAK": leakMarker}
 	tests := []struct {
 		name      string
 		env       map[string]string
@@ -98,12 +138,16 @@ func TestSecretsScanRange(t *testing.T) {
 		{"pr scans only its commits", map[string]string{"EVENT_NAME": "pull_request", "BASE_SHA": h.main2, "HEAD_SHA": h.pr}, 0, []string{h.pr}, ""},
 		{"pr on an older base", map[string]string{"EVENT_NAME": "pull_request", "BASE_SHA": h.base, "HEAD_SHA": h.pr}, 0, []string{h.pr}, ""},
 		{"secret in the pr fails", map[string]string{"EVENT_NAME": "pull_request", "BASE_SHA": h.main2, "HEAD_SHA": h.pr, "FAKE_CODE": "1"}, 1, []string{h.pr}, ""},
-		{"push scans main history", map[string]string{"EVENT_NAME": "push"}, 0, []string{h.main2, h.base}, ""},
-		{"secret on main fails the push", map[string]string{"EVENT_NAME": "push", "FAKE_CODE": "1"}, 1, []string{h.main2, h.base}, ""},
+		{"push scans main history", map[string]string{"EVENT_NAME": "push"}, 0, onMain, ""},
+		{"secret on main fails the push", map[string]string{"EVENT_NAME": "push", "FAKE_CODE": "1"}, 1, onMain, ""},
 		{"schedule scans every ref", map[string]string{"EVENT_NAME": "schedule"}, 0, all, ""},
 		{"dispatch scans every ref", map[string]string{"EVENT_NAME": "workflow_dispatch"}, 0, all, ""},
 		{"secret on any branch fails the weekly run", map[string]string{"EVENT_NAME": "schedule", "FAKE_CODE": "1"}, 1, all, ""},
 		{"weekly ignores pull request shas", map[string]string{"EVENT_NAME": "schedule", "BASE_SHA": "--bad", "HEAD_SHA": h.pr}, 0, all, ""},
+		{"merge resolution fails the pr", with(leak, "EVENT_NAME", "pull_request", "BASE_SHA", h.main2, "HEAD_SHA", h.merge), 1, []string{h.side, h.merge}, ""},
+		{"merge resolution fails the push", with(leak, "EVENT_NAME", "push"), 1, onMain, ""},
+		{"merge resolution fails the weekly run", with(leak, "EVENT_NAME", "schedule"), 1, all, ""},
+		{"pr without the merge passes", with(leak, "EVENT_NAME", "pull_request", "BASE_SHA", h.main2, "HEAD_SHA", h.pr), 0, []string{h.pr}, ""},
 		{"empty base", map[string]string{"EVENT_NAME": "pull_request", "HEAD_SHA": h.pr}, 2, nil, "BASE_SHA is not a full commit SHA"},
 		{"empty head", map[string]string{"EVENT_NAME": "pull_request", "BASE_SHA": h.main2, "HEAD_SHA": ""}, 2, nil, "HEAD_SHA is not a full commit SHA"},
 		{"short sha", map[string]string{"EVENT_NAME": "pull_request", "BASE_SHA": h.main2[:12], "HEAD_SHA": h.pr}, 2, nil, "BASE_SHA is not a full commit SHA"},
@@ -139,6 +183,9 @@ func TestSecretsScanRange(t *testing.T) {
 			if !slices.Equal(got, want) {
 				t.Errorf("scanned commits:\n%s\nwant:\n%s", got, want)
 			}
+			if !strings.Contains("\n"+args, "\n--log-opts=-m ") {
+				t.Errorf("gitleaks --log-opts miss -m, so merge resolutions go unscanned:\n%s", args)
+			}
 			for _, a := range []string{"git", "--redact", "--exit-code", "1"} {
 				if !strings.Contains("\n"+args, "\n"+a+"\n") {
 					t.Errorf("gitleaks args miss %q:\n%s", a, args)
@@ -163,4 +210,16 @@ func checkRefused(t *testing.T, r result, args, want string, env map[string]stri
 			t.Errorf("output echoes %s", k)
 		}
 	}
+}
+
+// with returns a copy of base with the key, value pairs kv added.
+func with(base map[string]string, kv ...string) map[string]string {
+	m := make(map[string]string, len(base)+len(kv)/2)
+	for k, v := range base {
+		m[k] = v
+	}
+	for i := 0; i+1 < len(kv); i += 2 {
+		m[kv[i]] = kv[i+1]
+	}
+	return m
 }
