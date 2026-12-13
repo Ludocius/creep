@@ -13,7 +13,14 @@
 # "from x import y", never SQL's "from t where ..."). One row per line,
 # a keyword of 2 to 16 bytes, matched case-sensitively.
 #
-# Known gaps, each only noise kept, never a sink hidden:
+# Residual (accepted by the maintainer, #506 T6; follow-up #517): Perl
+# named operators called without parentheses or glued to other bytes
+# ("use lib readpipe readline*STDIN;") can still read as a declaration,
+# so a model proposal on such a line is dropped. Only the repository's
+# author can write such a line; the tripwire is unaffected (no row
+# matches it either way).
+#
+# Known gaps that keep noise, never a sink hidden:
 # - the later lines of an import that spans lines
 #   ("} from \"child_process\";") are not declarations here;
 # - imports with braces ("import { exec } from \"child_process\"",
