@@ -110,6 +110,8 @@ func TestBaselineWriteNeedsFullRun(t *testing.T) {
 	}{
 		{"complete", report.RunInfo{}, nil, ""},
 		{"by design only", report.RunInfo{}, []report.NotEvaluated{{Path: "node_modules/x/a.js", Reason: report.SkipVendor}, {Path: "a_pb2.py", Reason: report.SkipGenerated}, {Path: "a.min.js", Reason: report.SkipMinified}}, ""},
+		{"a vendor tree listed once (ADR 0043)", report.RunInfo{}, []report.NotEvaluated{{Path: "node_modules", Reason: report.SkipVendorTree}, {Path: "a_pb2.py", Reason: report.SkipGenerated}}, ""},
+		{"a vendor tree beside a file gap", report.RunInfo{}, []report.NotEvaluated{{Path: "node_modules", Reason: report.SkipVendorTree}, {Path: "big.py", Reason: report.SkipTooLarge}}, "1 files"},
 		{"incomplete", report.RunInfo{Incomplete: true, Reason: "budget"}, nil, "incomplete (budget)"},
 		{"a file gap", report.RunInfo{}, []report.NotEvaluated{{Path: "big.py", Reason: report.SkipTooLarge}}, "1 files"},
 		{"an incremental scan's unchanged file", report.RunInfo{}, []report.NotEvaluated{{Path: "a.py", Reason: report.SkipUnchanged}}, "1 files"},

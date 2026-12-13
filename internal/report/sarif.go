@@ -280,10 +280,14 @@ func sarifInvocationOf(r *Report) sarifInvocation {
 		})
 	}
 	for _, n := range r.Coverage.NotEvaluated {
+		what := "file not evaluated: "
+		if n.Reason == SkipVendorTree {
+			what = "directory not walked: " // a whole tree listed once (ADR 0043)
+		}
 		inv.Notifications = append(inv.Notifications, sarifNotification{
 			Descriptor: sarifDescriptor{ID: "creep/not-evaluated/" + string(n.Reason)},
 			Level:      "warning",
-			Message:    sarifMessage{Text: "file not evaluated: " + string(n.Reason)},
+			Message:    sarifMessage{Text: what + string(n.Reason)},
 			Locations:  []sarifLocation{fileLocation(n.Path, 0)},
 		})
 	}

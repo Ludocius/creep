@@ -22,21 +22,22 @@ func (r SkipReason) ByDesign() bool {
 	return false
 }
 
-// ByDesignSummary counts the files left out by design, such as "3 files
-// left out by design (vendor 2, generated 1)", or returns "" when there is
+// ByDesignSummary counts the entries left out by design, such as "3 files
+// left out by design (vendor 2, generated 1)" or "2 files and 1 directory
+// left out by design (vendor_tree 1, generated 2)", or returns "" when there is
 // none. Every format prints it beside the class coverage, so a covered
 // class never reads as covering those files (#213). It holds only counts
 // and reason IDs, never a path.
 func ByDesignSummary(files []NotEvaluated) string {
 	counts := map[SkipReason]int{}
-	total := 0
+	var left []NotEvaluated
 	for _, f := range files {
 		if f.Reason.ByDesign() {
 			counts[f.Reason]++
-			total++
+			left = append(left, f)
 		}
 	}
-	if total == 0 {
+	if len(left) == 0 {
 		return ""
 	}
 	parts := make([]string, 0, len(byDesignOrder))
@@ -45,9 +46,25 @@ func ByDesignSummary(files []NotEvaluated) string {
 			parts = append(parts, fmt.Sprintf("%s %d", r, counts[r]))
 		}
 	}
-	noun := "files"
-	if total == 1 {
-		noun = "file"
+	return fmt.Sprintf("%s left out by design (%s)", EntryCount(left), strings.Join(parts, ", "))
+}
+
+// EntryCount counts not-evaluated entries in words, such as "3 files",
+// "1 file" or "2 files and 1 directory": a vendor_tree entry is a whole
+// directory listed once (ADR 0043), so it is never counted as a file.
+func EntryCount(entries []NotEvaluated) string {
+	dirs := 0
+	for _, e := range entries {
+		if e.Reason == SkipVendorTree {
+			dirs++
+		}
 	}
-	return fmt.Sprintf("%d %s left out by design (%s)", total, noun, strings.Join(parts, ", "))
+	files := len(entries) - dirs
+	switch {
+	case dirs == 0:
+		return plural(files, "file", "files")
+	case files == 0:
+		return plural(dirs, "directory", "directories")
+	}
+	return plural(files, "file", "files") + " and " + plural(dirs, "directory", "directories")
 }

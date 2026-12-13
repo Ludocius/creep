@@ -104,7 +104,7 @@ func TestScanDoesNotTrustDeclaredSkips(t *testing.T) {
 		{"padded with one long line", withGitIndex(map[string]string{"app.js": padding + "@express"}, none), exitcode.GateExceeded, "", []string{"probable  command_injection  app.js:"}},
 		{"min.js name", withGitIndex(map[string]string{"app.min.js": "@express"}, none), exitcode.GateExceeded, "", []string{"probable  command_injection  app.min.js:"}},
 		{"ignored venv", withGitIndex(map[string]string{"main.py": helloRoute, ".gitignore": "venv/\n", "venv/lib/app.py": "@flask"}, []string{"venv"}), exitcode.OK, "",
-			[]string{"venv  vendor_tree", "coverage excludes 1 file left out by design (vendor_tree 1), listed above"}},
+			[]string{"venv  vendor_tree", "coverage excludes 1 directory left out by design (vendor_tree 1), listed above"}},
 		{"ignored build output", withGitIndex(map[string]string{"main.py": helloRoute, ".gitignore": "/out\n", "out/app.js": "@express"}, []string{"out"}), exitcode.OK, "",
 			[]string{"out  vendor_tree"}},
 		{"ignored by a file pattern", withGitIndex(map[string]string{"main.py": helloRoute, ".gitignore": "*.gen.js\n", "web/app.gen.js": "@express"}, []string{"web/app.gen.js"}), exitcode.OK, "",
@@ -154,10 +154,10 @@ func TestScanDoesNotTrustForgedMarks(t *testing.T) {
 func TestScanInstalledTreesStayByDesign(t *testing.T) {
 	runBydesignCases(t, []bydesignCase{
 		{"tree with a C extension", withGitIndex(map[string]string{"main.py": helloRoute, ".gitignore": ".venv/\n", ".venv/lib/m/_speedups.c": "int x;\n", ".venv/lib/m/__init__.py": "x = 1\n"}, []string{".venv"}),
-			exitcode.OK, "", []string{".venv  vendor_tree", "coverage excludes 1 file left out by design (vendor_tree 1), listed above",
-				"vendor trees: 1 directory listed whole without being walked (ignored, untracked, under a git index that agrees with the working tree); their files and bytes are not counted"}},
+			exitcode.OK, "", []string{".venv  vendor_tree", "coverage excludes 1 directory left out by design (vendor_tree 1), listed above",
+				"vendor trees: 1 directory listed once without being walked (ignored, untracked, under a git index that agrees with the working tree); their files and bytes are not counted"}},
 		{"tree in many languages", withGitIndex(map[string]string{"main.py": helloRoute, ".gitignore": "deps/\n", "deps/gyp/Find.cs": "class X {}\n", "deps/b/src/b.cc": "int x;\n", "deps/z/main.zig": "pub fn main() void {}\n"}, []string{"deps"}),
-			exitcode.OK, "", []string{"deps  vendor_tree", "files not evaluated in full: 1"}},
+			exitcode.OK, "", []string{"deps  vendor_tree", "files not evaluated in full: 1 directory\n"}},
 		{"sha-256 version 4 index", map[string]string{"main.py": helloRoute, ".gitignore": "node_modules/\n", "node_modules/app/app.js": "@express",
 			gitIndexPath: string(gitindextest.Build(gitindextest.Spec{Version: 4, HashLen: 32, Paths: []string{".gitignore", "main.py"}, Stats: gitStats(map[string]string{"main.py": helloRoute, ".gitignore": "node_modules/\n"}, []string{".gitignore", "main.py"})}))},
 			exitcode.OK, "", []string{"node_modules  vendor_tree"}},

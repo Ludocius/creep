@@ -26,9 +26,9 @@ func TestVendorTreesInEveryFormat(t *testing.T) {
 		wantVendor *VendorSkipped
 	}{
 		{"trees beside vendor files", []NotEvaluated{tree, odd}, true,
-			"vendor trees: 2 directories listed whole without being walked", &VendorSkipped{Files: 2, Bytes: 48213}},
+			"vendor trees: 2 directories listed once without being walked", &VendorSkipped{Files: 2, Bytes: 48213}},
 		{"one tree and no vendor file", []NotEvaluated{tree}, false,
-			"vendor trees: 1 directory listed whole without being walked", nil},
+			"vendor trees: 1 directory listed once without being walked", nil},
 	}
 	schema := loadJSON(t, filepath.Join("..", "..", "docs", "schemas", "report-v1.json"))
 	for _, tt := range tests {
@@ -47,6 +47,13 @@ func TestVendorTreesInEveryFormat(t *testing.T) {
 				if !strings.Contains(string(got[ext]), tt.wantLine) {
 					t.Errorf("%s lacks %q", ext, tt.wantLine)
 				}
+			}
+			wantCount := EntryCount(rep.Coverage.NotEvaluated) + " were not evaluated in full"
+			if !strings.Contains(wantCount, "director") || !strings.Contains(string(got["md"]), wantCount) {
+				t.Errorf("Markdown lacks %q, a tree counted as a directory", wantCount)
+			}
+			if summary := ByDesignSummary(rep.Coverage.NotEvaluated); !strings.Contains(summary, "director") {
+				t.Errorf("by-design summary counts a tree as a file: %q", summary)
 			}
 			if !strings.Contains(string(got["sarif"]), `"creep/vendor-trees"`) || !strings.Contains(string(got["json"]), `"reason": "vendor_tree"`) {
 				t.Error("SARIF lacks the vendor-trees note or JSON the vendor_tree reason")
@@ -117,9 +124,9 @@ func TestVendorTreesText(t *testing.T) {
 	}{
 		{"none", []NotEvaluated{{Path: "node_modules/a.js", Reason: SkipVendor}}, ""},
 		{"one", []NotEvaluated{{Path: "node_modules", Reason: SkipVendorTree}},
-			"vendor trees: 1 directory listed whole without being walked (ignored, untracked, under a git index that agrees with the working tree); their files and bytes are not counted"},
+			"vendor trees: 1 directory listed once without being walked (ignored, untracked, under a git index that agrees with the working tree); their files and bytes are not counted"},
 		{"two among others", []NotEvaluated{{Path: "a", Reason: SkipVendorTree}, {Path: "g.py", Reason: SkipGenerated}, {Path: "b", Reason: SkipVendorTree}},
-			"vendor trees: 2 directories listed whole without being walked (ignored, untracked, under a git index that agrees with the working tree); their files and bytes are not counted"},
+			"vendor trees: 2 directories listed once without being walked (ignored, untracked, under a git index that agrees with the working tree); their files and bytes are not counted"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -124,11 +124,11 @@ func writeNotEvaluated(w io.Writer, files []NotEvaluated) {
 		fmt.Fprint(w, "Every file was evaluated.\n\n")
 		return
 	}
-	count := fmt.Sprintf("%d files were", len(files))
+	verb := "were"
 	if len(files) == 1 {
-		count = "1 file was"
+		verb = "was"
 	}
-	fmt.Fprintf(w, "%s not evaluated in full; do not read this report as covering them.\n\n| File | Reason |\n|---|---|\n", count)
+	fmt.Fprintf(w, "%s %s not evaluated in full; do not read this report as covering them.\n\n| File | Reason |\n|---|---|\n", EntryCount(files), verb)
 	for _, n := range files {
 		fmt.Fprintf(w, "| %s | %s |\n", codeSpan(n.Path), statusText(string(n.Reason)))
 	}

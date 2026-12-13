@@ -327,7 +327,12 @@ func printGaps(w io.Writer, gaps []report.NotEvaluated) {
 	if unreadableCount(gaps) > 0 {
 		note = " (a read_failed path may be a whole directory the walk could not read)"
 	}
-	fmt.Fprintf(w, "files not evaluated in full: %d%s\n", len(gaps), note)
+	count := fmt.Sprint(len(gaps))
+	if report.VendorTreesText(gaps) != "" {
+		// A vendor_tree entry is a directory listed once, not a file (ADR 0043).
+		count = report.EntryCount(gaps)
+	}
+	fmt.Fprintf(w, "files not evaluated in full: %s%s\n", count, note)
 	for _, g := range gaps {
 		fmt.Fprintf(w, "  %s  %s\n", escapeControl(g.Path), g.Reason)
 	}

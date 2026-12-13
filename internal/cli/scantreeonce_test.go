@@ -39,7 +39,7 @@ func TestScanListsInstalledTreeOnce(t *testing.T) {
 			"node_modules/a/index.js": "a\n", "node_modules/a/node_modules/b/b.js": "b\n", "web/app.py": "x = 1\n", "web/node_modules/c/c.js": "c\n"},
 			[]string{"node_modules", "web/node_modules"}),
 			exitcode.OK, "", []string{"node_modules:vendor_tree", "web/node_modules:vendor_tree"}, nil,
-			"vendor trees: 2 directories listed whole without being walked"},
+			"vendor trees: 2 directories listed once without being walked"},
 		{"ignored directory holding a tracked file", withGitIndex(map[string]string{"main.py": helloRoute, ".gitignore": "build/\n",
 			"build/keep.py": "x = 1\n", "build/out.js": "@express"}, []string{"build/out.js"}),
 			exitcode.GateExceeded, "", nil, nil, "probable  command_injection  build/out.js:"},

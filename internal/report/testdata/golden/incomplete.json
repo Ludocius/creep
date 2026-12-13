@@ -144,6 +144,10 @@
       {
         "path": "lib/later.py",
         "reason": "run_full"
+      },
+      {
+        "path": "web/node_modules",
+        "reason": "vendor_tree"
       }
     ],
     "scanners": [

@@ -1,6 +1,6 @@
 # ADR 0043: creep scan lists each proven vendor tree once
 
-- **Status:** Proposed
+- **Status:** Accepted (maintainer, 2026-12-13)
 - **Date:** 2026-12-13
 - **Deciders:** @Ludocius
 - **Amends:** [ADR 0039](0039-vendor-totals-and-vendortree.md) (the walk and its vendor totals) and [ADR 0009](0009-scan-and-why-contract.md) (JSON v1 gains the `not_evaluated` reason `vendor_tree`, SARIF a `creep/vendor-trees` note, additive).
@@ -25,7 +25,7 @@
 
 - **When.** A directory is listed once, as `vendor_tree`, and not entered only when `vendortree.Proofs.ProvenDir` holds (the repository's ignore patterns cover it, git tracks nothing at, under or above it, and no ignored directory above it decides it), the git index agrees with the working tree (`Proofs.Trusted`), and `report.ValidPath` accepts its name. Under an index that disagrees, with no index, past an ignore cap or past the scan deadline, every file is walked and listed as ADR 0039 says (`vendor`, `vendor_exceeds_read`, or read like first-party code), so the vendor bound (#380) and the fail-closed rewalk keep weighing each file.
 - **Fail-closed rewalk.** Vendor that leaves discovery nothing to open is not believed whether it is listed per file or per tree (`hasVendor` counts both): the walk runs again with nothing proven and every file is read.
-- **Report.** `vendor_tree` is left out by design, like `vendor`; its path names the directory. `coverage.vendor_skipped` keeps counting only `vendor` and `vendor_exceeds_read` entries and their bytes; a tree adds neither, and `report.New` refuses bytes when the only vendor entries are trees. Text, Markdown and HTML print `vendor trees: <n> directories listed whole without being walked (ignored, untracked, under a git index that agrees with the working tree); their files and bytes are not counted`, SARIF a `creep/vendor-trees` note with the same text: counts only, never a path. `docs/schemas/report-v1.json` lists the reason.
+- **Report.** `vendor_tree` is left out by design, like `vendor`; its path names the directory. `coverage.vendor_skipped` keeps counting only `vendor` and `vendor_exceeds_read` entries and their bytes; a tree adds neither, and `report.New` refuses bytes when the only vendor entries are trees. Text, Markdown and HTML print `vendor trees: <n> directories listed once without being walked (ignored, untracked, under a git index that agrees with the working tree); their files and bytes are not counted`, SARIF a `creep/vendor-trees` note with the same text: counts only, never a path. `docs/schemas/report-v1.json` lists the reason.
 - **Progress.** On a terminal, `creep scan` prints the same counts-only walk progress as estimate (`walkProgress`, threat model R13) on stderr; off one, nothing.
 - **`--changed`.** A tree stays one `vendor_tree` entry: it is no longer listed as one `unchanged` entry per installed file.
 - **Links.** A link into a tree listed once reaches nothing the walk recorded, so it is listed (`not_regular`, or `vendor` inside another proven tree) rather than covered, as in estimate since #472: fail closed. A link to the tree's own directory is covered.

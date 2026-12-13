@@ -69,9 +69,9 @@ func (v *VendorSkipped) Text() string {
 }
 
 // VendorTreesText is the line every human-readable format prints when the
-// walk listed whole ignored, untracked directories once without walking
+// walk listed ignored, untracked directories once without walking
 // them (reason vendor_tree, ADR 0043), such as "vendor trees: 2
-// directories listed whole without being walked (...); their files and
+// directories listed once without being walked (...); their files and
 // bytes are not counted", or "" for none. VendorSkipped counts files only,
 // so this line keeps a tree from reading as zero bytes left unread. It
 // holds counts only, never a path.
@@ -85,6 +85,6 @@ func VendorTreesText(files []NotEvaluated) string {
 	if n == 0 {
 		return ""
 	}
-	return fmt.Sprintf("vendor trees: %s listed whole without being walked (ignored, untracked, under a git index that agrees with the working tree); their files and bytes are not counted",
+	return fmt.Sprintf("vendor trees: %s listed once without being walked (ignored, untracked, under a git index that agrees with the working tree); their files and bytes are not counted",
 		plural(n, "directory", "directories"))
 }
