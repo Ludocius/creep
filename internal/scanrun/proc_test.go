@@ -21,18 +21,41 @@ func TestTimeoutKillsProcessTree(t *testing.T) {
 		t.Fatal(err)
 	}
 	bin := installFake(t, base, "tree", "gitleaks")
-	limits := testLimits()
-	limits.Timeout = treeTimeout
-	got := Run(context.Background(), Job{Scanner: repofile.ScannerGitleaks, Bin: bin, Repo: repo, Limits: limits})
+	dir := filepath.Dir(bin)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	returned := make(chan struct{})
+	go cutOnceStarted(filepath.Join(dir, "started"), returned, cancel)
+	got := Run(ctx, Job{Scanner: repofile.ScannerGitleaks, Bin: bin, Repo: repo, Limits: testLimits()})
+	close(returned)
 	if got.Outcome != Failed || got.Failure != FailTimeout {
 		t.Fatalf("Run = %+v, want a timeout", got)
 	}
-	dir := filepath.Dir(bin)
 	if _, err := os.Stat(filepath.Join(dir, "started")); err != nil {
 		t.Fatalf("the helper never started: %v", err)
 	}
 	if helperBeating(t, filepath.Join(dir, "beat")) {
 		t.Error("the helper outlived the timed-out scanner")
+	}
+}
+
+// cutOnceStarted cancels the run once the helper has marked itself
+// started, the same kill a timeout makes, or gives up once Run has returned.
+// taskkill /T walks the tree as it is when it runs, so a helper whose start
+// is still in flight escapes it, and on a loaded host the test binary took
+// over a second to start its helper (#477): cutting at a fixed timeout
+// raced that start, cutting once it is marked never does (#555).
+func cutOnceStarted(started string, returned <-chan struct{}, cancel context.CancelFunc) {
+	for {
+		if _, err := os.Stat(started); err == nil {
+			cancel()
+			return
+		}
+		select {
+		case <-returned:
+			return
+		case <-time.After(beatEvery):
+		}
 	}
 }
 

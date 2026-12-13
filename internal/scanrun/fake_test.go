@@ -51,7 +51,8 @@ func fakeMain(mode string, args []string) int {
 	case "outside":
 		writeReport(report, gitleaksJSON(filepath.Join(filepath.Dir(repo), "elsewhere", "k.py")))
 	case "slow":
-		time.Sleep(time.Minute)
+		time.Sleep(slowFor)
+		writeReport(filepath.Join(filepath.Dir(os.Args[0]), "finished"), nil)
 	case "tree":
 		startGrandchild(args)
 		time.Sleep(time.Minute)
@@ -211,6 +212,20 @@ func ran(bin string) bool {
 	return err == nil
 }
 
+// slowFor is how long the slow fake runs before it marks itself finished,
+// timed from its own start, far past the 500 ms timeout it is run under:
+// a runner that killed it on time never lets it get there, while one that
+// waited for it, or timed out late (500 ms read as 30 s), does (#555
+// review A2).
+const slowFor = 12 * time.Second
+
+// finished reports whether a slow fake at bin ran for slowFor: a runner
+// that killed it on timeout never lets it get there.
+func finished(bin string) bool {
+	_, err := os.Stat(filepath.Join(filepath.Dir(bin), "finished"))
+	return err == nil
+}
+
 // startGrandchild starts a helper the way a tool might, then leaves it
 // running. It marks itself started, then beats until someone kills it.
 func startGrandchild(args []string) {
@@ -239,13 +254,6 @@ func grandchild() int {
 
 // beatEvery is how often a live helper rewrites its beat file.
 const beatEvery = 10 * time.Millisecond
-
-// treeTimeout is the timeout of a test whose scanner starts a helper before
-// it hangs. taskkill /T walks the tree as it is when it runs, so a helper
-// whose start is still in flight escapes it; on a loaded host the test
-// binary took over a second to start its helper (#477), so the timeout
-// leaves room for the whole tree to form before the kill.
-const treeTimeout = 5 * time.Second
 
 func treeMarker(name string) string { return filepath.Join(filepath.Dir(os.Args[0]), name) }
 

@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -134,11 +135,11 @@ func TestKeepTimePersistsScanTime(t *testing.T) {
 	s.deps.sandbox.now = func() time.Time { return start.Add(90 * time.Second) }
 	s.resume.scanStart = start
 	stop := s.keepTime(time.Millisecond)
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(stuckAfter)
 	for s.run.Summary().Elapsed < 90*time.Second {
 		if time.Now().After(deadline) {
 			stop()
-			t.Fatalf("no time step after 5 s: %v", s.run.Summary().Steps)
+			t.Fatalf("no time step after %v: %v", stuckAfter, s.run.Summary().Steps)
 		}
 		time.Sleep(time.Millisecond)
 	}
@@ -154,7 +155,9 @@ func TestKeepTimePersistsScanTime(t *testing.T) {
 // phase runs keepTime, so a sandbox build that records no step of its own
 // still leaves time: steps in the run state.
 func TestDeadlinePhaseKeepsTime(t *testing.T) {
-	fb := &fakeBuilder{app: sandbox.App{Unavailable: sandbox.BuildNoFile}, probe: func(sandbox.Repo) { time.Sleep(50 * time.Millisecond) }}
+	// The build lasts until a time step is written, not a fixed sleep a
+	// loaded host's ticker may miss (#555); stuckAfter only ends a hang.
+	fb := &fakeBuilder{app: sandbox.App{Unavailable: sandbox.BuildNoFile}, probe: func(sandbox.Repo) { waitTimeStep(stuckAfter) }}
 	opened := 0
 	deps := withBuilder(tierMDeps(newCutModel(sqliVulnerable, "", 0)), fb, nil, &opened)
 	deps.timeEvery = time.Millisecond
@@ -164,5 +167,21 @@ func TestDeadlinePhaseKeepsTime(t *testing.T) {
 	}
 	if events := readState(t, filepath.Join("runs", onlyRun(t), "events.jsonl")); !strings.Contains(events, `"step":"`+state.StepTime) {
 		t.Fatalf("no time: step while the sandbox built:\n%s", events)
+	}
+}
+
+// waitTimeStep returns once the only run's events hold a time step, or
+// after limit; the caller's own check reports a step that never came.
+func waitTimeStep(limit time.Duration) {
+	end := time.Now().Add(limit)
+	for time.Now().Before(end) {
+		runs, err := os.ReadDir(filepath.Join(stateDir, "runs"))
+		if err == nil && len(runs) == 1 {
+			events, _ := os.ReadFile(filepath.Join(stateDir, "runs", runs[0].Name(), "events.jsonl"))
+			if strings.Contains(string(events), `"step":"`+state.StepTime) {
+				return
+			}
+		}
+		time.Sleep(time.Millisecond)
 	}
 }

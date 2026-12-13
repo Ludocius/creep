@@ -131,7 +131,7 @@ func TestDeadlineCutDiscoveryIsNotNoRoutes(t *testing.T) {
 	scanRepo(t, map[string]string{"a.py": craftedSlowApp(t), "b.py": "@flask"}, "")
 	setOperatorPolicy(t)
 	writeUserConfig(t, "budget:\n  max_seconds: 1\n")
-	code, out, errOut := runScanWith(deadlineDeps(&fakeModel{}, false), "scan")
+	code, out, errOut := runScanWith(deadlineDeps(&fakeModel{}, nil), "scan")
 	if code != exitcode.Incomplete {
 		t.Fatalf("exit %d, want 4\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 	}
@@ -153,7 +153,12 @@ func TestDeadlineCutDiscoveryIsNotNoRoutes(t *testing.T) {
 }
 
 // creep estimate reads and redacts like scan, so the deadline bounds it
-// too: a cut estimate says it is partial and exits 4, never 0.
+// too: a cut estimate says it is partial and exits 4, never 0. No case
+// times the estimate (#555): the cut is proven by what it counted, so host
+// load cannot fail it. The deadline cuts the crafted file's redaction (or,
+// on a host too loaded to reach the file in a second, its read), so no
+// tier plans a candidate; a redaction it did not stop would hand the
+// tripwire the file and plan its sink.
 func TestEstimateDeadlineFailsClosed(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -171,19 +176,30 @@ func TestEstimateDeadlineFailsClosed(t *testing.T) {
 				app = craftedSlowApp(t)
 			}
 			cfg := scanRepo(t, map[string]string{"app.py": app}, tt.config)
-			start := time.Now()
 			code, out, errOut := runScanWith(offlineDeps(t, true), "estimate", "--config", cfg)
-			if took := time.Since(start); took > time.Second+deadlineOverrun {
-				t.Fatalf("estimate took %v", took)
-			}
 			if code != tt.wantCode || strings.Contains(out, "PARTIAL ESTIMATE") != tt.partial {
 				t.Fatalf("exit %d, want %d (partial %v)\nstdout:\n%s\nstderr:\n%s", code, tt.wantCode, tt.partial, out, errOut)
+			}
+			if planned, tiers := tiersPlanning(out); tiers == 0 || (planned > 0) == tt.partial {
+				t.Errorf("%d of %d tiers plan candidates, want none only when cut:\n%s", planned, tiers, out)
 			}
 			if tt.partial && !strings.Contains(out, "reason budget") {
 				t.Errorf("the estimate does not name budget:\n%s", out)
 			}
 		})
 	}
+}
+
+// tiersPlanning counts the estimate's tiers and those that plan a
+// candidate, which only a file the tripwire saw in full gives.
+func tiersPlanning(out string) (planned, tiers int) {
+	for _, m := range plannedCandidates.FindAllStringSubmatch(out, -1) {
+		tiers++
+		if m[1] != "0" {
+			planned++
+		}
+	}
+	return planned, tiers
 }
 
 // deadlineReads touches the disk only before the deadline and relabels
@@ -212,5 +228,26 @@ func TestDeadlineReadsRefuseAfterDeadline(t *testing.T) {
 	}
 	if rep.NotEvaluated[0].Reason != reader.SkipFileNotScanned || string(rep.NotEvaluated[1].Reason) != reasonDeadline {
 		t.Errorf("hypotheses = %+v, want 1 kept and 2 budget", rep.NotEvaluated)
+	}
+}
+
+// Protection (#555): the estimate arms budget.max_seconds in seconds, so a
+// deadline armed too late (1 s read as 1 min) fails here without timing.
+func TestEstimateArmsMaxSeconds(t *testing.T) {
+	tests := []struct {
+		name   string
+		config string
+		want   time.Duration
+	}{
+		{"one second", "budget:\n  max_seconds: 1\n", time.Second},
+		{"ninety seconds", "budget:\n  max_seconds: 90\n", 90 * time.Second},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := scanRepo(t, map[string]string{"app.py": "@flask"}, tt.config)
+			if _, armed := estimateUnhurried(t, cfg); armed != tt.want {
+				t.Errorf("the estimate armed a %v deadline, want %v", armed, tt.want)
+			}
+		})
 	}
 }
