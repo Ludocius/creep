@@ -190,8 +190,11 @@
 //     writes and sends nothing. FileScan reports it as SkipBudget and stops
 //     the run as incomplete. Reservations make concurrent calls unable to
 //     overspend together.
-//   - Usage reported by the reply replaces the reservation (capped at the
-//     run limit); an HTTP call with no reported usage keeps it spent. A
+//   - Usage reported by the reply replaces the reservation, counted in
+//     full (each call capped at the run limit, so no counter overflows).
+//     The calls that fill the run can therefore end it past
+//     budget.max_tokens by their excess; every later call is refused
+//     (#546). An HTTP call with no reported usage keeps it spent. A
 //     successful command call, whose CLI reports none, is charged an
 //     estimate from the bytes sent and received (#483), marked
 //     "estimated" on its result line; a failed one keeps it spent.

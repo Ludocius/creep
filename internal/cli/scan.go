@@ -95,6 +95,7 @@ func openSession(ctx context.Context, e env, in scanInputs, open func(*session) 
 	}
 	s := &session{cfg: r.Config, limits: newBudgetLimits(r), opts: e.opts, deps: e.deps, stats: newRunStats(e.deps.now),
 		gate: in.gate, changed: in.changed, baseline: in.baseline, installed: in.recipes}
+	s.stats.maxTokens = r.Config.Budget.MaxTokens
 	if err := open(s); err != nil {
 		s.close()
 		return nil, err

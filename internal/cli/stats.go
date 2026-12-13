@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"math"
 	"slices"
 	"strings"
 	"sync"
@@ -41,6 +42,8 @@ type runStats struct {
 	estimated int           // sent replies whose tokens the gateway estimated (#483)
 	byPurpose map[string]int
 	cal       calibrationCost // the calibrate-* requests alone (#363)
+	spent     int64           // usage's tokens in plus out, exact on a 32-bit int
+	maxTokens int             // budget.max_tokens; 0 prints no overrun line
 }
 
 type phaseTime struct {
@@ -130,6 +133,7 @@ func (st *runStats) addSent(c gateway.Call, r *gateway.Reply, err error) {
 		st.estimated++
 	}
 	st.usage = addUsage(st.usage, u)
+	st.spent += int64(u.InputTokens) + int64(u.OutputTokens)
 	if isCalibration(c) {
 		st.cal.Usage = addUsage(st.cal.Usage, u)
 	}
@@ -154,8 +158,30 @@ func replyUsage(c gateway.Call, r *gateway.Reply) (gateway.Usage, bool) {
 	return c.Usage(r.Body)
 }
 
+// addUsage adds two counts, saturating at math.MaxInt so a 32-bit int
+// (GOARCH=386) never wraps a large run's total into a small or negative one.
 func addUsage(a, b gateway.Usage) gateway.Usage {
-	return gateway.Usage{InputTokens: a.InputTokens + b.InputTokens, OutputTokens: a.OutputTokens + b.OutputTokens}
+	return gateway.Usage{InputTokens: addTokens(a.InputTokens, b.InputTokens), OutputTokens: addTokens(a.OutputTokens, b.OutputTokens)}
+}
+
+func addTokens(a, b int) int {
+	if b > 0 && a > math.MaxInt-b {
+		return math.MaxInt
+	}
+	return a + b
+}
+
+// overrunLocked is how many tokens this invocation's sent replies spent
+// past budget.max_tokens, or 0. The gateway counts a reply's usage in full,
+// past its reservation, so the calls that fill the run can end above the
+// limit (#546). It counts only what this invocation sent: a resumed run's
+// earlier spend, which the gateway charges from egress.log, is not included.
+// spent is int64, so the sum is exact even where int is 32 bits.
+func (st *runStats) overrunLocked() int64 {
+	if st.maxTokens <= 0 {
+		return 0
+	}
+	return max(st.spent-int64(st.maxTokens), 0)
 }
 
 // print writes the stats block. Purpose labels are the pipeline's own
@@ -179,6 +205,10 @@ func (st *runStats) print(w io.Writer, p pricing) {
 		fmt.Fprintf(w, " (%d replies reported no count)", st.noUsage)
 	}
 	fmt.Fprintf(w, "\n  tokens served from cache: %d in, %d out\n", st.cacheUse.InputTokens, st.cacheUse.OutputTokens)
+	if over := st.overrunLocked(); over > 0 {
+		fmt.Fprintf(w, "  %s (%d) passed by %d tokens: a call is counted in full after its reply, so the calls that fill the run can pass it (#546)\n",
+			keyMaxTokens, st.maxTokens, over)
+	}
 	cost := p.cost(st.usage.InputTokens, st.usage.OutputTokens)
 	if st.estimated > 0 && !p.quota && (p.in != 0 || p.out != 0) {
 		cost += " (estimated)" // priced on tokens estimated from bytes (#483)
