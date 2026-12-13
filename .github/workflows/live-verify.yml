@@ -15,9 +15,10 @@ name: Live verify
 # model (live recording: #356). The app's wheels are linux/amd64 only. A
 # run that fails, such as a PoC runner killed with exit 137, fails the job:
 # there is no retry, so a flaky host shows as a red run, never as a pass.
-# A failed scheduled run opens, or comments on, one tracking issue (job
-# report): the only job with a write permission, issues only, and it runs
-# no repository code, only the preinstalled gh with the run's own token.
+# A failed or timed-out scheduled run opens, or comments on, one tracking
+# issue the workflow itself opened (job report, #537): the only job with a
+# write permission, issues only, and it runs no repository code, only the
+# preinstalled gh with the run's own token.
 on:
   schedule:
     - cron: "29 4 * * *"
@@ -80,7 +81,9 @@ jobs:
 
   report:
     needs: live
-    if: failure() && github.event_name == 'schedule'
+    # always(), then the result: a run stopped by its timeout-minutes ends
+    # cancelled, not failed, and must still open the issue.
+    if: always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -93,7 +96,17 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           TITLE: Live verify failed on main
         run: |
-          number="$(gh issue list --state open --search "in:title $TITLE" --json number,title --jq 'map(select(.title == env.TITLE)) | .[0].number // empty')"
+          # Only an open issue this workflow opened (author github-actions)
+          # with exactly this title is reused: anyone can open an issue with
+          # the same title, and a comment there would go unseen.
+          list="$(gh issue list --app github-actions --state open --search "in:title $TITLE" --json number,title --jq '.[] | "\(.number)\t\(.title)"')"
+          number=""
+          while IFS=$'\t' read -r n t; do
+            if [ "$t" = "$TITLE" ]; then
+              number="$n"
+              break
+            fi
+          done <<< "$list"
           body="The scheduled live verification failed: $RUN_URL"
           if [ -n "$number" ]; then
             gh issue comment "$number" --body "$body"
