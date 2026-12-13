@@ -31,13 +31,14 @@ const reportList = `gh issue list --app github-actions --state open`
 // repository, the run link, the fixed title and each job's result enum.
 // Nothing else, so no log, finding or crasher input can reach the issue.
 var reportEnv = map[string]string{ //nolint:gosec // G101: workflow expressions, no credential
-	"GH_TOKEN": "${{ github.token }}",
-	"GH_REPO":  "${{ github.repository }}",
-	"RUN_URL":  "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
-	"TITLE":    "Weekly checks failed on main",
-	"VULN":     "${{ needs.vuln.result }}",
-	"SECRETS":  "${{ needs.secrets.result }}",
-	"FUZZ":     "${{ needs.fuzz.result }}",
+	"GH_TOKEN":      "${{ github.token }}",
+	"GH_REPO":       "${{ github.repository }}",
+	"RUN_URL":       "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+	"TITLE":         "Weekly checks failed on main",
+	"VULN":          "${{ needs.vuln.result }}",
+	"SECRETS":       "${{ needs.secrets.result }}",
+	"FUZZ":          "${{ needs.fuzz.result }}",
+	"TESTER_DIGEST": "${{ needs.tester-digest.result }}",
 }
 
 // reportForbidden are commands that would read a run's logs or artifacts,
@@ -175,7 +176,7 @@ func TestWeeklyReportOpensOneIssueWithoutLogs(t *testing.T) {
 		t.Fatalf("weekly.yml:\n%s", strings.Join(problems, "\n"))
 	}
 	const (
-		needs = "    needs: [vuln, secrets, fuzz]\n"
+		needs = "    needs: [vuln, secrets, fuzz, tester-digest]\n"
 		cond  = "    if: " + reportIf + "\n"
 		perms = "    timeout-minutes: 5\n    permissions:\n      issues: write\n"
 		step  = "      - name: Open or update the tracking issue\n"
@@ -185,6 +186,8 @@ func TestWeeklyReportOpensOneIssueWithoutLogs(t *testing.T) {
 	)
 	cases := []struct{ name, old, new, want string }{
 		{"a job not needed", needs, "    needs: [vuln, secrets]\n", "want every other job"},
+		{"tester-digest not needed", needs, "    needs: [vuln, secrets, fuzz]\n", "want every other job"},
+		{"tester-digest result dropped", "          TESTER_DIGEST: ${{ needs.tester-digest.result }}\n", "", "env"},
 		{"one job needed", needs, "    needs: fuzz\n", "want every other job"},
 		{"new job not needed", "\n  report:\n", "\n  extra:\n    runs-on: ubuntu-latest\n    permissions:\n      contents: read\n    steps:\n      - run: true\n\n  report:\n", "want every other job"},
 		{"runs on success", cond, "    if: always()\n", "want exactly"},
@@ -284,7 +287,7 @@ func TestWeeklyReportScript(t *testing.T) {
 	const (
 		title = "Weekly checks failed on main"
 		body  = "The scheduled Weekly run failed: https://github.com/o/r/actions/runs/7\n" +
-			"Job results: vuln success, secrets failure, fuzz skipped.\n" +
+			"Job results: vuln success, secrets failure, fuzz skipped, tester-digest failure.\n" +
 			"Triage from the run. Do not paste logs, findings or crasher inputs here: this issue is public. " +
 			"A secrets or fuzz failure may be a vulnerability; report it privately (SECURITY.md).\n"
 		bot     = "|app/github-actions\n"
@@ -312,7 +315,7 @@ func TestWeeklyReportScript(t *testing.T) {
 			env := map[string]string{
 				"FAKE_LOG": log, "FAKE_ISSUES": tc.issues,
 				"RUN_URL": "https://github.com/o/r/actions/runs/7", "TITLE": title,
-				"VULN": "success", "SECRETS": "failure", "FUZZ": "skipped",
+				"VULN": "success", "SECRETS": "failure", "FUZZ": "skipped", "TESTER_DIGEST": "failure",
 			}
 			if tc.listFails {
 				env["FAKE_LIST_FAILS"] = "1"

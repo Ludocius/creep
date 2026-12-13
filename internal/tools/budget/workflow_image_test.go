@@ -53,6 +53,14 @@ func TestCheckWorkflowImages(t *testing.T) {
 		{"service ports are not images", "    services:\n      db:\n        image: x" + digest + "\n        ports:\n          - 5432:5432\n", ""},
 		{"short digest", "        image: node@sha256:abc\n", "is not pinned by @sha256 digest"},
 		{"commented image", "        # image: node:latest\n", ""},
+		{"job ID ending in -image", "  tester-image:\n    runs-on: ubuntu-latest\n", ""},
+		{"key ending in -container", "      my-container: node:latest\n", ""},
+		{"key ending in -image with a value", "      base-image: node:latest\n", ""},
+		{"image at line start", "image: node:latest\n", "image node:latest is not pinned"},
+		{"indented image", "  image: node:latest\n", "image node:latest is not pinned"},
+		{"image as a list item", "      - image: node:latest\n", "image node:latest is not pinned"},
+		{"container at line start", "container: node:latest\n", "image node:latest is not pinned"},
+		{"image after a flow comma", "    container: {options: --cpus 1,image: node:22}\n", "image node:22 is not pinned"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

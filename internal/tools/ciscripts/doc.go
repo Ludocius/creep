@@ -35,7 +35,11 @@
 // internal/sandbox tests it splits by name: the shards together run every
 // package and every one of those tests exactly once, with make check's
 // flags, each shard runs one sandbox part, and a stale package list, a
-// failed go list or a failed go test call fails the shard. The package has
+// failed go list or a failed go test call fails the shard.
+// .github/scripts/tester-digest.sh, weekly.yml's tester-digest job (#582),
+// is tested with a fake docker: it passes only when the registry's index
+// digest for golang:<go.mod toolchain> is the one tester.md pins, and fails
+// closed on an unreachable registry or a malformed answer. The package has
 // no product code and the layers table (internal/tools/*) keeps it out of
 // the binary.
 package ciscripts

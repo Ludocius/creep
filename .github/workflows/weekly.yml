@@ -2,7 +2,8 @@ name: Weekly
 
 # Temporal fitness functions (#137, docs/architecture.md §9): a vulnerability
 # published between PRs, a secret on a branch no pull request scans (#524),
-# and fuzz inputs the per-PR seed corpus never reaches.
+# fuzz inputs the per-PR seed corpus never reaches, and a tester container
+# digest that no longer belongs to the go.mod toolchain tag (#582).
 # A failure fails the run, and a scheduled failure opens, or comments on,
 # one tracking issue (job report, #531), which the per-version review checks
 # before the tag. Only that job holds a write permission, issues only; no job
@@ -109,6 +110,23 @@ jobs:
           path: internal/*/testdata/fuzz/${{ matrix.target }}/
           retention-days: 7
 
+  # The tester's no-network container (.claude/agents/tester.md) is pinned
+  # to golang:<go.mod toolchain>@sha256:<index digest>. make check verifies
+  # that shape offline; only a registry read shows that the digest is the
+  # tag's index digest (#582, ADR 0041). Read-only, no action but checkout,
+  # and an unreachable registry fails the job.
+  tester-digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare the tester digest with the registry
+        run: bash .github/scripts/tester-digest.sh
+
   # A failed scheduled run opens, or comments on, one tracking issue (#531),
   # so a failure reaches the maintainer as an issue notification and each
   # week's comment names the jobs that failed. The only job with a write
@@ -118,7 +136,7 @@ jobs:
   # or crasher input; a secrets or fuzz failure is triaged from the run, and
   # a vulnerability goes through SECURITY.md's private reporting.
   report:
-    needs: [vuln, secrets, fuzz]
+    needs: [vuln, secrets, fuzz, tester-digest]
     # always(), then the results: a job stopped by its timeout-minutes ends
     # cancelled, not failed, and must still open the issue.
     if: always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
@@ -136,6 +154,7 @@ jobs:
           VULN: ${{ needs.vuln.result }}
           SECRETS: ${{ needs.secrets.result }}
           FUZZ: ${{ needs.fuzz.result }}
+          TESTER_DIGEST: ${{ needs.tester-digest.result }}
         run: |
           # Only an open issue this workflow opened (author github-actions)
           # with exactly this title is reused: anyone can open an issue with
@@ -150,7 +169,7 @@ jobs:
             fi
           done <<< "$list"
           body="The scheduled Weekly run failed: $RUN_URL
-          Job results: vuln $VULN, secrets $SECRETS, fuzz $FUZZ.
+          Job results: vuln $VULN, secrets $SECRETS, fuzz $FUZZ, tester-digest $TESTER_DIGEST.
           Triage from the run. Do not paste logs, findings or crasher inputs here: this issue is public. A secrets or fuzz failure may be a vulnerability; report it privately (SECURITY.md)."
           if [ -n "$number" ]; then
             gh issue comment "$number" --body "$body"

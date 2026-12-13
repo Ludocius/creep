@@ -8,9 +8,11 @@ import (
 var (
 	// imageKey and containerKey find a job container or service image written
 	// on its key's line, as `image:` or as the `container: <image>` shorthand,
-	// in block or flow style.
-	imageKey     = regexp.MustCompile(`(?:^|[\s{,\-])["']?image["']?\s*:\s*["']?([^\s"',}#]*)`)
-	containerKey = regexp.MustCompile(`(?:^|[\s{,\-])["']?container["']?\s*:\s*["']?([^\s"',}#]*)`)
+	// in block or flow style. The key must follow a space, `{` or `,`: a key
+	// that only ends in it, such as the job ID `tester-image:`, is not an
+	// image (#599).
+	imageKey     = regexp.MustCompile(`(?:^|[\s{,])["']?image["']?\s*:\s*["']?([^\s"',}#]*)`)
+	containerKey = regexp.MustCompile(`(?:^|[\s{,])["']?container["']?\s*:\s*["']?([^\s"',}#]*)`)
 	// bareContainer and servicesKey match a line holding only that key.
 	bareContainer = regexp.MustCompile(`^["']?container["']?\s*:$`)
 	servicesKey   = regexp.MustCompile(`^["']?services["']?\s*:\s*(.*)$`)
