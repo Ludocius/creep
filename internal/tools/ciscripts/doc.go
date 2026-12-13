@@ -29,6 +29,11 @@
 // script under bash in t.TempDir() with a fake gitleaks (on a real git
 // repository) or fake gh and go on PATH, so they need no network, token or
 // gitleaks. They skip on Windows, where the scripts do not run; CI runs them
-// on Linux. The package has no product code and the layers table
+// on Linux. .github/scripts/test-shard.sh, which splits make check's go
+// test run into the two shards each OS's required test jobs run (#512), is
+// tested against the real go list ./... and internal/cli tests: the shards
+// together run every package and every internal/cli test exactly once,
+// with make check's flags, and a stale package list, a failed go list or
+// a failed go test call fails the shard. The package has no product code and the layers table
 // (internal/tools/*) keeps it out of the binary.
 package ciscripts

@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# Runs go test over one shard of the module (#512), so CI can split the test
+# run of each OS across two required jobs and make check can run the serial
+# internal/cli tests as several processes at once.
+#
+# usage: test-shard.sh all|1|2 [go test flags...]
+#
+# internal/cli's scan tests change the working directory and the
+# environment (scanRepo, isolateUserConfig: a scan reads both), so they
+# cannot call t.Parallel; separate processes each have their own. Its
+# top-level tests are split into parts by name: part i runs the tests
+# CLI_PARTS[i] matches and no earlier part does, the last part runs every
+# test no earlier part matches. Every other package runs in shard 1 when
+# SHARD1 lists it and in shard 2 otherwise. Each set is built as the
+# complement of the others, so shards 1 and 2 together run every package
+# of go list ./... and every internal/cli test, once (ciscripts
+# TestTestShardCoversEverything). "all" runs everything, as make check
+# does locally.
+set -euo pipefail
+
+shard="${1-}"
+[ "$#" -gt 0 ] && shift
+
+# Packages that are slow under -race, kept apart from part of internal/cli.
+SHARD1=(internal/redact internal/reader internal/gateway)
+# Name patterns of the internal/cli parts; the last part takes the rest.
+CLI_PARTS=('^Test[A-D]' '^Test[E-P]' '^Test(R|Scan[A-L])')
+# The internal/cli parts each shard runs, numbered from 1.
+case "$shard" in
+  all) parts=(1 2 3 4) ;;
+  1) parts=(1 2) ;;
+  2) parts=(3 4) ;;
+  *)
+    echo "usage: test-shard.sh all|1|2 [go test flags...]; unknown shard \"$shard\"" >&2
+    exit 2
+    ;;
+esac
+
+# Assignments, not process substitution, so a failed go list fails the run.
+module="$(go list -m)"
+list="$(go list ./...)"
+mapfile -t all <<<"$list"
+cli="$module/internal/cli"
+
+in_shard1() {
+  local p
+  for p in "${SHARD1[@]}"; do
+    [ "$1" = "$module/$p" ] && return 0
+  done
+  return 1
+}
+
+# A listed package go list no longer reports would leave shard 1 unbalanced
+# and the list stale: refuse it.
+for p in "${SHARD1[@]}" internal/cli; do
+  found=0
+  for q in "${all[@]}"; do
+    [ "$q" = "$module/$p" ] && found=1
+  done
+  if [ "$found" = 0 ]; then
+    echo "test-shard.sh: $module/$p is not a package of go list ./..." >&2
+    exit 2
+  fi
+done
+
+pkgs=()
+for p in "${all[@]}"; do
+  [ "$p" = "$cli" ] && continue
+  case "$shard" in
+    1) in_shard1 "$p" || continue ;;
+    2) in_shard1 "$p" && continue ;;
+  esac
+  pkgs+=("$p")
+done
+
+# cli_args prints the -run/-skip flags of internal/cli part $1.
+cli_args() {
+  local i="$1" earlier="" k
+  for ((k = 0; k < i - 1 && k < ${#CLI_PARTS[@]}; k++)); do
+    earlier="${earlier:+$earlier|}${CLI_PARTS[k]}"
+  done
+  if [ "$i" -le "${#CLI_PARTS[@]}" ]; then
+    printf '%s\n' -run "${CLI_PARTS[i - 1]}"
+  fi
+  if [ -n "$earlier" ]; then
+    printf '%s\n' -skip "$earlier"
+  fi
+}
+
+logs="$(mktemp -d)"
+trap 'rm -rf "$logs"' EXIT
+pids=()
+go test "$@" "${pkgs[@]}" >"$logs/pkgs" 2>&1 &
+pids+=("$!")
+for i in "${parts[@]}"; do
+  mapfile -t flags < <(cli_args "$i")
+  go test "$@" "${flags[@]}" "$cli" >"$logs/cli$i" 2>&1 &
+  pids+=("$!")
+done
+
+# Every run is waited for and printed, and any failure fails the shard.
+rc=0
+for pid in "${pids[@]}"; do
+  wait "$pid" || rc=1
+done
+cat "$logs/pkgs"
+for i in "${parts[@]}"; do
+  echo "internal/cli part $i of $((${#CLI_PARTS[@]} + 1)):"
+  cat "$logs/cli$i"
+done
+exit "$rc"

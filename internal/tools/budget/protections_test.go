@@ -43,19 +43,24 @@ func TestProtectionsAreRequired(t *testing.T) {
 // amendment); a push to main never sets it, so it never skips main.
 const docsOnlyGuard = `needs\.changes\.outputs\.docs_only != 'true'`
 
-// TestNonRaceTestJobIsRequired pins the job that runs the redact tests -race
+// TestNonRaceTestJobIsRequired pins the jobs that run the redact tests -race
 // skips or samples in full (#76 A2): the test matrix keeps windows-latest,
-// cgo stays off there, every matrix job runs make check, which then runs
-// without -race, and the main ruleset requires that job. Losing any of them
-// would drop that coverage silently.
+// cgo stays off there, every matrix job runs make check or its go test half
+// for its shard, which then runs without -race, and the main ruleset
+// requires both shards of both OSes, so Linux still runs every package
+// under -race (#512). Losing any of them would drop that coverage silently;
+// ciscripts TestTestShardCoversEverything proves the two shards together
+// run every test.
 func TestNonRaceTestJobIsRequired(t *testing.T) {
 	ci := strings.ReplaceAll(readRepoFile(t, ".github/workflows/ci.yml"), "\r\n", "\n")
 	for what, re := range map[string]string{
 		"a windows-latest test job": `(?m)^  test:\n(    .*\n|\n)*?        os: \[[^\]\n]*\bwindows-latest\b[^\]\n]*\]$`,
+		"two shards per OS":         `(?m)^  test:\n    name: test \(\$\{\{ matrix\.os \}\}, \$\{\{ matrix\.shard \}\}\)\n(    .*\n|\n)*?        shard: \[1, 2\]\n    runs-on:`,
 		"cgo disabled on Windows":   `(?m)^      - name: Disable cgo on Windows\n        if: ` + docsOnlyGuard + ` && runner\.os == 'Windows'\n        run: echo "CGO_ENABLED=0" >> "\$GITHUB_ENV"$`,
-		// The step's only "if" is the docs-only skip, so the Windows job runs
-		// it too (reviewer on #293; ADR 0018 amendment).
-		"make check in every test job": `(?m)^      - name: make check\n        if: ` + docsOnlyGuard + `\n        run: \|\n(          .*\n)*?          "\$make_bin" check$`,
+		// The step's only "if" is the docs-only skip, so the Windows jobs run
+		// it too (reviewer on #293; ADR 0018 amendment); shard 1 runs make
+		// check, any other shard its go test half.
+		"make check in every test job": `(?m)^      - name: make check\n        if: ` + docsOnlyGuard + `\n        env:\n          SHARD: \$\{\{ matrix\.shard \}\}\n        run: \|\n(          .*\n)*?          if \[ "\$SHARD" = 1 \]; then\n            "\$make_bin" check\n            "\$make_bin" build\n          else\n            "\$make_bin" check-tests\n          fi$`,
 		// TESTFLAGS reaches every go test make check runs, so a -run, -skip,
 		// -short or -count=0 there would drop tests silently (#495 A1).
 		"TESTFLAGS fixed to -count=1 -p=8": `(?m)^      - name: Never reuse cached test results\n        if: ` + docsOnlyGuard + `\n        run: echo "TESTFLAGS=-count=1 -p=8" >> "\$GITHUB_ENV"$`,
@@ -68,11 +73,21 @@ func TestNonRaceTestJobIsRequired(t *testing.T) {
 		t.Errorf("ci.yml: TESTFLAGS appears %d times, want only the pinned step", n)
 	}
 	makefile := readRepoFile(t, "Makefile")
-	if !strings.Contains(makefile, `without -race"; go test $(TESTFLAGS) -timeout $(TEST_TIMEOUT) ./...;`) {
-		t.Error("Makefile: check no longer runs go test ./... without -race when cgo is off")
+	for what, want := range map[string]string{
+		"check runs check-tests":        "\ncheck: fmt-check lint tidy vet test386 budget map-check check-tests\n",
+		"every shard by default":        "\nSHARD ?= all\n",
+		"-race when cgo is on":          `bash .github/scripts/test-shard.sh "$(SHARD)" -race $(TESTFLAGS) -timeout $(TEST_TIMEOUT);`,
+		"no -race when cgo is off":      `without -race, shard $(SHARD)"; bash .github/scripts/test-shard.sh "$(SHARD)" $(TESTFLAGS) -timeout $(TEST_TIMEOUT);`,
+		"the cgo switch picks the flag": `@if [ "$$(go env CGO_ENABLED)" = "1" ]; then`,
+	} {
+		if !strings.Contains(strings.ReplaceAll(makefile, "\r\n", "\n"), want) {
+			t.Errorf("Makefile: %s no longer holds (%q)", what, want)
+		}
 	}
-	if !requiredCheck(t, "test (windows-latest)") {
-		t.Error(".github/rulesets/main.json: test (windows-latest) is not a required status check")
+	for _, job := range []string{"test (ubuntu-latest, 1)", "test (ubuntu-latest, 2)", "test (windows-latest, 1)", "test (windows-latest, 2)"} {
+		if !requiredCheck(t, job) {
+			t.Errorf(".github/rulesets/main.json: %s is not a required status check", job)
+		}
 	}
 }
 

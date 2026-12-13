@@ -28,11 +28,15 @@ jobs:
       contents: read
 
   test:
-    name: test (${{ matrix.os }})
+    name: test (${{ matrix.os }}, ${{ matrix.shard }})
+    # Each OS runs its tests as two shards on two runners (#512):
+    # .github/scripts/test-shard.sh splits the packages and the serial
+    # internal/cli tests so the two shards together run every test once.
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        shard: [1, 2]
     runs-on: ${{ matrix.os }}
     needs: changes
     if: ${{ !cancelled() }}
@@ -76,17 +80,25 @@ jobs:
       - name: Require the sandbox runtime on Linux
         if: needs.changes.outputs.docs_only != 'true' && runner.os == 'Linux'
         run: echo "CREEP_REQUIRE_SANDBOX=1" >> "$GITHUB_ENV"
+      # Shard 1 runs make check: the static checks, its half of the tests
+      # and the build; shard 2 runs only its half of the tests.
       - name: make check
         if: needs.changes.outputs.docs_only != 'true'
+        env:
+          SHARD: ${{ matrix.shard }}
         run: |
           make_bin="make"
           command -v make >/dev/null || make_bin=mingw32-make
-          "$make_bin" check
-          "$make_bin" build
+          if [ "$SHARD" = 1 ]; then
+            "$make_bin" check
+            "$make_bin" build
+          else
+            "$make_bin" check-tests
+          fi
       # make check is quiet on success, so this names the runtimes (and
       # their isolation) the sandbox tests ran on, and any one they skipped.
       - name: Sandbox runtimes tested
-        if: needs.changes.outputs.docs_only != 'true' && runner.os == 'Linux'
+        if: needs.changes.outputs.docs_only != 'true' && runner.os == 'Linux' && matrix.shard == 2
         run: go test -count=1 -v -run '^TestRealCleanRemovesNetworks$' ./internal/sandbox | grep -E 'isolation|not usable|--- (PASS|SKIP|FAIL)'
 
   lint:

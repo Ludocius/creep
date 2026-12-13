@@ -20,7 +20,7 @@ EXE := .exe
 endif
 BIN := bin/creep$(EXE)
 
-.PHONY: build test check docs gifs fmt-check lint tidy vet test386 budget map map-check protections rulesets repo-settings repo-settings-check package-token clean
+.PHONY: build test check check-tests docs gifs fmt-check lint tidy vet test386 budget map map-check protections rulesets repo-settings repo-settings-check package-token clean
 
 # VERSION and COMMIT reach the recipe through the environment, never as shell
 # text, and are filtered to SAFE_CHARS before use.
@@ -34,12 +34,19 @@ build:
 test:
 	go test -timeout $(TEST_TIMEOUT) $(PKG)
 
-check: fmt-check lint tidy vet test386 budget map-check
+check: fmt-check lint tidy vet test386 budget map-check check-tests
+
+# The go test run of make check. SHARD=1 or SHARD=2 runs one half, as the
+# two CI test jobs of each OS do (#512); the default runs everything.
+# .github/scripts/test-shard.sh splits it and runs the serial internal/cli
+# tests as several processes at once.
+SHARD ?= all
+check-tests:
 	@# -race needs cgo; Go disables cgo when no C compiler is found (common on Windows).
 	@if [ "$$(go env CGO_ENABLED)" = "1" ]; then \
-		echo "go test -race $(TESTFLAGS) -timeout $(TEST_TIMEOUT) ./..."; go test -race $(TESTFLAGS) -timeout $(TEST_TIMEOUT) ./...; \
+		echo "go test -race $(TESTFLAGS) -timeout $(TEST_TIMEOUT), shard $(SHARD)"; bash .github/scripts/test-shard.sh "$(SHARD)" -race $(TESTFLAGS) -timeout $(TEST_TIMEOUT); \
 	else \
-		echo "cgo disabled: running go test ./... without -race"; go test $(TESTFLAGS) -timeout $(TEST_TIMEOUT) ./...; \
+		echo "cgo disabled: running go test without -race, shard $(SHARD)"; bash .github/scripts/test-shard.sh "$(SHARD)" $(TESTFLAGS) -timeout $(TEST_TIMEOUT); \
 	fi
 
 fmt-check:
