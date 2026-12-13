@@ -66,7 +66,11 @@ func TestIsDeclaration(t *testing.T) {
 		{"perl system", "use lib system readline STDIN;", false},
 		{"perl do", "use lib do readline STDIN;", false},
 		{"two bare words", "import os subprocess", false},
-		{"perl lib double quotes", `use lib "x";`, true},
+		// #593 T1: x is Perl's repetition operator and a string may hold no
+		// Perl keyword (an importer may eval it), so "x" changes to false;
+		// the double-quoted shape stays true with another name.
+		{"perl lib double quotes", `use lib "x";`, false},
+		{"perl lib double quoted name", `use lib "lib";`, true},
 		{"java static", "import static a.b.C;", true},
 		{"haskell qualified", "import qualified Data.Map as M", true},
 		{"haskell hiding", "import Data.List hiding nub", true},

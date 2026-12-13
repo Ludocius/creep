@@ -80,8 +80,19 @@ func TestIsDeclarationPerlReading(t *testing.T) {
 		{"perl open pragma", "use open 'x';", false},
 		{"end of program", "import a, __END__", false},
 		{"begin block name", "import a, BEGIN", false},
-		{"go os exec stays true", `import "os/exec"`, true},
-		{"string holding keyword", `use POSIX 'system';`, true},
+		// #593 T1: core "ok" evals "use <first string>"; perl 5.38 deleted
+		// a file on each of these two lines. A string may hold only a name
+		// or path with no Perl keyword in it.
+		{"ok evals list", "use ok 'POSIX unlink', 'victim';", false},
+		{"ok evals statement", `use ok 'POSIX; unlink "victim"; #';`, false},
+		{"string blank", "use lib 'a b';", false},
+		{"string semicolon", `import x from "a;b"`, false},
+		{"string hash", `import "a#b"`, false},
+		{"string holding keyword", `use POSIX 'system';`, false},
+		{"go os exec stays a candidate", `import "os/exec"`, false},
+		{"go path", `import "github.com/a/b-c/v2"`, true},
+		{"perl lib path", "use lib '/opt/lib';", true},
+		{"empty string", "use lib '';", true},
 		{"java", "import java.util.Map.Entry;", true},
 		{"version digits only", "import a, 5", true},
 		{"minus long word", "import a, -foo", true},
@@ -109,6 +120,10 @@ func TestPerlDeclaration(t *testing.T) {
 		{"use", "use strict;", true},
 		{"use scoped", "use Foo::Bar;", true},
 		{"use list", "use POSIX 'floor', 'ceil';", true},
+		{"ok evals list", "use ok 'POSIX unlink', 'victim';", false},
+		{"ok evals statement", `use ok 'POSIX; unlink "victim"; #';`, false},
+		{"string keyword", "use POSIX 'system';", false},
+		{"string blank", "use lib 'a b';", false},
 		{"use lib", `use lib '/opt/lib', "/usr/lib";`, true},
 		{"use blanks", "use  Foo  'a' ;", true},
 		{"package", "package Foo::Bar;", true},
@@ -196,6 +211,10 @@ func TestPerlShebang(t *testing.T) {
 // reopen: perl reads ('...', unlink, '...').
 const perlOpenList = "my @x = ('\nimport a, ', unlink, '\n');\n"
 
+// perlOkList holds the two lines on which perl 5.38's core "ok" module
+// deleted a file (#593 T1).
+const perlOkList = "use ok 'POSIX unlink', 'victim';\nuse ok 'POSIX; unlink \"victim\"; #';\n"
+
 // #541 through Run: a file the inventory labels perl keeps every sink
 // after its header, even on a line that reads as a declaration elsewhere.
 func TestPerlFileNeverHidesSink(t *testing.T) {
@@ -223,8 +242,14 @@ func TestPerlFileNeverHidesSink(t *testing.T) {
 		{"perl shebang header", "app.rb", "#!/usr/bin/perl\nuse strict;\n", []uint32{1}},
 		// Residual (#594): perl may load a file of another name through
 		// do, require or a perl command; its lines are read one by one, so
-		// line 2 is dropped here.
-		{"open list .inc residual", "app.inc", perlOpenList, []uint32{1, 3}},
+		// line 2, where perl calls a sub named tempfile, is dropped here.
+		{"open list .inc residual", "app.inc", "my @x = ('\nimport a, '.tempfile.'\n');\n", []uint32{1, 3}},
+		{"open list .inc keyword", "app.inc", perlOpenList, []uint32{1, 2, 3}},
+		// #593 T1: core "ok" evals its first string, in any file.
+		{"ok list .pl", "app.pl", perlOkList, []uint32{1, 2}},
+		{"ok list .t", "t/app.t", perlOkList, []uint32{1, 2}},
+		{"ok list .py", "app.py", perlOkList, []uint32{1, 2}},
+		{"ok list shebang", "app.py", "#!/usr/bin/perl\n" + perlOkList, []uint32{1, 2, 3}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -267,10 +292,14 @@ func TestParsePerlWords(t *testing.T) {
 	}
 }
 
-// FuzzPerlKeywordSwap: in a declaration with no quote, putting a Perl
-// keyword in place of any word but the first makes it no declaration.
+// FuzzPerlKeywordSwap: in a declaration that is not a "#" line, putting a
+// Perl keyword in place of any word but the first, inside a string or
+// not, makes it no declaration, in any file or in a Perl file's header.
 func FuzzPerlKeywordSwap(f *testing.F) {
-	for _, s := range []string{"import a.b.C;", "from a import b, c as d", "use a::b;", "package main", "using A.B;"} {
+	for _, s := range []string{
+		"import a.b.C;", "from a import b, c as d", "use a::b;", "package main", "using A.B;",
+		`import "net/http"`, "use POSIX 'floor', 'ceil';", `import x from "./y";`, "use lib '/opt/lib';",
+	} {
 		f.Add(s, uint16(0))
 	}
 	table, err := loadDeclarations()
@@ -279,14 +308,14 @@ func FuzzPerlKeywordSwap(f *testing.F) {
 	}
 	keywords := slices.Sorted(maps.Keys(table.perl))
 	f.Fuzz(func(t *testing.T, line string, k uint16) {
-		perlDeclaration(table.perl, line)
-		if !isDeclaration(table, line) || strings.ContainsAny(line, `"'#`) {
+		general, strict := isDeclaration(table, line), perlDeclaration(table.perl, line)
+		if !general && !strict || strings.HasPrefix(strings.TrimLeft(line, " \t\r"), "#") {
 			return
 		}
 		kw := keywords[int(k)%len(keywords)]
 		for i, j := range identRuns(line)[1:] {
 			swapped := line[:j[0]] + kw + line[j[1]:]
-			if isDeclaration(table, swapped) {
+			if isDeclaration(table, swapped) || perlDeclaration(table.perl, swapped) {
 				t.Errorf("word %d of %q swapped for %q: %q is a declaration", i+1, line, kw, swapped)
 			}
 		}

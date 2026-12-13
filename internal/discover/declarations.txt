@@ -32,7 +32,9 @@
 # calls), no word starting with a digit may hold a letter, no one-letter
 # word may follow "-" (a file test), no "/" may appear, and a quote must
 # stand alone (after the start, a blank or ",", before the end, a blank
-# or ","), so perl splits the line where creep does. A "#" line is a
+# or ","), so perl splits the line where creep does. A string holds only
+# letters, digits and _ : . / - and no Perl keyword word: an importer may
+# eval its strings (core "ok" runs "use ok 'POSIX; unlink $f'"; #593). A "#" line is a
 # Perl comment. What is left is a class, a string or a sub defined or
 # imported elsewhere called with no argument: its code is a candidate
 # where it is written. In a file the inventory labels perl (.pl, .pm,

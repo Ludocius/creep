@@ -3,6 +3,7 @@ package discover
 import (
 	_ "embed" // Perl's keywords are data in perlwords.txt
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -52,7 +53,11 @@ func notIdentRune(r rune) bool { return r < 0 || r > 0x7f || !isIdentByte(byte(r
 //   - a quote opens a string only at the start, after a blank or ",",
 //     and its string ends at the end, a blank or ",": perl reads "a'b"
 //     as a::b and "*'x" as a glob, so a quote glued to a word may not
-//     open a string there.
+//     open a string there;
+//   - a string holds only letters, digits and _ : . / - and no Perl
+//     keyword word: an importer may run its strings as code (core "ok"
+//     evals "use <first string>", so "use ok 'POSIX; unlink $f'" deletes
+//     a file; #593 T1), and a name or path never needs more.
 //
 // Strings and the rules above make perl split the line where creep does,
 // so the shape rules (listsNames) see perl's terms. A word that is no
@@ -68,7 +73,7 @@ func perlInert(words map[string]bool, keyword, rest string) bool {
 		switch {
 		case c == '\'' || c == '"':
 			n, ok := perlString(rest, i)
-			if !ok {
+			if !ok || !perlNameString(words, rest[i+1:i+n-1]) {
 				return false
 			}
 			i += n
@@ -88,6 +93,16 @@ func perlInert(words map[string]bool, keyword, rest string) bool {
 		}
 	}
 	return true
+}
+
+// perlNameString reports a string body of only letters, digits and
+// _ : . / - in which no identifier run is a Perl keyword, so no importer
+// that evaluates it can run a builtin or a second statement.
+func perlNameString(words map[string]bool, s string) bool {
+	if strings.ContainsFunc(s, func(r rune) bool { return notIdentRune(r) && !strings.ContainsRune(":./-", r) }) {
+		return false
+	}
+	return !slices.ContainsFunc(strings.FieldsFunc(s, notIdentRune), func(w string) bool { return words[w] })
 }
 
 // perlString returns the length of the quoted string at rest[i], which
@@ -157,7 +172,7 @@ func perlShebang(text string) bool {
 
 // perlDeclaration reports one of the four strict Perl declaration shapes,
 // ending in ";": "use Module::Name;", "use Module::Name LIST;" with LIST
-// only quoted strings of printable ASCII without "$", "@" or "\",
+// only quoted strings that perlNameString accepts,
 // "package Name;" and "package Name VERSION;". No part of the name may
 // be a Perl keyword ("use if" evaluates its condition, "use open").
 func perlDeclaration(words map[string]bool, line string) bool {
@@ -173,7 +188,7 @@ func perlDeclaration(words map[string]bool, line string) bool {
 	tail = strings.Trim(tail, " ")
 	switch word {
 	case "use":
-		return tail == "" || quotedList(tail)
+		return tail == "" || quotedList(tail) && perlInert(words, word, tail)
 	case "package":
 		return tail == "" || perlVersion(tail)
 	}

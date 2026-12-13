@@ -32,7 +32,7 @@
 //     rest is plain names (no call, assignment, interpolation, pipe, block
 //     or second statement) is never a sink, whether the tripwire or a
 //     model names it. Any line may be Perl, so perl.go also reads it as
-//     perl 5.38 does: no Perl keyword outside a string (perlwords.txt),
+//     perl 5.38 does: no Perl keyword (perlwords.txt), strings only names,
 //     and in a file labeled perl only the header's strict use and
 //     package lines count (#541). In doubt a line stays a candidate.
 //
