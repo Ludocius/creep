@@ -44,6 +44,7 @@ func invariantSeeds() []uint64 {
 // template or algorithm change updates these hashes on purpose, and the PR
 // carries the affects-results label.
 func TestGenerateGolden(t *testing.T) {
+	t.Parallel()
 	golden := map[uint64]string{
 		0:              "3e5288415f4defe76465afb8ba025ddd692122f8bab17c2ad6372d2cab96eec6",
 		1:              "924ab0b4c35312254eb1c4b220c5a2778f3256240fa68ad56c956a20172f9115",
@@ -58,6 +59,7 @@ func TestGenerateGolden(t *testing.T) {
 }
 
 func TestGenerateSameSeedSameTasks(t *testing.T) {
+	t.Parallel()
 	for _, seed := range []uint64{0, 1, math.MaxUint64} {
 		a, b := mustGenerate(t, seed), mustGenerate(t, seed)
 		if !reflect.DeepEqual(a, b) {
@@ -67,6 +69,7 @@ func TestGenerateSameSeedSameTasks(t *testing.T) {
 }
 
 func TestGenerateDifferentSeedsDifferentMutations(t *testing.T) {
+	t.Parallel()
 	seen := map[string]uint64{}
 	for _, seed := range invariantSeeds() {
 		h := hashTasks(t, mustGenerate(t, seed))
@@ -91,6 +94,7 @@ func TestGenerateDifferentSeedsDifferentMutations(t *testing.T) {
 }
 
 func TestGenerateInvariants(t *testing.T) {
+	t.Parallel()
 	cat, err := defaultCatalog()
 	if err != nil {
 		t.Fatal(err)
@@ -192,6 +196,7 @@ func sinkPattern(line string) *regexp.Regexp {
 // Tasks go to whatever model the user configured, so they must not carry a
 // real host, URL, IP address or anything shaped like a credential.
 func TestGenerateHasNoHostsOrSecrets(t *testing.T) {
+	t.Parallel()
 	forbidden := map[string]*regexp.Regexp{
 		"URL":         regexp.MustCompile(`[a-z]+://`),
 		"IPv4":        regexp.MustCompile(`\b\d{1,3}(\.\d{1,3}){3}\b`),
@@ -216,6 +221,7 @@ func TestGenerateHasNoHostsOrSecrets(t *testing.T) {
 }
 
 func TestGenerateFailsWhenMutationsRunOut(t *testing.T) {
+	t.Parallel()
 	cat, err := loadCatalog(testFS(nil))
 	if err != nil {
 		t.Fatal(err)
@@ -238,6 +244,7 @@ func (s *fixedSource) Uint64() uint64 {
 }
 
 func TestIntN(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		n      int
@@ -265,6 +272,7 @@ func TestIntN(t *testing.T) {
 }
 
 func TestIntNRefusesEmptyRange(t *testing.T) {
+	t.Parallel()
 	for _, n := range []int{0, -1} {
 		func() {
 			defer func() {

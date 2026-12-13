@@ -4,6 +4,7 @@ import (
 	_ "embed" // the system prompts are versioned data in prompts/
 	"regexp"
 	"strings"
+	"sync"
 )
 
 // The system prompts, one per call kind. Calibration runs before a tier is
@@ -41,7 +42,14 @@ var (
 // builtins returns the calls and fields the task prompt defines. The prompt
 // is the one list of what the pseudocode may use (ADR 0037): templates call
 // nothing else, and no slot value may shadow one.
-func builtins() (calls, fields map[string]bool) {
+func builtins() (calls, fields map[string]bool) { return builtinSet() }
+
+// builtinSet parses the prompt once: isKeyword asks for every slot value of
+// every template, and parsing each time was a fifth of a calibration run
+// (#495). The maps are shared, so callers only read them.
+var builtinSet = sync.OnceValues(parseBuiltins)
+
+func parseBuiltins() (calls, fields map[string]bool) {
 	_, section, _ := strings.Cut(taskSystem, builtinsHeader)
 	section, _, _ = strings.Cut(section, "\n\n")
 	calls, fields = map[string]bool{}, map[string]bool{}

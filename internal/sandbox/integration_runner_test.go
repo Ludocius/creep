@@ -30,6 +30,7 @@ func get(path string) []byte {
 // gives an empty response, not an error. The database lookup sees a table
 // a migration created and not one it did not.
 func TestRealRunnerReachesTheApp(t *testing.T) {
+	t.Parallel() // own run ID, network and images; serial tests (Clean, t.Setenv) end before this resumes
 	eachRuntime(t, func(t *testing.T, st Status) {
 		pullPinned(t, st)
 		s := openReal(t, st)

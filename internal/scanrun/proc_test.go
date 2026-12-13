@@ -22,7 +22,7 @@ func TestTimeoutKillsProcessTree(t *testing.T) {
 	}
 	bin := installFake(t, base, "tree", "gitleaks")
 	limits := testLimits()
-	limits.Timeout = time.Second
+	limits.Timeout = treeTimeout
 	got := Run(context.Background(), Job{Scanner: repofile.ScannerGitleaks, Bin: bin, Repo: repo, Limits: limits})
 	if got.Outcome != Failed || got.Failure != FailTimeout {
 		t.Fatalf("Run = %+v, want a timeout", got)

@@ -120,6 +120,7 @@ func TestProofsCapIgnoreSegmentsAndBytes(t *testing.T) {
 // applies below its directory only, an anchored "**" pattern from the root
 // reaches the bottom, and answers asked out of walk order agree.
 func TestProofsDeepChain(t *testing.T) {
+	t.Parallel()
 	mid := strings.Repeat("a/", 150)
 	deep := mid + strings.Repeat("b/", 150)
 	repo := installRepo(t, "/a/**/b/**/gen/\n")

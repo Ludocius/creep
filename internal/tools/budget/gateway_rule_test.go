@@ -11,6 +11,7 @@ import (
 // outside internal/gateway must fail, whether the import sits in shipped code,
 // an in-package test, an external _test package or dev tooling.
 func TestNetImportFailsBudget(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		file string

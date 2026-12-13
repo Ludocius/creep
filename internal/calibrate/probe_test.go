@@ -9,6 +9,7 @@ import (
 // Probes are creep's text, built to pass redaction unchanged: a marker in
 // place of the needle or an argument would fail a model that is right.
 func TestProbesPassRedactionUnchanged(t *testing.T) {
+	t.Parallel()
 	r := newRedactor(t)
 	for _, seed := range []uint64{0, 1, 2, 90, 1 << 63} {
 		src := probeSource(seed)
@@ -32,6 +33,7 @@ func TestProbesPassRedactionUnchanged(t *testing.T) {
 }
 
 func TestContextProbe(t *testing.T) {
+	t.Parallel()
 	for _, size := range contextSizes {
 		p := newContextProbe(probeSource(7), size)
 		if len(p.prompt) < size {
@@ -52,6 +54,7 @@ func TestContextProbe(t *testing.T) {
 }
 
 func TestProbesFollowTheSeed(t *testing.T) {
+	t.Parallel()
 	a, b := toolProbes(probeSource(5)), toolProbes(probeSource(5))
 	if !reflect.DeepEqual(a, b) {
 		t.Fatal("same seed gave different tool probes")

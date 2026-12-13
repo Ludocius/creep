@@ -28,6 +28,7 @@ func mustFile(t testing.TB, r *Redactor, text string) string {
 }
 
 func TestFileLimits(t *testing.T) {
+	t.Parallel()
 	line := strings.Repeat("a", MaxLineBytes-1) + "\n"
 	tests := []struct {
 		name string
@@ -67,6 +68,7 @@ func textWithLines(n int, sizes ...int) string {
 }
 
 func TestChunkBounds(t *testing.T) {
+	t.Parallel()
 	tests := map[string]string{
 		"empty":         "",
 		"one line":      "abc",
@@ -142,6 +144,7 @@ func assertLinesCovered(t *testing.T, text string, chunks []chunk) {
 
 // TestFileMatchesRedact: under one chunk, File and Redact agree.
 func TestFileMatchesRedact(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(4, 4))
 	key, _ := fakeKey(rng, "RSA", 600, 64)
 	inputs := []string{
@@ -162,6 +165,7 @@ func TestFileMatchesRedact(t *testing.T) {
 // line moved (#197), which holds only while File never adds a newline:
 // markers are one line, and masking a multi-line key only removes them.
 func TestFileNeverAddsNewlines(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(197, 1))
 	key, _ := fakeKey(rng, "RSA", 600, 64)
 	inputs := map[string]string{

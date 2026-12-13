@@ -173,6 +173,7 @@ func leadOf(t *testing.T, re *regexp.Regexp) int {
 // has no such escape. A rule added upstream with a longer multi-line reach
 // fails here.
 func TestChunkOverlapBound(t *testing.T) {
+	t.Parallel()
 	rules, err := defaultRules()
 	if err != nil {
 		t.Fatal(err)
@@ -205,6 +206,7 @@ func TestChunkOverlapBound(t *testing.T) {
 }
 
 func TestMeasure(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		re   string
 		want extent

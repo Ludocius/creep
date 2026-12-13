@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 )
 
 type config struct {
@@ -142,15 +143,22 @@ var mapPlatforms = [][2]string{
 }
 
 // listDirs returns the union, sorted, of the package directories go list
-// finds for each of mapPlatforms.
+// finds for each of mapPlatforms. The lists run in parallel: one at a time
+// they were most of make map-check (#495).
 func listDirs(root string) ([]string, error) {
+	listed := make([][]byte, len(mapPlatforms))
+	errs := make([]error, len(mapPlatforms))
+	var wg sync.WaitGroup
+	for i, p := range mapPlatforms {
+		wg.Go(func() { listed[i], errs[i] = goList(root, p[0], p[1]) })
+	}
+	wg.Wait()
 	var all []string
-	for _, p := range mapPlatforms {
-		listed, err := goList(root, p[0], p[1])
-		if err != nil {
-			return nil, err
+	for i := range mapPlatforms {
+		if errs[i] != nil {
+			return nil, errs[i]
 		}
-		dirs, err := parseList(listed)
+		dirs, err := parseList(listed[i])
 		if err != nil {
 			return nil, err
 		}

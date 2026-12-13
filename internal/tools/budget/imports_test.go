@@ -104,6 +104,7 @@ func TestCollectSourcesIgnoresBuildConstraints(t *testing.T) {
 // TestBypassModule runs the real checks over a throwaway module that tries
 // each bypass, so go list and go mod edit behavior is covered too.
 func TestBypassModule(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	writeFiles(t, root, map[string]string{
 		"go.mod":                             "module example.com/m\n\ngo 1.24\n",

@@ -37,6 +37,7 @@ func evilModule(t *testing.T, body string) string {
 // Each row must still be caught; the clean row proves the walk passes
 // harmless third-party code.
 func TestRealLinkCatchesInlinedCalls(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("links a fake module for three OSes")
 	}
@@ -51,6 +52,7 @@ func TestRealLinkCatchesInlinedCalls(t *testing.T) {
 		root := evilModule(t, tt.body)
 		for _, goos := range []string{"linux", "darwin", "windows"} {
 			t.Run(tt.name+"/"+goos, func(t *testing.T) {
+				t.Parallel()
 				g, err := dumpLinkGraph(root, target{goos, "amd64"}, filepath.Join(t.TempDir(), "creep"))
 				if err != nil {
 					t.Fatal(err)

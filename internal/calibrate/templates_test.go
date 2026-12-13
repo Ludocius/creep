@@ -39,6 +39,7 @@ func specEdit(old, repl string) func(string, string, string) (string, string, st
 }
 
 func TestLoadCatalogAcceptsCRLF(t *testing.T) {
+	t.Parallel()
 	fsys := testFS(func(spec, vuln, safe string) (string, string, string) {
 		return spec, strings.ReplaceAll(vuln, "\n", "\r\n"), strings.ReplaceAll(safe, "\n", "\r\n")
 	})
@@ -57,6 +58,7 @@ func TestLoadCatalogAcceptsCRLF(t *testing.T) {
 }
 
 func TestLoadCatalogRejects(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		edit func(string, string, string) (string, string, string)
@@ -113,6 +115,7 @@ func TestLoadCatalogRejects(t *testing.T) {
 }
 
 func TestLoadCatalogRejectsBadFillers(t *testing.T) {
+	t.Parallel()
 	tests := map[string]string{
 		"wrong version": `{"version": 3, "lines": ["let A = 1"]}`,
 		"multi-line":    `{"version": 2, "lines": ["let A = 1\nlet B = 2"]}`,
@@ -137,6 +140,7 @@ func TestLoadCatalogRejectsBadFillers(t *testing.T) {
 }
 
 func TestLoadCatalogNeedsATemplate(t *testing.T) {
+	t.Parallel()
 	fsys := fstest.MapFS{"fillers.json": {Data: []byte(testFillers)}}
 	if _, err := loadCatalog(fsys); err == nil || !strings.Contains(err.Error(), "none found") {
 		t.Fatalf("err = %v, want none found", err)

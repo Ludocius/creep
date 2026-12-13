@@ -176,6 +176,7 @@ func TestFixtureGitIgnoresHookEnv(t *testing.T) {
 // only tracked directories need a row, and a bad layout fails the run
 // without writing the map.
 func TestGenerateChecksLayout(t *testing.T) {
+	t.Parallel()
 	base := map[string]string{"internal/a/doc.go": docGo("a")}
 	tests := []struct {
 		name    string
@@ -196,6 +197,7 @@ func TestGenerateChecksLayout(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			files := map[string]string{"layout.txt": tt.layout}
 			for k, v := range base {
 				files[k] = v

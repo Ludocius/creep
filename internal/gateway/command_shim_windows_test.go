@@ -82,7 +82,7 @@ func TestExecCmdShimKeepsPresetArgs(t *testing.T) {
 // the program cmd.exe started cannot outlive the run and keep writing.
 func TestExecKillsCmdShimTree(t *testing.T) {
 	mark := filepath.Join(t.TempDir(), "late-mark")
-	opts := fakeOptions(t, "late", time.Second)
+	opts := fakeOptions(t, "late", treeTimeout)
 	opts.Run = shimRun(writeShim(t), nil)
 	opts.Env = append(opts.Env, fakeMarkEnv)
 	getenv := opts.Getenv

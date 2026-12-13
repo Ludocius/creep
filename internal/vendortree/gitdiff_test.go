@@ -21,6 +21,7 @@ import (
 // file git does not ignore, and where it proves anything at all (every
 // pattern supported) it proves exactly the untracked files git ignores.
 func TestProofsAgreeWithGit(t *testing.T) {
+	t.Parallel()
 	gitPath, err := exec.LookPath("git")
 	if err != nil {
 		// In CI a missing git would silently drop the only check against
@@ -44,8 +45,14 @@ func TestProofsAgreeWithGit(t *testing.T) {
 	for len(cases) < gitTrees() {
 		cases = append(cases, randomGitCase(rng))
 	}
+	// Each batch is its own repository, so they run in parallel (#495).
+	i := 0
 	for batch := range slices.Chunk(cases, 100) {
-		checkAgainstGit(t, gitPath, batch)
+		t.Run(fmt.Sprintf("batch%d", i), func(t *testing.T) {
+			t.Parallel()
+			checkAgainstGit(t, gitPath, batch)
+		})
+		i++
 	}
 }
 

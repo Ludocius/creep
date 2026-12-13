@@ -15,6 +15,7 @@ var budgetSeeds = []uint64{0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 0xdeadbeef
 // budget: the system prompt, the output schema and the largest user turn of
 // its kind. Bytes bound tokens from above, as in models' reservation.
 func TestPromptTokenBudget(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		kind   string
 		system string

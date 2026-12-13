@@ -37,6 +37,7 @@ func modelWithOptions(t *testing.T, e *cacheEnv, edit func(*models.Options)) *mo
 // (#180): changing it in config measures the model again instead of reusing
 // the old tier for up to MaxAge.
 func TestCacheKeyedOnClientSettings(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		edit func(*models.Options)
@@ -84,6 +85,7 @@ func legacyKey(t *testing.T, f cacheKeyFields) string {
 // does not match, so it is ErrCorrupt. Either way the model is measured
 // again and the old file is left alone.
 func TestOldCacheKeysNeverRead(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		atNewName bool
@@ -136,6 +138,7 @@ const (
 // under the new key still names the old task set and prompts, so it is
 // refused. Either way the model is measured again on the neutral set.
 func TestV05CacheNotServed(t *testing.T) {
+	t.Parallel()
 	for _, atNewKey := range []bool{false, true} {
 		e := newCacheEnv(t)
 		first, _ := e.run(t, e.options(t, calibrated))
@@ -185,6 +188,7 @@ func (e *cacheEnv) saveRaw(t *testing.T, key string, r Result) {
 // A calibrations/ directory that is a link fails closed before any model
 // call, with or without --recalibrate, and names the directory to remove.
 func TestLinkedCacheDirFailsBeforeCalls(t *testing.T) {
+	t.Parallel()
 	for _, recalibrate := range []bool{false, true} {
 		t.Run("recalibrate="+strconv.FormatBool(recalibrate), func(t *testing.T) {
 			e := newCacheEnv(t)
@@ -208,6 +212,7 @@ func TestLinkedCacheDirFailsBeforeCalls(t *testing.T) {
 // consistent accepts only what runContextProbes can produce, so a cached
 // stop reason is never misread.
 func TestContextCheckConsistent(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		c    ContextCheck
@@ -243,6 +248,7 @@ func TestContextCheckConsistent(t *testing.T) {
 // The header names the context probe that stopped and why, and is silent
 // when every size was answered.
 func TestHeaderContextNote(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		c    ContextCheck

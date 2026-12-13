@@ -18,6 +18,7 @@ const (
 )
 
 func TestVendoredRulesUnchanged(t *testing.T) {
+	t.Parallel()
 	sum := sha256.Sum256(gitleaksTOML)
 	if got := hex.EncodeToString(sum[:]); got != gitleaksSHA256 {
 		t.Fatalf("rules/gitleaks.toml sha256 = %s, want %s (re-vendor and update NOTICE)", got, gitleaksSHA256)
@@ -25,6 +26,7 @@ func TestVendoredRulesUnchanged(t *testing.T) {
 }
 
 func TestVendoredRulesCount(t *testing.T) {
+	t.Parallel()
 	specs, err := parseRules(gitleaksTOML)
 	if err != nil {
 		t.Fatal(err)
@@ -42,6 +44,7 @@ func TestVendoredRulesCount(t *testing.T) {
 }
 
 func TestRuleSecretGroup(t *testing.T) {
+	t.Parallel()
 	rules, err := defaultRules()
 	if err != nil {
 		t.Fatal(err)
@@ -56,6 +59,7 @@ func TestRuleSecretGroup(t *testing.T) {
 // No rule may match inside a marker; otherwise redacting text that quotes a
 // marker could mangle it.
 func TestMarkersMatchNoRule(t *testing.T) {
+	t.Parallel()
 	rules, err := defaultRules()
 	if err != nil {
 		t.Fatal(err)
@@ -80,6 +84,7 @@ func TestMarkersMatchNoRule(t *testing.T) {
 }
 
 func TestParseRulesRejectsUnsupportedSyntax(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name, toml string
 	}{
@@ -106,6 +111,7 @@ func TestParseRulesRejectsUnsupportedSyntax(t *testing.T) {
 }
 
 func TestCompileRulesErrors(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name, toml, want string
 	}{
@@ -124,6 +130,7 @@ func TestCompileRulesErrors(t *testing.T) {
 }
 
 func TestParseRulesIgnoresAllowlists(t *testing.T) {
+	t.Parallel()
 	toml := "[allowlist]\nregexes = [\n    '''x''',\n]\n" +
 		"[[rules]]\nid = \"r\"\nregex = '''abc'''\nkeywords = [\"Abc\", \"<add key=\"]\n" +
 		"[[rules.allowlists]]\nregexTarget = \"match\"\nregexes = ['''ignored''']\nstopwords = [\n    \"zzz\", \"yyy\",\n]\n" +
@@ -144,6 +151,7 @@ func TestParseRulesIgnoresAllowlists(t *testing.T) {
 }
 
 func TestRuleAppliesOnKeyword(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		keywords []string
 		lower    string
@@ -161,6 +169,7 @@ func TestRuleAppliesOnKeyword(t *testing.T) {
 }
 
 func TestMarkerLabel(t *testing.T) {
+	t.Parallel()
 	tests := map[string]string{
 		"aws-access-token":     "AWS_ACCESS_TOKEN",
 		"1password-secret-key": "1PASSWORD_SECRET_KEY",

@@ -10,6 +10,7 @@ import (
 // Acceptance (#73): the issue's repro, a full body line between code and a
 // cut footer, is masked.
 func TestRedactBodyBeforeCutFooter(t *testing.T) {
+	t.Parallel()
 	full := strings.Repeat("Ab3/+9xQ", 8)
 	last := "aZcli0FKZmoDX00puJKaNukbliI+bw=="
 	text := "\n" + full + "\n" + last + "\n-----END RSA PRIV"
@@ -20,6 +21,7 @@ func TestRedactBodyBeforeCutFooter(t *testing.T) {
 // Body lines next to a header or footer stub are masked, even alone and
 // shorter than 40 bytes; a few dashes in code do not mask a word.
 func TestCutEdgeStubs(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(51, 52))
 	full := fakeToken(rng, base64Chars, 64)
 	short := fakeToken(rng, base64Chars, 22) + "=="
@@ -65,6 +67,7 @@ func TestCutEdgeStubs(t *testing.T) {
 // every offset, redacted in one to three calls on one Redactor, leaks no full
 // body line.
 func TestRedactKeyWindowsInCalls(t *testing.T) {
+	t.Parallel()
 	const shards = 8
 	key, body := fakeKey(rand.New(rand.NewPCG(53, 54)), "RSA", 700, 64)
 	text := "func f() {}\n\nconst k = `" + key + "`\n\nfunc g() {}\n"

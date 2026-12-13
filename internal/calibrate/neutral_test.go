@@ -13,6 +13,7 @@ import (
 // gives each class the same number of tasks (8, tier.go), and every
 // template contributes at least one pair to a run.
 func TestEmbeddedCatalogCoversEveryClass(t *testing.T) {
+	t.Parallel()
 	cat, err := defaultCatalog()
 	if err != nil {
 		t.Fatal(err)
@@ -39,6 +40,7 @@ var languageWords = regexp.MustCompile(`(?i)\b(python|javascript|typescript|java
 // Acceptance (#358): no language name appears in the calibration task set:
 // not in a template, a filler, the task prompt or any generated task.
 func TestTaskSetNamesNoLanguage(t *testing.T) {
+	t.Parallel()
 	err := fs.WalkDir(embeddedTemplates, "templates", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
@@ -65,6 +67,7 @@ func TestTaskSetNamesNoLanguage(t *testing.T) {
 }
 
 func TestLanguageWordsCatchPerLanguageCode(t *testing.T) {
+	t.Parallel()
 	for _, code := range []string{
 		"import sqlite3", "from flask import Flask", `const express = require("express");`,
 		"def find(): pass", "package main // golang", "Python", "pickle.loads(raw)",
@@ -81,6 +84,7 @@ func TestLanguageWordsCatchPerLanguageCode(t *testing.T) {
 // literal. Its own class's builtin it calls behind that class's mitigation
 // (TestSafeTwinsUseTheirClassMitigation).
 func TestSafeTwinsCleanInEveryClass(t *testing.T) {
+	t.Parallel()
 	cat, err := defaultCatalog()
 	if err != nil {
 		t.Fatal(err)

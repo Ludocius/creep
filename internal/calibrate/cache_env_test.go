@@ -27,6 +27,7 @@ var envSecret = "sk-" + "calibration-env-value-0123456789"
 // the model a CLI runs, so another value is another model and is measured
 // again, while the same values hit. Only a keyed digest reaches the key.
 func TestCacheKeyedOnModelEnvValues(t *testing.T) {
+	t.Parallel()
 	first := []string{"ANTHROPIC_MODEL", "claude-haiku-5-5", "ANTHROPIC_API_KEY", envSecret}
 	tests := []struct {
 		name string
@@ -60,6 +61,7 @@ func TestCacheKeyedOnModelEnvValues(t *testing.T) {
 // Without model.env the key is what it was before #385, so an HTTP
 // model's cached calibration is still served after the upgrade.
 func TestCacheKeyWithoutModelEnvUnchanged(t *testing.T) {
+	t.Parallel()
 	e := newCacheEnv(t)
 	tasks := mustGenerate(t, cacheSeed)
 	f := mustKeyFields(t, e.options(t, calibrated), tasks)
@@ -69,6 +71,7 @@ func TestCacheKeyWithoutModelEnvUnchanged(t *testing.T) {
 }
 
 func TestCacheModelEnvRefusesOddPairs(t *testing.T) {
+	t.Parallel()
 	e := newCacheEnv(t)
 	opts := e.options(t, calibrated)
 	opts.ModelEnv = []string{"ANTHROPIC_MODEL"}

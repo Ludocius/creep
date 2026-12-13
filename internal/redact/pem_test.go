@@ -104,6 +104,7 @@ func assertNoBody(t *testing.T, body []string, outs ...string) {
 }
 
 func TestRedactUnterminatedPrivateKey(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(21, 22))
 	for _, kind := range keyKinds {
 		for _, lines := range []int{1, 3} {
@@ -117,6 +118,7 @@ func TestRedactUnterminatedPrivateKey(t *testing.T) {
 }
 
 func TestRedactHeadlessPrivateKey(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(23, 24))
 	for _, kind := range keyKinds {
 		for _, size := range []int{20, 64, 300} {
@@ -130,6 +132,7 @@ func TestRedactHeadlessPrivateKey(t *testing.T) {
 }
 
 func TestRedactKeyBodyOnly(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(25, 26))
 	two := fakeBody(rng, 128, 64)[:2]
 	many := fakeBody(rng, 400, 64)
@@ -158,6 +161,7 @@ func TestRedactKeyBodyOnly(t *testing.T) {
 // A key cut at any byte into two fragments must leak from neither. The
 // offsets are sharded over parallel subtests to keep -race runs short.
 func TestRedactSplitPrivateKey(t *testing.T) {
+	t.Parallel()
 	const shards = 8
 	keys := []struct {
 		kind  string
@@ -188,6 +192,7 @@ func assertSplitHidden(t *testing.T, set map[string]bool, key string, i int) {
 }
 
 func TestRedactCompleteKeyOneMarker(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(29, 30))
 	key, body := fakeKey(rng, "RSA", 1200, 64)
 	text := "const k = `" + key + "`\n\nfunc f() {}\n"
@@ -208,6 +213,7 @@ func TestRedactCompleteKeyOneMarker(t *testing.T) {
 
 // Ordinary code and data must not look like a key body.
 func TestPrivateKeyDetectorIgnoresCode(t *testing.T) {
+	t.Parallel()
 	gosum, err := os.ReadFile("../../go.sum")
 	if err != nil {
 		t.Fatal(err)
@@ -234,6 +240,7 @@ func TestPrivateKeyDetectorIgnoresCode(t *testing.T) {
 // Any short excerpt of a key body, cut at any byte, must leak nothing: the
 // partial lines at its edges must not leave a full middle line unmasked.
 func TestRedactKeyBodyWindows(t *testing.T) {
+	t.Parallel()
 	const shards = 8
 	keys := []struct {
 		name  string

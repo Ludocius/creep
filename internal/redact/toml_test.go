@@ -9,6 +9,7 @@ import (
 // block, so a rule key placed there, or indented by mistake, was dropped
 // without a word (issue #70). Each case names the line and the reason.
 func TestParseRulesRejectsMisplacedKeys(t *testing.T) {
+	t.Parallel()
 	const rule = "[[rules]]\nid = \"a\"\nregex = '''abc'''\n"
 	tests := []struct {
 		name, toml, want string
@@ -47,6 +48,7 @@ func TestParseRulesRejectsMisplacedKeys(t *testing.T) {
 // The keys the reader drops on purpose (description, entropy, path and the
 // allowlist keys) still parse, in every table the embedded files use them in.
 func TestParseRulesAcceptsIgnoredKeys(t *testing.T) {
+	t.Parallel()
 	toml := "title = \"t\"\nminVersion = \"v8\"\n" +
 		"[allowlist]\ndescription = \"d\"\nregexTarget = \"line\"\nstopwords = [\"a\"]\npaths = [\n    '''x''','''y''',\n]\n" +
 		"[[rules]]\nid = \"r\"\ndescription = \"d\"\nregex = '''abc'''\nentropy = 3.5\npath = '''\\.php$'''\nkeywords = [\"abc\"]\n" +

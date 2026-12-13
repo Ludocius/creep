@@ -222,7 +222,8 @@
 // is discarded. On Unix the CLI's whole process group is killed after it
 // exits or times out, before the working directory is checked; on Windows
 // a timeout or the output cap kills the tree with taskkill /T /F from a
-// drive-letter SystemRoot (no job object without x/sys or unsafe, #226),
+// drive-letter SystemRoot, with only SystemDrive in its environment (#477;
+// no job object without x/sys or unsafe, #226),
 // while a second handle opened right after the start pins the CLI's
 // process ID, since os/exec closes its own as soon as the CLI exits; after
 // a normal exit nothing is killed, since taskkill finds no tree under an

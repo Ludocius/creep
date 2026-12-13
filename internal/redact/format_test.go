@@ -83,6 +83,7 @@ var formatTokens = map[string]func(rng *rand.Rand, mark string) (line string, a,
 // or File, and the mask covers every byte of the token, format characters
 // included, while the text around it is sent unchanged.
 func TestFormatCharInsideTokenIsMasked(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(70, 70))
 	for charName, mark := range formatChars {
 		for shape, build := range formatTokens {
@@ -107,6 +108,7 @@ func TestFormatCharInsideTokenIsMasked(t *testing.T) {
 // in the copy alone; the original is searched too. A leading byte order mark
 // is skipped and kept in the output.
 func TestFormatCharKeepsOriginalMatches(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(71, 71))
 	id := fakeAWS(rng)
 	pat := fakeGitHub(rng)
@@ -130,6 +132,7 @@ func TestFormatCharKeepsOriginalMatches(t *testing.T) {
 // emoji sequences, Persian text, soft hyphens and bidi marks are sent as
 // they are.
 func TestFormatCharOrdinaryTextUnchanged(t *testing.T) {
+	t.Parallel()
 	texts := []string{
 		"// family: " + ch(0x1f468, 0x200d, 0x1f469, 0x200d, 0x1f467) + "\n",
 		"msg = \"" + ch(0x0645, 0x06cc, 0x200c, 0x062e, 0x0648, 0x0627, 0x0647, 0x0645) + "\"\n",
@@ -151,6 +154,7 @@ func TestFormatCharOrdinaryTextUnchanged(t *testing.T) {
 // is re-masked later without one, and a value masked plainly is re-masked
 // later with one inside, where no rule matches it any more.
 func TestFormatCharValueRemembered(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(72, 72))
 	pw := fakePassword(rng)
 	split := splitAt(pw, 6, zwsp)
@@ -169,6 +173,7 @@ func TestFormatCharValueRemembered(t *testing.T) {
 }
 
 func TestStripFormatOffsets(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		text, want string
 	}{

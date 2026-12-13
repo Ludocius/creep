@@ -12,6 +12,7 @@ import (
 // Podman the canary passes, a RUN step that tries a host outside the
 // network fails the build, and a network with a route out is refused.
 func TestRealMirrorBuild(t *testing.T) {
+	t.Parallel() // own run ID, network and images; serial tests (Clean, t.Setenv) end before this resumes
 	eachRuntime(t, func(t *testing.T, st Status) {
 		pullPinned(t, st)
 		internal := operatorNetwork(t, st, true)

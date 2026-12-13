@@ -40,6 +40,7 @@ func missVulnerable(r *Result, wrong map[int]int) {
 }
 
 func TestAssignTier(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		edit func(r *Result)
@@ -91,6 +92,7 @@ func TestAssignTier(t *testing.T) {
 // #358: calibration measures exactly the classes a scan plans, so no
 // planned class goes unmeasured and no unplanned one sways the tier.
 func TestPlannedClassesAreCalibrated(t *testing.T) {
+	t.Parallel()
 	if !slices.Equal(PlannedClasses(), Classes()) {
 		t.Errorf("PlannedClasses %v, Classes %v", PlannedClasses(), Classes())
 	}
@@ -100,6 +102,7 @@ func TestPlannedClassesAreCalibrated(t *testing.T) {
 // return, so Tiers() is complete and a mapping test built on it (the CLI's
 // TestTierMappingIsExhaustive) fails when a tier is added without a mapping.
 func TestTiersListsEveryDeclaredTier(t *testing.T) {
+	t.Parallel()
 	listed := map[Tier]bool{}
 	for _, tier := range Tiers() {
 		if listed[tier] {

@@ -65,6 +65,7 @@ func skipUnderRace(tb testing.TB) {
 var markerRe = regexp.MustCompile(`<(?:SECRET|PII)_[A-Z0-9_]+_[0-9]+>`)
 
 func TestRedactMasksSecrets(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(1, 2))
 	aws, gh := fakeAWS(rng), fakeGitHub(rng)
 	tests := []struct {
@@ -87,6 +88,7 @@ func TestRedactMasksSecrets(t *testing.T) {
 }
 
 func TestSameSecretSameMarkerAcrossFragments(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(3, 4))
 	aws, other := fakeAWS(rng), fakeAWS(rng)
 	r := newRedactor(t)
@@ -109,6 +111,7 @@ func TestSameSecretSameMarkerAcrossFragments(t *testing.T) {
 }
 
 func TestRedactPII(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name, text, marker string
 	}{
@@ -132,6 +135,7 @@ func TestRedactPII(t *testing.T) {
 }
 
 func TestRedactAdjacentPII(t *testing.T) {
+	t.Parallel()
 	out := mustRedact(t, newRedactor(t), "a@b.io,c@d.io")
 	if out != "<PII_EMAIL_1>,<PII_EMAIL_2>" {
 		t.Fatalf("got %q", out)
@@ -139,6 +143,7 @@ func TestRedactAdjacentPII(t *testing.T) {
 }
 
 func TestRedactKeepsOrdinaryCode(t *testing.T) {
+	t.Parallel()
 	tests := []string{
 		"ts := 1700000000000123",            // Luhn fails
 		"id := 4111111111111112",            // Luhn fails
@@ -159,6 +164,7 @@ func TestRedactKeepsOrdinaryCode(t *testing.T) {
 }
 
 func TestEscapeForgedMarkers(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(5, 6))
 	aws := fakeAWS(rng)
 	r := newRedactor(t)
@@ -177,6 +183,7 @@ func TestEscapeForgedMarkers(t *testing.T) {
 }
 
 func TestUnredactRoundTrip(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(7, 8))
 	text := "<a> <<SECRET_ k=\"" + fakeAWS(rng) + "\" mail x@y.org <ESC_PII_ <ESC_" + fakeGitHub(rng) + " <"
 	r := newRedactor(t)
@@ -190,6 +197,7 @@ func TestUnredactRoundTrip(t *testing.T) {
 }
 
 func TestRedactTooLarge(t *testing.T) {
+	t.Parallel()
 	_, err := newRedactor(t).Redact(strings.Repeat("a", MaxInputBytes+1))
 	if !errors.Is(err, ErrTooLarge) {
 		t.Fatalf("err = %v, want ErrTooLarge", err)
@@ -221,6 +229,7 @@ func assertNotEncodable(t *testing.T) {
 
 // The map must not leak through printing or encoding.
 func TestRedactorDoesNotExposeMap(t *testing.T) {
+	t.Parallel()
 	assertNotEncodable(t)
 	rng := rand.New(rand.NewPCG(9, 10))
 	aws := fakeAWS(rng)
@@ -242,6 +251,7 @@ func TestRedactorDoesNotExposeMap(t *testing.T) {
 }
 
 func TestRedactConcurrent(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(11, 12))
 	aws := fakeAWS(rng)
 	r := newRedactor(t)
@@ -265,6 +275,7 @@ func TestRedactConcurrent(t *testing.T) {
 // A private-key header placed earlier makes the lazy upstream regex end at
 // the real key's header; overlapping matches must still mask the real body.
 func TestRedactLazyMatchCannotHideSecret(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(13, 14))
 	key := secretMakers[len(secretMakers)-1](rng)
 	body := strings.Split(key, "\n")[1]
@@ -278,6 +289,7 @@ func TestRedactLazyMatchCannotHideSecret(t *testing.T) {
 // MarkerCounts counts only the markers this run issued, by label: escaped
 // repository text and markers of no run do not count.
 func TestMarkerCounts(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(15, 16))
 	r := newRedactor(t)
 	text := "k := \"" + fakeAWS(rng) + "\" // x@y.org, z@y.org, x@y.org <PII_EMAIL_1> <SECRET_X_1>\n"

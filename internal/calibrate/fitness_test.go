@@ -12,6 +12,7 @@ import (
 // (Wilson lower bound 0.503) and at most half of their 32 safe twins
 // flagged.
 func TestAssessFitness(t *testing.T) {
+	t.Parallel()
 	flag := func(r *Result, i, n int) {
 		c := &r.Classes[i]
 		c.SafeFlagged += n
@@ -57,6 +58,7 @@ func TestAssessFitness(t *testing.T) {
 // unfit and is refused with the measured numbers. The cache records the
 // verdict, so the next lookup refuses it again with no model call.
 func TestUnfitModelRefused(t *testing.T) {
+	t.Parallel()
 	e := newCacheEnv(t)
 	e.model = answering(func(user string) string {
 		if task, ok := e.o.task(user); ok && !task.Vulnerable {
@@ -89,6 +91,7 @@ func TestUnfitModelRefused(t *testing.T) {
 // Its two safe twins not called safe are the template_injection twin it
 // flagged and the ssrf twin it answered invalidly twice.
 func TestFixtureModelIsFit(t *testing.T) {
+	t.Parallel()
 	rep, _ := fromFixture(t, "seed1_tier_m")
 	r, err := Run(context.Background(), testOptions(t, 1, rep.send))
 	if err != nil {
@@ -104,6 +107,7 @@ func TestFixtureModelIsFit(t *testing.T) {
 }
 
 func TestClassScoreConsistent(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		s    ClassScore

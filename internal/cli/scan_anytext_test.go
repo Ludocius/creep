@@ -58,7 +58,9 @@ func TestExitZeroNeverHidesUnreadText(t *testing.T) {
 // that discovery cannot read in full is listed, and the run exits 4, never
 // 0. A text file with a NUL, labeled or not, is read_failed, never binary.
 func TestUnreadTextFailsTheRun(t *testing.T) {
-	big := strings.Repeat("const x = 1;\n", redact.MaxFileBytes/12)
+	// Zig, not script-like lines: Windows Defender held the first open of a
+	// fresh megabyte of "const x = 1;" lines for two minutes (#495).
+	big := strings.Repeat("pub fn a() void {}\n", redact.MaxFileBytes/18)
 	tests := []struct {
 		name, file, src string
 		reason          report.SkipReason

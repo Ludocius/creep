@@ -66,6 +66,7 @@ func localNames(code string) map[string]bool {
 // Acceptance (#358): every name in every generated task, fillers and slot
 // values included, is one the task prompt defines or the task assigns.
 func TestTaskSetUsesOnlyPromptBuiltins(t *testing.T) {
+	t.Parallel()
 	for _, seed := range budgetSeeds {
 		for _, task := range mustGenerate(t, seed) {
 			if unknown := unknownNames(task.Code); len(unknown) > 0 {
@@ -78,6 +79,7 @@ func TestTaskSetUsesOnlyPromptBuiltins(t *testing.T) {
 // One line of a real language's API, dropped into a template, fails the
 // allowlist: the deny list of language names could not see these.
 func TestBuiltinAllowlistCatchesLanguageAPIs(t *testing.T) {
+	t.Parallel()
 	const handler = "handler find(request):\n    term = request.query(\"q\")\n"
 	for _, line := range []string{
 		`    term = request.args.get("q")`,   // Flask
@@ -111,6 +113,7 @@ func TestBuiltinAllowlistCatchesLanguageAPIs(t *testing.T) {
 // The prompt parse finds every builtin the templates rely on, so an edit
 // that drops one from the prompt fails here before it fails in a task.
 func TestBuiltinsParsedFromPrompt(t *testing.T) {
+	t.Parallel()
 	calls, fields := builtins()
 	for _, want := range []string{
 		"request.query", "request.json", "request.cookie", "request.file", "request.body",

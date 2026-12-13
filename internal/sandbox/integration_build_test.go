@@ -13,6 +13,7 @@ import (
 // (verification unavailable, not an error), a missing base image is never
 // pulled, and Close removes the built image.
 func TestRealBuildIsOffline(t *testing.T) {
+	t.Parallel() // own run ID, network and images; serial tests (Clean, t.Setenv) end before this resumes
 	eachRuntime(t, func(t *testing.T, st Status) {
 		pullPinned(t, st)
 		s := openReal(t, st)
@@ -59,6 +60,7 @@ func TestRealBuildIsOffline(t *testing.T) {
 // the app's files, and Close removes it. The image does not serve the app:
 // an offline build cannot install Flask, FastAPI or Express (#277).
 func TestRealTestAppsBuild(t *testing.T) {
+	t.Parallel() // own run ID, network and images; serial tests (Clean, t.Setenv) end before this resumes
 	eachRuntime(t, func(t *testing.T, st Status) {
 		pullPinned(t, st)
 		s := openReal(t, st)

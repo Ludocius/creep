@@ -83,6 +83,7 @@ func (e *cacheEnv) cacheFile(t *testing.T) string {
 // The 30-day window: reused strictly inside it, refreshed at and after its
 // end, and never trusted from a time later than now.
 func TestCacheExpiry(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		now    time.Time
@@ -117,6 +118,7 @@ func TestCacheExpiry(t *testing.T) {
 
 // A different model, endpoint, contract or seed never reuses a result.
 func TestCacheKeyedOnModelAndSeed(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		change func(t *testing.T, e *cacheEnv, o *CacheOptions)
@@ -167,6 +169,7 @@ func modelWith(t *testing.T, e *cacheEnv, contract, endpoint, name string) *mode
 // A cache file that is damaged, planted or describes something else is never
 // trusted: the model is calibrated again and the file replaced.
 func TestUntrustedCacheRecalibrates(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		damage func(t *testing.T, e *cacheEnv, path string)
@@ -250,6 +253,7 @@ func TestUntrustedCacheRecalibrates(t *testing.T) {
 // A file written by a newer creep fails closed instead of being overwritten,
 // unless --recalibrate asks for that.
 func TestNewerCacheVersionFailsClosed(t *testing.T) {
+	t.Parallel()
 	e := newCacheEnv(t)
 	e.run(t, e.options(t, calibrated))
 	path := e.cacheFile(t)
@@ -270,6 +274,7 @@ func TestNewerCacheVersionFailsClosed(t *testing.T) {
 }
 
 func TestRunCachedFailures(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		change func(t *testing.T, e *cacheEnv, o *CacheOptions)
@@ -302,6 +307,7 @@ func TestRunCachedFailures(t *testing.T) {
 }
 
 func TestHeader(t *testing.T) {
+	t.Parallel()
 	e := newCacheEnv(t)
 	c, _ := e.run(t, e.options(t, calibrated.Add(23*time.Hour)))
 	h := c.Header()

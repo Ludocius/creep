@@ -59,6 +59,7 @@ var separatorEncodings = []struct {
 // Acceptance (#151): webhook URLs with escaped or percent-encoded separators
 // lose every byte of their id and token, through Redact and File.
 func TestRedactEncodedWebhooks(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(151, 1))
 	makers := map[string]func(*rand.Rand) webhookURL{
 		"discord": fakeDiscordURL, "slack": fakeSlackURL, "teams": fakeTeamsURL,
@@ -108,6 +109,7 @@ func assertHidden(t *testing.T, name, text, reuse string, hidden []string) {
 // Escaped or encoded URLs that hold no secret stay as they are, as do
 // near-misses of the webhook shapes.
 func TestEncodedURLsWithoutSecretUnchanged(t *testing.T) {
+	t.Parallel()
 	tests := []string{
 		`{"url":"https:\/\/example.com\/a\/b"}`,
 		`"homepage": "https:\/\/discord.com\/developers\/docs\/resources\/webhook"`,
@@ -130,6 +132,7 @@ func TestEncodedURLsWithoutSecretUnchanged(t *testing.T) {
 // Every decoded byte maps back to the bytes that encode it, so a span over
 // decoded text covers its escapes whole.
 func TestDecodeSeparators(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		in, decoded string
 		starts      []int
@@ -165,6 +168,7 @@ func TestDecodeSeparators(t *testing.T) {
 // The webhook rules are among the URL-shaped rules that run on decoded text;
 // a rule that only has "/" inside a character class (base64) is not.
 func TestURLShapedRules(t *testing.T) {
+	t.Parallel()
 	rules, err := defaultRules()
 	if err != nil {
 		t.Fatal(err)

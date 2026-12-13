@@ -240,6 +240,13 @@ func grandchild() int {
 // beatEvery is how often a live helper rewrites its beat file.
 const beatEvery = 10 * time.Millisecond
 
+// treeTimeout is the timeout of a test whose scanner starts a helper before
+// it hangs. taskkill /T walks the tree as it is when it runs, so a helper
+// whose start is still in flight escapes it; on a loaded host the test
+// binary took over a second to start its helper (#477), so the timeout
+// leaves room for the whole tree to form before the kill.
+const treeTimeout = 5 * time.Second
+
 func treeMarker(name string) string { return filepath.Join(filepath.Dir(os.Args[0]), name) }
 
 // writeReport writes the fake's report where the runner asked for it.

@@ -25,6 +25,7 @@ func fakeDiscordWebhook(rng *rand.Rand, last byte) string {
 
 // #75: tokens the vendored rules miss lose every byte, through Redact and File.
 func TestLocalRulesMaskTokens(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(7, 5))
 	tests := []struct{ name, before, secret, after string }{
 		{"docker pat", "docker login -u ci -p ", fakeDockerPAT(rng, 'x'), "\n"},
@@ -59,6 +60,7 @@ func TestLocalRulesMaskTokens(t *testing.T) {
 
 // The local rules leave code that only names a token format alone.
 func TestLocalRulesIgnoreOrdinaryCode(t *testing.T) {
+	t.Parallel()
 	tests := []string{
 		"const dockerPrefix = \"dckr" + "_pat_\"\n",
 		"if strings.HasPrefix(tok, \"dckr" + "_pat_\") && len(tok) > 9 {\n",
@@ -78,6 +80,7 @@ func TestLocalRulesIgnoreOrdinaryCode(t *testing.T) {
 }
 
 func TestCompileRulesRejectsSharedID(t *testing.T) {
+	t.Parallel()
 	file := []byte("[[rules]]\nid = \"a\"\nregex = '''x'''\n")
 	_, err := compileRules(ruleFile{"a.toml", file}, ruleFile{"b.toml", file})
 	if err == nil || !strings.Contains(err.Error(), "duplicate id") {
@@ -90,6 +93,7 @@ func TestCompileRulesRejectsSharedID(t *testing.T) {
 // ending in it. Each vendored rule that does this needs a local rule; a
 // re-vendor that adds one fails here.
 func TestTrailingBoundaryAfterDash(t *testing.T) {
+	t.Parallel()
 	specs, err := parseRules(gitleaksTOML)
 	if err != nil {
 		t.Fatal(err)

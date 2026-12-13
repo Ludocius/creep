@@ -32,6 +32,7 @@ func liveProvenancePath() string {
 // same, to the Result recorded in its header. -update re-records it only
 // with CREEP_LIVE_ENDPOINT and CREEP_LIVE_MODEL set.
 func TestLiveCalibrationReplay(t *testing.T) {
+	t.Parallel()
 	live, recording, err := gatewaytest.LiveFromEnv()
 	if err != nil {
 		t.Fatal(err)
@@ -112,6 +113,7 @@ func calibrationOutcomes(t *testing.T, r Result) map[string]string {
 // No committed calibration reply holds an endpoint, a key, a provider
 // response ID or a routing field (#356).
 func TestCalibrationFixturesHoldNoProviderData(t *testing.T) {
+	t.Parallel()
 	names, err := filepath.Glob(filepath.Join("testdata", "replay", "*.json"))
 	if err != nil || len(names) == 0 {
 		t.Fatalf("no fixtures: %v", err)
