@@ -12,141 +12,149 @@ import (
 	"github.com/Ludocius/creep/internal/report"
 )
 
+// fileRoleCases are the paths TestFileRole pins; TestFileRoleDemotesOnlyByRow
+// also reads them.
+var fileRoleCases = []struct {
+	path string
+	want planner.FileRole
+}{
+	// Ecosystems no row names stay production (#568): Bazel, Nix, Zig.
+	{"tools/defs.bzl", planner.RoleProduction},
+	{"BUILD.bazel", planner.RoleProduction},
+	{"flake.nix", planner.RoleProduction},
+	{"build.zig", planner.RoleProduction},
+	// The field layout of #479 (Kotlin, Spring Boot, Gradle).
+	{"gradlew", planner.RoleBuild},
+	{"gradlew.bat", planner.RoleBuild},
+	{"build.gradle.kts", planner.RoleBuild},
+	{"settings.gradle.kts", planner.RoleBuild},
+	{"gradle/wrapper/gradle-wrapper.properties", planner.RoleBuild},
+	{"src/main/resources/db/migration/V1__init.sql", planner.RoleBuild},
+	{"db/migrations/0001.sql", planner.RoleBuild},
+	{"src/test/kotlin/com/acme/api/ApiControllerTest.kt", planner.RoleTest},
+	{"src/main/kotlin/com/acme/api/ApiController.kt", planner.RoleProduction},
+	{"src/main/kotlin/com/acme/listings/ListingService.kt", planner.RoleProduction},
+	// Tests by name in other languages.
+	{"pkg/handler_test.go", planner.RoleTest},
+	{"app/test_views.py", planner.RoleTest},
+	{"app/views_test.py", planner.RoleTest},
+	{"web/src/user.test.ts", planner.RoleTest},
+	{"web/src/user.spec.js", planner.RoleTest},
+	{"spec/models/user_spec.rb", planner.RoleTest},
+	{"Src/Tests/UserTests.cs", planner.RoleTest},
+	{"web/__tests__/x.js", planner.RoleTest},
+	{"internal/cli/testdata/app.py", planner.RoleTest},
+	// Names that only look like tests stay production.
+	{"src/main/java/com/acme/Latest.java", planner.RoleProduction},
+	{"app/contest.py", planner.RoleProduction},
+	{"app/latest.go", planner.RoleProduction},
+	{"app/attestation.go", planner.RoleProduction},
+	{"app/testimonials/view.py", planner.RoleProduction},
+	{"src/main/kotlin/LatestTesting.kt", planner.RoleProduction},
+	// Build scripts.
+	{"Makefile", planner.RoleBuild},
+	{"Dockerfile", planner.RoleBuild},
+	{"scripts/deps.mk", planner.RoleBuild},
+	{"pom.xml", planner.RoleBuild},
+	// CI configuration ranks with production: outsiders trigger it (#491),
+	// whatever test, build or generated name sits in its path.
+	{".github/workflows/ci.yml", planner.RoleProduction},
+	{".GitHub/Workflows/PR.yml", planner.RoleProduction},
+	{".github/actions/test/action.yml", planner.RoleProduction},
+	{".github/scripts/Makefile", planner.RoleProduction},
+	{".github/generated/x.pb.go", planner.RoleProduction},
+	{".gitlab/ci/deploy.yml", planner.RoleProduction},
+	{".gitlab-ci.yml", planner.RoleProduction},
+	{"ci/Jenkinsfile", planner.RoleProduction},
+	{".circleci/config.yml", planner.RoleProduction},
+	{".buildkite/pipeline.yml", planner.RoleProduction},
+	{"azure-pipelines.yml", planner.RoleProduction},
+	{"bitbucket-pipelines.yml", planner.RoleProduction},
+	{".travis.yml", planner.RoleProduction},
+	// Names that only look like CI stay in their own role.
+	{"test/github/workflow.yml", planner.RoleTest},
+	{"migrations/.github.bak/x.sql", planner.RoleBuild},
+	// A CI directory counts only at the repository root; deeper it is
+	// a fixture or a nested project and keeps the role of its path.
+	{"src/test/resources/.github/workflows/x.yml", planner.RoleTest},
+	{"testdata/.github/workflows/x.yml", planner.RoleTest},
+	{"packages/a/.github/workflows/x.yml", planner.RoleProduction},
+	{"packages/a/generated/.gitlab/ci.yml", planner.RoleGenerated},
+	{"migrations/.circleci/config.yml", planner.RoleBuild},
+	// A CI file name counts at any depth.
+	{"testdata/ci/Jenkinsfile", planner.RoleProduction},
+	{"/.github/workflows/x.yml", planner.RoleProduction},
+	{"src/test/.gitlab-ci.yml.bak", planner.RoleTest},
+	{"gradle/github.gradle", planner.RoleBuild},
+	// Generated code, even under a test directory.
+	{"api/v1/user.pb.go", planner.RoleGenerated},
+	{"gen/user_pb2.py", planner.RoleGenerated},
+	{"build/generated/source/Api.kt", planner.RoleGenerated},
+	{"src/test/generated/Fixture.java", planner.RoleGenerated},
+	{"lib/model.g.dart", planner.RoleGenerated},
+	// A production package named after a demoting directory stays
+	// production below a src/main/ root, where the build ships it
+	// (#492, the examples of #490 A3).
+	{"src/main/java/com/acme/migration/MigrationController.java", planner.RoleProduction},
+	{"src/main/java/com/acme/migrations/Runner.java", planner.RoleProduction},
+	{"src/main/kotlin/com/acme/migrate/Migrator.kt", planner.RoleProduction},
+	{"src/main/kotlin/com/acme/spec/SpecService.kt", planner.RoleProduction},
+	{"src/main/scala/acme/specs/Rules.scala", planner.RoleProduction},
+	{"src/main/java/com/acme/test/TestDataController.java", planner.RoleProduction},
+	{"src/main/java/com/acme/tests/Handler.java", planner.RoleProduction},
+	{"src/main/java/com/acme/e2e/Hooks.java", planner.RoleProduction},
+	{"src/main/java/com/acme/generated/Handler.java", planner.RoleProduction},
+	{"src/main/java/com/acme/gradle/Plugin.java", planner.RoleProduction},
+	{"services/api/src/main/java/com/acme/testdata/Seed.java", planner.RoleProduction},
+	{"SRC/Main/Java/Spec/Api.java", planner.RoleProduction},
+	// Look-alikes of the root keep their role: the root must be the
+	// segments src then main, resources below it is data, directories
+	// before it still count, and file names still count inside it.
+	{"src/main/resources/db/migration/V2__users.sql", planner.RoleBuild},
+	{"src/main/resources/test/fixture.json", planner.RoleTest},
+	{"src/mainline/test/App.java", planner.RoleTest},
+	{"main/src/test/App.java", planner.RoleTest},
+	{"src/test/java/main/App.java", planner.RoleTest},
+	{"src/x/main/test/App.java", planner.RoleTest},
+	{"testdata/app/src/main/java/App.java", planner.RoleTest},
+	{"migrations/src/main/java/App.java", planner.RoleBuild},
+	{"build/generated/src/main/java/App.java", planner.RoleGenerated},
+	{"src/main/java/com/acme/ApiTest.java", planner.RoleTest},
+	{"src/main/java/com/acme/Api.pb.java", planner.RoleGenerated},
+	{"src/main/Makefile", planner.RoleBuild},
+	{"src/main", planner.RoleProduction},
+	// The root only promotes: a test directory inside it never turns a
+	// build script into build, later in the plan than test.
+	{"src/main/docker/test/Dockerfile", planner.RoleTest},
+	{"src/main/java/test/build.gradle", planner.RoleTest},
+	{"src/main/java/com/acme/test/Makefile", planner.RoleTest},
+	{"migrations/src/main/test/A.java", planner.RoleTest},
+	{"src/main/java/test/Api.pb.java", planner.RoleGenerated},
+	// A Go file is a test only by _test.go or testdata/, as the go tool
+	// builds it; other directory names do not demote it (#492).
+	{"internal/spec/handler.go", planner.RoleProduction},
+	{"internal/migrate/migrate.go", planner.RoleProduction},
+	{"cmd/migrations/main.go", planner.RoleProduction},
+	{"test/e2e/framework/util.go", planner.RoleProduction},
+	{"gradle/plugin.go", planner.RoleProduction},
+	{"internal/Spec/Handler.GO", planner.RoleProduction},
+	{"internal/spec/handler_test.go", planner.RoleTest},
+	{"internal/spec/testdata/app.go", planner.RoleTest},
+	{"internal/generated/client.go", planner.RoleGenerated},
+	{"internal/spec/handler.go.txt", planner.RoleTest},
+	{"internal/spec/handler.gox", planner.RoleTest},
+	{"migrations/0001_init.sql", planner.RoleBuild},
+	{"app/migrations/0001_initial.py", planner.RoleBuild},
+	// Case, separators and empty input.
+	{"SRC/TEST/x.kt", planner.RoleTest},
+	{`src\test\x.kt`, roleWithBackslash()},
+	{"", planner.RoleProduction},
+	{"/", planner.RoleProduction},
+	{"main.go", planner.RoleProduction},
+}
+
 func TestFileRole(t *testing.T) {
-	tests := []struct {
-		path string
-		want planner.FileRole
-	}{
-		// The field layout of #479 (Kotlin, Spring Boot, Gradle).
-		{"gradlew", planner.RoleBuild},
-		{"gradlew.bat", planner.RoleBuild},
-		{"build.gradle.kts", planner.RoleBuild},
-		{"settings.gradle.kts", planner.RoleBuild},
-		{"gradle/wrapper/gradle-wrapper.properties", planner.RoleBuild},
-		{"src/main/resources/db/migration/V1__init.sql", planner.RoleBuild},
-		{"db/migrations/0001.sql", planner.RoleBuild},
-		{"src/test/kotlin/com/acme/api/ApiControllerTest.kt", planner.RoleTest},
-		{"src/main/kotlin/com/acme/api/ApiController.kt", planner.RoleProduction},
-		{"src/main/kotlin/com/acme/listings/ListingService.kt", planner.RoleProduction},
-		// Tests by name in other languages.
-		{"pkg/handler_test.go", planner.RoleTest},
-		{"app/test_views.py", planner.RoleTest},
-		{"app/views_test.py", planner.RoleTest},
-		{"web/src/user.test.ts", planner.RoleTest},
-		{"web/src/user.spec.js", planner.RoleTest},
-		{"spec/models/user_spec.rb", planner.RoleTest},
-		{"Src/Tests/UserTests.cs", planner.RoleTest},
-		{"web/__tests__/x.js", planner.RoleTest},
-		{"internal/cli/testdata/app.py", planner.RoleTest},
-		// Names that only look like tests stay production.
-		{"src/main/java/com/acme/Latest.java", planner.RoleProduction},
-		{"app/contest.py", planner.RoleProduction},
-		{"app/latest.go", planner.RoleProduction},
-		{"app/attestation.go", planner.RoleProduction},
-		{"app/testimonials/view.py", planner.RoleProduction},
-		{"src/main/kotlin/LatestTesting.kt", planner.RoleProduction},
-		// Build scripts.
-		{"Makefile", planner.RoleBuild},
-		{"Dockerfile", planner.RoleBuild},
-		{"scripts/deps.mk", planner.RoleBuild},
-		{"pom.xml", planner.RoleBuild},
-		// CI configuration ranks with production: outsiders trigger it (#491),
-		// whatever test, build or generated name sits in its path.
-		{".github/workflows/ci.yml", planner.RoleProduction},
-		{".GitHub/Workflows/PR.yml", planner.RoleProduction},
-		{".github/actions/test/action.yml", planner.RoleProduction},
-		{".github/scripts/Makefile", planner.RoleProduction},
-		{".github/generated/x.pb.go", planner.RoleProduction},
-		{".gitlab/ci/deploy.yml", planner.RoleProduction},
-		{".gitlab-ci.yml", planner.RoleProduction},
-		{"ci/Jenkinsfile", planner.RoleProduction},
-		{".circleci/config.yml", planner.RoleProduction},
-		{".buildkite/pipeline.yml", planner.RoleProduction},
-		{"azure-pipelines.yml", planner.RoleProduction},
-		{"bitbucket-pipelines.yml", planner.RoleProduction},
-		{".travis.yml", planner.RoleProduction},
-		// Names that only look like CI stay in their own role.
-		{"test/github/workflow.yml", planner.RoleTest},
-		{"migrations/.github.bak/x.sql", planner.RoleBuild},
-		// A CI directory counts only at the repository root; deeper it is
-		// a fixture or a nested project and keeps the role of its path.
-		{"src/test/resources/.github/workflows/x.yml", planner.RoleTest},
-		{"testdata/.github/workflows/x.yml", planner.RoleTest},
-		{"packages/a/.github/workflows/x.yml", planner.RoleProduction},
-		{"packages/a/generated/.gitlab/ci.yml", planner.RoleGenerated},
-		{"migrations/.circleci/config.yml", planner.RoleBuild},
-		// A CI file name counts at any depth.
-		{"testdata/ci/Jenkinsfile", planner.RoleProduction},
-		{"/.github/workflows/x.yml", planner.RoleProduction},
-		{"src/test/.gitlab-ci.yml.bak", planner.RoleTest},
-		{"gradle/github.gradle", planner.RoleBuild},
-		// Generated code, even under a test directory.
-		{"api/v1/user.pb.go", planner.RoleGenerated},
-		{"gen/user_pb2.py", planner.RoleGenerated},
-		{"build/generated/source/Api.kt", planner.RoleGenerated},
-		{"src/test/generated/Fixture.java", planner.RoleGenerated},
-		{"lib/model.g.dart", planner.RoleGenerated},
-		// A production package named after a demoting directory stays
-		// production below a src/main/ root, where the build ships it
-		// (#492, the examples of #490 A3).
-		{"src/main/java/com/acme/migration/MigrationController.java", planner.RoleProduction},
-		{"src/main/java/com/acme/migrations/Runner.java", planner.RoleProduction},
-		{"src/main/kotlin/com/acme/migrate/Migrator.kt", planner.RoleProduction},
-		{"src/main/kotlin/com/acme/spec/SpecService.kt", planner.RoleProduction},
-		{"src/main/scala/acme/specs/Rules.scala", planner.RoleProduction},
-		{"src/main/java/com/acme/test/TestDataController.java", planner.RoleProduction},
-		{"src/main/java/com/acme/tests/Handler.java", planner.RoleProduction},
-		{"src/main/java/com/acme/e2e/Hooks.java", planner.RoleProduction},
-		{"src/main/java/com/acme/generated/Handler.java", planner.RoleProduction},
-		{"src/main/java/com/acme/gradle/Plugin.java", planner.RoleProduction},
-		{"services/api/src/main/java/com/acme/testdata/Seed.java", planner.RoleProduction},
-		{"SRC/Main/Java/Spec/Api.java", planner.RoleProduction},
-		// Look-alikes of the root keep their role: the root must be the
-		// segments src then main, resources below it is data, directories
-		// before it still count, and file names still count inside it.
-		{"src/main/resources/db/migration/V2__users.sql", planner.RoleBuild},
-		{"src/main/resources/test/fixture.json", planner.RoleTest},
-		{"src/mainline/test/App.java", planner.RoleTest},
-		{"main/src/test/App.java", planner.RoleTest},
-		{"src/test/java/main/App.java", planner.RoleTest},
-		{"src/x/main/test/App.java", planner.RoleTest},
-		{"testdata/app/src/main/java/App.java", planner.RoleTest},
-		{"migrations/src/main/java/App.java", planner.RoleBuild},
-		{"build/generated/src/main/java/App.java", planner.RoleGenerated},
-		{"src/main/java/com/acme/ApiTest.java", planner.RoleTest},
-		{"src/main/java/com/acme/Api.pb.java", planner.RoleGenerated},
-		{"src/main/Makefile", planner.RoleBuild},
-		{"src/main", planner.RoleProduction},
-		// The root only promotes: a test directory inside it never turns a
-		// build script into build, later in the plan than test.
-		{"src/main/docker/test/Dockerfile", planner.RoleTest},
-		{"src/main/java/test/build.gradle", planner.RoleTest},
-		{"src/main/java/com/acme/test/Makefile", planner.RoleTest},
-		{"migrations/src/main/test/A.java", planner.RoleTest},
-		{"src/main/java/test/Api.pb.java", planner.RoleGenerated},
-		// A Go file is a test only by _test.go or testdata/, as the go tool
-		// builds it; other directory names do not demote it (#492).
-		{"internal/spec/handler.go", planner.RoleProduction},
-		{"internal/migrate/migrate.go", planner.RoleProduction},
-		{"cmd/migrations/main.go", planner.RoleProduction},
-		{"test/e2e/framework/util.go", planner.RoleProduction},
-		{"gradle/plugin.go", planner.RoleProduction},
-		{"internal/Spec/Handler.GO", planner.RoleProduction},
-		{"internal/spec/handler_test.go", planner.RoleTest},
-		{"internal/spec/testdata/app.go", planner.RoleTest},
-		{"internal/generated/client.go", planner.RoleGenerated},
-		{"internal/spec/handler.go.txt", planner.RoleTest},
-		{"internal/spec/handler.gox", planner.RoleTest},
-		{"migrations/0001_init.sql", planner.RoleBuild},
-		{"app/migrations/0001_initial.py", planner.RoleBuild},
-		// Case, separators and empty input.
-		{"SRC/TEST/x.kt", planner.RoleTest},
-		{`src\test\x.kt`, roleWithBackslash()},
-		{"", planner.RoleProduction},
-		{"/", planner.RoleProduction},
-		{"main.go", planner.RoleProduction},
-	}
-	for _, tt := range tests {
+	for _, tt := range fileRoleCases {
 		if got := fileRole(tt.path); got != tt.want {
 			t.Errorf("fileRole(%q) = %d, want %d", tt.path, got, tt.want)
 		}
@@ -203,11 +211,16 @@ func TestFileRoleOnlyPromotes(t *testing.T) {
 	}
 }
 
-// TestFileRoleDemotesOnlyByRow (#568): every path rolePaths builds that is
-// not production has a directory name or base name that a table row names,
-// so no demotion hides in a code branch; a new demoting name is a row.
+// TestFileRoleDemotesOnlyByRow (#568): every path rolePaths builds or
+// TestFileRole pins that is not production has a directory name or base
+// name that a table row names, so no demotion hides in a code branch; a new
+// demoting name is a row.
 func TestFileRoleDemotesOnlyByRow(t *testing.T) {
-	for _, p := range rolePaths(roleBases) {
+	paths := rolePaths(roleBases)
+	for _, c := range fileRoleCases {
+		paths = append(paths, c.path)
+	}
+	for _, p := range paths {
 		if fileRole(p) == planner.RoleProduction || namedByRow(p) {
 			continue
 		}
