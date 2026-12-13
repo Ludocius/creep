@@ -53,9 +53,19 @@ func TestResolveProgramSkipsNetworkPathEntries(t *testing.T) {
 		{"forward-slash UNC entry", `//creep-test-host/share;` + bin, "creep-unc-cli", true},
 		{"quoted UNC entry", `"\\creep-test-host\share";` + bin, "creep-unc-cli", true},
 		{"device entry", `\\.\pipe\creep;` + bin, "creep-unc-cli", true},
+		{"backslash root entry joins to a UNC host", `\;` + bin, "creep-unc-cli", true},
+		{"slash root entry joins to a UNC host", `/;` + bin, "creep-unc-cli", true},
+		{"GLOBALROOT Mup entry", `\\?\GLOBALROOT\Device\Mup\creep-test-host\share;` + bin, "creep-unc-cli", true},
+		{"NT GLOBALROOT Mup entry", `\??\GLOBALROOT\Device\Mup\creep-test-host\share;` + bin, "creep-unc-cli", true},
+		{"verbatim pipe entry", `\\?\pipe\creep;` + bin, "creep-unc-cli", true},
+		{"verbatim drive entry", `\\?\` + bin, "creep-unc-cli", true},
 		{"only UNC entries", `\\creep-test-host\share;\\?\UNC\creep-second-host\share`, "creep-unc-cli", false},
 		{"UNC program", bin, `\\creep-test-host\share\creep-unc-cli.exe`, false},
 		{"verbatim UNC program", bin, `\\?\UNC\creep-test-host\share\creep-unc-cli.exe`, false},
+		{"GLOBALROOT Mup program", bin, `\\?\GLOBALROOT\Device\Mup\creep-test-host\share\creep-unc-cli.exe`, false},
+		{"verbatim drive program", repo, `\\?\` + cli, true},
+		{"drive-relative name", bin, `C:creep-unc-cli.exe`, false},
+		{"stream name", bin, `creep-unc-cli.exe:creep`, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -95,8 +105,13 @@ func TestFinalPathRefusesNetworkLinkTargets(t *testing.T) {
 		{"verbatim UNC target", `\\?\UNC\creep-test-host\share\bin`, "", ""},
 		{"forward-slash UNC target", `//creep-test-host/share/bin`, "", ""},
 		{"device target", `\\.\C:\bin`, "", ""},
+		{"GLOBALROOT Mup target", `\\?\GLOBALROOT\Device\Mup\creep-test-host\share\bin`, "", ""},
+		{"NT GLOBALROOT Mup target", `\??\GLOBALROOT\Device\Mup\creep-test-host\share\bin`, "", ""},
+		{"verbatim pipe target", `\\?\pipe\creep`, "", ""},
 		{"UNC at the second hop", hop, `\\creep-test-host\share\bin`, ""},
 		{"local target", `C:\creep-fake\real`, "", `C:\creep-fake\real\cli.exe`},
+		{"verbatim drive target", `\\?\C:\creep-fake\real`, "", `C:\creep-fake\real\cli.exe`},
+		{"NT drive target", `\??\C:\creep-fake\real`, "", `C:\creep-fake\real\cli.exe`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

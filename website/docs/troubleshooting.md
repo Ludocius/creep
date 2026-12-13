@@ -16,6 +16,10 @@ A usage, configuration or consent error. The message names the flag, the key or 
 - **A bad flag value**, such as `--stability 9` (1 to 5) or an unknown `--mode`.
 - **A bad `--changed` list**: use `git diff --name-only -z`; creep refuses quoted names, absolute paths, `..` and backslashes.
 
+## `program "…" not found` for a model CLI
+
+creep looks up `model.run` only in absolute `PATH` entries, never in the current directory, and skips network shares (`\\host\share`) and links to them. A CLI that sits only in the current directory or on a share is reported as not found: install it locally and put its folder on `PATH`, or set `model.run` to its absolute path.
+
 ## My scan exits 3
 
 The model could not be used:

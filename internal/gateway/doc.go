@@ -211,9 +211,14 @@
 // without a shell and refuses shell syntax; the program comes from an
 // absolute PATH entry or an absolute path whose final path (links,
 // junctions and \\?\ resolved) is outside the repository and the current
-// directory by file identity; device and UNC paths are refused, and a
-// device or UNC PATH entry or link target is skipped or refused before it
-// is stat'ed, since that stat alone opens an SMB session (#487). On Windows
+// directory by file identity; device and UNC paths are refused, and each
+// PATH entry (and the parent of an absolute program) is resolved to its
+// final path first, so a device or UNC entry, or a link or junction to
+// one, is skipped or refused before anything is stat'ed through it, since
+// that stat alone opens an SMB session (#487). Two residuals remain: the
+// program file itself as a link to a share is stat'ed once by the lookup
+// before finalPath refuses it, and a mapped network drive letter looks
+// local. On Windows
 // a .cmd or .bat program (an npm shim, trailing dots and spaces ignored)
 // runs under cmd.exe, so its path or an argument holding a character
 // cmd.exe reinterprets (%^&|<>!") is refused. Each run
