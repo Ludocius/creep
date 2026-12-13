@@ -39,7 +39,7 @@ func TestIncompleteHint(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			rep := &report.Report{Run: report.RunInfo{Incomplete: tt.incomplete, Reason: tt.reason}}
 			var out, errOut bytes.Buffer
-			if err := printScan(env{stdout: &out, stderr: &errOut}, tt.format, budgetLimits{Budget: b, fromProject: tt.project}, calibrate.Calibration{}, rep, nil); err != nil {
+			if err := printScan(env{stdout: &out, stderr: &errOut}, tt.format, budgetLimits{Budget: b, fromProject: tt.project}, calibrate.Calibration{}, rep, nil, ""); err != nil {
 				t.Fatal(err)
 			}
 			text := out.String()

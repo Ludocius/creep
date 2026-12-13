@@ -34,7 +34,10 @@ func (s *session) finish(e env, cal calibrate.Calibration, res scanResult) int {
 	if err != nil {
 		return s.fail(e, "creep scan", err, exitcode.ConfigError)
 	}
-	if err := printScan(e, s.cfg.Output.Format, s.limits, cal, rep, written); err != nil {
+	if res.readNote != "" {
+		fmt.Fprintln(e.stderr, escapeControl(res.readNote))
+	}
+	if err := printScan(e, s.cfg.Output.Format, s.limits, cal, rep, written, res.readNote); err != nil {
 		return s.fail(e, "creep scan", err, exitcode.ConfigError)
 	}
 	if err := s.baseline.save(e.stderr, rep); err != nil {
@@ -166,7 +169,7 @@ func renderReport(w io.Writer, format string, rep *report.Report) error {
 // printScan prints the text summary, or the report itself in another
 // output.format (--format). The incomplete mark goes to stdout in text and
 // to stderr otherwise, so it is never lost in a redirected report.
-func printScan(e env, format string, budget budgetLimits, cal calibrate.Calibration, rep *report.Report, written []string) error {
+func printScan(e env, format string, budget budgetLimits, cal calibrate.Calibration, rep *report.Report, written []string, readNote string) error {
 	if format != "text" {
 		if err := renderReport(e.stdout, format, rep); err != nil {
 			return err
@@ -177,18 +180,21 @@ func printScan(e env, format string, budget budgetLimits, cal calibrate.Calibrat
 		printIncomplete(e.stderr, rep, budget)
 		return nil
 	}
-	printScanText(e.stdout, budget, cal, rep, written)
+	printScanText(e.stdout, budget, cal, rep, written, readNote)
 	return nil
 }
 
 // printScanText is the text summary: every section, then the incomplete
 // mark and the report files written.
-func printScanText(w io.Writer, budget budgetLimits, cal calibrate.Calibration, rep *report.Report, written []string) {
+func printScanText(w io.Writer, budget budgetLimits, cal calibrate.Calibration, rep *report.Report, written []string, readNote string) {
 	fmt.Fprintf(w, "calibration: %s\n", escapeControl(cal.Header()))
 	fmt.Fprintf(w, "calibration scope: %s\n", report.CalibrationScopeNote)
 	printDiscovery(w, rep.Discovery)
 	printFindings(w, rep.Findings)
 	printGaps(w, rep.Coverage.NotEvaluated)
+	if readNote != "" {
+		fmt.Fprintln(w, escapeControl(readNote))
+	}
 	printClasses(w, rep.Coverage.Classes)
 	// Beside coverage, so a covered class line never reads as covering them (#365).
 	fmt.Fprintf(w, "not looked for in any language: %s\n", report.NotLookedForText())
