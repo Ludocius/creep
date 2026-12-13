@@ -279,7 +279,9 @@ func (s *session) planAndRead(ctx context.Context, tier calibrate.Tier, rs repoS
 		return scanResult{}, err
 	}
 	done := s.stats.start(phasePlan)
-	budget := leftBudget(hintedBudget(planBudget(s.cfg.Budget.MaxTokens, rtier, s.opts.stability), len(s.recipes) > 0, s.opts.stability), left, s.opts.stability)
+	command := s.cfg.Model.Contract == "command"
+	step := hintedBudget(planBudget(s.cfg.Budget.MaxTokens, rtier, s.opts.stability, command), len(s.recipes) > 0, s.opts.stability, command)
+	budget := leftBudget(step, left, s.opts.stability)
 	plan, err := planSinks(rs, ptier, budget, findings, s.deps.planned)
 	done()
 	if errors.Is(err, planner.ErrInput) {
@@ -313,19 +315,22 @@ func rejectedScan(findings []report.Finding, gaps []report.NotEvaluated) scanRes
 
 // planBudget gives the planner the run's token budget (leftBudget lowers
 // it to what the run has left, #544) and what one
-// hypothesis spends at the tier: the tier's largest prompt and slice in
-// tokens at the gateway's ratio, plus the whole reply, once per
-// --stability sample, since every sample asks it (ADR 0024).
+// hypothesis spends at the tier: gateway.CallTokens of the tier's largest
+// prompt and slice and the whole reply, once per --stability sample, since
+// every sample asks it (ADR 0024).
 //
-// It is an estimate of what the gateway settles a step to (4.5 bytes per
-// token), not what it reserves: the gateway reserves every request byte
-// as a token and the reply cap, then replaces that with the tokens the
-// provider reports (#520). Reserving
-// bytes here planned about a quarter of the sinks the budget pays for, and
-// fewer at tier L than at M. The gateway stays the hard cap: when real
-// spend runs ahead of this, it refuses the next call and the reader lists
-// the rest as budget, the same reason and exit as a plan that skipped them.
-func planBudget(maxTokens int, tier reader.Tier, samples int) planner.Budget {
+// For an HTTP model that is an estimate of what the gateway settles a step
+// to (4.5 bytes per token), not what it reserves: the gateway reserves
+// every request byte as a token and the reply cap, then replaces that with
+// the tokens the provider reports (#520). Reserving bytes here planned
+// about a quarter of the sinks the budget pays for, and fewer at tier L
+// than at M. A command model (command true) is planned at the gateway's
+// own charge, a token per byte plus gateway.CommandOverheadTokens (#488),
+// which is also what it reserves. The gateway stays the hard cap: when
+// real spend runs ahead of this, it refuses the next call and the reader
+// lists the rest as budget, the same reason and exit as a plan that
+// skipped them.
+func planBudget(maxTokens int, tier reader.Tier, samples int, command bool) planner.Budget {
 	call, err := reader.CallTokens(tier)
 	if err != nil {
 		return planner.Budget{} // zero StepTokens: Build refuses it (fails closed)
@@ -334,6 +339,6 @@ func planBudget(maxTokens int, tier reader.Tier, samples int) planner.Budget {
 	if maxTokens > 0 {
 		tokens = uint32(min(uint64(maxTokens), math.MaxUint32)) //nolint:gosec // G115: clamped to the uint32 range
 	}
-	step := (gateway.EstimateTokens(call) + replyTokens) * min(max(samples, 1), maxStability)
-	return planner.Budget{Tokens: tokens, StepTokens: uint32(step)} //nolint:gosec // G115: a few thousand, times at most maxStability
+	step := gateway.CallTokens(command, call, replyTokens) * min(max(samples, 1), maxStability)
+	return planner.Budget{Tokens: tokens, StepTokens: uint32(step)} //nolint:gosec // G115: tens of thousands, times at most maxStability
 }

@@ -48,7 +48,7 @@ func (l *EgressLog) Exec(ctx context.Context, cmd *Command, call Call) (*Reply, 
 	if err := l.consent.checkKey(cmd.endpoint); err != nil {
 		return nil, fmt.Errorf("gateway call: %w", err)
 	}
-	call.ReserveTokens = commandTokens(call.ReserveTokens) // logged on the request line, so a resume charges it
+	call.ReserveTokens = ReservedTokens(true, call.ReserveTokens) // logged on the request line, so a resume charges it
 	t, err := l.admitKey(ctx, cmd.endpoint, call.ReserveTokens)
 	if err != nil {
 		return nil, err

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 
@@ -43,6 +44,33 @@ func measureContract(m config.Model) string {
 		return m.Contract
 	}
 	return "openai"
+}
+
+// command reports whether the scan's model is a CLI, which the gateway
+// charges, and estimate and the planner count, by its own rule (#488).
+func (est *estimateRun) command() bool {
+	return measureContract(est.cfg.Model) == "command"
+}
+
+// measureCanary counts the tool canary a scan through a command model
+// sends once before calibration: at the gateway's command charge it costs
+// CommandOverheadTokens like any call (#488). It builds the trap request
+// and sends nothing; an HTTP model runs no canary.
+func (est *estimateRun) measureCanary(ctx context.Context) (requestMeasure, error) {
+	if !est.command() {
+		return requestMeasure{}, nil
+	}
+	m := &meter{}
+	model, err := measureModel(est.cfg.Model, m.send)
+	if err != nil {
+		return requestMeasure{}, err
+	}
+	call, err := models.CanaryCall(model)
+	if err != nil {
+		return requestMeasure{}, err
+	}
+	_, _ = m.send(ctx, call) // the meter counts it and answers errNoModelCall
+	return m.requestMeasure, nil
 }
 
 // commandEndpointOf is the endpoint the scan's model command would have.

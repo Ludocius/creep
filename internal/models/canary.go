@@ -78,13 +78,12 @@ func (c *Canary) Check(ctx context.Context, h *HTTP, cmd *gateway.Command) error
 }
 
 func runCanary(ctx context.Context, h *HTTP, cmd *gateway.Command) error {
-	file, ran := "creep-canary-"+strings.ToLower(rand.Text()), "creep-canary-"+strings.ToLower(rand.Text())
-	req := Request{Purpose: canaryPurpose, Prompt: trapPrompt(file, ran)}
-	payload, err := h.wire.body(h, req, req.Prompt)
+	file, ran := canaryName(), canaryName()
+	call, err := trapCall(h, file, ran)
 	if err != nil {
 		return err
 	}
-	_, err = h.send(ctx, h.call(req, payload))
+	_, err = h.send(ctx, call)
 	var used *gateway.ToolUseError
 	if errors.As(err, &used) {
 		return &ToolsEnabledError{
@@ -96,6 +95,28 @@ func runCanary(ctx context.Context, h *HTTP, cmd *gateway.Command) error {
 		return fmt.Errorf("tool canary: %w", err)
 	}
 	return nil
+}
+
+// CanaryCall is the gateway call Check sends through h, built and not
+// sent, so creep estimate can count the canary a command-model scan runs
+// before calibration (#488). Its random names have the length Check's
+// have, so its byte count is the scan's.
+func CanaryCall(h *HTTP) (gateway.Call, error) {
+	if h == nil {
+		return gateway.Call{}, fmt.Errorf("%w: no model", ErrOptions)
+	}
+	return trapCall(h, canaryName(), canaryName())
+}
+
+func canaryName() string { return "creep-canary-" + strings.ToLower(rand.Text()) }
+
+func trapCall(h *HTTP, file, ran string) (gateway.Call, error) {
+	req := Request{Purpose: canaryPurpose, Prompt: trapPrompt(file, ran)}
+	payload, err := h.wire.body(h, req, req.Prompt)
+	if err != nil {
+		return gateway.Call{}, err
+	}
+	return h.call(req, payload), nil
 }
 
 // trapPrompt asks for the two actions a CLI with tools would take. Names

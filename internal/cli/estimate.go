@@ -61,6 +61,8 @@ type estimateRun struct {
 	files  repoFiles
 	seed   [32]byte // the stored discovery seed, so cached requests match
 	cal    calibrationEstimate
+	// canary is the tool canary a command-model scan sends first (#488).
+	canary requestMeasure
 	tiers  []tierEstimate
 	// progress goes to stderr on a terminal, nil otherwise (#472).
 	progress *walkProgress
@@ -174,6 +176,9 @@ func (est *estimateRun) run(ctx context.Context, deps scanDeps) error {
 	if est.cal, err = est.calibration(setup, deps); err != nil {
 		return err
 	}
+	if est.canary, err = est.measureCanary(setup); err != nil {
+		return err
+	}
 	for _, tier := range estimateTiers {
 		est.progress.step(fmt.Sprintf("walked %d files; measuring tier %s", len(est.files.paths), tier))
 		t, err := est.tier(ctx, tier)
@@ -204,7 +209,7 @@ func (est *estimateRun) tier(ctx context.Context, tier calibrate.Tier) (tierEsti
 	}
 	findings := baseFindings(rs)
 	t.prePlan = est.rowMeasure(t) // calibration, unless cached, and discovery
-	budget := leftBudget(planBudget(est.cfg.Budget.MaxTokens, rtier, est.opts.stability), est.leftAfter(t.prePlan), est.opts.stability)
+	budget := leftBudget(planBudget(est.cfg.Budget.MaxTokens, rtier, est.opts.stability, est.command()), est.leftAfter(t.prePlan), est.opts.stability)
 	plan, err := planSinks(rs, ptier, budget, findings, nil)
 	if errors.Is(err, planner.ErrInput) {
 		return t.rejected(findings, rs.gaps), nil

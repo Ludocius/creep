@@ -56,7 +56,9 @@ func benchPlanAndRead(ctx context.Context, m *models.HTTP, red *redact.Redactor,
 		return scanResult{}, err
 	}
 	findings := baseFindings(rs)
-	plan, err := planSinks(rs, ptier, planBudget(config.Defaults().Budget.MaxTokens, rtier, 1), findings, nil)
+	// One case file plans a handful of sinks, far under the default budget
+	// at either step cost, so the HTTP cost keeps the plan model-neutral.
+	plan, err := planSinks(rs, ptier, planBudget(config.Defaults().Budget.MaxTokens, rtier, 1, false), findings, nil)
 	if errors.Is(err, planner.ErrInput) {
 		return rejectedScan(findings, rs.gaps), nil
 	}

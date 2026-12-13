@@ -32,14 +32,19 @@ func printEstimate(w io.Writer, est *estimateRun) {
 	}
 	fmt.Fprintf(w, "assumes ~%.1f bytes per token, ~%d output tokens per reply and ~%ds per call (a hosted model; a local CPU model measured ~%ds), one call at a time; cached calls are served from .creep/cache and cost nothing\n",
 		float64(gateway.BytesPerTenTokens)/10, replyEstimateTokens, callSeconds, cpuCallSeconds)
+	if est.command() {
+		fmt.Fprintf(w, "a model CLI reports no usage, so the gateway charges budget.max_tokens a token per byte sent and received plus %d tokens per call, the tool canary included; the plan and the budget values above count that charge, the token columns do not (#488)\n",
+			gateway.CommandOverheadTokens)
+	}
 }
 
 // rowMeasure is a tier's requests plus calibration when the scan must run it.
 func (est *estimateRun) rowMeasure(t tierEstimate) requestMeasure {
+	r := t.requests.plus(est.canary)
 	if est.cal.cached {
-		return t.requests
+		return r
 	}
-	return t.requests.plus(est.cal.requests)
+	return r.plus(est.cal.requests)
 }
 
 func (est *estimateRun) calibrationLine() string {

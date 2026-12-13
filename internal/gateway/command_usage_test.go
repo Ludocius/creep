@@ -86,6 +86,48 @@ func TestCommandTokensEdges(t *testing.T) {
 	}
 }
 
+// Acceptance (#488): the cost the planner and estimate count a call at is
+// the gateway's own rule, so they cannot drift: a command call's CallTokens
+// is exactly what commandUsage charges and fits in what ReservedTokens
+// reserves when the reply stays within its cap; an HTTP call keeps the
+// ratio and its byte reservation.
+func TestCallTokensMatchTheCharge(t *testing.T) {
+	tests := []struct {
+		name         string
+		command      bool
+		sent, reply  int
+		want         int
+		wantReserved int // for ReserveTokens = sent + reply
+	}{
+		{"command", true, 900, 1024, 900 + 1024 + CommandOverheadTokens, 900 + 1024 + CommandOverheadTokens},
+		{"command, nothing sent", true, 0, 0, CommandOverheadTokens, CommandOverheadTokens},
+		{"command, huge", true, math.MaxInt32, math.MaxInt32, math.MaxInt32, math.MaxInt32},
+		{"http", false, 900, 1024, 200 + 1024, 900 + 1024},
+		{"http, negative reply", false, 45, -5, 10, 40},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := CallTokens(tt.command, tt.sent, tt.reply); got != tt.want {
+				t.Errorf("CallTokens = %d, want %d", got, tt.want)
+			}
+			reserved := ReservedTokens(tt.command, cappedSum(tt.sent, tt.reply))
+			if reserved != tt.wantReserved {
+				t.Errorf("ReservedTokens = %d, want %d", reserved, tt.wantReserved)
+			}
+			if !tt.command || tt.sent < 0 || tt.reply < 0 || tt.sent == math.MaxInt32 {
+				return
+			}
+			u, _ := commandUsage(Call{Payload: make([]byte, tt.sent)}, make([]byte, tt.reply), nil)
+			if charged := u.InputTokens + u.OutputTokens; charged != tt.want || charged > reserved {
+				t.Errorf("Exec charges %d (reserved %d), want CallTokens %d", charged, reserved, tt.want)
+			}
+		})
+	}
+	if !IsCommandEndpoint("command://claude-0123") || IsCommandEndpoint("https://api.example") {
+		t.Error("IsCommandEndpoint misreads an endpoint")
+	}
+}
+
 // Acceptance (#488): on 1,582 recorded claude-code calls the charge (a
 // token per byte each way plus CommandOverheadTokens) is at least what the
 // provider billed, except one call the CLI answered in two internal turns,
