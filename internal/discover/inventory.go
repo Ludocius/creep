@@ -26,6 +26,10 @@ var languageNames = []string{
 // textLanguage labels a text file no inventory row names.
 var textLanguage = Language(indexOf(languageNames, "text") + 1) //nolint:gosec // G115: a short list
 
+// perlLanguage labels a Perl file, whose declarations are read strictly
+// (perl.go, #541).
+var perlLanguage = Language(indexOf(languageNames, "perl") + 1) //nolint:gosec // G115: a short list
+
 // canaryLanguage labels the canary section, which is JavaScript.
 var canaryLanguage = Language(indexOf(languageNames, "javascript") + 1) //nolint:gosec // G115: a short list
 
