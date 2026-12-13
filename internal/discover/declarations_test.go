@@ -93,6 +93,20 @@ func TestIsDeclaration(t *testing.T) {
 		{"rust lowercase alias stays a candidate", "use a::b as c;", false},
 		// #532 T1: in Perl "function" and "const" are the module and the
 		// next word a builtin run at compile time.
+		// #532 T2: a Perl builtin alone as a list item runs on $_ or a
+		// default handle; dotted names holding one stay declarations.
+		{"perl import list readline", "import Foo, readline;", false},
+		{"perl import list of three", "import Foo, Bar, readline;", false},
+		{"perl import list unlink", "import Foo, unlink;", false},
+		{"perl import system", "import system;", false},
+		{"perl package list rmdir", "package Foo, rmdir;", false},
+		{"python from import system stays a candidate", "from os import system", false},
+		{"python import glob stays a candidate", "import glob", false},
+		{"python import list", "import os, sys", true},
+		{"python dotted builtin name", "import os.path, xml.etree.ElementTree", true},
+		{"python from dotted", "from os.path import join, exists", true},
+		{"java package holding exec", "import org.apache.commons.exec.CommandLine;", true},
+		{"python module named like a builtin", "from mylib.system import Runner", true},
 		{"perl const readline", "use const readline;", false},
 		{"perl function readline", "use function readline;", false},
 		{"perl const unlink", "use const unlink;", false},
@@ -251,6 +265,10 @@ func TestDeclarationNeverHidesSink(t *testing.T) {
 		{"perl function readline, model", "use function readline;\n", true, []uint32{1}},
 		{"perl function glob, model", "use function glob;\n", true, []uint32{1}},
 		{"perl alias builtin, model", "use Foo::Bar as unlink;\n", true, []uint32{1}},
+		{"perl import list readline, model", "import Foo, readline;\n", true, []uint32{1}},
+		{"perl import list of three, model", "import Foo, Bar, readline;\n", true, []uint32{1}},
+		{"perl import list unlink, model", "import Foo, unlink;\n", true, []uint32{1}},
+		{"python imports stay declarations, model", "import os, sys\nfrom os.path import join\n", true, nil},
 		{"php imports, model", "use App\\Http\\Controller;\nuse function Foo\\bar;\nuse Foo\\Bar as Baz;\n", true, nil},
 	}
 	for _, tt := range tests {

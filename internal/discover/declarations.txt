@@ -27,7 +27,19 @@
 # "from x import y", never SQL's "from t where ..."). One row per line,
 # a keyword of 2 to 16 bytes, matched case-sensitively.
 #
+# A Perl builtin that reads, deletes or runs something on $_ (readline,
+# unlink, rmdir, glob, readpipe, system, exec, eval, require, qx, do)
+# standing alone as a word is never a declaration ("import Foo, unlink;").
+#
+# Residual (accepted by the maintainer, #532; follow-up #541): this rule
+# is lexical and cannot prove every Perl line inert, so a model proposal
+# on an unusual Perl use, import or package line may still be dropped.
+# Only the repository's author can write such a line, and the tripwire
+# still applies to it.
+#
 # Known gaps that keep noise, never a sink hidden:
+# - Python imports naming one of those builtins alone ("import glob",
+#   "from os import system") stay candidates;
 # - Go's aliased import ("import f \"fmt\""), Perl versions ("use 5.010;")
 #   and import lists of bare words after a "use" module stay candidates;
 # - lowercase aliases ("use a::b as c;", PHP's "use function A\b as c;"),

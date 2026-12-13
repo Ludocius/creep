@@ -112,7 +112,7 @@ func listsNames(word, rest string) bool {
 		return moduleList(rest)
 	}
 	toks, ok := tokenize(rest)
-	return ok && !juxtaposed(toks)
+	return ok && !juxtaposed(toks) && !slices.Contains(toks, tokBuiltin)
 }
 
 // plainNames reports a rest of only identifier bytes, blanks and extra,
@@ -142,7 +142,16 @@ const (
 	tokString                     // a quoted span
 	tokConnector                  // one of connectorWords
 	tokComma                      // a list separator: its two sides are not side by side
+	tokBuiltin                    // one of perlBuiltins, alone: never a declaration
 )
+
+// perlBuiltins are Perl builtins that read, delete or run something when
+// they stand alone as a list item, taking $_ or a default handle
+// ("import Foo, unlink;" deletes the file $_ names; #532 T2). A dotted
+// or scoped name holding one ("os.system") is not one of these tokens.
+var perlBuiltins = []string{
+	"readline", "unlink", "rmdir", "glob", "readpipe", "system", "exec", "eval", "require", "qx", "do",
+}
 
 // nameJoiners glue identifier bytes into one dotted, scoped or path name
 // ("a.b.C", "a::b", `A\B`, "net/http"). Every other byte but a quote and
@@ -193,8 +202,11 @@ func tokenize(rest string) ([]tokenKind, bool) {
 func isNameByte(c byte) bool { return isIdentByte(c) || strings.IndexByte(nameJoiners, c) >= 0 }
 
 func nameKind(w string) tokenKind {
-	if slices.Contains(connectorWords, w) {
+	switch {
+	case slices.Contains(connectorWords, w):
 		return tokConnector
+	case slices.Contains(perlBuiltins, w):
+		return tokBuiltin
 	}
 	return tokName
 }
