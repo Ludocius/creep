@@ -1,6 +1,9 @@
 package redact
 
-import "regexp"
+import (
+	"regexp"
+	"strings"
+)
 
 // Operators the plain concatenation detectors read: the assignments of
 // subscriptKey and the ones the vendored generic rule knows (":", "=>"),
@@ -29,19 +32,20 @@ var concatGate = regexp.MustCompile("[\"'`][ \\t]*\\+[ \\t]*[bfru]{0,2}[\"'`]")
 // that is not a placeholder under a password or secret word, the generic
 // shape under the generic words (genericShape, comparedShape for "=="), so
 // a short prefix such as "Bearer " stays readable. A name that only looks
-// like a credential (public_key, token_type) is skipped, as in a subscript.
+// like a credential (public_key, token_type) is skipped, as in a subscript,
+// and so is a dotted one whose every segment does (self.public_key).
 var plainConcatDetectors = []patternDetector{
 	{
 		label: passwordLabel, re: regexp.MustCompile(plainName(anyValueWords, plainAssignOps) + concatValue),
-		valid: notPlaceholder, when: concatGate, skip: harmlessComparedName, concat: true,
+		valid: notPlaceholder, when: concatGate, skip: harmlessPlainName, concat: true,
 	},
 	{
 		label: genericLabel, re: regexp.MustCompile(plainName(shapedValueWords, plainAssignOps) + concatValue),
-		valid: genericShape, when: concatGate, skip: harmlessComparedName, concat: true,
+		valid: genericShape, when: concatGate, skip: harmlessPlainName, concat: true,
 	},
 	{
 		label: genericLabel, re: regexp.MustCompile(plainName(shapedValueWords, plainCompareOps) + concatValue),
-		valid: comparedShape, when: concatGate, skip: harmlessComparedName, concat: true,
+		valid: comparedShape, when: concatGate, skip: harmlessPlainName, concat: true,
 	},
 }
 
@@ -51,4 +55,21 @@ var plainConcatDetectors = []patternDetector{
 // so "=" does not read the first half of "==".
 func plainName(words, ops string) string {
 	return `(?i)[A-Za-z0-9_.-]*` + words + `[A-Za-z0-9_.-]*["'` + "`" + `]?[ \t]*` + ops + `[ \t]*`
+}
+
+// harmlessPlainName judges the dotted name the match starts with as
+// harmlessKey judges nested subscripts: harmless only when every segment
+// is (self.public_key, this.publicKey), so a credential segment anywhere
+// keeps the match (config.token.value).
+func harmlessPlainName(prefix string) bool {
+	end := strings.IndexFunc(prefix, func(r rune) bool { return !isNameChar(r) })
+	if end < 0 {
+		end = len(prefix)
+	}
+	for _, segment := range strings.Split(prefix[:end], ".") {
+		if !harmlessName(segment) {
+			return false
+		}
+	}
+	return true
 }
