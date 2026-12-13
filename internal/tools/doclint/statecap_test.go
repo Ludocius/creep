@@ -74,6 +74,7 @@ func TestDocLineProblems(t *testing.T) {
 		{"prose line over has no row", arch(ok), threat(ok, strings.Repeat("p", maxTableLineRune+1)), []string{"docs/threat-model.md line 13 is 2001 characters"}},
 		{"line after a fence over", arch(ok), threat(ok, "```\n"+strings.Repeat("-", maxTableLineRune+1)+"\n```\n"), []string{"line 14 is 2001"}},
 		{"row ID quoted and cut short", arch(ok), threat(row("\x1b[2J"+strings.Repeat("Z", 60), maxTableLineRune+1), ok), []string{`(row "\x1b[2J` + strings.Repeat("Z", maxRowNameRune-4) + `…")`}},
+		{"an indented row keeps its name", arch(ok), threat("  "+row("TB2", maxTableLineRune+1), ok), []string{`(row "TB2") is 2003 characters`}},
 		{"CRLF counts the same lines", arch(ok), strings.ReplaceAll(threat(row("TB2", maxTableLineRune+1), ok), "\n", "\r\n"), []string{`line 7 (row "TB2") is 2001`}},
 		{"renamed heading", strings.Replace(arch(ok), "## 9. Fitness functions", "## 9. Fitness", 1), threat(ok, ok), []string{"has no ## 9. Fitness functions section"}},
 		{"missing threat model", arch(ok), "", []string{"docs/threat-model.md: is missing or empty"}},

@@ -76,7 +76,7 @@ func longLines(what string, lines []string, limit int) []string {
 // so it is cut short (a broken row cannot flood the log) and quoted with %q
 // (a control byte cannot rewrite the CI terminal).
 func rowName(line string) string {
-	rest, ok := strings.CutPrefix(line, "|")
+	rest, ok := strings.CutPrefix(strings.TrimLeft(line, " \t"), "|")
 	if !ok {
 		return ""
 	}
