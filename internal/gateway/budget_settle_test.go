@@ -23,26 +23,20 @@ func (a *aimd) state() (limit, inFlight int) {
 }
 
 // Reported usage replaces the reservation in both the run and the endpoint
-// counters; a missing or negative report keeps the reservation. Usage past
-// the reservation is counted only up to what each limit has left (#546).
+// counters; a missing or negative report keeps the reservation.
 func TestSettle(t *testing.T) {
 	tests := []struct {
-		name                  string
-		used                  *Usage
-		wantRun, wantEndpoint int64
+		name string
+		used *Usage
+		want int64
 	}{
-		{"reported", &Usage{InputTokens: 7, OutputTokens: 3}, 10, 10},
-		// A forced tool call's provider overhead (#157): counted in full in
-		// the run, while the endpoint counter stops at its limit.
-		{"reported over the reservation", &Usage{InputTokens: 346, OutputTokens: 9}, 355, 150},
-		{"just under the endpoint limit", &Usage{InputTokens: 149}, 149, 149},
-		{"at the endpoint limit", &Usage{InputTokens: 150}, 150, 150},
-		{"just over the endpoint limit", &Usage{InputTokens: 151}, 151, 150},
-		{"just under the run limit", &Usage{InputTokens: 999}, 999, 150},
-		{"just over the run limit", &Usage{InputTokens: 1001}, 1000, 150},
-		{"none", nil, 100, 100},
-		{"negative input", &Usage{InputTokens: -50, OutputTokens: 1}, 100, 100},
-		{"negative output", &Usage{InputTokens: 1, OutputTokens: -50}, 100, 100},
+		{"reported", &Usage{InputTokens: 7, OutputTokens: 3}, 10},
+		// A forced tool call's provider overhead (#157): charged in full,
+		// past the reservation and the endpoint limit, as models/doc.go says.
+		{"reported over the reservation", &Usage{InputTokens: 346, OutputTokens: 9}, 355},
+		{"none", nil, 100},
+		{"negative input", &Usage{InputTokens: -50, OutputTokens: 1}, 100},
+		{"negative output", &Usage{InputTokens: 1, OutputTokens: -50}, 100},
 	}
 	for _, tt := range tests {
 		b := newBudget(t, BudgetOptions{MaxTokens: 1000, MaxCalls: 9, EndpointMaxTokens: 150})
@@ -50,14 +44,14 @@ func TestSettle(t *testing.T) {
 			t.Fatal(err)
 		}
 		b.settle(testOrigin, 100, tt.used)
-		if tokens, _, endpoint := b.counters(testOrigin); tokens != tt.wantRun || endpoint != tt.wantEndpoint {
-			t.Errorf("%s: run %d, endpoint %d tokens; want %d, %d", tt.name, tokens, endpoint, tt.wantRun, tt.wantEndpoint)
+		if tokens, _, endpoint := b.counters(testOrigin); tokens != tt.want || endpoint != tt.want {
+			t.Errorf("%s: run %d, endpoint %d tokens; want %d", tt.name, tokens, endpoint, tt.want)
 		}
 	}
 }
 
 // With every call of a run in flight and each reporting the largest usage,
-// the counters neither wrap nor pass the limit, and admit no other call.
+// the counters neither wrap nor admit another call.
 func TestHugeUsageCannotOverflow(t *testing.T) {
 	const inFlight = 13
 	b := newBudget(t, BudgetOptions{MaxTokens: maxBudgetLimit, MaxCalls: maxBudgetLimit, EndpointMaxTokens: maxBudgetLimit})
@@ -71,8 +65,9 @@ func TestHugeUsageCannotOverflow(t *testing.T) {
 	}
 	err := b.reserve(testOrigin, 1)
 	tokens, _, endpoint := b.counters(testOrigin)
-	if !errors.Is(err, ErrBudgetExhausted) || tokens != maxBudgetLimit || endpoint != maxBudgetLimit {
-		t.Fatalf("reserve = %v with run %d, endpoint %d tokens; want refused at %d", err, tokens, endpoint, maxBudgetLimit)
+	want := int64(inFlight) * maxBudgetLimit
+	if !errors.Is(err, ErrBudgetExhausted) || tokens != want || endpoint != want {
+		t.Fatalf("reserve = %v with run %d, endpoint %d tokens; want refused at %d", err, tokens, endpoint, want)
 	}
 	if err := b.reserve(testOrigin, math.MaxInt); !errors.Is(err, ErrBudgetExhausted) {
 		t.Fatalf("reserve(MaxInt) = %v, want refused", err)

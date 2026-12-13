@@ -15,10 +15,9 @@
 //     tokenizer makes no more tokens than bytes, so this bounds the tokens of
 //     what creep sends, but not provider-side overhead: an Anthropic forced
 //     tool call adds about 350 input tokens, so a small call can report more
-//     than it reserved. The gateway counts the reported usage after the
-//     reply, up to budget.max_tokens (#157, #546), and refuses the next
-//     reservation, so the provider may bill a run's last calls in flight
-//     that overhead past what the budget counts.
+//     than it reserved. The gateway charges the reported usage after the
+//     reply and refuses the next reservation, so a run can end at most that
+//     overhead times the calls in flight past budget.max_tokens (#157).
 //   - The API key comes only from CREEP_API_KEY (KeyFromEnv). It travels in
 //     Call.Header, which the gateway never logs; Key never prints its value,
 //     and no error quotes it or the endpoint.

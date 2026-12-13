@@ -82,10 +82,10 @@ func TestExecChargesCommandTokens(t *testing.T) {
 	}
 }
 
-// Acceptance (#483, #546): budget.max_tokens applies to the estimate. A
-// reply whose estimate exceeds what is left is counted up to the limit and
-// exhausts the run, and the next call is refused before anything is written
-// or run; a resumed log charges the logged estimates again, up to its limit.
+// Acceptance (#483): budget.max_tokens applies to the estimate. A reply
+// whose estimate exceeds what is left exhausts the run, and the next call
+// is refused before anything is written or run; a resumed log charges the
+// same estimate again.
 func TestExecEnforcesMaxTokensOnEstimate(t *testing.T) {
 	dir := runDir(t)
 	b := newBudget(t, BudgetOptions{MaxTokens: 1000, MaxCalls: 10})
@@ -98,12 +98,12 @@ func TestExecEnforcesMaxTokensOnEstimate(t *testing.T) {
 	if tokens, _, _ := b.counters(c.Endpoint()); tokens != 400 {
 		t.Fatalf("charged %d after the first call, want the estimate 400", tokens)
 	}
-	big := commandCall(c, strings.Repeat("a", 2700)) // 600 in, 600 out: 1,200, past the 600 left
+	big := commandCall(c, strings.Repeat("a", 2700)) // 600 in, 600 out: 1,200, capped at the run limit
 	if _, err := l.Exec(context.Background(), c, big); err != nil {
 		t.Fatal(err)
 	}
-	if tokens, _, _ := b.counters(c.Endpoint()); tokens != 1000 {
-		t.Fatalf("charged %d, want the run limit: 400 plus the 600 left", tokens)
+	if tokens, _, _ := b.counters(c.Endpoint()); tokens != 400+1000 {
+		t.Fatalf("charged %d, want 400 plus the capped 1000", tokens)
 	}
 	_, err := l.Exec(context.Background(), c, small)
 	var be *BudgetError
