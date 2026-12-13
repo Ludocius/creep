@@ -34,12 +34,22 @@ func TestRedactEscapedLiteral(t *testing.T) {
 	}
 }
 
-// Near misses of #553 stay readable: an HTTP request, a JSON body, prose or
-// a short part after the last escape, a placeholder, a plain word compared,
-// a harmless name, and a key word that names nothing assigned.
+// Near misses of #553 stay readable: an HTTP request, a header or
+// attribute value (after "=" or ":", T5 on #559), a quoted word in a
+// statement, a JSON body, prose or a short part after the last escape, a
+// placeholder, a plain word compared, a harmless name, and a key word that
+// names nothing assigned.
 func TestRedactEscapedLiteralKeeps(t *testing.T) {
 	t.Parallel()
 	tests := []string{
+		`auth = "POST /login HTTP/1.1\r\nHost: \"api.example.com\"\r\n\r\n"`,
+		`auth = "realm=\"api.example.com\""`,
+		`key = "Content-Type: \"application/json\"\r\n"`,
+		`key = "name=\"upload_file_2024.txt\"\r\n"`,
+		`auth = "WWW-Authenticate: Bearer error=\"invalid_token2\"\r\n"`,
+		`key = "SELECT a FROM t WHERE c = \"column_name_1\";"`,
+		`key = "path \"/usr/local/bin/creep\";"`,
+		`key = "realm=\\\"api.example.com\\\""`,
 		`auth = "Content-Disposition: form-data; name=\"file\"\r\n\r\n"`,
 		`auth = "POST /login HTTP/1.1\r\nHost: api.example.com\r\n\r\n{\"a\": 1}"`,
 		`key = "{\"id\": \"Ab3x9Ab3x9Ab3x9\"}"`,

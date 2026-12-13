@@ -15,7 +15,7 @@ const escapedLiteral = `[bfru]{0,2}(?:"((?:[^"\\\r\n]|\\[^\r\n])*` + escapedQuot
 	"`((?:[^`\\\\\\r\\n]|\\\\[^\\r\\n])*" + escapedQuote + "(?:[^`\\\\\\r\\n]|\\\\[^\\r\\n])*)`)"
 
 // pairQuote is a quote of JSON held in a literal: escaped once or more
-// (\", \\\", \'), as a hex or Unicode escape (\x22, ") or as an HTML
+// (\", \\\", \'), as a hex or Unicode escape (\x22, \u0022) or as an HTML
 // entity (&quot;).
 const pairQuote = `(?:\\+["']|\\+x22|\\+u0022|&quot;)`
 
@@ -32,8 +32,9 @@ var (
 	// pairGate opens the pair detectors: any quote pairQuote reads.
 	pairGate = regexp.MustCompile(`(?i)` + escapedQuote + `|\\x22|\\u0022|&quot;`)
 	// fillerRe is what may follow a value's closing escaped quote in its
-	// literal: blanks, punctuation and escaped line breaks ("\"<value>\";").
-	fillerRe = regexp.MustCompile(`^(?:[ \t;,.:)]|\\[nrt0])*$`)
+	// literal: blanks, punctuation and an escaped "\n", "\t" or "\0"
+	// ("\"<value>\";"). "\r" is left out: "\r\n" ends an HTTP header line.
+	fillerRe = regexp.MustCompile(`^(?:[ \t;,.:)]|\\[nt0])*$`)
 )
 
 // escapedDetectors read what the vendored rules stop at a backslash for.
@@ -81,11 +82,13 @@ var escapedDetectors = []patternDetector{
 // escapedParts returns the bounds of the parts of a literal's content that
 // escapedDetectors judge, which the vendored rules stop short of:
 //   - the text before its first escaped quote ("<value>\"x"), which the
-//     generic rule does not read when a backslash follows it;
+//     generic rule does not read when a backslash follows it, unless it
+//     ends in "=" or ":" (a header or attribute name, realm=\"...\");
 //   - the text after its last escaped quote ("a\"<value>");
-//   - when only blanks, punctuation or escaped line breaks follow that
-//     quote, the value between the last two escaped quotes instead
-//     ("\"<value>\"", "x \"<value>\";", "\\\"<value>\\\"").
+//   - when only filler follows that quote (fillerRe), the value between
+//     the last two escaped quotes instead (betweenRead): "\"<value>\"",
+//     "x \"<value>\"", "\"<value>\";", "\"a\", \"<value>\")",
+//     "\\\"<value>\\\"".
 //
 // Blanks around a part, and the backslashes before a doubly escaped quote,
 // are left out, so the value remembered for later fragments is the token
@@ -95,11 +98,39 @@ func escapedParts(content string) [][2]int {
 	if first < 0 {
 		return nil
 	}
-	parts := [][2]int{trimPart(content, 0, first)}
-	if prev >= 0 && fillerRe.MatchString(content[last+2:]) {
+	var parts [][2]int
+	if !namesValue(content[:first]) {
+		parts = append(parts, trimPart(content, 0, first))
+	}
+	tail := content[last+2:]
+	if prev >= 0 && fillerRe.MatchString(tail) && betweenRead(content[:prev], tail == "") {
 		return append(parts, trimPart(content, prev+2, last))
 	}
 	return append(parts, trimPart(content, last+2, len(content)))
+}
+
+// namesValue reports text that ends in "=" or ":", blanks and the
+// backslashes of a doubly escaped quote aside: the name of a header or
+// attribute whose value follows (Host: \"...\", realm=\"...\",
+// c = \"...\").
+func namesValue(s string) bool {
+	s = strings.TrimRight(s, " \t\\")
+	return strings.HasSuffix(s, "=") || strings.HasSuffix(s, ":")
+}
+
+// betweenRead reports whether the value between a literal's last two
+// escaped quotes is judged, given the text before the first of them. A
+// header or attribute value is not: it is code context, not a secret
+// (namesValue). A value that closes the literal is, after any text
+// ("x \"<value>\""); one followed by filler only when nothing but blanks,
+// a "," or a "(" comes before it, so a quoted word in a statement
+// (path \"/usr/local/bin\";) stays readable.
+func betweenRead(before string, closes bool) bool {
+	if namesValue(before) {
+		return false
+	}
+	before = strings.TrimRight(before, " \t\\")
+	return closes || before == "" || strings.HasSuffix(before, ",") || strings.HasSuffix(before, "(")
 }
 
 // escapedQuotes returns the index of the backslash of the first, the
