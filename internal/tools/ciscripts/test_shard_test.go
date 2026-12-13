@@ -219,7 +219,7 @@ func TestTestShardFailsClosed(t *testing.T) {
 		{"go list fails", "all", "fail", "", 1, "broken module", false},
 		{"package run fails", "2", full, module + "/cmd/creep", 1, "FAIL marker " + module + "/cmd/creep", true},
 		{"solo package fails", "2", full, module + "/internal/sandbox", 1, "FAIL marker " + module + "/internal/sandbox", true},
-		{"cli part fails", "2", full, "^Test[A-D]", 1, "FAIL marker ^Test[A-D]", true},
+		{"cli part fails", "1", full, "^Test[A-D]", 1, "FAIL marker ^Test[A-D]", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

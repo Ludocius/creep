@@ -24,7 +24,7 @@ shard="${1-}"
 [ "$#" -gt 0 ] && shift
 
 # Packages that are CPU-heavy under -race; shard 1 also runs the static
-# checks, so it gets them and no internal/cli part.
+# checks, so it gets them and only the first internal/cli part.
 SHARD1=(internal/redact internal/reader internal/gateway internal/calibrate)
 # Packages run in a process of their own, in whichever shard holds them.
 SOLO=(internal/sandbox)
@@ -33,8 +33,8 @@ CLI_PARTS=('^Test[A-D]' '^Test[E-P]' '^Test(R|Scan[A-L])')
 # The internal/cli parts each shard runs, numbered from 1.
 case "$shard" in
   all) parts=(1 2 3 4) ;;
-  1) parts=() ;;
-  2) parts=(1 2 3 4) ;;
+  1) parts=(1) ;;
+  2) parts=(2 3 4) ;;
   *)
     echo "usage: test-shard.sh all|1|2 [go test flags...]; unknown shard \"$shard\"" >&2
     exit 2
