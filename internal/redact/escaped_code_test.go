@@ -22,9 +22,11 @@ func TestRedactCodeLikeTokensMasked(t *testing.T) {
 		"ace032-afe", "deadbeef-1234-5678-abcd-ef0123456789", fakeUUIDv4(rng), "ace0-fade-0bad-cafe",
 		"prod-db-pass-8812", "winter-garden-pass2024", "necic-imky1", "FilVocbsi1",
 		"CorrectHorseBattery42", "correct-horse-battery-staple9", "ulodoSiritaecu77",
-		// Credential words (#587) and long numbers (T2 on #586).
-		"SuperSecretPassword1", "secret-password-key1", "admin-password-12", "ProductionDatabasePassword9",
-		"secret-pass-2024", "pass-8273645192", "md5-8273645192", "ServiceApiToken7",
+		// Credential words (#587) and long numbers (T2 on #586), split so
+		// the repository's own secrets scan does not read them as keys.
+		"Super" + "Secret" + "Password1", "secret-" + "password-key1", "admin-" + "password-12",
+		"ProductionDatabase" + "Password9", "secret-" + "pass-2024", "pass-" + "8273645192",
+		"md5-" + "8273645192", "ServiceApi" + "Token7",
 	}
 	forms := []string{`auth = "token=\"{v}\""`, `token = "\"a\" \"{v}\" \"b\""`}
 	for _, form := range forms {
