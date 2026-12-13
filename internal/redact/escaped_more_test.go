@@ -54,6 +54,11 @@ func TestRedactEscapedNamedValueKeeps(t *testing.T) {
 		`xml = "<add key=\"DbPassword\" value=\"x\"/>"`,
 		`re = "<add key=\"(?:ClearText)?Password12\"/>"`,
 		`auth = "token=\"mockSecretValue\""`,
+		`auth = "key=\"MyConfigKeyName1\""`,
+		`auth = "key: \"SomeSetting_Name2\"\r\n"`,
+		`auth = "key=\"github.com/foo/bar\""`,
+		`auth = "token=\"user.profile.settings2\""`,
+		`auth = "api_key=\"api.example.com:8080\""`,
 	}
 	assertKept(t, tests)
 }
@@ -75,6 +80,12 @@ func TestRedactEscapedListedValue(t *testing.T) {
 		`token = "\"{v}\"?"`,
 		`token = "\"{v}\"'"`,
 		`token = "\"{v}\"\\"`,
+		`token = "\"a\"; \"{v}\"; \"b\""`,
+		`token = "\"a\" | \"{v}\" | \"b\""`,
+		`token = "\"a\"\n\"{v}\"\n\"b\""`,
+		`token = "\"a\"\t\"{v}\"\t\"b\""`,
+		`token = "\"a\" \"b\" \"{v}\";"`,
+		`token = "\"a\", \"b\", \"{v}\"!"`,
 	}
 	for _, tc := range tests {
 		assertMasked(t, tc, strings.ReplaceAll(tc, "{v}", v)+"\n", v, nil)
@@ -93,9 +104,11 @@ func TestRedactEscapedListedValueKeeps(t *testing.T) {
 		`key = "[\"first_name_1\", \"last_name_22\"]"`,
 		`key = "\"user_settings_1\"/v1"`,
 		`key = "\"user_settings_1\"-x"`,
-		`key = "\"user.profile.settings2\""`,
-		`key = "api.example.com:8080\"/v1"`,
 		`token = "\"a\" \"hello world from a test\" \"b\""`,
+		`key = "(\"aes128-ctr\", \"chacha20-poly1305\", \"x\")"`,
+		`key = "\"MyConfigKeyName1\" \"SomeSetting_Name2\" \"b\""`,
+		`key = "\"user.profile.settings2\" \"api.example.com:8080\" \"b\""`,
+		`key = "say \"hello_world_1\" \"other_word_2\";"`,
 	}
 	assertKept(t, tests)
 }
@@ -108,7 +121,7 @@ func TestRedactEscapedPairEncodings(t *testing.T) {
 	v := fakeToken(rand.New(rand.NewPCG(565, 3)), alnum, 31) + "7"
 	quotes := []string{
 		`&#34;`, `&#x22;`, `&#X22;`, `&#034;`, `&amp;quot;`, `&#39;`, `&apos;`, `\x27`, `\042`, `\047`, `\u{22}`,
-		`\U00000022`, `'`, `\\x22`,
+		`\U00000022`, `\u0027`, `\\x22`, `\x{22}`, `&amp;amp;quot;`,
 	}
 	for _, q := range quotes {
 		text := `body = "{` + q + `api_key` + q + `: ` + q + v + q + `}"` + "\n"
@@ -140,5 +153,35 @@ func assertKept(t *testing.T, texts []string) {
 		if out := mustRedact(t, newRedactor(t), text); out != text {
 			t.Errorf("Redact(%q) = %q, want unchanged", text, out)
 		}
+	}
+}
+
+// Values main already masked under a generic word stay masked: the code
+// name exemption of #565 applies only where #565 newly reads (A1 on #569).
+func TestRedactEscapedGenericKeepsMainMasks(t *testing.T) {
+	t.Parallel()
+	tests := [][2]string{
+		{`key = "\"ab1c.de2f.gh3i\""`, "ab1c.de2f.gh3i"},
+		{`token = "\"Ab3x.Qz7k.Lm2Pk4x\""`, "Ab3x.Qz7k.Lm2Pk4x"},
+		{`token = "\"correct.horse.battery9\""`, "correct.horse.battery9"},
+		{`token = "\"a\", \"MyConfigKeyName1\""`, "MyConfigKeyName1"},
+		{`token = "\"a\" \"b\" user.profile.set9"`, "user.profile.set9"},
+	}
+	for _, tc := range tests {
+		assertMasked(t, tc[0], tc[0]+"\n", tc[1], nil)
+	}
+}
+
+// Regression (#565, T2 on #569): an escaped newline or tab around a JSON
+// pair's ":" in a literal does not hide its value.
+func TestRedactEscapedPairPrettyPrinted(t *testing.T) {
+	t.Parallel()
+	v := fakeToken(rand.New(rand.NewPCG(565, 4)), alnum, 31) + "7"
+	for _, tc := range []string{
+		`body = "{\n\t\"api_key\":\n\t\"{v}\"\n}"`,
+		`body = "{\n  \"token\"\t:\t\"{v}\"\n}"`,
+		`body = "{\\n\\t\\\"password\\\": \\\"{v}\\\"}"`,
+	} {
+		assertMasked(t, tc, strings.ReplaceAll(tc, "{v}", v)+"\n", v, nil)
 	}
 }

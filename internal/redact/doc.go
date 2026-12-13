@@ -145,28 +145,36 @@
 //     ("<value>\"x"), and the text after the last one ("a\"<value>") or,
 //     when only blanks, punctuation (; , . : ) ! ? '), an escaped "\n",
 //     "\t", "\0" or backslash follow it, the value between the last two
-//     ("\"<value>\";", '\"<value>\"'), and a value in escaped quotes
-//     before those in a list ("\"a\" \"<value>\" \"b\"", #565). A part is
-//     judged only when it reads as one token, with no blank, brace,
-//     bracket or angle bracket (#553), and, under a generic word, not as a
-//     dotted code path or a host and port (user.profile.settings2,
-//     api.example.com:8080, T10 on #559). Reading the whole literal
-//     masked HTTP requests and JSON under key or auth in this repository
-//     (4 of 5 new masks were wrong, #552), so JSON, markup or prose in one
-//     literal under a generic key is sent when the key word names the
-//     literal and not a pair inside it (token = "{\"k\":\"<value>\"}",
-//     token = "\"Bearer <value>\""). So is a header or attribute value,
-//     after "=" or ":", under a name that is no credential
-//     (realm=\"<value>\", Host: \"<value>\"\r\n, c = \"<value>\";); under
-//     a credential name (token=\"<value>\", X-Api-Key: \"<value>\",
-//     Authorization: Bearer \"<value>\") it is judged with that name's
-//     rule, except a plain word or a regex under a generic word, which
-//     is a config key name (DbPassword) far more often (#565). Also
-//     sent: a value followed by "\r" (an HTTP header
-//     line), "]" or "}" (a JSON array or object: masking it would mask
-//     every list of names under a key word) or "-" or "/" (a path or
-//     URL); a value after a word when filler follows it
-//     (path \"<value>\";); an unquoted word between quoted ones
+//     ("\"<value>\";", '\"<value>\"'). A part is judged only when it reads
+//     as one token, with no blank, brace, bracket or angle bracket (#553);
+//     a dotted code path or a host and port there (\"user.profile.set2\",
+//     \"api.example.com:8080\", T10 on #559) is still masked, so no value
+//     masked before #565 is sent now. Since #565 a value in escaped quotes
+//     that reads as an item of a list is judged too, the last one when
+//     filler follows it ("\"a\" \"<value>\" \"b\"", "\"a\"; \"b\"; \"<value>\";"):
+//     the list starts at the first pair, or after a "," or "(", and its
+//     items are separated by blanks, ",", ";", "|", an escaped "\n" or
+//     "\t". Such an item, and a value under its own credential name
+//     below, is left out when it names code (codeLike: a dotted path, a
+//     host and port, an identifier of words such as MyConfigKeyName1, an
+//     algorithm name such as aes128-ctr, an import path or URL). Reading
+//     the whole literal masked HTTP requests and JSON under key or auth in
+//     this repository (4 of 5 new masks were wrong, #552), so JSON, markup
+//     or prose in one literal under a generic key is sent when the key
+//     word names the literal and not a pair inside it
+//     (token = "{\"k\":\"<value>\"}", token = "\"Bearer <value>\""). So is
+//     a header or attribute value, after "=" or ":", under a name that is
+//     no credential (realm=\"<value>\", Host: \"<value>\"\r\n,
+//     c = \"<value>\";); under a credential name (token=\"<value>\",
+//     X-Api-Key: \"<value>\", Authorization: Bearer \"<value>\") it is
+//     judged with that name's rule (#565), except, under a generic word, a
+//     plain word, a regex or a code name, a config key name far more often
+//     (<add key=\"DbPassword\"/>, key=\"github.com/foo/bar\"). Also sent:
+//     a value followed by "\r" (an HTTP header line), "]" or "}" (a JSON
+//     array or object: masking it would mask every list of names under a
+//     key word) or "-" or "/" (a path or URL); a value after a word when
+//     filler follows it (path \"<value>\";), and a list after prose
+//     (say \"a\" \"<value>\";); an unquoted word between quoted ones
 //     ("\"a\" <value> \"b\"", prose); a value among an odd count of
 //     escaped quotes ("a\"<value>\"b\"c"), whose pairs cannot be told
 //     apart; and a "\x00" or no-break space after a value. These are code
@@ -176,13 +184,18 @@
 //   - Escaped JSON in a literal (#554): a credential key inside it
 //     (body = "{\"api_key\": \"<value>\"}") is judged as the same pair
 //     unescaped is, whatever its quotes: escaped once or more, \' and \"
-//     mixed, a hex, octal or Unicode escape (\x22, \x27, \042, \u0022,
-//     \u{22}, \U00000022), an HTML entity once or twice encoded (&quot;,
-//     &#34;, &#x22;, &apos;, &amp;quot;), or a value in plain single quotes
-//     (\"api_key\": '<value>', #565). A value with a quote, a backslash
-//     or "&" inside it (\"api_key\": \"ab\\ncd\"), or a pair with an
-//     operator other than ":", is not read: a quote would read the code
-//     around a literal (\"token\":\"" + token + "\") as a value.
+//     mixed, a hex, octal or Unicode escape (\x22, \x27, \x{22}, \042,
+//     \u0022, \u{22}, \U00000022), an HTML entity encoded once or more
+//     (&quot;, &#34;, &#x22;, &apos;, &amp;quot;, &amp;amp;quot;), or a
+//     value in plain single quotes (\"api_key\": '<value>'), with blanks or
+//     an escaped "\n" or "\t" around the ":" (#565). Not read: a value
+//     with a quote, a backslash or "&" inside it (\"api_key\": \"ab\\ncd\"),
+//     or a pair with an operator other than ":", since a quote would read
+//     the code around a literal (\"token\":\"" + token + "\") as a value;
+//     a URL-encoded quote (%22), which a value may hold, so the value would
+//     run to the last one on the line; an entity without its ";"
+//     (&quot), which HTML allows only in some places; and a key split by an
+//     escape (api\_key), which no rule reads in plain JSON either.
 //   - Short values: values of fewer than 8 bytes (minSweepLen) are masked
 //     where a rule matches them, but not re-masked where they show up later
 //     without their key, since a short value occurs inside ordinary words.
