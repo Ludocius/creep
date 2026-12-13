@@ -92,6 +92,6 @@ Others make the run **incomplete** (exit `4`): a file too large for one discover
 creep why sink-2
 ```
 
-It prints the status, class, location, confidence and the evidence line ranges, and, when set, the stability, suppression or reason. It reads `.creep/` and calls no model. For a `verified` finding, `creep reproduce sink-2` runs its proof of concept again in the sandbox, with no model.
+It prints the status, class, location, confidence and the evidence line ranges, and, when set, the stability, suppression or reason, with the reader's verdict, the sink line, the file role of a non-production file and, for a sink that was not evaluated, the cause in plain words. It reads `.creep/` and calls no model. For a `verified` finding, `creep reproduce sink-2` runs its proof of concept again in the sandbox, with no model.
 
 When you fix a finding, scan again. When you decide to live with it for now, see [`creep accept`](commands/accept.md) and baselines in [CI and the GitHub Action](ci.md).
