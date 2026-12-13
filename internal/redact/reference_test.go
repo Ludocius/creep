@@ -8,6 +8,7 @@ import (
 // Code that handles passwords is what a security scan must read: none of it
 // holds a secret, so it reaches the model unchanged (#71).
 func TestRedactKeepsPasswordHandlingCode(t *testing.T) {
+	t.Parallel()
 	tests := []struct{ name, text string }{
 		{"measure number", "PASSWORD_MIN_LENGTH = 12"},
 		{"measure camel case", "passwordHashRounds: 10,"},
@@ -47,6 +48,7 @@ func TestRedactKeepsPasswordHandlingCode(t *testing.T) {
 // kept reference, a literal under the same names, and shapes that only look
 // like code are still masked.
 func TestRedactExemptionsKeepSecretsHidden(t *testing.T) {
+	t.Parallel()
 	pw := propPassword
 	tests := []struct{ name, text string }{
 		{"None or literal", `password = None or "PW"`},
@@ -125,6 +127,7 @@ func TestRedactExemptionsKeepSecretsHidden(t *testing.T) {
 // A number is kept only under a key whose last word measures the password,
 // a dotted path only from a known receiver, a call only in a call's shape.
 func TestJudgeBare(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		key, value, after string
 		want              bareVerdict
@@ -168,6 +171,7 @@ func TestJudgeBare(t *testing.T) {
 // its own, in either order, in the same call or a later one, and Unredact
 // still restores each call exactly (#71).
 func TestURLPasswordOneMarker(t *testing.T) {
+	t.Parallel()
 	pw := urlPassword + "x"
 	url := "postgres://admin:" + pw + "@db.internal\n"
 	alone := "DB_PASSWORD=" + pw + "\n"
@@ -224,6 +228,7 @@ func passwordMarkers(text string) []string {
 // takes one label whatever order the spans arrive in, so File and Redact
 // agree (tester cycle 5 on #71).
 func TestMergedLabelIsFixed(t *testing.T) {
+	t.Parallel()
 	text := "secret = " + strings.Repeat("Ab3x", 5) + "\n"
 	want := "secret = <SECRET_PASSWORD_1>\n"
 	if out := mustRedact(t, newRedactor(t), text); out != want {
@@ -271,6 +276,7 @@ func assertPartRememberedByRank(t *testing.T, p [2]string) {
 // tailLiterals masks each literal's contents, stops at a comment, takes an
 // apostrophe for one and masks the rest of the line after an open "\"".
 func TestTailLiterals(t *testing.T) {
+	t.Parallel()
 	tests := []struct{ line, want string }{
 		{` or "abc"`, ` or "#"`},
 		{` or "a\"b" + 'c'`, ` or "#" + '#'`},

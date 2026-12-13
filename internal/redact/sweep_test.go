@@ -56,6 +56,7 @@ func indexOf(t *testing.T, values []string) sweepIndex {
 }
 
 func TestSweepIndexMatchesSearchPerValue(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		values []string
@@ -88,6 +89,7 @@ func TestSweepIndexMatchesSearchPerValue(t *testing.T) {
 
 // Random values cut from a small alphabet overlap, nest and repeat often.
 func TestSweepIndexRandomized(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(69, 1))
 	for round := range 300 {
 		text := fakeToken(rng, "ab", 200+rng.IntN(200))
@@ -112,6 +114,7 @@ func TestSweepIndexRandomized(t *testing.T) {
 }
 
 func TestSubstringHash(t *testing.T) {
+	t.Parallel()
 	x := newSweepIndex()
 	text := "the quick brown fox jumps over the lazy dog \x00\xff"
 	prefix := x.prefixHashes(text)
@@ -127,6 +130,7 @@ func TestSubstringHash(t *testing.T) {
 
 // Values from earlier fragments are masked where no rule finds them.
 func TestRedactSweepsEarlierValues(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		values []string
@@ -164,6 +168,7 @@ func assertRunFull(t *testing.T, r *Redactor, text string) {
 // Once the map is full, the call that needs a new value and every later call
 // fail closed, even one with nothing to mask.
 func TestRedactRunFull(t *testing.T) {
+	t.Parallel()
 	email := "Some text with alice.smith@example.com in it."
 	tests := []struct {
 		name string
@@ -202,6 +207,7 @@ func TestRedactRunFull(t *testing.T) {
 // value up to the end of the file; the byte cap ends the run instead of
 // growing memory, and no body is ever returned.
 func TestFileUnterminatedKeysStayWithinCap(t *testing.T) {
+	t.Parallel()
 	skipUnderRace(t)
 	rng := rand.New(rand.NewPCG(69, 5))
 	r := newRedactor(t)
@@ -228,6 +234,7 @@ func TestFileUnterminatedKeysStayWithinCap(t *testing.T) {
 }
 
 func TestWindowLeastCrowded(t *testing.T) {
+	t.Parallel()
 	x := newSweepIndex()
 	for _, v := range []string{"-----BEGIN RSA", "-----BEGIN EC K"} {
 		if _, ok := x.add(v, "SECRET_TEST", true); !ok {
@@ -247,6 +254,7 @@ func overlapRule() secretRule {
 }
 
 func TestFindRestartBudgetMasksRest(t *testing.T) {
+	t.Parallel()
 	text := strings.Repeat(" ", 4096) + "k=" + strings.Repeat("w", 8192) + " tail"
 	spans := overlapRule().find(text)
 	last := spans[len(spans)-1]
@@ -259,6 +267,7 @@ func TestFindRestartBudgetMasksRest(t *testing.T) {
 }
 
 func TestFindWithinBudgetUnchanged(t *testing.T) {
+	t.Parallel()
 	text := "  k=" + strings.Repeat("w", 100) + " x"
 	got := overlapRule().find(text)
 	want := []span{{start: 4, end: 104, label: "SECRET_TEST"}, {start: 4, end: 104, label: "SECRET_TEST"}}
@@ -270,6 +279,7 @@ func TestFindWithinBudgetUnchanged(t *testing.T) {
 // Placeholder secrets made of one repeated byte fill every window they have;
 // the overflow list keeps them, so the run goes on and still re-masks them.
 func TestRedactRepeatedBytePlaceholders(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		bytes string

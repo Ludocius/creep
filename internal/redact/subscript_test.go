@@ -10,6 +10,7 @@ import (
 // names a credential is masked in every language creep reads, and the
 // dict, object, hash and map literal forms stay masked. {v} is the secret.
 func TestRedactSubscriptAssignments(t *testing.T) {
+	t.Parallel()
 	v := fakeToken(rand.New(rand.NewPCG(31, 32)), alnum, 40)
 	tests := []struct{ name, text string }{
 		{"python flask config", "app.config['SECRET_KEY'] = '{v}'\n"},
@@ -71,6 +72,7 @@ func TestRedactSubscriptAssignments(t *testing.T) {
 // Near misses: comparisons, references and plain identifiers in a
 // credential subscript stay readable.
 func TestRedactSubscriptKeepsCode(t *testing.T) {
+	t.Parallel()
 	tests := []string{
 		"if x['password'] == 'abc':\n",
 		"if (x['apiKey'] === 'constructor') {}\n",

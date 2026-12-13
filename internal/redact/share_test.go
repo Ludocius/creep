@@ -64,6 +64,7 @@ func snap(s *runState) snapshot {
 // with ErrTooManyValues and no output, leaves the run as it was, and every
 // later file is still redacted, its values re-masked in later fragments.
 func TestCraftedFileCannotFillRun(t *testing.T) {
+	t.Parallel()
 	skipUnderRace(t)
 	many := 1000
 	tests := []struct {
@@ -112,6 +113,7 @@ func assertRunGoesOn(t *testing.T, r *Redactor) {
 // A file that stays within the share is redacted whole, and its values are
 // re-masked bare later in the run.
 func TestPlaceholdersWithinShareKept(t *testing.T) {
+	t.Parallel()
 	r := newRedactor(t)
 	file := placeholderFile('z', maxWindowValues+maxCallOverflow)
 	out, err := r.File([]byte(file))
@@ -130,6 +132,7 @@ func TestPlaceholdersWithinShareKept(t *testing.T) {
 // The reachable limit: eight files at the overflow share fill the overflow
 // list, so the ninth ends the run (ErrRunFull), failing closed.
 func TestOverflowListLimitIsPinned(t *testing.T) {
+	t.Parallel()
 	r := newRedactor(t)
 	for i := range maxOverflowValues / maxCallOverflow {
 		// One window per byte holds 16, so each file uses its own byte.
@@ -148,6 +151,7 @@ func TestOverflowListLimitIsPinned(t *testing.T) {
 // The share bounds values and bytes as well as overflow slots, and the run's
 // own caps still end the run when a call within its share reaches them.
 func TestCallShareBounds(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		share callShare
@@ -179,6 +183,7 @@ func TestCallShareBounds(t *testing.T) {
 // is not stored again apart from its header), so the byte cap holds about 32
 // files at MaxFileBytes. A quarter of MaxFileBytes keeps the test fast.
 func TestFileKeyCountsOnce(t *testing.T) {
+	t.Parallel()
 	skipUnderRace(t)
 	rng := rand.New(rand.NewPCG(105, 2))
 	body := fakeBody(rng, MaxFileBytes/4, 64)
@@ -197,6 +202,7 @@ func TestFileKeyCountsOnce(t *testing.T) {
 // Fail closed: a file with secrets and too many placeholders returns none of
 // its text, so no secret in it is ever sent.
 func TestTooManyValuesReturnsNothing(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(105, 1))
 	secret := fakeGitHub(rng)
 	file := "cfg := \"" + secret + "\"\n" + placeholderFile('x', 300)

@@ -9,6 +9,7 @@ import (
 // A comparison against a word is code, not a key (#167); an assignment, or
 // a compared value that is not a plain word, is still masked.
 func TestGenericKeyComparedWord(t *testing.T) {
+	t.Parallel()
 	// Values are generated so the repository's own secret scan stays clean.
 	rng := rand.New(rand.NewPCG(63, 64))
 	values := strings.NewReplacer("HEX", fakeToken(rng, "0123456789abcdef", 32), "B64", fakeToken(rng, base64Chars, 24))
@@ -88,6 +89,7 @@ func TestGenericKeyComparedWord(t *testing.T) {
 
 // The exemption must not leave any part of an assigned secret visible.
 func TestGenericKeyAssignedStillHidden(t *testing.T) {
+	t.Parallel()
 	secret := fakeToken(rand.New(rand.NewPCG(61, 62)), alnum, 20)
 	for _, text := range []string{
 		`key = "` + secret + `"`,

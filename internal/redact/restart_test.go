@@ -33,6 +33,7 @@ func codeBlock(size int) string {
 // generic rule out of budget, yet the code stays visible byte for byte and
 // every key value is still masked, through Redact and File.
 func TestDenseKeysKeepCodeVisible(t *testing.T) {
+	t.Parallel()
 	skipUnderRace(t)
 	rng := rand.New(rand.NewPCG(107, 1))
 	keys, values := denseKeyBlock(rng, 16<<10)
@@ -83,6 +84,7 @@ func budgetRunsOut(t *testing.T, text string) bool {
 // When the budget runs out, find masks to the end of the current line only,
 // then searches the next lines again; a guess is never remembered alone.
 func TestFindGivesUpOneLine(t *testing.T) {
+	t.Parallel()
 	dense := strings.Repeat(" ", 4096) + "k=" + strings.Repeat("w", 8192)
 	text := dense + "\n k=second\nplain tail\n"
 	spans := overlapRule().find(text)
@@ -110,6 +112,7 @@ func TestFindGivesUpOneLine(t *testing.T) {
 // Every line dense: each is given up in turn, the total stops the search,
 // and no byte after the first restart is ever left unmasked.
 func TestFindTotalMasksRest(t *testing.T) {
+	t.Parallel()
 	line := strings.Repeat(" ", 2048) + "k=" + strings.Repeat("w", 4096) + "\n"
 	text := strings.Repeat(line, 10)
 	spans := mergeSpans(overlapRule().find(text))
@@ -137,6 +140,7 @@ func TestFindTotalMasksRest(t *testing.T) {
 // of budget and ends in an open assignment must not leak the value written
 // on the next line, as main never did; the code after it stays visible.
 func TestGivenUpLineMasksDanglingValue(t *testing.T) {
+	t.Parallel()
 	skipUnderRace(t)
 	rng := rand.New(rand.NewPCG(193, 1))
 	keys, _ := denseKeyBlock(rng, 16<<10)
@@ -176,6 +180,7 @@ func assertValueMasked(t *testing.T, text, value, code string) {
 
 // Lines that close their assignment keep the next line visible.
 func TestDanglingAssignment(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		text string
 		want bool

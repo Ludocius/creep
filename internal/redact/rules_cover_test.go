@@ -181,6 +181,7 @@ var unsampled = map[string]string{}
 // class run or a capture group of its match may survive Redact. This is what
 // D1 broke: jwt-base64 masked only its named header group.
 func TestEveryRuleHidesItsMatch(t *testing.T) {
+	t.Parallel()
 	rules, err := defaultRules()
 	if err != nil {
 		t.Fatal(err)
@@ -218,6 +219,7 @@ func TestEveryRuleHidesItsMatch(t *testing.T) {
 // D1: a base64-encoded JWT must be masked whole, not just the header group
 // that names its first field.
 func TestJWTBase64MaskedWhole(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(6, 4))
 	tok := "ZXlK" + "aGJHY2lPaUpJVXpJ" + fakeToken(rng, alnum+"+/", 72)
 	tests := []struct{ name, text string }{
@@ -250,6 +252,7 @@ func TestJWTBase64MaskedWhole(t *testing.T) {
 // Only rules whose groups label (jwt-base64) or repeat (microsoft-teams-
 // webhook) parts mask the whole match; a re-vendor that adds one shows here.
 func TestWholeMatchRules(t *testing.T) {
+	t.Parallel()
 	rules, err := defaultRules()
 	if err != nil {
 		t.Fatal(err)

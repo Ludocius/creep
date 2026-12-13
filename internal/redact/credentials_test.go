@@ -14,6 +14,7 @@ var (
 )
 
 func TestRedactURLCredentials(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name, text, keep string
 	}{
@@ -44,6 +45,7 @@ func TestRedactURLCredentials(t *testing.T) {
 // the merged span must cover the whole password and the host, and the
 // password keeps its own marker (#71).
 func TestRedactURLPasswordOverlappingEmail(t *testing.T) {
+	t.Parallel()
 	r := newRedactor(t)
 	pw := urlPassword + "x"
 	out := mustRedact(t, r, "postgres://admin:"+pw+"@db.internal\n")
@@ -60,6 +62,7 @@ func TestRedactURLPasswordOverlappingEmail(t *testing.T) {
 // only personal data reaches past it, and the email piece gets its own
 // (#71); writeMerged names swept parts only for these ranks (#106).
 func TestSecretInsidePIISplitsFromGenericRank(t *testing.T) {
+	t.Parallel()
 	text := "Q7xZ9kLmP4r2x@db.internal"
 	for _, label := range []string{genericLabel, passwordLabel, "SECRET_URL_PASSWORD"} {
 		s := &runState{byValue: map[string]string{}, byMarker: map[string]string{}, counters: map[string]int{}, index: newSweepIndex()}
@@ -71,6 +74,7 @@ func TestSecretInsidePIISplitsFromGenericRank(t *testing.T) {
 }
 
 func TestRedactPasswordAssignments(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name, text, secret, keep string
 	}{
@@ -101,6 +105,7 @@ func TestRedactPasswordAssignments(t *testing.T) {
 }
 
 func TestRedactPasswordKeepsReferences(t *testing.T) {
+	t.Parallel()
 	tests := []string{
 		"password: ${DB_PASSWORD}",
 		"PASSWORD=$DB_PASS",
@@ -120,6 +125,7 @@ func TestRedactPasswordKeepsReferences(t *testing.T) {
 }
 
 func TestRedactAWSSecretKey(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(21, 22))
 	id := fakeAWS(rng)
 	key := fakeToken(rng, alnum, 30) + "Ab/+" + fakeToken(rng, alnum, 6)
@@ -154,6 +160,7 @@ func TestRedactAWSSecretKey(t *testing.T) {
 // File gates on the whole file, so a key id in its last chunk still masks a
 // bare secret key in its first: the ordering limit is only across files.
 func TestFileAWSSecretKeyIDInLaterChunk(t *testing.T) {
+	t.Parallel()
 	skipUnderRace(t)
 	rng := rand.New(rand.NewPCG(25, 26))
 	key := fakeToken(rng, alnum, 30) + "Ab/+" + fakeToken(rng, alnum, 6)
@@ -165,6 +172,7 @@ func TestFileAWSSecretKeyIDInLaterChunk(t *testing.T) {
 
 // A GitHub token is also a generic key value; the specific rule names it.
 func TestRedactPrefersSpecificLabel(t *testing.T) {
+	t.Parallel()
 	gh := fakeGitHub(rand.New(rand.NewPCG(23, 24)))
 	tests := []struct{ text, marker string }{
 		{"token := \"" + gh + "\"", "<SECRET_GITHUB_PAT_1>"},
@@ -182,6 +190,7 @@ func TestRedactPrefersSpecificLabel(t *testing.T) {
 // string prefix, a Go conversion, a bracket, a concatenation) and one in an
 // XML element or a .NET key/value pair never reaches File's output.
 func TestRedactPasswordShapesPentest(t *testing.T) {
+	t.Parallel()
 	tests := []string{
 		"DB_PASSWORD = b\"" + plainPasswd + "\"\n",
 		"DB_PASSWORD = r'" + plainPasswd + "'\n",

@@ -61,6 +61,7 @@ func forbiddenWriteImport(imp string) bool {
 // The reverse map is never written to disk: the package cannot even reach an
 // API that writes files, and it imports only "embed" for its read-only data.
 func TestReverseMapNeverWrittenToDisk(t *testing.T) {
+	t.Parallel()
 	for _, f := range productionFiles(t) {
 		for _, spec := range f.Imports {
 			imp, _ := strconv.Unquote(spec.Path.Value)
@@ -72,6 +73,7 @@ func TestReverseMapNeverWrittenToDisk(t *testing.T) {
 }
 
 func TestRedactorHasNoEncodingSurface(t *testing.T) {
+	t.Parallel()
 	for _, f := range productionFiles(t) {
 		ast.Inspect(f, func(n ast.Node) bool {
 			switch n := n.(type) {
@@ -92,6 +94,7 @@ func TestRedactorHasNoEncodingSurface(t *testing.T) {
 // fmt.Print* and the print builtins write to stdout or stderr without
 // importing os, so they are banned too.
 func TestNoPrinting(t *testing.T) {
+	t.Parallel()
 	for _, f := range productionFiles(t) {
 		ast.Inspect(f, func(n ast.Node) bool {
 			switch n := n.(type) {
@@ -110,6 +113,7 @@ func TestNoPrinting(t *testing.T) {
 }
 
 func TestForbiddenWriteImport(t *testing.T) {
+	t.Parallel()
 	tests := map[string]bool{
 		"os": true, "io/ioutil": true, "encoding/json": true, "net/http": true,
 		"log/slog": true, "embed": false, "regexp": false, "strings": false, "fmt": false,

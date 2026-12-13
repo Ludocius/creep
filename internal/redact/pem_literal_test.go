@@ -31,6 +31,7 @@ var literalStyles = map[string]func(lines []string) string{
 // A key body written as string literals, with no header or footer in the
 // fragment, is masked in every style.
 func TestRedactKeyBodyInLiterals(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(41, 42))
 	for name, style := range literalStyles {
 		for _, width := range []int{64, 70, 76} {
@@ -68,6 +69,7 @@ var arrayStyles = map[string]func(lines []string) string{
 // A header-less key body in a one-line literal array is masked by Redact
 // and by File, alone and between lines of code.
 func TestRedactKeyBodyInLiteralArray(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(190, 1))
 	for name, style := range arrayStyles {
 		for _, width := range []int{64, 70, 76} {
@@ -84,6 +86,7 @@ func TestRedactKeyBodyInLiteralArray(t *testing.T) {
 
 // Ordinary string literals must not look like a key body.
 func TestLiteralDetectorIgnoresCode(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(43, 44))
 	hex := fakeToken(rng, "0123456789abcdef", 64)
 	samples := map[string]string{
@@ -114,6 +117,7 @@ func TestLiteralDetectorIgnoresCode(t *testing.T) {
 // into two calls, or into three with a middle of a given size, leaks no
 // 8-byte window of its body from any call.
 func TestRedactSplitLiteralKey(t *testing.T) {
+	t.Parallel()
 	const shards = 4
 	for name, style := range literalStyles {
 		body := fakeBody(rand.New(rand.NewPCG(45, uint64(len(name)))), 500, 64)
