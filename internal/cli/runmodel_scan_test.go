@@ -59,6 +59,8 @@ func TestScanReportRecordsRunModel(t *testing.T) {
 					t.Errorf("report.sarif lacks %s", w)
 				}
 			}
+			// A run that reads at its own tier's step writes no read tier (#570).
+			checkReportReadTier(t, "")
 		})
 	}
 }

@@ -84,6 +84,9 @@ type scanResult struct {
 	slices map[int]reader.Slice
 	// readNote says tier L read at tier M's step (#545), or "".
 	readNote string
+	// readTier is the report's run read_tier (#570): the lower tier whose
+	// step the reader used, or "" at the calibrated tier's own.
+	readTier string
 }
 
 // openSession checks the model settings before touching the disk, then
@@ -307,7 +310,7 @@ func (s *session) planAndRead(ctx context.Context, tier calibrate.Tier, rs repoS
 	labelStability(findings, rs.res.Sinks, stage.votes, 1+len(s.reruns))
 	note := st.readNote(len(plan.Hypotheses))
 	s.stats.setReadNote(note)
-	return scanResult{findings: findings, gaps: append(rs.gaps, gaps...), stop: stop, planned: true, slices: stage.kept, readNote: note}, nil
+	return scanResult{findings: findings, gaps: append(rs.gaps, gaps...), stop: stop, planned: true, slices: stage.kept, readNote: note, readTier: st.readTier()}, nil
 }
 
 // rejectedScan fails the scan closed when the planner refuses its input

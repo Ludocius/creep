@@ -37,7 +37,11 @@
           "type": "string",
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]{0,127}$"
         },
-        "calibration": { "description": "Where the tier came from: the user's calibration cache, or a calibration measured in this run. Added to v1 additively by #484.", "enum": ["cached", "measured"] }
+        "calibration": { "description": "Where the tier came from: the user's calibration cache, or a calibration measured in this run. Added to v1 additively by #484.", "enum": ["cached", "measured"] },
+        "read_tier": {
+          "description": "The tier whose reader prompt and slice the scan read every hypothesis with, written only when it is below tier: a tier L run that read at tier M's step because its own would plan fewer sinks (ADR 0011, #545 amendment). Absent when the run read at its own tier. Readers refuse a value that is not below tier. Added to v1 additively by #570 (ADR 0009, #570 amendment).",
+          "enum": ["S", "M", "L"]
+        }
       }
     },
     "findings": {
