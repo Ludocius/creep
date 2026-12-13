@@ -44,6 +44,10 @@ func largeInputs() map[string]string {
 		"escaped pairs": fill(escapedShapes["escaped pairs"]),
 		"open escapes":  fill(escapedShapes["open escapes"]),
 		"quote forms":   fill(escapedShapes["quote forms"]),
+		// Named values, lists and other quote encodings (#565).
+		"named values": fill(escapedShapes["named values"]),
+		"listed parts": fill(escapedShapes["listed parts"]),
+		"more quotes":  fill(escapedShapes["more quotes"]),
 		// Encoded separators run the URL-shaped rules a second time (#151).
 		"json slashes": fill("discord" + ".com\\/api\\/webhooks\\/" + strings.Repeat("1", 18) + "\\/" + strings.Repeat("Ab3x", 11) + "\\/"),
 		"percent":      fill("hooks.slack" + ".com%2Fservices%2F" + strings.Repeat("Ab3x", 12) + "%3a%2f"),
