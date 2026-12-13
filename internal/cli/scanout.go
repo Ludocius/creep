@@ -204,7 +204,7 @@ func printScanText(w io.Writer, budget budgetLimits, cal calibrate.Calibration, 
 	fmt.Fprintf(w, "not looked for in any language: %s\n", report.NotLookedForText())
 	if summary := report.ByDesignSummary(rep.Coverage.NotEvaluated); summary != "" {
 		// Beside the class line, so "covered" never reads as covering them (#213).
-		fmt.Fprintf(w, "coverage excludes %s, listed above\n", summary)
+		fmt.Fprintf(w, "coverage excludes %s, %s above\n", summary, gapsShown(rep.Coverage.NotEvaluated))
 	}
 	if v := rep.Coverage.VendorSkipped.Text(); v != "" {
 		fmt.Fprintln(w, v)
@@ -343,9 +343,11 @@ func printGaps(w io.Writer, gaps []report.NotEvaluated) {
 		count = report.EntryCount(gaps)
 	}
 	fmt.Fprintf(w, "files not evaluated in full: %s%s\n", count, note)
-	for _, g := range gaps {
+	listed, unchanged := splitUnchanged(gaps)
+	for _, g := range listed {
 		fmt.Fprintf(w, "  %s  %s\n", escapeControl(g.Path), g.Reason)
 	}
+	printUnchangedCount(w, unchanged)
 }
 
 func printClasses(w io.Writer, classes []report.ClassCoverage) {
