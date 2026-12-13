@@ -96,7 +96,7 @@ func parseSignature(line string) (signature, error) {
 // linear in the file size times the table size and does not grow with
 // the line count. On an i7-10510U a file at redact.MaxFileBytes takes
 // about 20 ms of empty or one-byte lines and up to about 0.25 s when every
-// line holds a hit or a near-miss (BenchmarkTripwire, 343 rows; measured
+// line holds a hit or a near-miss (BenchmarkTripwire, 353 rows; measured
 // 0.14 to 0.24 s across runs, the slowest a file of Actions expressions
 // that each CI row nearly matches, #563), below what redact.File takes on
 // the same file.

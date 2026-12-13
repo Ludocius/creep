@@ -39,7 +39,13 @@ func TestTripwireCIExpressionInjection(t *testing.T) {
 		{"workflow_run branch", `run: echo ${{ github.event.workflow_run.head_branch }}`, true},
 		{"pages", `run: echo ${{ github.event.pages[0].page_name }}`, true},
 		{"or default", `run: echo "${{ github.event.issue.title || 'none' }}"`, true},
+		{"workflow_run display title", `run: echo "${{ github.event.workflow_run.display_title }}"`, true},
+		{"workflow_run pull requests", `run: git fetch origin ${{github.event.workflow_run.pull_requests[0].head.ref}}`, true},
+		{"merge group message", `run: echo "${{ github.event.merge_group.head_commit.message }}"`, true},
+		{"check suite branch", `run: git checkout ${{ github.event.check_suite.head_branch }}`, true},
 		{"whole event as JSON", `run: echo '${{ toJSON(github.event) }}'`, true},
+		{"whole context as JSON", `run: echo '${{ toJSON(github) }}'`, true},
+		{"whole context as Json", `run: echo '${{ toJson(github) }}' > ctx.json`, true},
 		{"github-script", `script: core.info("${{ github.event.comment.body }}")`, true},
 		{"script line comment", `  # ${{ github.event.issue.title }}`, true},
 		// Accepted over-approximation: the line that moves the value into
@@ -57,6 +63,19 @@ func TestTripwireCIExpressionInjection(t *testing.T) {
 		{"ref", `group: ci-${{ github.ref }}`, false},
 		{"event name", `cancel-in-progress: ${{ github.event_name == 'pull_request' }}`, false},
 		{"event name as JSON", `run: echo '${{ toJSON(github.event_name) }}'`, false},
+		{"sha as JSON", `run: echo '${{ toJSON(github.sha) }}'`, false},
+		{"ref as Json", `run: echo '${{ toJson(github.ref) }}'`, false},
+		{"other object as JSON", `run: echo '${{ toJSON(githubx) }}'`, false},
+		{"workflow_run id", `run: gh run view ${{ github.event.workflow_run.id }}`, false},
+		{"workflow_run head sha", `run: git checkout ${{ github.event.workflow_run.head_sha }}`, false},
+		{"merge group head sha", `run: git checkout ${{ github.event.merge_group.head_sha }}`, false},
+		{"merge group base ref", `run: echo ${{ github.event.merge_group.base_ref }}`, false},
+		{"check suite head sha", `run: git checkout ${{ github.event.check_suite.head_sha }}`, false},
+		// Spellings the exact match misses (#563 residual, #585).
+		{"two blanks", `run: echo "${{  github.event.issue.title }}"`, false},
+		{"other case", `run: echo "${{ github.event.issue.Title }}"`, false},
+		{"index syntax", `run: echo "${{ github.event['issue']['title'] }}"`, false},
+		{"join", `run: echo "${{ join(github.event.commits.*.message) }}"`, false},
 		{"condition", `if: contains(github.event.issue.title, 'bug')`, false},
 		{"wrapped condition", `if: ${{ startsWith(github.event.comment.body, '/retest') }}`, false},
 		{"input", `run: echo ${{ inputs.model }}`, false},
@@ -113,7 +132,7 @@ func TestTripwireCIRowsQuietOnOwnWorkflows(t *testing.T) {
 	}
 	var ci []signature
 	for _, r := range rows {
-		if strings.Contains(string(r.token), "github.") {
+		if strings.Contains(string(r.token), "github") {
 			ci = append(ci, r)
 		}
 	}
