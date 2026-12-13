@@ -15,6 +15,9 @@ var (
 	pinnedGolang  = regexp.MustCompile(`^golang:([0-9]+\.[0-9]+(?:\.[0-9]+)?)@sha256:[0-9a-f]{64}$`)
 	toolchainLine = regexp.MustCompile(`(?m)^toolchain\s+go([0-9]+\.[0-9]+(?:\.[0-9]+)?)\s*$`)
 	golangTag     = regexp.MustCompile(`golang:([^\s@` + "`" + `"']+)`)
+	// containerRun finds a run in either engine, in either command form.
+	containerRun     = regexp.MustCompile(`\b(?:docker|podman)\s+(?:container\s+)?run\b`)
+	lineContinuation = regexp.MustCompile(`\\[ \t]*\n`)
 )
 
 // dockerValueFlags are the docker run flags whose value is the next word.
@@ -43,19 +46,15 @@ func goModToolchain(t *testing.T, gomod string) string {
 	return version
 }
 
-// testerImageProblems reports every docker run in tester.md whose image is not
-// golang:<version>@sha256:<64 hex>.
+// testerImageProblems reports every container run in tester.md whose image is
+// not golang:<version>@sha256:<64 hex>. Continued lines are joined first, so a
+// command split with `\` is read whole.
 func testerImageProblems(tester, version string) []string {
+	text := lineContinuation.ReplaceAllString(strings.ReplaceAll(tester, "\r\n", "\n"), " ")
 	var problems []string
-	for _, line := range strings.Split(tester, "\n") {
-		rest := line
-		for {
-			i := strings.Index(rest, "docker run")
-			if i < 0 {
-				break
-			}
-			rest = rest[i+len("docker run"):]
-			command, _, _ := strings.Cut(rest, "`")
+	for _, line := range strings.Split(text, "\n") {
+		for _, loc := range containerRun.FindAllStringIndex(line, -1) {
+			command, _, _ := strings.Cut(line[loc[1]:], "`")
 			problems = append(problems, imageVersionProblem(dockerRunImage(command), version)...)
 		}
 	}
@@ -158,6 +157,15 @@ func TestTesterImageFollowsToolchain(t *testing.T) {
 		{"flag=value", "`docker run --network=none golang:1.27.5" + digest + " go test`", 0},
 		{"one good one stale", "`docker run golang:1.27.5" + digest + " go test` `docker run golang:1.27.4" + digest + " go vet`", 1},
 		{"crlf", "`docker run golang:1.27.5" + digest + " go test`\r\nnext", 0},
+		{"docker container run stale", "`docker container run --rm golang:1.27.4" + digest + " go test`", 1},
+		{"docker container run pinned", "`docker container run --rm golang:1.27.5" + digest + " go test`", 0},
+		{"double space stale", "`docker  run --rm golang:1.27.4" + digest + " go test`", 1},
+		{"podman run unpinned", "`podman run --rm golang:1.27.5 go test`", 1},
+		{"podman container run stale", "`podman container run golang:1.27.4" + digest + " go test`", 1},
+		{"continued pinned", "```\ndocker run --rm --network none \\\n  -v \"$PWD:/src:ro\" \\\n  golang:1.27.5" + digest + " go test ./...\n```", 0},
+		{"continued stale", "```\ndocker run --rm \\\n  golang:1.27.4" + digest + " go test ./...\n```", 1},
+		{"continued crlf unpinned", "```\r\ndocker run --rm \\\r\n  golang:1.27.5 go test\r\n```", 1},
+		{"continued unknown flag", "```\ndocker run --cap-add \\\n  ALL golang:1.27.5" + digest + " go test\n```", 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -211,7 +219,9 @@ func TestGolangTagsFollowToolchain(t *testing.T) {
 		})
 	}
 	version := goModToolchain(t, readRepoFile(t, "go.mod"))
-	for _, problem := range golangTagProblems(readRepoFile(t, "AGENTS.md"), version) {
-		t.Errorf("AGENTS.md: %s", problem)
+	for _, name := range []string{"AGENTS.md", ".claude/agents/tester.md"} {
+		for _, problem := range golangTagProblems(readRepoFile(t, name), version) {
+			t.Errorf("%s: %s", name, problem)
+		}
 	}
 }
