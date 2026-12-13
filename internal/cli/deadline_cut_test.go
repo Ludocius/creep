@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Ludocius/creep/internal/calibrate"
 	"github.com/Ludocius/creep/internal/exitcode"
@@ -227,5 +228,26 @@ func TestDeadlineReadsRefuseAfterDeadline(t *testing.T) {
 	}
 	if rep.NotEvaluated[0].Reason != reader.SkipFileNotScanned || string(rep.NotEvaluated[1].Reason) != reasonDeadline {
 		t.Errorf("hypotheses = %+v, want 1 kept and 2 budget", rep.NotEvaluated)
+	}
+}
+
+// Protection (#555): the estimate arms budget.max_seconds in seconds, so a
+// deadline armed too late (1 s read as 1 min) fails here without timing.
+func TestEstimateArmsMaxSeconds(t *testing.T) {
+	tests := []struct {
+		name   string
+		config string
+		want   time.Duration
+	}{
+		{"one second", "budget:\n  max_seconds: 1\n", time.Second},
+		{"ninety seconds", "budget:\n  max_seconds: 90\n", 90 * time.Second},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := scanRepo(t, map[string]string{"app.py": "@flask"}, tt.config)
+			if _, armed := estimateUnhurried(t, cfg); armed != tt.want {
+				t.Errorf("the estimate armed a %v deadline, want %v", armed, tt.want)
+			}
+		})
 	}
 }
