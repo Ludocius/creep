@@ -38,7 +38,7 @@ Only `y` or `yes` typed at a terminal allows it; piped input, a script or a clos
 | macOS | `~/Library/Application Support/creep/consent.json` |
 | Windows | `%APPDATA%\creep\consent.json` (usually `C:\Users\<you>\AppData\Roaming\creep\consent.json`) |
 
-Delete the file to be asked again for every endpoint. This folder is not `~/.creep/`, which holds your config file. A changed command line for a model CLI is a new endpoint and asks again.
+Delete the file to be asked again for every endpoint. This folder is not `~/.creep/`, which holds your config file; [Where does creep keep its files?](troubleshooting.md#where-does-creep-keep-its-files) lists every location. A changed command line for a model CLI is a new endpoint and asks again.
 
 **In CI nothing prompts.** Consent comes only from the policy file named by `CREEP_POLICY`, key `consent`. `creep doctor` prints the key for your model.
 

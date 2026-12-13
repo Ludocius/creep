@@ -18,7 +18,7 @@ Configuration is read in layers, later overriding earlier:
 4. the project file, `./creep.yaml` in the scanned repository;
 5. command-line flags.
 
-`--config <path>` replaces the user and project files (the policy still applies). Unknown keys are errors.
+`--config <path>` replaces the user and project files instead of layering on them: neither is read, so a `--config` file that holds only `budget:` has no model. Put every key you need, `model:` included, in that file. The policy and flags still apply. Unknown keys are errors. Where each file lives on Linux, macOS and Windows: [Where does creep keep its files?](troubleshooting.md#where-does-creep-keep-its-files)
 
 **The project file cannot choose the model.** It comes from the repository you scan, so creep treats it as untrusted: it cannot set `model.*`, `egress.allow`, the sandbox, the scanners or the report formats, and it may only make gates stricter and limits lower. Put the model in `~/.creep/config.yaml`, in a file you pass with `--config`, or in the policy. [`creep init`](commands/init.md) writes a project file with only the settings a project may hold.
 
