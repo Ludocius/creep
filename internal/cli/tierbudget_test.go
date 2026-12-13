@@ -44,9 +44,10 @@ func plannedAt(t *testing.T, tier calibrate.Tier, maxTokens, samples int, hinted
 // Acceptance (#520): at the default budget tier L plans at least as many
 // sinks as tier M. S and M stop at their step caps (32, 256); L plans
 // what 2,000,000 tokens pay for at its estimated settled step cost (3,445 tokens, or
-// 3,545 with a recipe hint). With --stability 3 or more each hypothesis
-// costs three tier L calls and L plans fewer than M's cap: the operator
-// asked for that spend, and estimate prints the budget that completes it.
+// 3,545 with a recipe hint). This is the token bound alone: with
+// --stability 3 or more it plans fewer at L than M's cap, but budget.max_calls
+// binds both tiers first at the default budget (#545,
+// TestTierSinkCountsPerSampleCount).
 //
 // A command model (#488) is planned at the gateway's charge: a token per
 // prompt and slice byte, the reply cap and 12,288 tokens of CLI overhead
