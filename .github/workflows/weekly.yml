@@ -3,8 +3,10 @@ name: Weekly
 # Temporal fitness functions (#137, docs/architecture.md §9): a vulnerability
 # published between PRs, a secret on a branch no pull request scans (#524),
 # and fuzz inputs the per-PR seed corpus never reaches.
-# A failure fails the run, which notifies the maintainer; the workflow never
-# commits, opens issues or holds a write token.
+# A failure fails the run, and a scheduled failure opens, or comments on,
+# one tracking issue (job report, #531), which the per-version review checks
+# before the tag. Only that job holds a write permission, issues only; no job
+# commits or holds a contents write token.
 on:
   schedule:
     - cron: "17 3 * * 3"
@@ -106,3 +108,39 @@ jobs:
           name: fuzz-crasher-${{ matrix.target }}
           path: internal/*/testdata/fuzz/${{ matrix.target }}/
           retention-days: 7
+
+  # A failed scheduled run opens, or comments on, one tracking issue (#531),
+  # so a failure reaches the maintainer as an issue notification and each
+  # week's comment names the jobs that failed. The only job with a write
+  # permission, issues only: it checks out and runs no repository code, only
+  # the preinstalled gh with the run's own token. The issue is public, so it
+  # holds only the run link and each job's result, never a log line, finding
+  # or crasher input; a secrets or fuzz failure is triaged from the run, and
+  # a vulnerability goes through SECURITY.md's private reporting.
+  report:
+    needs: [vuln, secrets, fuzz]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: Weekly checks failed on main
+          VULN: ${{ needs.vuln.result }}
+          SECRETS: ${{ needs.secrets.result }}
+          FUZZ: ${{ needs.fuzz.result }}
+        run: |
+          number="$(gh issue list --state open --search "in:title $TITLE" --json number,title --jq 'map(select(.title == env.TITLE)) | .[0].number // empty')"
+          body="The scheduled Weekly run failed: $RUN_URL
+          Job results: vuln $VULN, secrets $SECRETS, fuzz $FUZZ.
+          Triage from the run. Do not paste logs, findings or crasher inputs here: this issue is public. A secrets or fuzz failure may be a vulnerability; report it privately (SECURITY.md)."
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$TITLE" --body "$body"
+          fi
