@@ -69,11 +69,12 @@ type FileRole uint8
 // File roles, in plan order.
 const (
 	// RoleProduction is code the application runs, including its entry
-	// points: everything the caller does not place in another role.
+	// points, and CI configuration, which outsiders can trigger (#491):
+	// everything the caller does not place in another role.
 	RoleProduction FileRole = iota
 	// RoleTest is test code and test data.
 	RoleTest
-	// RoleBuild is a build, CI or database-migration script: it runs at
+	// RoleBuild is a build or database-migration script: it runs at
 	// build or deploy time, not on a request.
 	RoleBuild
 	// RoleGenerated is code a tool wrote from another source.
