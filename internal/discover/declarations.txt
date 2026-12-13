@@ -3,24 +3,27 @@
 # imports code from elsewhere. It is never a sink candidate: tripwire hits
 # and model proposals on it are dropped. The rest may hold only ASCII
 # letters, digits, blanks and _ . : , * / - " ' \ (and < > after a "#"
-# keyword), one last ";", and never the word qx (Perl's command, with any
-# delimiter), nor two bare words side by side unless one is a connector
-# (as, from, import, static, type, function, const, qualified, hiding,
-# lib), which reads as a call ("use lib eval readline STDIN"). Anything else, a call, an assignment, an interpolation, a
+# keyword), one last ";", and never the words qx (Perl's command, with
+# any delimiter), readpipe, eval or require (Perl operators that run $_
+# when they take no argument). The rest is split into words on every
+# byte but letters, digits, _ and the name joiners . : / \, a quoted
+# string is one word, and "," separates list items. No two words may
+# stand side by side unless one is a connector (as, from, import,
+# static, type, qualified, hiding): Perl reads "readpipe readline*STDIN",
+# "readpipe 'id'" and "readpipe-readline" as calls (#517). A "use" rest
+# must be one module path (letters, digits, _, : and \) and then nothing,
+# "::*", " as <name>", or quoted strings separated by ",": any other word
+# after the module is a Perl operator run at compile time ("use lib
+# readpipe;"). Anything else, a call, an assignment, an interpolation, a
 # pipe, a block or a second statement, keeps the line a candidate; in
 # doubt a line is not a declaration. A row may name a second
 # word the rest must hold, blank on both sides ("from import": Python's
 # "from x import y", never SQL's "from t where ..."). One row per line,
 # a keyword of 2 to 16 bytes, matched case-sensitively.
 #
-# Residual (accepted by the maintainer, #506 T6; follow-up #517): Perl
-# named operators called without parentheses or glued to other bytes
-# ("use lib readpipe readline*STDIN;") can still read as a declaration,
-# so a model proposal on such a line is dropped. Only the repository's
-# author can write such a line; the tripwire is unaffected (no row
-# matches it either way).
-#
 # Known gaps that keep noise, never a sink hidden:
+# - Go's aliased import ("import f \"fmt\""), Perl versions ("use 5.010;")
+#   and import lists of bare words after a "use" module stay candidates;
 # - the later lines of an import that spans lines
 #   ("} from \"child_process\";") are not declarations here;
 # - imports with braces ("import { exec } from \"child_process\"",

@@ -92,6 +92,13 @@ func TestSignatureBoundary(t *testing.T) {
 		{"execute(+", "execute", false},
 		{"fetch(+", "dsl.selectFrom(USERS).fetch()", false},
 		{"fetch(+", "const r = await fetch(url)", true},
+		// #507: a bare-name call that asks for a shell is a hit on its own
+		// line, whatever name it was imported as.
+		{"shell=True", "run(cmd, shell=True)", true},
+		{"shell=True", "sp.call(cmd,shell=True)", true},
+		{"shell=True", "use_shell=True", false},
+		{"shell=True", "loginshell=True", false},
+		{"shell=True", "shell=False", false},
 	}
 	for _, tt := range tests {
 		s, err := parseSignature("sql\t" + tt.token + "\tfixture")

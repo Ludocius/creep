@@ -26,8 +26,10 @@ const (
 )
 
 // commandWords are words a rest of plain-name bytes may still run as a
-// command: Perl's qx with any delimiter (qx/ls/, qx!id!).
-var commandWords = []string{"qx"}
+// command or as code, anywhere in the rest: Perl's qx with any delimiter
+// (qx/ls/, qx!id!), and the Perl operators that run a command, code or a
+// file named by $_ when they take no argument ("import x as readpipe").
+var commandWords = []string{"qx", "readpipe", "eval", "require"}
 
 // declaration is one row of declarations.txt: a first word and, when set,
 // a word the rest of the line must also hold, blank on both sides.
@@ -96,10 +98,21 @@ func isDeclaration(rows []declaration, line string) bool {
 	if strings.HasPrefix(word, "#") {
 		extra += includeBytes
 	}
-	if rest == "" || !plainNames(rest, extra) {
+	if rest == "" || !plainNames(rest, extra) || !listsNames(word, rest) {
 		return false
 	}
 	return rows[i].needs == "" || strings.Contains(" "+rest+" ", " "+rows[i].needs+" ")
+}
+
+// listsNames reports a rest that names modules and no call: a "use" rest
+// is one module path and an alias or quoted strings (moduleList); any
+// other rest has no two names or strings side by side (juxtaposed).
+func listsNames(word, rest string) bool {
+	if word == "use" {
+		return moduleList(rest)
+	}
+	toks, ok := tokenize(rest)
+	return ok && !juxtaposed(toks)
 }
 
 // plainNames reports a rest of only identifier bytes, blanks and extra,
@@ -112,30 +125,131 @@ func plainNames(rest, extra string) bool {
 	}
 	// The loop above let only ASCII through, so each rune is one byte.
 	words := strings.FieldsFunc(rest, func(r rune) bool { return !isIdentByte(byte(r)) }) //nolint:gosec // G115: ASCII only, checked above
-	if slices.ContainsFunc(words, func(w string) bool { return slices.Contains(commandWords, w) }) {
-		return false
-	}
-	return !callsBareWords(strings.Fields(rest))
+	return !slices.ContainsFunc(words, func(w string) bool { return slices.Contains(commandWords, w) })
 }
 
-// connectorWords may stand next to a bare name in a declaration ("import
-// a as b", "import static a.B", "use lib x"). Two bare words side by side
-// with neither one of these read as a call ("use lib eval readline
-// STDIN"), so the line is no declaration.
-var connectorWords = []string{
-	"as", "from", "import", "static", "type", "function", "const", "qualified", "hiding", "lib",
+// connectorWords may stand next to a name in a declaration ("import a as
+// b", "import static a.B", "from x import y"). Two other names or strings
+// side by side read as a call ("readpipe readline*STDIN"), so the line is
+// no declaration.
+var connectorWords = []string{"as", "from", "import", "static", "type", "qualified", "hiding"}
+
+// tokenKind is what one token of a declaration's rest is.
+type tokenKind uint8
+
+const (
+	tokName      tokenKind = iota // identifier bytes, maybe joined by nameJoiners
+	tokString                     // a quoted span
+	tokConnector                  // one of connectorWords
+	tokComma                      // a list separator: its two sides are not side by side
+)
+
+// nameJoiners glue identifier bytes into one dotted, scoped or path name
+// ("a.b.C", "a::b", `A\B`, "net/http"). Every other byte but a quote and
+// "," separates two words without joining them: a blank, "*", "-", "<"
+// and ">", so "readline*STDIN" is two words (#517).
+const nameJoiners = `.:/\`
+
+// tokenize splits rest into tokens. A quote with no closing quote on the
+// line reports false.
+func tokenize(rest string) ([]tokenKind, bool) {
+	var toks []tokenKind
+	for i := 0; i < len(rest); {
+		c := rest[i]
+		switch {
+		case c == ',':
+			toks, i = append(toks, tokComma), i+1
+		case c == '"' || c == '\'':
+			end := strings.IndexByte(rest[i+1:], c)
+			if end < 0 {
+				return nil, false
+			}
+			toks, i = append(toks, tokString), i+end+2
+		case isNameByte(c):
+			j := i + 1
+			for j < len(rest) && isNameByte(rest[j]) {
+				j++
+			}
+			toks, i = append(toks, nameKind(rest[i:j])), j
+		default:
+			i++
+		}
+	}
+	return toks, true
 }
 
-// callsBareWords reports two adjacent fields of identifier bytes only,
-// neither a connector word.
-func callsBareWords(fields []string) bool {
-	bare := func(f string) bool {
-		return !slices.Contains(connectorWords, f) && !strings.ContainsFunc(f, func(r rune) bool { return !isIdentByte(byte(r)) }) //nolint:gosec // G115: ASCII only, checked by plainNames
+func isNameByte(c byte) bool { return isIdentByte(c) || strings.IndexByte(nameJoiners, c) >= 0 }
+
+func nameKind(w string) tokenKind {
+	if slices.Contains(connectorWords, w) {
+		return tokConnector
 	}
-	for i := 1; i < len(fields); i++ {
-		if bare(fields[i-1]) && bare(fields[i]) {
+	return tokName
+}
+
+// juxtaposed reports two adjacent tokens, names or strings, neither a
+// connector nor a comma: Perl reads "readpipe readline*STDIN",
+// "readpipe 'id'" and "readpipe-readline" as calls.
+func juxtaposed(toks []tokenKind) bool {
+	operand := func(k tokenKind) bool { return k == tokName || k == tokString }
+	for i := 1; i < len(toks); i++ {
+		if operand(toks[i-1]) && operand(toks[i]) {
 			return true
 		}
 	}
 	return false
+}
+
+// moduleList reports a "use" rest that is one module path and then only
+// an alias or a list of quoted strings: Rust's "use a::b as c" and "use
+// a::*", PHP's `use function A\b`, Perl's "use lib '/opt/lib'". Perl runs
+// any other word after the module name as an operator at compile time
+// ("use lib readpipe;", "use lib-readpipe'id'"), so such a rest is no
+// declaration (#517).
+func moduleList(rest string) bool {
+	for _, kw := range []string{"function ", "const "} {
+		if r, ok := strings.CutPrefix(rest, kw); ok {
+			rest = r
+			break
+		}
+	}
+	n := 0
+	for n < len(rest) && (isIdentByte(rest[n]) || rest[n] == ':' || rest[n] == '\\') {
+		n++
+	}
+	module, tail := rest[:n], rest[n:]
+	switch {
+	case !strings.ContainsFunc(module, func(r rune) bool { return isIdentByte(byte(r)) }): //nolint:gosec // G115: ASCII only, checked by plainNames
+		return false
+	case tail == "":
+		return true
+	case tail == "*":
+		return strings.HasSuffix(module, "::")
+	}
+	if alias, ok := strings.CutPrefix(tail, " as "); ok {
+		return alias != "" && !strings.ContainsFunc(alias, func(r rune) bool { return !isIdentByte(byte(r)) }) //nolint:gosec // G115: ASCII only, checked by plainNames
+	}
+	return strings.HasPrefix(tail, " ") && quotedList(strings.TrimLeft(tail, " "))
+}
+
+// quotedList reports a non-empty list of quoted strings, each closed on
+// the line, separated by "," and blanks, and nothing else.
+func quotedList(s string) bool {
+	for {
+		if s == "" || s[0] != '"' && s[0] != '\'' {
+			return false
+		}
+		end := strings.IndexByte(s[1:], s[0])
+		if end < 0 {
+			return false
+		}
+		s = strings.TrimLeft(s[end+2:], " ")
+		if s == "" {
+			return true
+		}
+		if s[0] != ',' {
+			return false
+		}
+		s = strings.TrimLeft(s[1:], " ")
+	}
 }
