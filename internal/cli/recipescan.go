@@ -6,6 +6,7 @@ import (
 	"io"
 
 	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/gateway"
 	"github.com/Ludocius/creep/internal/planner"
 	"github.com/Ludocius/creep/internal/reader"
 	"github.com/Ludocius/creep/internal/recipe"
@@ -40,12 +41,13 @@ func (s *session) checkRecipes(ctx context.Context, tier calibrate.Tier, stderr 
 
 // hintedBudget adds the hint note to each step's cost when recipes may add
 // a HINT block, once per --stability sample, so the planner never plans
-// more hinted calls than the budget pays for. A zero step stays zero
+// more hinted calls than the budget pays for. Like planBudget it counts the
+// note's bytes at the gateway's ratio (#520). A zero step stays zero
 // (planner.Build refuses it).
 func hintedBudget(b planner.Budget, hinted bool, samples int) planner.Budget {
 	if !hinted || b.StepTokens == 0 {
 		return b
 	}
-	b.StepTokens += uint32(reader.HintNoteTokens * min(max(samples, 1), maxStability)) //nolint:gosec // G115: 450 times at most maxStability
+	b.StepTokens += uint32(gateway.EstimateTokens(reader.HintNoteTokens) * min(max(samples, 1), maxStability)) //nolint:gosec // G115: 100 times at most maxStability
 	return b
 }

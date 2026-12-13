@@ -67,9 +67,10 @@ type budgetFit struct {
 
 func (est *estimateRun) fit(t tierEstimate, r requestMeasure) budgetFit {
 	calls := r.live() + t.room.unplanned*max(est.opts.stability, 1)
-	// The gateway reserves for every call; the planner plans a sink only
-	// when max_tokens pays for every planned step: both must fit.
-	tokens := max(r.reserve+t.room.unplanned*t.room.stepTokens, t.room.planTokens)
+	// The gateway must admit every call at what the earlier ones settled
+	// to, and the planner plans a sink only when max_tokens pays for every
+	// planned step: both must fit (#520).
+	tokens := max(r.tokensNeeded()+t.room.unplanned*t.room.stepTokens, t.room.planTokens)
 	return budgetFit{calls: calls, tokens: tokens, seconds: calls * callSeconds}
 }
 

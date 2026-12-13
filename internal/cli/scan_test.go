@@ -71,7 +71,7 @@ func TestScanExitCodes(t *testing.T) {
 			map[string]error{"ssrf": fmt.Errorf("send: %w", gateway.ErrBudgetExhausted)}, exitcode.Incomplete, "budget"},
 		{"redaction run full over gate", flask, "", calibrate.TierM, vulnerableSQL,
 			map[string]error{"path_traversal": fmt.Errorf("redact: %w", redact.ErrRunFull)}, exitcode.Incomplete, "run_full"},
-		{"planner token budget", flask, "budget:\n  max_tokens: 10000\n", calibrate.TierM, nil, nil, exitcode.Incomplete, "budget"},
+		{"planner token budget", flask, "budget:\n  max_tokens: 7000\n", calibrate.TierM, nil, nil, exitcode.Incomplete, "budget"}, // two tier M steps (#520)
 		{"step cap from decoys", map[string]string{"app.py": manyShellRoutes(33)}, "", calibrate.TierS, nil, nil, exitcode.Incomplete, "step_cap"},
 		{"inconclusive answer", flask, "", calibrate.TierM, map[string]string{"ssrf": "inconclusive"}, nil, exitcode.Incomplete, "inconclusive"},
 		{"invalid answer", flask, "", calibrate.TierM, map[string]string{"ssrf": "invalid"}, nil, exitcode.Incomplete, "invalid_output"},

@@ -9,6 +9,7 @@ import (
 
 	"github.com/Ludocius/creep/internal/calibrate"
 	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/gateway"
 	"github.com/Ludocius/creep/internal/models"
 	"github.com/Ludocius/creep/internal/planner"
 	"github.com/Ludocius/creep/internal/reader"
@@ -306,10 +307,17 @@ func rejectedScan(findings []report.Finding, gaps []report.NotEvaluated) scanRes
 }
 
 // planBudget gives the planner the run's token budget and what one
-// hypothesis can cost at the tier: its prompt and slice plus the reply,
-// once per --stability sample, since every sample asks it (ADR 0024).
-// Without that a stability run plans N times what the budget pays for and
-// stops part way through the reader instead of skipping by budget.
+// hypothesis spends at the tier: the tier's largest prompt and slice in
+// tokens at the gateway's ratio, plus the whole reply, once per
+// --stability sample, since every sample asks it (ADR 0024).
+//
+// It is what the gateway settles a step to, not what it reserves: the
+// gateway reserves every request byte as a token and the reply cap, then
+// replaces that with the tokens the provider reports (#520). Reserving
+// bytes here planned about a quarter of the sinks the budget pays for, and
+// fewer at tier L than at M. The gateway stays the hard cap: when real
+// spend runs ahead of this, it refuses the next call and the reader lists
+// the rest as budget, the same reason and exit as a plan that skipped them.
 func planBudget(maxTokens int, tier reader.Tier, samples int) planner.Budget {
 	call, err := reader.CallTokens(tier)
 	if err != nil {
@@ -319,6 +327,6 @@ func planBudget(maxTokens int, tier reader.Tier, samples int) planner.Budget {
 	if maxTokens > 0 {
 		tokens = uint32(min(uint64(maxTokens), math.MaxUint32)) //nolint:gosec // G115: clamped to the uint32 range
 	}
-	step := (call + replyTokens) * min(max(samples, 1), maxStability)
+	step := (gateway.EstimateTokens(call) + replyTokens) * min(max(samples, 1), maxStability)
 	return planner.Budget{Tokens: tokens, StepTokens: uint32(step)} //nolint:gosec // G115: a few thousand, times at most maxStability
 }

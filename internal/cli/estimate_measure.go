@@ -40,8 +40,20 @@ type requestMeasure struct {
 	calls   int // requests the scan would make
 	cached  int // of those, recorded in .creep/cache: served without the model
 	inBytes int // request bytes of the uncached ones
-	reserve int // tokens the gateway reserves for the uncached ones
+	// settled is what the gateway charges the uncached ones once each
+	// reply's count replaces its reservation: request bytes at the
+	// gateway's ratio plus the whole reply cap, the cost planBudget plans
+	// a step at (#520).
+	settled int
+	// headroom is the most any one uncached call reserves past what it
+	// settles to: the gateway admits a call only while its whole byte
+	// reservation still fits.
+	headroom int
 }
+
+// tokensNeeded is the least budget.max_tokens that admits every uncached
+// call counted, one at a time as the scan sends them.
+func (r requestMeasure) tokensNeeded() int { return r.settled + r.headroom }
 
 func (r requestMeasure) live() int { return r.calls - r.cached }
 
@@ -57,7 +69,20 @@ func (r requestMeasure) duration() time.Duration {
 }
 
 func (r requestMeasure) plus(o requestMeasure) requestMeasure {
-	return requestMeasure{calls: r.calls + o.calls, cached: r.cached + o.cached, inBytes: r.inBytes + o.inBytes, reserve: r.reserve + o.reserve}
+	return requestMeasure{
+		calls: r.calls + o.calls, cached: r.cached + o.cached, inBytes: r.inBytes + o.inBytes,
+		settled: r.settled + o.settled, headroom: max(r.headroom, o.headroom),
+	}
+}
+
+// add counts one uncached call. The reply cap is what the gateway reserves
+// past the request bytes (models.Complete reserves both).
+func (r *requestMeasure) add(c gateway.Call) {
+	bytes := len(c.Payload)
+	settles := gateway.EstimateTokens(bytes) + max(c.ReserveTokens-bytes, 0)
+	r.inBytes += bytes
+	r.settled += settles
+	r.headroom = max(r.headroom, c.ReserveTokens-settles)
 }
 
 // meter is a models.SendFunc that measures each request and never sends
@@ -77,8 +102,7 @@ func (m *meter) send(_ context.Context, c gateway.Call) (*gateway.Reply, error) 
 		m.cached++
 		return &gateway.Reply{ID: "replay", Status: 200, Body: body}, nil
 	}
-	m.inBytes += len(c.Payload)
-	m.reserve += c.ReserveTokens
+	m.add(c)
 	if m.reply == nil {
 		return nil, errNoModelCall
 	}
