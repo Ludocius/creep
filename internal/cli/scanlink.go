@@ -79,6 +79,9 @@ type modelLink struct {
 	command *gateway.Command // the model CLI for contract command; nil for HTTP
 	egress  string           // egress.log path for the data-handling section; "" if none
 	close   func() error
+	// left is what the gateway budget has left (#544); nil for a link with
+	// no gateway budget, which plans against the configured limits.
+	left func() (tokens, calls int)
 }
 
 func productionDeps() scanDeps {
@@ -117,7 +120,7 @@ func connectWithPrompt(r *config.Resolved, runDir string, stderr io.Writer, prom
 	}
 	egress := filepath.Join(runDir, "egress.log")
 	if cmd != nil {
-		return modelLink{send: models.ThroughCommand(log, cmd), command: cmd, egress: egress, close: log.Close}, nil
+		return modelLink{send: models.ThroughCommand(log, cmd), command: cmd, egress: egress, close: log.Close, left: log.BudgetLeft}, nil
 	}
 	client, err := gateway.NewClient(gateway.Options{Allow: cfg.Egress.Allow})
 	if err != nil {
@@ -125,7 +128,7 @@ func connectWithPrompt(r *config.Resolved, runDir string, stderr io.Writer, prom
 		return modelLink{}, err
 	}
 	closeAll := func() error { client.CloseIdleConnections(); return log.Close() }
-	return modelLink{send: models.Through(log, client), egress: egress, close: closeAll}, nil
+	return modelLink{send: models.Through(log, client), egress: egress, close: closeAll, left: log.BudgetLeft}, nil
 }
 
 // openEgress opens the run's write-ahead egress.log behind consent and the

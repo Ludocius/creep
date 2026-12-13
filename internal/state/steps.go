@@ -17,6 +17,9 @@ import (
 const (
 	StepFiles = "files:" // the digest of the walked files and what the scan can read of them
 	StepTier  = "tier:"  // the calibrated tier
+	// StepPlan is plan:<tokens>:<calls>, what the budget had left when the
+	// run planned (#544), so a resume plans what the run planned.
+	StepPlan = "plan:"
 	// StepCache is a recorded model reply or discovery seed:
 	// cache:<key digest>:<reply digest>, so a resume serves only the exact
 	// reply the run got, never one a later scan recorded under the key.

@@ -155,6 +155,26 @@ func (b *Budget) charge(calls, tokens int64) {
 	b.tokens = min(b.tokens+tokens, int64(b.opts.MaxTokens))
 }
 
+// Left is what the run's budget has left: budget.max_tokens less the
+// tokens spent or reserved, and budget.max_calls less the calls started,
+// a reopened log's included. Neither is below zero, even after a reply
+// reported more than its call reserved. It only reads, so the planner can
+// plan against it (#544) without raising any limit.
+func (b *Budget) Left() (tokens, calls int) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return int(max(int64(b.opts.MaxTokens)-b.tokens, 0)), int(max(int64(b.opts.MaxCalls)-b.calls, 0)) //nolint:gosec // G115: at most the limits, 2^31-1
+}
+
+// BudgetLeft is the log's Budget.Left; with no budget nothing is left,
+// since every call is refused.
+func (l *EgressLog) BudgetLeft() (tokens, calls int) {
+	if l.budget == nil {
+		return 0, 0
+	}
+	return l.budget.Left()
+}
+
 // refund returns a reservation for a call that sent nothing.
 func (b *Budget) refund(key string, n int) {
 	b.mu.Lock()

@@ -22,10 +22,12 @@ type budgetRoom struct {
 	unplanned  int // sinks a plan with no token limit adds
 	stepTokens int // the planner's step cost per sink: an estimate of what it settles to, every sample included
 	planTokens int // tokens a plan of every one of them needs
+	planSteps  int // steps in that plan, planned and unplanned
 	pastCap    int // sinks past the tier's step cap with no token limit
 }
 
-// roomFor plans the tier again with no token limit, on a copy of the
+// roomFor plans the tier again with no token or call limit (leftBudget
+// folds the calls into Tokens), on a copy of the
 // findings, when the first plan left sinks out for budget: the planner
 // marks the sinks past the step cap budget when tokens run out first, so
 // only that plan counts them. The planner gets the same IDs and enums as
@@ -44,6 +46,7 @@ func roomFor(rs repoScan, ptier planner.Tier, b planner.Budget, plan planner.Pla
 		unplanned:  len(full.Hypotheses) - len(plan.Hypotheses),
 		stepTokens: step,
 		planTokens: len(full.Hypotheses) * step,
+		planSteps:  len(full.Hypotheses),
 		pastCap:    skippedFor(full, planner.SkipStepCap),
 	}, nil
 }
@@ -69,10 +72,15 @@ type budgetFit struct {
 }
 
 func (est *estimateRun) fit(t tierEstimate, r requestMeasure) budgetFit {
-	calls := r.live() + t.room.unplanned*max(est.opts.stability, 1)
+	samples := min(max(est.opts.stability, 1), maxStability)
+	// The planner plans a sink only when what is left after the calls
+	// before the plan pays for every planned step, cached reader calls
+	// included (#544), so the calls before the plan plus every step must
+	// fit too.
+	calls := max(r.live()+t.room.unplanned*samples, t.prePlan.live()+t.room.planSteps*samples)
 	// The gateway must admit every call at what the earlier ones settled
-	// to, and the planner plans a sink only when max_tokens pays for every
-	// planned step: both must fit (#520). A call is admitted only while its
+	// to, and the planner plans a sink only when what max_tokens has left
+	// pays for every planned step: both must fit (#520). A call is admitted only while its
 	// whole reservation fits, so both keep room for the largest gap
 	// between one call's reservation and what it settles to, an unplanned
 	// worst-slice reader call included, which may come last.
@@ -80,7 +88,7 @@ func (est *estimateRun) fit(t tierEstimate, r requestMeasure) budgetFit {
 	if t.room.unplanned > 0 {
 		headroom = max(headroom, readerHeadroom(t.tier))
 	}
-	tokens := max(r.settled+headroom+t.room.unplanned*t.room.stepTokens, t.room.planTokens+headroom)
+	tokens := max(r.settled+headroom+t.room.unplanned*t.room.stepTokens, t.prePlan.settled+t.room.planTokens+headroom)
 	return budgetFit{calls: calls, tokens: tokens, seconds: calls * callSeconds}
 }
 

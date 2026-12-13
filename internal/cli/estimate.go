@@ -34,6 +34,7 @@ type tierEstimate struct {
 	incomplete string         // why the scan would end incomplete, or ""
 	unreadable int            // paths listed read_failed: directories the walk and files discovery could not read
 	room       budgetRoom     // what the plan needs to take the sinks budget.max_tokens left out
+	prePlan    requestMeasure // what the scan spends before it plans: the planner gets what is left (#544)
 }
 
 // unreadable is the most paths any tier lists read_failed (#463): the
@@ -202,7 +203,8 @@ func (est *estimateRun) tier(ctx context.Context, tier calibrate.Tier) (tierEsti
 		return t, err
 	}
 	findings := baseFindings(rs)
-	budget := planBudget(est.cfg.Budget.MaxTokens, rtier, est.opts.stability)
+	t.prePlan = est.rowMeasure(t) // calibration, unless cached, and discovery
+	budget := leftBudget(planBudget(est.cfg.Budget.MaxTokens, rtier, est.opts.stability), est.leftAfter(t.prePlan), est.opts.stability)
 	plan, err := planSinks(rs, ptier, budget, findings, nil)
 	if errors.Is(err, planner.ErrInput) {
 		return t.rejected(findings, rs.gaps), nil
