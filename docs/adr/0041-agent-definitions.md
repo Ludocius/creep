@@ -25,3 +25,7 @@ B. `.claude/agents/{developer,tester,pentester,auditor}.md` define each role. Te
 - `make budget` requires those phrases; the definitions and the template are policy paths, so an edit needs an ADR (`prcheck`).
 - Bash can still write files; the read-only rule is an instruction backed by review, not a sandbox. The pentester's no-network rule is the same.
 - Severity words and the blocking rule live in the template, once.
+
+## Amendment: the tester's container follows the go.mod toolchain (#471)
+
+The tester's no-network container for external pull requests is `golang:<version>@sha256:<index digest>`, where `<version>` is go.mod's `toolchain` without the `go` prefix: a stale tag tested external code with another Go than CI. The budget package tests fail when a container image in `tester.md` is not that exact shape (wrong version, missing or malformed digest, another image), and when a `golang:` tag in `tester.md` or AGENTS.md drifts from the toolchain. They read a `docker` or `podman` run in either command form and a command split with `\` as a whole. A toolchain bump therefore moves the tag and the multi-arch index digest in the same pull request. Get the new digest with `docker buildx imagetools inspect golang:<version>` and use the index digest it prints, not a platform manifest.
