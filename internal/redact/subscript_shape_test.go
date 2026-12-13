@@ -53,26 +53,34 @@ func TestSubscriptShapeMatchesGenericRule(t *testing.T) {
 	t.Parallel()
 	random := fakeToken(rand.New(rand.NewPCG(7, 8)), letters, 24)
 	tests := []struct {
-		value string
-		mask  bool
+		value  string
+		mask   bool
+		quoted bool // a value only written quoted: no bare form
 	}{
-		{random, true},
-		{"production_value", true},
-		{"some.dotted.word", true},
-		{"Xk9fQ2mZp7Lw", true},
-		{"enabled", false},
-		{"changeme", false},
-		{"settings.AUTH_HEADER", false},
-		{"${API_TOKEN}", false},
-		{"", false},
+		{random, true, false},
+		{"production_value", true, false},
+		{"some.dotted.word", true, false},
+		{"Xk9fQ2mZp7Lw", true, false},
+		{"enabled", false, false},
+		{"changeme", false, false},
+		{"settings.AUTH_HEADER", false, false},
+		{"${API_TOKEN}", false, true},
+		{"", false, true},
 	}
-	forms := []struct{ subscript, plain string }{
-		{"cfg[\"apiKey\"] = \"{v}\"\n", "apiKey = \"{v}\"\n"},
-		{"cfg['token'] = '{v}'\n", "token = '{v}'\n"},
-		{"config[:api_key] = '{v}'\n", "api_key = '{v}'\n"},
+	forms := []struct {
+		subscript, plain string
+		bare             bool
+	}{
+		{"cfg[\"apiKey\"] = \"{v}\"\n", "apiKey = \"{v}\"\n", false},
+		{"cfg['token'] = '{v}'\n", "token = '{v}'\n", false},
+		{"config[:api_key] = '{v}'\n", "api_key = '{v}'\n", false},
+		{"settings['token'] = {v};\n", "token = {v};\n", true},
 	}
 	for _, tc := range tests {
 		for _, f := range forms {
+			if f.bare && tc.quoted {
+				continue
+			}
 			sub := strings.ReplaceAll(f.subscript, "{v}", tc.value)
 			plain := strings.ReplaceAll(f.plain, "{v}", tc.value)
 			gotSub := mustRedact(t, newRedactor(t), sub) != sub
@@ -81,6 +89,43 @@ func TestSubscriptShapeMatchesGenericRule(t *testing.T) {
 				t.Errorf("value %q: subscript masked %v, plain masked %v, want %v", tc.value, gotSub, gotPlain, tc.mask)
 			}
 		}
+	}
+}
+
+// Every literal of a concatenation is judged on its own (tester T1 on
+// #534): a secret followed by more literals is masked in the subscript form
+// as in the plain form, and a short prefix such as "Bearer " stays
+// readable. {v} is the secret; keep lists text that must survive.
+func TestRedactConcatenatedLiterals(t *testing.T) {
+	t.Parallel()
+	v := fakeToken(rand.New(rand.NewPCG(534, 1)), alnum, 32)
+	tests := []struct {
+		name, text string
+		keep       []string
+	}{
+		{"subscript secret then literal", "cfg[\"apiKey\"] = \"{v}\" + \"zz\"\n", []string{`"zz"`}},
+		{"plain secret then literal", "apiKey = \"{v}\" + \"zz\"\n", nil},
+		{"subscript three literals", "cfg['api_key'] = 'ab' + '{v}' + 'zz'\n", []string{"'ab'", "'zz'"}},
+		{"bearer prefix", "headers['Authorization'] = 'Bearer ' + '{v}'\n", []string{"'Bearer '"}},
+		{"bearer prefix then suffix", "headers['Authorization'] = \"Bearer \" + `{v}` + '\\n'\n", []string{`"Bearer "`}},
+		{"password secret then literal", "creds['password'] = b'{v}' + b'!'\n", nil},
+		{"nested then concat", "cfg['prod']['token'] ??= '{v}' + 'zz';\n", []string{"'zz'"}},
+		{"compared != then literal", "if cfg['apiKey'] != '{v}' + 'zz':\n", []string{"'zz'"}},
+		{"lookup == then literal", "if os.getenv('API_TOKEN') == \"{v}\" + \"zz\":\n", []string{`"zz"`}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			text := strings.ReplaceAll(tc.text, "{v}", v)
+			out := mustRedact(t, newRedactor(t), text)
+			if strings.Contains(out, v) || !strings.Contains(out, "<SECRET_") {
+				t.Errorf("Redact(%q) = %q, want the value masked", text, out)
+			}
+			for _, k := range tc.keep {
+				if !strings.Contains(out, k) {
+					t.Errorf("Redact(%q) = %q, want %s readable", text, out, k)
+				}
+			}
+		})
 	}
 }
 

@@ -29,19 +29,19 @@ const (
 var compareDetectors = []patternDetector{
 	{
 		label: passwordLabel, re: regexp.MustCompile(comparedName(anyValueWords, compareOps) + quotedValue),
-		valid: comparedSecret, when: compareGate, skip: harmlessComparedName,
+		valid: comparedSecret, when: compareGate, skip: harmlessComparedName, concat: true,
 	},
 	{
 		label: genericLabel, re: regexp.MustCompile(comparedName(shapedValueWords, notEqualOps) + quotedValue),
-		valid: comparedShape, when: compareGate, skip: harmlessComparedName,
+		valid: comparedShape, when: compareGate, skip: harmlessComparedName, concat: true,
 	},
 	{
 		label: passwordLabel, re: regexp.MustCompile(lookupPath(anyValueWords) + `[ \t]*` + compareOps + `[ \t]*` + quotedValue),
-		valid: comparedSecret, when: lookupGate, skip: harmlessLookup,
+		valid: comparedSecret, when: lookupGate, skip: harmlessLookup, concat: true,
 	},
 	{
 		label: genericLabel, re: regexp.MustCompile(lookupPath(credentialWords) + `[ \t]*` + compareOps + `[ \t]*` + quotedValue),
-		valid: comparedShape, when: lookupGate, skip: harmlessLookup,
+		valid: comparedShape, when: lookupGate, skip: harmlessLookup, concat: true,
 	},
 }
 

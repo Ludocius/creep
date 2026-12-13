@@ -34,11 +34,15 @@ func subscriptPath(words string) string {
 // quotedLiteral is a quoted literal with an optional b, f, r or u prefix.
 const quotedLiteral = "[bfru]{0,2}(?:\"[^\"\\r\\n]*\"|'[^'\\r\\n]*'|`[^`\\r\\n]*`)"
 
-// quotedValue captures the last literal of a concatenation, so the secret
-// in "Bearer " + '<value>' is the value, not its prefix (auditor A2 on
-// #231).
-const quotedValue = "(?:" + quotedLiteral + "[ \\t]*\\+[ \\t]*)*" +
-	"[bfru]{0,2}(?:\"([^\"\\r\\n]*)\"|'([^'\\r\\n]*)'|`([^`\\r\\n]*)`)"
+// quotedValue captures a concatenation of literals as one group; the
+// detectors that use it set concat, so each literal is judged on its own:
+// the secret in "Bearer " + '<value>' is the value, not its prefix (auditor
+// A2 on #231), and a secret followed by more literals ('<value>' + 'zz')
+// is masked too.
+const quotedValue = "(" + quotedLiteral + "(?:[ \\t]*\\+[ \\t]*" + quotedLiteral + ")*)"
+
+// literalRe finds each literal of a quotedValue and captures its content.
+var literalRe = regexp.MustCompile("[bfru]{0,2}(?:\"([^\"\\r\\n]*)\"|'([^'\\r\\n]*)'|`([^`\\r\\n]*)`)")
 
 // subscriptGate opens the subscript detectors: a credential key word right
 // after a subscript's opening bracket.
@@ -58,11 +62,11 @@ var subscriptGate = regexp.MustCompile(`(?i)\[[ \t]*[:"'` + "`" + `]?[A-Za-z0-9_
 var subscriptDetectors = []patternDetector{
 	{
 		label: passwordLabel, re: regexp.MustCompile(subscriptKey(anyValueWords) + quotedValue),
-		valid: notPlaceholder, when: subscriptGate, skip: harmlessKey,
+		valid: notPlaceholder, when: subscriptGate, skip: harmlessKey, concat: true,
 	},
 	{
 		label: genericLabel, re: regexp.MustCompile(subscriptKey(shapedValueWords) + quotedValue),
-		valid: genericShape, when: subscriptGate, skip: harmlessKey,
+		valid: genericShape, when: subscriptGate, skip: harmlessKey, concat: true,
 	},
 	{
 		label: genericLabel,
