@@ -226,7 +226,8 @@ const perlOkExpr = "use ok 'POSIX-POSIX::remove', 'victim';\n" +
 	"use ok 'File::Path-rmtree', 'victimdir';\n"
 
 // #593 T1: in a "use" list of any module but lib a string is a module
-// name or a ":tag", on both the any-file and the Perl-file path.
+// name, never a ":tag" ("ok" calls a loaded sub through one), on both the
+// any-file and the Perl-file path.
 func TestPerlUseListStrings(t *testing.T) {
 	table, err := loadDeclarations()
 	if err != nil {
@@ -242,7 +243,8 @@ func TestPerlUseListStrings(t *testing.T) {
 		}
 	}
 	for line, want := range map[string]bool{
-		"use POSIX ':sys_wait_h';": true, "use Foo 'Bar::Baz', 'qux';": true,
+		"use POSIX ':sys_wait_h';":           false,
+		"use ok ':POSIX::remove', 'victim';": false, "use ok ':File::Path::rmtree', 'victimdir';": false, "use ok ':remove', 'victim';": false, "use Foo 'Bar::Baz', 'qux';": true,
 		"use lib '/opt/lib', 'a-b.c';": true, "use lib '';": true,
 		"use POSIX 'a-b';": false, "use POSIX 'a.b';": false, "use POSIX 'a/b';": false,
 		"use Foo '';": false, "use Foo '::';": false, "use Foo '::a';": false, "use Foo 'a::';": false,

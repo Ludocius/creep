@@ -110,13 +110,14 @@ func perlNameString(words map[string]bool, s string) bool {
 }
 
 // perlModuleString reports a string in a Perl "use" list of any module
-// but lib: "::"-joined identifiers, optionally after one ":" (an export
-// tag). Core "ok" evals "use <first string> @args", and "-", "." or "/"
-// after the module name opens an expression that calls a sub ("use ok
-// 'File::Path-rmtree', 'dir'" deletes dir; #593 T1). perlNameString has
-// already refused keyword words.
+// but lib: "::"-joined identifiers only. Core "ok" evals "use <first
+// string> @args": "-", "." or "/" after the module name opens an
+// expression that calls a sub ("use ok 'File::Path-rmtree', 'dir'"
+// deletes dir), and a leading ":" calls a loaded sub ("use ok
+// ':POSIX::remove', 'f'" deletes f; #593 T1). So an export tag such as
+// ':sys_wait_h' keeps its line a candidate: noise, never a hidden sink.
+// perlNameString has already refused keyword words.
 func perlModuleString(s string) bool {
-	s = strings.TrimPrefix(s, ":")
 	return s != "" && !slices.ContainsFunc(strings.Split(s, "::"), func(seg string) bool {
 		return seg == "" || strings.ContainsFunc(seg, notIdentRune)
 	})
