@@ -118,7 +118,7 @@ func assertTripwireOnly(t *testing.T, res Result) {
 func TestModelCannotLowerRisk(t *testing.T) {
 	res := discoverApp(t, rawReply{
 		entries: `{"file":N,"start":4,"end":5,"kind":"http"}`,
-		sinks:   `{"file":N,"line":6,"kind":"sql","entry":0},{"file":N,"line":1,"kind":"template","entry":-1}`,
+		sinks:   `{"file":N,"line":6,"kind":"sql","entry":0},{"file":N,"line":2,"kind":"template","entry":-1}`,
 		auth:    `{"file":N,"start":4,"end":4}`,
 	})
 	if f := fileOf(t, res, 0); f.Coverage != CoverageReadFull || !res.Complete() {
@@ -138,7 +138,7 @@ func TestModelCannotLowerRisk(t *testing.T) {
 		t.Errorf("auth = %+v, want the proposed span kept for the reader only", res.Auth)
 	}
 	want := []Sink{
-		{ID: 1, Route: 2, File: 0, Line: 1, Kind: SinkTemplate, Origin: OriginModel, SeenBy: 1, DynamicArg: true},
+		{ID: 1, Route: 2, File: 0, Line: 2, Kind: SinkTemplate, Origin: OriginModel, SeenBy: 1, DynamicArg: true},
 		{ID: 2, Route: 1, File: 0, Line: 6, Kind: SinkSQL, Origin: OriginTripwire | OriginModel, SeenBy: 1, DynamicArg: true},
 	}
 	if fmt.Sprint(res.Sinks) != fmt.Sprint(want) {

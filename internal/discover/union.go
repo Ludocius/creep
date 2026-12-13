@@ -38,6 +38,9 @@ func (res *Result) addFile(w *fileWork) {
 	}
 	var fileRoute RouteID
 	for _, s := range unionSinks(w.hits, w.sinks, res.Samples) {
+		if _, declared := slices.BinarySearch(w.decls, s.prop.line); declared {
+			continue // an import or package line only names code (#481)
+		}
 		route := routeFor(entries, first, s.prop)
 		if route == 0 {
 			if fileRoute == 0 {

@@ -24,7 +24,14 @@
 //     table of plain sink signatures on each line of the redacted file:
 //     linear, no parser, comments and strings included. Each hit is a
 //     candidate with a line and a planner sink kind. A file reaching
-//     MaxTripwireHits is TripwireCut.
+//     MaxTripwireHits is TripwireCut. A row ending in "(+" needs an
+//     argument, so "execute()" after a type-safe query builder is no hit.
+//
+//   - Declarations (declarations.go, declarations.txt, #481): a line whose
+//     first word is an import or package keyword of any language and whose
+//     rest is plain names (no call, assignment, interpolation, pipe, block
+//     or second statement) is never a sink, whether the tripwire or a
+//     model names it. In doubt a line stays a candidate.
 //
 //   - Discovery (discover.go, batch.go) sends whole redact.File output in
 //     batches of up to MaxFilesPerBatch files that fit the tier's budget;

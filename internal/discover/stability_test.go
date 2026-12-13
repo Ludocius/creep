@@ -37,7 +37,7 @@ func withoutCanary(secs []promptSection) ([]byte, error) {
 // file any sample failed stays failed: a rerun never removes a candidate,
 // lowers its risk or clears a failure.
 func TestStabilityNeverDropsCandidates(t *testing.T) {
-	template := withApp(rawReply{sinks: `{"file":N,"line":1,"kind":"template","entry":-1}`})
+	template := withApp(rawReply{sinks: `{"file":N,"line":2,"kind":"template","entry":-1}`})
 	shell := withApp(rawReply{sinks: `{"file":N,"line":2,"kind":"shell","entry":-1}`})
 	tests := []struct {
 		name     string
