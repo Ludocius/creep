@@ -47,7 +47,7 @@ func (b *benchLive) close() {
 func runBenchLive(e env, cases []bench.Case) int {
 	r, err := loadConfig(e.opts)
 	if err == nil {
-		err = checkBenchModel(r.Config.Model)
+		err = withConfigFile(checkBenchModel(r.Config.Model), e.opts.configPath)
 	}
 	if err != nil {
 		printError(e.stderr, "creep bench", err)

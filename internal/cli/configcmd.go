@@ -16,8 +16,9 @@ import (
 	"github.com/Ludocius/creep/internal/recipe"
 )
 
-// Default file locations. The user file is shown as "~/..." so messages and
-// `config explain` output do not depend on the home directory.
+// Default file locations. A key's source names the user file as "~/..." so
+// it does not depend on the home directory; only the user_file row of
+// `config explain` shows the full path (#515).
 const (
 	policyEnv   = "CREEP_POLICY"
 	userConfig  = ".creep/config.yaml"
@@ -37,7 +38,7 @@ func runConfig(e env, args []string) int {
 		printError(e.stderr, "creep config explain", fmt.Errorf("unexpected arguments: %q", args[1:]))
 		return exitcode.ConfigError
 	}
-	resolved, err := loadConfig(e.opts)
+	resolved, user, err := loadConfigFiles(e.opts)
 	if err != nil {
 		printError(e.stderr, "creep config explain", err)
 		return exitcode.ConfigError
@@ -48,7 +49,7 @@ func runConfig(e env, args []string) int {
 		return exitcode.ConfigError
 	}
 	entries := slices.Concat(resolved.Explain(), resolved.ExplainMode(mode))
-	if err := printExplain(e.stdout, resolved.Config.Output.Format, entries); err != nil {
+	if err := printExplain(e.stdout, resolved.Config.Output.Format, entries, user); err != nil {
 		printError(e.stderr, "creep config explain", err)
 		return exitcode.ConfigError
 	}
@@ -58,30 +59,42 @@ func runConfig(e env, args []string) int {
 // loadConfig reads every layer and resolves them. --config replaces the user
 // and project files (see internal/config); the policy always applies.
 func loadConfig(opts globalOptions) (*config.Resolved, error) {
+	r, _, err := loadConfigFiles(opts)
+	return r, err
+}
+
+// loadConfigFiles is loadConfig that also reports the user config file it
+// looked for, so `config explain` can name it even when it is not read.
+func loadConfigFiles(opts globalOptions) (*config.Resolved, userLayerFile, error) {
 	in := config.Inputs{Flags: configFlags(opts)}
+	user := lookForUserFile(opts.configPath)
 	var err error
 	if path := os.Getenv(policyEnv); path != "" {
 		if err := requireAbsPolicy(path); err != nil {
-			return nil, err
+			return nil, user, err
 		}
 		if in.Policy, err = readLayer(policyEnv, path, path); err != nil {
-			return nil, err
+			return nil, user, err
 		}
 	}
 	if opts.configPath != "" {
-		in.Explicit, err = readLayer("--config", opts.configPath, opts.configPath)
-		if err != nil {
-			return nil, err
+		if in.Explicit, err = readLayer("--config", opts.configPath, opts.configPath); err != nil {
+			return nil, user, err
 		}
-		return resolve(in)
+		r, err := resolve(in)
+		return r, user, err
 	}
-	if in.User, err = readUserLayer(); err != nil {
-		return nil, err
+	if in.User, err = readUserLayer(user.path); err != nil {
+		return nil, user, err
+	}
+	if in.User != nil {
+		user.status = userRead
 	}
 	if in.Project, err = readProjectLayer(); err != nil {
-		return nil, err
+		return nil, user, err
 	}
-	return resolve(in)
+	r, err := resolve(in)
+	return r, user, err
 }
 
 // resolve resolves the layers and checks the policy's consent entries
@@ -121,11 +134,10 @@ func readOptional(label, path, name string) (*config.File, error) {
 	return f, err
 }
 
-// readUserLayer skips the user file when there is no home directory, as in
-// some CI containers.
-func readUserLayer() (*config.File, error) {
-	path, ok := userConfigPath()
-	if !ok {
+// readUserLayer skips the user file when there is no home directory (path
+// is empty), as in some CI containers.
+func readUserLayer(path string) (*config.File, error) {
+	if path == "" {
 		return nil, nil
 	}
 	return readOptional("user config", path, "~/"+userConfig)
@@ -163,15 +175,19 @@ func readProjectLayer() (*config.File, error) {
 }
 
 // printExplain prints every key, then the scan's mode and the gate it
-// reads (#28).
-func printExplain(w io.Writer, format string, entries []config.Entry) error {
+// reads (#28), then the user config file it looked for (#515).
+func printExplain(w io.Writer, format string, entries []config.Entry, user userLayerFile) error {
 	switch format {
 	case "text":
-		return printExplainText(w, entries)
+		if err := printExplainText(w, entries); err != nil {
+			return err
+		}
+		_, err := fmt.Fprintf(w, "\n%s\n", user.line())
+		return err
 	case "json":
 		enc := json.NewEncoder(w)
 		enc.SetIndent("", "  ")
-		return enc.Encode(entries)
+		return enc.Encode(append(entries, user.entry()))
 	default:
 		return fmt.Errorf("output format %q is not supported here: want text or json", format)
 	}

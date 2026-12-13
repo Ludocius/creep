@@ -16,9 +16,9 @@ func printError(w io.Writer, prefix string, err error) {
 	fmt.Fprintf(w, "%s: %s\n", prefix, escapeControl(err.Error()))
 	switch {
 	case errors.Is(err, errNoModel):
-		printModelHint(w, presetExample)
+		printModelHint(w, err, presetExample)
 	case errors.Is(err, errNoHTTPModel):
-		printModelHint(w, httpExample)
+		printModelHint(w, err, httpExample)
 	}
 }
 

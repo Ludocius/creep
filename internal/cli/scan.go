@@ -90,7 +90,7 @@ type scanResult struct {
 func openSession(ctx context.Context, e env, in scanInputs, open func(*session) error) (*session, error) {
 	r := in.resolved
 	if err := checkModelConfig(r.Config.Model); err != nil {
-		return nil, err
+		return nil, withConfigFile(err, e.opts.configPath)
 	}
 	s := &session{cfg: r.Config, limits: newBudgetLimits(r), opts: e.opts, deps: e.deps, stats: newRunStats(e.deps.now),
 		gate: in.gate, changed: in.changed, baseline: in.baseline, installed: in.recipes}

@@ -12,7 +12,7 @@ A usage, configuration or consent error. The message names the flag, the key or 
 
 - **Consent declined or missing.** Locally, answer `y` at a terminal; piped input always declines. In CI, add the endpoint printed by `creep doctor` to the policy's `consent` list.
 - **The repository's `creep.yaml` tried to set the model, the endpoint, `egress.allow`, the sandbox, the scanners or the report formats, or to loosen a gate or raise a limit.** Move those settings to `~/.creep/config.yaml` or the policy.
-- **`no model is set` while your user file sets one: you passed `--config`.** A `--config` file replaces `~/.creep/config.yaml` and `./creep.yaml`; it is not layered on them, so a file with only `budget:` has no model. Copy the `model:` block into it (see [Where does creep keep its files?](#where-does-creep-keep-its-files)).
+- **`no model is set` while your user file sets one: you passed `--config`.** A `--config` file replaces `~/.creep/config.yaml` and `./creep.yaml`; it is not layered on them, so a file with only `budget:` has no model. The hint after the error names that `--config` file. Copy the `model:` block into it (see [Where does creep keep its files?](#where-does-creep-keep-its-files)).
 - **A bad flag value**, such as `--stability 9` (1 to 5) or an unknown `--mode`.
 - **A bad `--changed` list**: use `git diff --name-only -z`; creep refuses quoted names, absolute paths, `..` and backslashes.
 
@@ -114,7 +114,7 @@ In three folders outside the repository, and they are not the same folder. Your 
 | Reports, runs (`egress.log`, payloads), call cache, reproduction bundles | `./.creep/` in the scanned repository | same | same |
 | Baseline of accepted risks ([`creep accept`](commands/accept.md)) | `./creep-baseline.json`, or `--baseline <file>` | same | same |
 
-`~` is `$HOME`. On Windows `%USERPROFILE%` is usually `C:\Users\<you>`, `%APPDATA%` is `C:\Users\<you>\AppData\Roaming` and `%LOCALAPPDATA%` is `C:\Users\<you>\AppData\Local`. The user config file does not follow `XDG_CONFIG_HOME`: it is always `.creep/config.yaml` under the home directory.
+`~` is `$HOME`. On Windows `%USERPROFILE%` is usually `C:\Users\<you>`, `%APPDATA%` is `C:\Users\<you>\AppData\Roaming` and `%LOCALAPPDATA%` is `C:\Users\<you>\AppData\Local`. The user config file does not follow `XDG_CONFIG_HOME`: it is always `.creep/config.yaml` under the home directory. `creep config explain` ends with a `user file:` line that names the full path it looked for and whether it was read, absent or not read (`--config`, or no home directory).
 
 - **No home directory** (some CI containers): no user config file is read and no recipe is read or installed; pass `--config` or set `CREEP_POLICY`.
 - **No user configuration directory**: consent answers are kept for that run only, and `creep scan` stops because it cannot create its state key.

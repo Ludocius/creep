@@ -24,7 +24,7 @@ func runDoctor(e env, args []string) int {
 	}
 	r, err := loadConfig(e.opts)
 	if err == nil {
-		err = checkModelConfig(r.Config.Model)
+		err = withConfigFile(checkModelConfig(r.Config.Model), e.opts.configPath)
 	}
 	if err != nil {
 		printError(e.stderr, "creep doctor", err)

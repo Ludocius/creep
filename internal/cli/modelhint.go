@@ -31,14 +31,44 @@ const (
 	noHomeTarget  = "a file passed with --config or named by CREEP_POLICY (there is no home directory, so no user config file is read)"
 )
 
-// printModelHint names the file the loader reads as the user config, escaped
-// like every printed error since the home directory comes from the
-// environment. Without a home directory the loader reads no user file, so
-// the hint names the layers that are still read.
-func printModelHint(w io.Writer, example string) {
-	target := noHomeTarget
-	if path, ok := userConfigPath(); ok {
-		target = "the user config file " + escapeControl(path)
+// configFileError is errNoModel or errNoHTTPModel from a run with --config,
+// which replaces the user and project files, so the hint names that file
+// instead of the user file (#514). Its message is the wrapped error's.
+type configFileError struct {
+	err        error
+	configPath string
+}
+
+func (e *configFileError) Error() string { return e.err.Error() }
+func (e *configFileError) Unwrap() error { return e.err }
+
+// withConfigFile attaches the --config path to a no-model error; any other
+// error, or a run without --config, is returned as is.
+func withConfigFile(err error, configPath string) error {
+	noModel := errors.Is(err, errNoModel) || errors.Is(err, errNoHTTPModel)
+	if configPath == "" || !noModel {
+		return err
 	}
-	fmt.Fprintf(w, modelHint, target, example)
+	return &configFileError{err: err, configPath: configPath}
+}
+
+// printModelHint names the file to write the model in, escaped like every
+// printed error since the path comes from the environment or the command
+// line: the --config file when err carries one, else the file the loader
+// reads as the user config. Without a home directory the loader reads no
+// user file, so the hint names the layers that are still read.
+func printModelHint(w io.Writer, err error, example string) {
+	fmt.Fprintf(w, modelHint, hintTarget(err), example)
+}
+
+func hintTarget(err error) string {
+	var cf *configFileError
+	if errors.As(err, &cf) {
+		return "the --config file " + escapeControl(cf.configPath) +
+			" (it replaces the user config file and ./" + projectFile + ", so neither is read)"
+	}
+	if path, ok := userConfigPath(); ok {
+		return "the user config file " + escapeControl(path)
+	}
+	return noHomeTarget
 }
