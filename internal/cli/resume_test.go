@@ -86,6 +86,9 @@ func TestResumeFailsClosed(t *testing.T) {
 // isolateUserConfig points os.UserConfigDir and os.UserHomeDir at a
 // temporary directory, so tests never read or create the developer's real
 // state secret or read their ~/.creep/config.yaml (USERPROFILE on Windows).
+// It sets process environment, so a test that calls it stays serial (no
+// t.Parallel); make check runs internal/cli as several processes instead
+// (.github/scripts/test-shard.sh, #512).
 func isolateUserConfig(t *testing.T) {
 	t.Helper()
 	dir := t.TempDir()
