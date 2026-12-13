@@ -75,16 +75,21 @@ func (est *estimateRun) printTierNotes(w io.Writer, t tierEstimate, price pricin
 	if len(t.skipped) > 0 {
 		fmt.Fprintf(w, "  sinks not evaluated: %s\n", reasonCounts(t.skipped))
 	}
+	finish := fitAdvice(est.fit(t, r), est.limits)
 	if t.readNote != "" {
 		fmt.Fprintf(w, "  %s\n", escapeControl(t.readNote))
-		for _, line := range depthAdvice(t.depthFit, est.limits) {
-			fmt.Fprintf(w, "  %s\n", line)
+		// A run that would stop for its budget gets the to-finish advice
+		// first; a second line would repeat its keys (#589 review T1).
+		if finish == nil {
+			for _, line := range depthAdvice(t.depthFit, est.limits) {
+				fmt.Fprintf(w, "  %s\n", line)
+			}
 		}
 	}
 	if t.partial > 0 {
 		fmt.Fprintf(w, "  %d slices cut to fit the tier's budget (partial verdicts)\n", t.partial)
 	}
-	for _, line := range fitAdvice(est.fit(t, r), est.limits) {
+	for _, line := range finish {
 		fmt.Fprintf(w, "  %s\n", line)
 	}
 	if n := t.room.pastCap; n > 0 {

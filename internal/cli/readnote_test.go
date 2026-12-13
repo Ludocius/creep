@@ -12,7 +12,8 @@ import (
 
 // Acceptance (#576): the reader-depth line goes where the incomplete mark
 // goes. In text it is in the summary on stdout, plus once in --stats, and
-// never on stderr; in json, sarif and markdown it is on stderr only (twice
+// never on stderr; in any other format (json, sarif, markdown, html) it is
+// on stderr only (twice
 // with --stats, whose block goes there too), so the report on stdout never
 // carries it. It is printed escaped, and a run without the switch prints
 // none.
@@ -34,6 +35,8 @@ func TestReadNotePlacement(t *testing.T) {
 		{"sarif", true, note, 0, 2, note},
 		{"markdown", false, note, 0, 1, note},
 		{"markdown", true, note, 0, 2, note},
+		{"html", false, note, 0, 1, note},
+		{"html", true, note, 0, 2, note},
 		{"text", true, "", 0, 0, "reader: tier L"},
 		{"json", true, "", 0, 0, "reader: tier L"},
 		{"text", true, "reader: \x1b[2Jtier L", 2, 0, `reader: \x1b[2Jtier L`},

@@ -210,25 +210,33 @@ var (
 // advice does, each budget key that must rise for tier L to read every
 // sink at its own step, with its value now and where to set it: never a
 // key already high enough, and budget.max_seconds when the deadline would
-// cut those calls. At the advised budget tier L keeps its own step and
-// leaves no sink out.
+// cut those calls (TestDepthAdvice). At the advised budget tier L keeps its
+// own step and leaves no sink out. A run that would stop for its budget
+// prints the switch and only the "to finish" advice, so no key is advised
+// twice (#589 review T1).
 func TestEstimatePricesTierLDepth(t *testing.T) {
 	tests := []struct {
 		name   string
 		budget map[string]int // the configured budget keys
-		want   []string       // the keys advised, in print order
-		finish bool           // the same deadline also cuts the tier M run
+		want   []string       // the depth advice's keys, in print order; nil: only "to finish"
 	}{
 		// budget.max_calls (500 by default) already fits the 90 sinks' calls.
-		{"tokens only", map[string]int{keyMaxTokens: 700000}, []string{keyMaxTokens}, false},
-		{"tokens and the deadline", map[string]int{keyMaxTokens: 700000, keyMaxSeconds: 600}, []string{keyMaxTokens, keyMaxSeconds}, true},
+		{"tokens only", map[string]int{keyMaxTokens: 700000}, []string{keyMaxTokens}},
+		{"the deadline stops it", map[string]int{keyMaxTokens: 700000, keyMaxSeconds: 600}, nil},
+		{"the calls stop it", map[string]int{keyMaxTokens: 700000, keyMaxCalls: 250}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := scanRepo(t, map[string]string{"app.py": manySinks(90)}, budgetYAML(tt.budget))
 			tierL := tierLEstimate(t, cfg)
 			d := depthAdviceLine.FindStringSubmatch(tierL)
-			if d == nil || !readNoteLine.MatchString(tierL) || strings.Contains(tierL, "sinks not evaluated") || strings.Contains(tierL, "to finish") != tt.finish {
+			if tt.want == nil {
+				if d != nil || !readNoteLine.MatchString(tierL) || strings.Count(tierL, "to finish, set at least") != 1 {
+					t.Fatalf("a stopping tier L run does not print the switch and the to-finish advice alone:\n%s", tierL)
+				}
+				return
+			}
+			if d == nil || !readNoteLine.MatchString(tierL) || strings.Contains(tierL, "sinks not evaluated") || strings.Contains(tierL, "to finish") {
 				t.Fatalf("tier L does not plan every sink at tier M's step with the switch and its depth advice:\n%s", tierL)
 			}
 			raised := maps.Clone(tt.budget)

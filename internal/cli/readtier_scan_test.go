@@ -62,7 +62,10 @@ func TestScanTierLReadsAtTierMStep(t *testing.T) {
 	}
 	// Estimate counts each reply at its assumed size, so its plan may differ
 	// from the scan's by a step; the switch and the requests must agree.
-	if m := readNoteLine.FindStringSubmatch(est); m == nil || !depthAdviceLine.MatchString(est) {
+	// Its tier L row advises either the full-depth budget or, when the run
+	// would stop for its budget, only how to finish (#589 review T1).
+	tierL := est[strings.Index(est, "tier L:"):]
+	if m := readNoteLine.FindStringSubmatch(tierL); m == nil || depthAdviceLine.MatchString(tierL) == strings.Contains(tierL, "to finish, set at least") {
 		t.Fatalf("estimate does not show the scan's switch (%q):\n%s\n%s", note[0], est, estErr)
 	}
 	row := tierLRow.FindStringSubmatch(est)
