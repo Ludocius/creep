@@ -215,6 +215,48 @@ const perlOpenList = "my @x = ('\nimport a, ', unlink, '\n');\n"
 // deleted a file (#593 T1).
 const perlOkList = "use ok 'POSIX unlink', 'victim';\nuse ok 'POSIX; unlink \"victim\"; #';\n"
 
+// perlOkExpr holds the lines on which "ok" evaluated an expression after
+// the module name and deleted a file on perl 5.38.5 (#593 T1, cycle 3);
+// line 5 imports rmtree for line 6.
+const perlOkExpr = "use ok 'POSIX-POSIX::remove', 'victim';\n" +
+	"use ok 'lib-POSIX::remove', 'victim';\n" +
+	"use ok 'POSIX.1/POSIX::remove', 'victim';\n" +
+	"use ok 'POSIX.0.POSIX::remove', 'victim';\n" +
+	"use File::Path;\n" +
+	"use ok 'File::Path-rmtree', 'victimdir';\n"
+
+// #593 T1: in a "use" list of any module but lib a string is a module
+// name or a ":tag", on both the any-file and the Perl-file path.
+func TestPerlUseListStrings(t *testing.T) {
+	table, err := loadDeclarations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, line := range strings.Split(strings.TrimSuffix(perlOkExpr, "\n"), "\n") {
+		want := i == 4 // use File::Path;
+		if got := isDeclaration(table, line); got != want {
+			t.Errorf("isDeclaration(%q) = %v, want %v", line, got, want)
+		}
+		if got := perlDeclaration(table.perl, line); got != want {
+			t.Errorf("perlDeclaration(%q) = %v, want %v", line, got, want)
+		}
+	}
+	for line, want := range map[string]bool{
+		"use POSIX ':sys_wait_h';": true, "use Foo 'Bar::Baz', 'qux';": true,
+		"use lib '/opt/lib', 'a-b.c';": true, "use lib '';": true,
+		"use POSIX 'a-b';": false, "use POSIX 'a.b';": false, "use POSIX 'a/b';": false,
+		"use Foo '';": false, "use Foo '::';": false, "use Foo '::a';": false, "use Foo 'a::';": false,
+		"use Foo '::sys';": false, "use Foo 'a:b';": false, "use Foo ':a:b';": false,
+	} {
+		if got := isDeclaration(table, line); got != want {
+			t.Errorf("isDeclaration(%q) = %v, want %v", line, got, want)
+		}
+		if got := perlDeclaration(table.perl, line); got != want {
+			t.Errorf("perlDeclaration(%q) = %v, want %v", line, got, want)
+		}
+	}
+}
+
 // #541 through Run: a file the inventory labels perl keeps every sink
 // after its header, even on a line that reads as a declaration elsewhere.
 func TestPerlFileNeverHidesSink(t *testing.T) {
@@ -250,6 +292,10 @@ func TestPerlFileNeverHidesSink(t *testing.T) {
 		{"ok list .t", "t/app.t", perlOkList, []uint32{1, 2}},
 		{"ok list .py", "app.py", perlOkList, []uint32{1, 2}},
 		{"ok list shebang", "app.py", "#!/usr/bin/perl\n" + perlOkList, []uint32{1, 2, 3}},
+		// #593 T1 cycle 3: "-", "." and "/" after the module name.
+		{"ok expression .pl", "app.pl", perlOkExpr, []uint32{1, 2, 3, 4, 5, 6}},
+		{"ok expression .t", "t/app.t", perlOkExpr, []uint32{1, 2, 3, 4, 5, 6}},
+		{"ok expression .py", "app.py", perlOkExpr, []uint32{1, 2, 3, 4, 6}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -298,7 +344,7 @@ func TestParsePerlWords(t *testing.T) {
 func FuzzPerlKeywordSwap(f *testing.F) {
 	for _, s := range []string{
 		"import a.b.C;", "from a import b, c as d", "use a::b;", "package main", "using A.B;",
-		`import "net/http"`, "use POSIX 'floor', 'ceil';", `import x from "./y";`, "use lib '/opt/lib';",
+		`import "net/http"`, "use POSIX 'floor', 'ceil';", `import x from "./y";`, "use lib '/opt/lib';", "use Foo 'Bar::Baz', ':tag';", "use ok 'POSIX-POSIX::remove', 'victim';",
 	} {
 		f.Add(s, uint16(0))
 	}

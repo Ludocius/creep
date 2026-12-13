@@ -57,7 +57,9 @@ func notIdentRune(r rune) bool { return r < 0 || r > 0x7f || !isIdentByte(byte(r
 //   - a string holds only letters, digits and _ : . / - and no Perl
 //     keyword word: an importer may run its strings as code (core "ok"
 //     evals "use <first string>", so "use ok 'POSIX; unlink $f'" deletes
-//     a file; #593 T1), and a name or path never needs more.
+//     a file; #593 T1), and a name or path never needs more; in a "use"
+//     list of any module but lib, only a module name or ":tag"
+//     (perlModuleString).
 //
 // Strings and the rules above make perl split the line where creep does,
 // so the shape rules (listsNames) see perl's terms. A word that is no
@@ -68,12 +70,14 @@ func perlInert(words map[string]bool, keyword, rest string) bool {
 	if strings.HasPrefix(keyword, "#") {
 		return true
 	}
+	module, _, _ := strings.Cut(rest, " ")
+	useList := keyword == "use" && module != "lib"
 	for i := 0; i < len(rest); {
 		c := rest[i]
 		switch {
 		case c == '\'' || c == '"':
 			n, ok := perlString(rest, i)
-			if !ok || !perlNameString(words, rest[i+1:i+n-1]) {
+			if !ok || !perlNameString(words, rest[i+1:i+n-1]) || useList && !perlModuleString(rest[i+1:i+n-1]) {
 				return false
 			}
 			i += n
@@ -103,6 +107,19 @@ func perlNameString(words map[string]bool, s string) bool {
 		return false
 	}
 	return !slices.ContainsFunc(strings.FieldsFunc(s, notIdentRune), func(w string) bool { return words[w] })
+}
+
+// perlModuleString reports a string in a Perl "use" list of any module
+// but lib: "::"-joined identifiers, optionally after one ":" (an export
+// tag). Core "ok" evals "use <first string> @args", and "-", "." or "/"
+// after the module name opens an expression that calls a sub ("use ok
+// 'File::Path-rmtree', 'dir'" deletes dir; #593 T1). perlNameString has
+// already refused keyword words.
+func perlModuleString(s string) bool {
+	s = strings.TrimPrefix(s, ":")
+	return s != "" && !slices.ContainsFunc(strings.Split(s, "::"), func(seg string) bool {
+		return seg == "" || strings.ContainsFunc(seg, notIdentRune)
+	})
 }
 
 // perlString returns the length of the quoted string at rest[i], which
@@ -188,7 +205,7 @@ func perlDeclaration(words map[string]bool, line string) bool {
 	tail = strings.Trim(tail, " ")
 	switch word {
 	case "use":
-		return tail == "" || quotedList(tail) && perlInert(words, word, tail)
+		return tail == "" || quotedList(tail) && perlInert(words, word, name+" "+tail)
 	case "package":
 		return tail == "" || perlVersion(tail)
 	}

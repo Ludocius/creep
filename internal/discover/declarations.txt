@@ -34,7 +34,11 @@
 # stand alone (after the start, a blank or ",", before the end, a blank
 # or ","), so perl splits the line where creep does. A string holds only
 # letters, digits and _ : . / - and no Perl keyword word: an importer may
-# eval its strings (core "ok" runs "use ok 'POSIX; unlink $f'"; #593). A "#" line is a
+# eval its strings (core "ok" runs "use ok 'POSIX; unlink $f'"; #593).
+# In a "use" list of any module but lib a string is only "::"-joined
+# identifiers, optionally after one ":" (an export tag): "ok" evals
+# "use <first string> @args", and "-", "." or "/" after the module name
+# start an expression ("use ok 'File::Path-rmtree', 'dir'"). A "#" line is a
 # Perl comment. What is left is a class, a string or a sub defined or
 # imported elsewhere called with no argument: its code is a candidate
 # where it is written. In a file the inventory labels perl (.pl, .pm,
