@@ -45,7 +45,7 @@ Calibrate the model again even if a calibration is cached (calibrations are kept
 
 ## `--stats`
 
-`scan`: print phase times, model calls, cache hits and tokens, and what calibration spent. With `--price-in` and `--price-out`, a cost.
+`scan`: print phase times, model calls, cache hits and tokens, what calibration spent and, when the tokens this invocation sent passed `budget.max_tokens`, by how much. With `--price-in` and `--price-out`, a cost.
 
 ## `--changed`
 
