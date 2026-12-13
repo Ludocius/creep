@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Ludocius/creep/internal/repofile"
 )
@@ -89,3 +90,64 @@ func sameFile(t *testing.T, a, b string) bool {
 	}
 	return os.SameFile(ai, bi)
 }
+
+// Security (#527): safePath, which builds the runtime CLI's PATH, drops a
+// device or UNC entry, `\`, and an entry that is a link to a share, before
+// anything in it is stat'ed; a local entry outside the repository stays.
+func TestSafePathDropsNetworkEntries(t *testing.T) {
+	const (
+		fakeRoot = `C:\creep-fake`
+		link     = fakeRoot + `\link` // a junction to \\creep-test-host\share\bin
+	)
+	local, repo := t.TempDir(), t.TempDir()
+	lstat := func(p string) (fs.FileInfo, error) {
+		switch p {
+		case fakeRoot:
+			return fakeInfo{fs.ModeDir}, nil
+		case link:
+			return fakeInfo{fs.ModeSymlink}, nil
+		}
+		return os.Lstat(p)
+	}
+	readlink := func(p string) (string, error) {
+		if p == link {
+			return `\\creep-test-host\share\bin`, nil
+		}
+		return os.Readlink(p)
+	}
+	tests := []struct {
+		name, path, want string
+	}{
+		{"UNC entry", `\\creep-test-host\share;` + local, local},
+		{"verbatim UNC entry", `\\?\UNC\creep-test-host\share;` + local, local},
+		{"forward-slash UNC entry", `//creep-test-host/share;` + local, local},
+		{"device entry", `\\.\pipe\creep;` + local, local},
+		{"GLOBALROOT Mup entry", `\\?\GLOBALROOT\Device\Mup\creep-test-host\share;` + local, local},
+		{"backslash root entry", `\;` + local, local},
+		{"link to a share", link + ";" + local, local},
+		{"only network entries", `\\creep-test-host\share;` + link, ""},
+		{"repository entry", repo + ";" + local, local},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pfs := repofile.PathFS{
+				Stat:     noNetworkStat(t, os.Stat),
+				Lstat:    noNetworkStat(t, lstat),
+				Readlink: noNetworkStat(t, readlink),
+			}
+			if got := safePath(pfs, tt.path, repo); got != tt.want {
+				t.Errorf("safePath = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// fakeInfo is the fs.FileInfo the fake Lstat returns for its fake tree.
+type fakeInfo struct{ mode fs.FileMode }
+
+func (f fakeInfo) Name() string       { return "fake" }
+func (f fakeInfo) Size() int64        { return 0 }
+func (f fakeInfo) Mode() fs.FileMode  { return f.mode }
+func (f fakeInfo) ModTime() time.Time { return time.Time{} }
+func (f fakeInfo) IsDir() bool        { return f.mode.IsDir() }
+func (f fakeInfo) Sys() any           { return nil }

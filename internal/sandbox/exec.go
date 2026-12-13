@@ -85,7 +85,7 @@ var passedEnv = []string{
 
 // runtimeEnv is the CLI's whole environment.
 func runtimeEnv(getenv func(string) string, repo string) []string {
-	env := []string{"PATH=" + safePath(getenv("PATH"), repo), "DOCKER_CLI_HINTS=false", "LC_ALL=C"}
+	env := []string{"PATH=" + safePath(repofile.OSPathFS(), getenv("PATH"), repo), "DOCKER_CLI_HINTS=false", "LC_ALL=C"}
 	for _, name := range passedEnv {
 		if v := getenv(name); v != "" && !strings.ContainsRune(v, 0) {
 			env = append(env, name+"="+v)
@@ -96,14 +96,16 @@ func runtimeEnv(getenv func(string) string, repo string) []string {
 
 // safePath keeps the absolute PATH entries outside the repository and the
 // working directory: Podman finds helpers such as conmon on PATH, and none
-// may come from the scanned code.
-func safePath(path, repo string) string {
+// may come from the scanned code. A device or UNC entry, or a link to a
+// share, is dropped before it is stat'ed (#527); pfs is the seam that
+// lets the Windows test prove it.
+func safePath(pfs repofile.PathFS, path, repo string) string {
 	var keep []string
 	for _, dir := range filepath.SplitList(path) {
 		if dir == "" || !filepath.IsAbs(dir) {
 			continue
 		}
-		if _, ok := repofile.OutsideRepo(dir, repo); ok {
+		if _, ok := pfs.OutsideRepo(dir, repo); ok {
 			keep = append(keep, dir)
 		}
 	}
