@@ -9,8 +9,10 @@
 // malformed or unknown SHA, or an unknown event, fails the check before
 // gitleaks runs (a head already in the base still scans no commits). The
 // weekly run (schedule or workflow_dispatch, #524) scans every fetched ref,
-// and every mode diffs a merge against each parent (-m), so a secret added
-// only in a conflict resolution is scanned.
+// and every mode diffs a merge against git's automatic merge of its parents
+// (--remerge-diff), so a secret added only in a merge's resolution is
+// scanned while a pull request that merges main never reports main's
+// commits as its own.
 // The secrets job in ci.yml is pinned too: it runs the script once, with
 // the SHAs from the event, on a full-history checkout without stored
 // credentials and a read-only token, and runs gitleaks nowhere else; the

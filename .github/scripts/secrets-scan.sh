@@ -6,7 +6,7 @@
 # (schedule or workflow_dispatch, #524) scans `git log --all`, every ref the
 # full checkout fetched, so a branch that never gets a pull request is
 # scanned too; it runs main's copy of this script, which a pull request
-# cannot edit before review. Every mode passes -m (see below).
+# cannot edit before review. Every mode passes --remerge-diff (see below).
 # Env: GITLEAKS (the verified binary), EVENT_NAME, and on pull_request
 # BASE_SHA and HEAD_SHA. Exit 0: clean; 1: a secret; 2: a bad input, so the
 # check never passes on an empty or invalid SHA (a head already in the base
@@ -36,7 +36,10 @@ case "${EVENT_NAME:-}" in
   *) fail "unexpected event; want pull_request, push, schedule or workflow_dispatch" ;;
 esac
 
-# -m diffs a merge against each parent: git log -p shows no diff for a merge
-# otherwise, so a secret added only in a conflict resolution went unscanned.
+# git log -p shows no diff for a merge, so a secret added only in a merge's
+# resolution went unscanned. --remerge-diff (git >= 2.36) diffs a merge
+# against git's own automatic merge of its parents, so it shows only what
+# the merge itself added; -m would diff against each parent and report the
+# base's commits as the pull request's own whenever it merges main (#513).
 # gitleaks splits --log-opts on spaces; range never holds one.
-exec "$gitleaks" git --redact --verbose --exit-code 1 --log-opts="-m $range" .
+exec "$gitleaks" git --redact --verbose --exit-code 1 --log-opts="--remerge-diff $range" .
