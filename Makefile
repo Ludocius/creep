@@ -20,7 +20,7 @@ EXE := .exe
 endif
 BIN := bin/creep$(EXE)
 
-.PHONY: build test check check-shard shard-arg check-tests docs gifs fmt-check lint tidy vet test386 budget map map-check protections rulesets repo-settings repo-settings-check package-token clean
+.PHONY: build test check check-shard shard-arg check-tests docs gifs fmt-check lint tidy vet test386 budget map map-check protections rulesets repo-settings repo-settings-check package-token command-usage-gemini clean
 
 # VERSION and COMMIT reach the recipe through the environment, never as shell
 # text, and are filtered to SAFE_CHARS before use.
@@ -105,11 +105,12 @@ budget:
 
 # Billed tokens of the gemini preset's calls, numbers only (#560): run creep
 # scans with the gemini preset first, then this with the same
-# GEMINI_CLI_HOME as model.env. It reads that home's session records only;
+# GEMINI_CLI_HOME as model.env and GEMINI_CLI_VERSION set to the CLI version
+# that ran (gemini --version). It reads that home's session records only;
 # no key, network or process. Then add a gemini row to
 # TestCommandChargeCoversRecordedBills (internal/gateway).
 command-usage-gemini:
-	go run ./internal/tools/commandusage -home "$(GEMINI_CLI_HOME)" -out internal/gateway/testdata/command_usage/gemini.csv
+	go run ./internal/tools/commandusage -home "$(GEMINI_CLI_HOME)" -cli "$(GEMINI_CLI_VERSION)" -out internal/gateway/testdata/command_usage/gemini.csv
 
 # docs/map.md: every package with its doc.go first sentence and its layer.
 map:

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
+	"time"
 )
 
 // maxTurnTokens bounds every token count of a turn and a session's sums,
@@ -15,20 +17,9 @@ const maxTurnTokens = 1 << 28
 // the provider billed.
 type sample struct {
 	model               string
+	day                 string // YYYY-MM-DD the session started, or ""
 	sent, received      int
 	billedIn, billedOut int
-}
-
-// record is the part of a Gemini CLI session file the tool reads.
-type record struct {
-	Messages []message `json:"messages"`
-}
-
-type message struct {
-	Type    string          `json:"type"`
-	Content json.RawMessage `json:"content"`
-	Model   string          `json:"model"`
-	Tokens  *tokens         `json:"tokens"`
 }
 
 // tokens is the CLI's summary of a turn's usage metadata: input is
@@ -41,39 +32,51 @@ type tokens struct {
 	Tool     int `json:"tool"`
 }
 
-// parseSession sums one session: the first user turn is what creep sent,
-// the model turns' text is what the CLI printed, and every model turn's
-// tokens are billed, since a call the CLI answers in several internal turns
-// is billed for each. ok is false for a session with no user turn or no
-// billed model turn, such as one that failed before the model answered.
-func parseSession(data []byte) (s sample, ok bool, err error) {
-	var r record
-	if err := json.Unmarshal(data, &r); err != nil {
-		return sample{}, false, errors.New("not a Gemini CLI session record")
+// parseSession sums one session file. The first user turn that is not the
+// CLI's own context block is what creep sent; the context block the CLI
+// records first (<session_context>, <hook_context>) is its overhead, billed
+// like the rest. The model turns' text is what the CLI printed, and every
+// model turn's tokens are billed, since a call the CLI answers in several
+// internal turns is billed for each. ok is false for a session with no
+// user turn or no billed model turn, such as one that failed before the
+// model answered. id is the session id its subagents' directory is named
+// after.
+func parseSession(data []byte) (s sample, id string, ok bool, err error) {
+	c, err := readConversation(data)
+	if err != nil {
+		return sample{}, "", false, err
 	}
+	s.day = startDay(c.startTime)
 	sent, billed := false, false
-	for _, m := range r.Messages {
-		n, err := textBytes(m.Content)
+	for _, m := range c.messages() {
+		text, err := textOf(m.Content)
 		if err != nil {
-			return sample{}, false, err
+			return sample{}, "", false, err
 		}
 		switch m.Type {
 		case "user":
-			if !sent {
-				s.sent, sent = n, true
+			if !sent && !cliContext(text) {
+				s.sent, sent = len(text), true
 			}
 		case "gemini":
 			if err := s.bill(m.Tokens); err != nil {
-				return sample{}, false, err
+				return sample{}, "", false, err
 			}
-			s.received += n
+			s.received += len(text)
 			billed = billed || m.Tokens != nil
 			if s.model == "" {
 				s.model = modelName(m.Model)
 			}
 		}
 	}
-	return s, sent && billed, nil
+	return s, c.sessionID, sent && billed, nil
+}
+
+// cliContext reports whether a user turn is a block the CLI adds itself,
+// not the prompt creep sent (isIgnoredUserContent in 0.70.0).
+func cliContext(text string) bool {
+	t := strings.TrimSpace(text)
+	return strings.HasPrefix(t, "<session_context>") || strings.HasPrefix(t, "<hook_context>")
 }
 
 // bill adds one model turn's tokens; a count below zero or past
@@ -82,12 +85,24 @@ func (s *sample) bill(t *tokens) error {
 	if t == nil {
 		return nil
 	}
+	// A billed turn always has prompt tokens: zero means the CLI renamed
+	// its fields, and counting it would understate the bill.
+	if t.Input == 0 {
+		return errors.New("model turn tokens hold no input count; the session layout may have changed")
+	}
 	for _, v := range []int{t.Input, t.Output, t.Cached, t.Thoughts, t.Tool} {
 		if v < 0 || v > maxTurnTokens {
 			return fmt.Errorf("token count %d out of range", v)
 		}
 	}
-	in, out := s.billedIn+t.Input+t.Tool, s.billedOut+t.Output+t.Thoughts
+	return s.addBill(t.Input+t.Tool, t.Output+t.Thoughts)
+}
+
+// addBill adds billed tokens, refusing a session total past maxTurnTokens.
+// A subagent's conversation is added to its parent session this way: the
+// provider bills it for the call, though creep never saw its text.
+func (s *sample) addBill(in, out int) error {
+	in, out = s.billedIn+in, s.billedOut+out
 	if in > maxTurnTokens || out > maxTurnTokens {
 		return errors.New("session billed tokens out of range")
 	}
@@ -95,27 +110,37 @@ func (s *sample) bill(t *tokens) error {
 	return nil
 }
 
-// textBytes counts the bytes of a turn's text: content is a string or a
-// list of parts, of which only text parts count.
-func textBytes(content json.RawMessage) (int, error) {
+// startDay is the day of an RFC 3339 start time, or "" when it is not one,
+// so the CSV header holds no text from the session.
+func startDay(ts string) string {
+	t, err := time.Parse(time.RFC3339Nano, ts)
+	if err != nil {
+		return ""
+	}
+	return t.UTC().Format(time.DateOnly)
+}
+
+// textOf is a turn's text: content is a string or a list of parts, whose
+// text parts are joined as the CLI joins them.
+func textOf(content json.RawMessage) (string, error) {
 	if len(content) == 0 || string(content) == "null" {
-		return 0, nil
+		return "", nil
 	}
 	var str string
 	if json.Unmarshal(content, &str) == nil {
-		return len(str), nil
+		return str, nil
 	}
 	var parts []struct {
 		Text string `json:"text"`
 	}
 	if err := json.Unmarshal(content, &parts); err != nil {
-		return 0, errors.New("turn content is neither text nor parts")
+		return "", errors.New("turn content is neither text nor parts")
 	}
-	n := 0
+	var b strings.Builder
 	for _, p := range parts {
-		n += len(p.Text)
+		b.WriteString(p.Text)
 	}
-	return n, nil
+	return b.String(), nil
 }
 
 // modelName keeps a model name of lower-case letters, digits, dots and
