@@ -100,6 +100,15 @@ var credentialMakers = []func(*rand.Rand) (string, string){
 		forms := []string{`if password == "%s":`, `if (secret !== '%s') {}`, `if (pwd.equals("%s")) {`}
 		return fmt.Sprintf(forms[rng.IntN(len(forms))], v), v
 	},
+	// A value after a short literal prefix in a plain concatenation (#538).
+	func(rng *rand.Rand) (string, string) {
+		v := fakeToken(rng, alnum, 15) + fakeToken(rng, digits, 1)
+		forms := []string{
+			`token = "Bearer " + "%s"`, `apiKey := "ab" + '%s'`, `if apiKey == "ab" + "%s":`,
+			`  "authToken": "x-" + "%s" + "\n",`, `password = "ab" + b"%s"`,
+		}
+		return fmt.Sprintf(forms[rng.IntN(len(forms))], v), v
+	},
 }
 
 // fakePassword mixes letters, digits and the punctuation people put in
