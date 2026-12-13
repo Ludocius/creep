@@ -12,20 +12,24 @@ import (
 )
 
 // budgetRoom is what a tier's plan needs past budget.max_tokens: the sinks
-// only the token budget left out (the tier's step cap still bounds them)
-// and the tokens the planner needs to plan them all.
+// only the token budget left out (the tier's step cap still bounds them),
+// the tokens the planner needs to plan them all, and the sinks past the
+// step cap, which no budget reaches.
 type budgetRoom struct {
 	unplanned  int // sinks a plan with no token limit adds
 	stepTokens int // what each planned sink reserves, every sample included
 	planTokens int // tokens a plan of every one of them needs
+	pastCap    int // sinks past the tier's step cap with no token limit
 }
 
 // roomFor plans the tier again with no token limit, on a copy of the
-// findings, when the first plan left sinks out for budget. The planner
-// gets the same IDs and enums as in the scan (invariant 3).
+// findings, when the first plan left sinks out for budget: the planner
+// marks the sinks past the step cap budget when tokens run out first, so
+// only that plan counts them. The planner gets the same IDs and enums as
+// in the scan (invariant 3).
 func roomFor(rs repoScan, ptier planner.Tier, b planner.Budget, plan planner.Plan, findings []report.Finding) (budgetRoom, error) {
-	if !slices.ContainsFunc(plan.Skipped, func(s planner.Skipped) bool { return s.Reason == planner.SkipBudget }) {
-		return budgetRoom{}, nil
+	if skippedFor(plan, planner.SkipBudget) == 0 {
+		return budgetRoom{pastCap: skippedFor(plan, planner.SkipStepCap)}, nil
 	}
 	b.Tokens = math.MaxUint32
 	full, err := planSinks(rs, ptier, b, slices.Clone(findings), nil)
@@ -37,7 +41,18 @@ func roomFor(rs repoScan, ptier planner.Tier, b planner.Budget, plan planner.Pla
 		unplanned:  len(full.Hypotheses) - len(plan.Hypotheses),
 		stepTokens: step,
 		planTokens: len(full.Hypotheses) * step,
+		pastCap:    skippedFor(full, planner.SkipStepCap),
 	}, nil
+}
+
+func skippedFor(plan planner.Plan, reason planner.SkipReason) int {
+	n := 0
+	for _, s := range plan.Skipped {
+		if s.Reason == reason {
+			n++
+		}
+	}
+	return n
 }
 
 // budgetFit is the least budget.max_calls, budget.max_tokens and
@@ -65,25 +80,31 @@ const scanLessAdvice = "or scan less: run creep from a subdirectory (its own cre
 // fitAdvice names each budget key the tier needs raised and the least value
 // that fits, then where to set it; nil when every limit fits. A need equal
 // to its limit fits: the gateway refuses only past it (#473).
-func fitAdvice(f budgetFit, b config.Budget) []string {
-	var keys []string
+func fitAdvice(f budgetFit, l budgetLimits) []string {
+	var keys, over []string
+	add := func(key, text string) {
+		keys = append(keys, key)
+		over = append(over, text)
+	}
+	b := l.Budget
 	if b.MaxCalls > 0 && f.calls > b.MaxCalls {
-		keys = append(keys, fmt.Sprintf("budget.max_calls: %d (now %d)", f.calls, b.MaxCalls))
+		add(keyMaxCalls, fmt.Sprintf("%s: %d (now %d)", keyMaxCalls, f.calls, b.MaxCalls))
 	}
 	if b.MaxTokens > 0 && f.tokens > b.MaxTokens {
-		keys = append(keys, fmt.Sprintf("budget.max_tokens: %d (now %d)", f.tokens, b.MaxTokens))
+		add(keyMaxTokens, fmt.Sprintf("%s: %d (now %d)", keyMaxTokens, f.tokens, b.MaxTokens))
 	}
 	if b.MaxSeconds > 0 && f.seconds > b.MaxSeconds {
-		keys = append(keys, secondsAdvice(f.seconds, b.MaxSeconds))
+		add(keyMaxSeconds, secondsAdvice(f.seconds, b.MaxSeconds))
 	}
-	if len(keys) == 0 {
+	if len(over) == 0 {
 		return nil
 	}
-	return []string{
-		"to finish, set at least " + strings.Join(keys, ", ") +
-			" in your user file (~/.creep/config.yaml) or the policy; the repository's creep.yaml can only lower them. These are lower bounds: leave room for retries",
-		scanLessAdvice,
+	out := []string{"over budget, the scan stops early (budget, exit 4); to finish, set at least " + strings.Join(over, ", ") +
+		" in your user file (~/.creep/config.yaml) or the policy; the repository's creep.yaml can only lower them. These are lower bounds: leave room for retries"}
+	if note := l.projectNote(keys); note != "" {
+		out = append(out, note)
 	}
+	return append(out, scanLessAdvice)
 }
 
 // secondsAdvice names the deadline a tier needs at callSeconds per call,

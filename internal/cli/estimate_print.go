@@ -73,13 +73,10 @@ func (est *estimateRun) printTierNotes(w io.Writer, t tierEstimate, price pricin
 	if t.partial > 0 {
 		fmt.Fprintf(w, "  %d slices cut to fit the tier's budget (partial verdicts)\n", t.partial)
 	}
-	for _, line := range est.budgetWarnings(r) {
+	for _, line := range fitAdvice(est.fit(t, r), est.limits) {
 		fmt.Fprintf(w, "  %s\n", line)
 	}
-	for _, line := range fitAdvice(est.fit(t, r), est.cfg.Budget) {
-		fmt.Fprintf(w, "  %s\n", line)
-	}
-	if n := t.skipped[reasonStepCap]; n > 0 {
+	if n := t.room.pastCap; n > 0 {
 		fmt.Fprintf(w, "  %s\n", stepCapAdvice(n))
 	}
 	if t.incomplete != "" {
@@ -113,20 +110,6 @@ func (est *estimateRun) boundNote(r requestMeasure, discovery requestMeasure) st
 		limit = fmt.Sprintf("budget.max_calls stops the scan at %d uncached calls", c)
 	}
 	return fmt.Sprintf("calls are a lower bound, not a worst case: the scan can make %s; %s", more, limit)
-}
-
-// budgetWarnings compares the requests with budget.max_tokens and
-// budget.max_calls, which the gateway enforces on uncached calls.
-func (est *estimateRun) budgetWarnings(r requestMeasure) []string {
-	var out []string
-	b := est.cfg.Budget
-	if b.MaxTokens > 0 && r.reserve > b.MaxTokens {
-		out = append(out, fmt.Sprintf("the gateway reserves up to %d tokens, over budget.max_tokens %d: the scan may stop early (budget, exit 4)", r.reserve, b.MaxTokens))
-	}
-	if b.MaxCalls > 0 && r.live() > b.MaxCalls {
-		out = append(out, fmt.Sprintf("%d uncached calls, over budget.max_calls %d: the scan stops after %d (budget, exit 4)", r.live(), b.MaxCalls, b.MaxCalls))
-	}
-	return out
 }
 
 // reasonCounts lists counts by reason ID in name order.

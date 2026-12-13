@@ -40,7 +40,7 @@ The default budget (`budget.max_tokens` 2,000,000, `budget.max_calls` 500, `budg
 1. Run `creep estimate` first. When a tier would not finish, it prints the least values that would, for example:
 
    ```output
-   to finish, set at least budget.max_calls: 1310 (now 500), budget.max_tokens: 12500000 (now 2000000) in your user file (~/.creep/config.yaml) or the policy; the repository's creep.yaml can only lower them. These are lower bounds: leave room for retries
+   over budget, the scan stops early (budget, exit 4); to finish, set at least budget.max_calls: 1310 (now 500), budget.max_tokens: 12500000 (now 2000000) in your user file (~/.creep/config.yaml) or the policy; the repository's creep.yaml can only lower them. These are lower bounds: leave room for retries
    or scan less: run creep from a subdirectory (its own creep.yaml applies), or scan with --changed
    ```
 
@@ -53,7 +53,7 @@ The default budget (`budget.max_tokens` 2,000,000, `budget.max_calls` 500, `budg
      max_seconds: 14400
    ```
 
-   `--config <file>` replaces the user file, so a separate budget file must hold the model settings too. `creep config explain` shows which file each value came from.
+   `--config <file>` replaces both the user file and the repository's `creep.yaml` (the organization policy still applies), so a separate budget file must hold the model settings too. `creep config explain` shows which file each value came from. If the repository's `creep.yaml` lowered a key, your user file cannot raise it: the estimate and the scan say so, and you raise it in that `creep.yaml` or pass `--config`.
 
 3. The estimated calls are a lower bound: a retry per invalid reply, and a reader call per sink the model proposes in an uncached discovery call, come on top. After a first scan, `creep estimate` reads the recorded replies in `.creep/cache` and its figures come close to the real run.
 

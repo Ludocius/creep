@@ -19,25 +19,28 @@ func TestFitAdvice(t *testing.T) {
 	limits := config.Budget{MaxCalls: 500, MaxTokens: 2_000_000, MaxSeconds: 7200}
 	fits := budgetFit{calls: 499, tokens: 1_999_999, seconds: 7199}
 	tests := []struct {
-		name   string
-		fit    budgetFit
-		limits config.Budget
-		want   []string // empty: no advice
-		absent []string
+		name    string
+		fit     budgetFit
+		limits  config.Budget
+		want    []string // empty: no advice
+		absent  []string
+		project map[string]bool // keys the repository's creep.yaml set
 	}{
-		{"every need just under", fits, limits, nil, nil},
-		{"every need at its limit", budgetFit{calls: 500, tokens: 2_000_000, seconds: 7200}, limits, nil, nil},
-		{"calls over", budgetFit{calls: 501, tokens: 1, seconds: 1}, limits, []string{"budget.max_calls: 501 (now 500)"}, []string{"budget.max_tokens", "budget.max_seconds"}},
-		{"tokens over", budgetFit{calls: 1, tokens: 2_000_001, seconds: 1}, limits, []string{"budget.max_tokens: 2000001 (now 2000000)"}, []string{"budget.max_calls", "budget.max_seconds"}},
-		{"seconds over", budgetFit{calls: 1, tokens: 1, seconds: 7201}, limits, []string{"budget.max_seconds: 7201 at 5s per call (now 7200)"}, []string{"budget.max_calls", "budget.max_tokens", "past its maximum"}},
-		{"seconds past the largest deadline", budgetFit{calls: 1, tokens: 1, seconds: config.MaxScanSeconds + 1}, limits, []string{fmt.Sprintf("past its maximum %d, so scan less", config.MaxScanSeconds)}, nil},
-		{"seconds at the largest deadline", budgetFit{seconds: config.MaxScanSeconds}, config.Budget{MaxSeconds: config.MaxScanSeconds - 1}, []string{fmt.Sprintf("budget.max_seconds: %d at", config.MaxScanSeconds)}, []string{"past its maximum"}},
-		{"all three over", budgetFit{calls: 1310, tokens: 12_500_000, seconds: 7300}, limits, []string{"budget.max_calls: 1310", "budget.max_tokens: 12500000", "budget.max_seconds: 7300"}, nil},
-		{"unset limits cap nothing", budgetFit{calls: 1 << 20, tokens: 1 << 30, seconds: 1 << 20}, config.Budget{}, nil, nil},
+		{"every need just under", fits, limits, nil, nil, nil},
+		{"every need at its limit", budgetFit{calls: 500, tokens: 2_000_000, seconds: 7200}, limits, nil, nil, nil},
+		{"calls over", budgetFit{calls: 501, tokens: 1, seconds: 1}, limits, []string{"budget.max_calls: 501 (now 500)"}, []string{"budget.max_tokens", "budget.max_seconds"}, nil},
+		{"tokens over", budgetFit{calls: 1, tokens: 2_000_001, seconds: 1}, limits, []string{"budget.max_tokens: 2000001 (now 2000000)"}, []string{"budget.max_calls", "budget.max_seconds"}, nil},
+		{"seconds over", budgetFit{calls: 1, tokens: 1, seconds: 7201}, limits, []string{"budget.max_seconds: 7201 at 5s per call (now 7200)"}, []string{"budget.max_calls", "budget.max_tokens", "past its maximum"}, nil},
+		{"seconds past the largest deadline", budgetFit{calls: 1, tokens: 1, seconds: config.MaxScanSeconds + 1}, limits, []string{fmt.Sprintf("past its maximum %d, so scan less", config.MaxScanSeconds)}, nil, nil},
+		{"seconds at the largest deadline", budgetFit{seconds: config.MaxScanSeconds}, config.Budget{MaxSeconds: config.MaxScanSeconds - 1}, []string{fmt.Sprintf("budget.max_seconds: %d at", config.MaxScanSeconds)}, []string{"past its maximum"}, nil},
+		{"all three over", budgetFit{calls: 1310, tokens: 12_500_000, seconds: 7300}, limits, []string{"budget.max_calls: 1310", "budget.max_tokens: 12500000", "budget.max_seconds: 7300"}, nil, nil},
+		{"over a key creep.yaml lowered", budgetFit{calls: 501, tokens: 2_000_001}, limits, []string{"the repository's creep.yaml lowered budget.max_calls, so the user file cannot raise it", "raise it in that creep.yaml, or pass --config <file>"}, []string{"lowered budget.max_calls and budget.max_tokens", "budget.max_seconds"}, map[string]bool{keyMaxCalls: true}},
+		{"creep.yaml lowered a key that fits", budgetFit{tokens: 2_000_001}, limits, []string{"budget.max_tokens: 2000001"}, []string{"creep.yaml lowered"}, map[string]bool{keyMaxCalls: true, keyMaxSeconds: true}},
+		{"unset limits cap nothing", budgetFit{calls: 1 << 20, tokens: 1 << 30, seconds: 1 << 20}, config.Budget{}, nil, nil, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := strings.Join(fitAdvice(tt.fit, tt.limits), "\n")
+			got := strings.Join(fitAdvice(tt.fit, budgetLimits{Budget: tt.limits, fromProject: tt.project}), "\n")
 			if len(tt.want) == 0 {
 				if got != "" {
 					t.Fatalf("advice %q, want none", got)
@@ -103,7 +106,7 @@ func TestEstimateAdviceCompletesTheRun(t *testing.T) {
 				t.Fatal(err)
 			}
 			out = estimateOK(t, cfg)
-			for _, absent := range []string{"to finish", "reason budget", "over budget."} {
+			for _, absent := range []string{"to finish", "reason budget", "over budget"} {
 				if strings.Contains(out, absent) {
 					t.Errorf("with %v the estimate still prints %q:\n%s", need, absent, out)
 				}
@@ -119,6 +122,48 @@ func estimateOK(t *testing.T, cfg string) string {
 		t.Fatalf("exit %d\n%s\n%s", code, out, errOut)
 	}
 	return out
+}
+
+// manySinks is a Flask app with n command-injection sinks, one per route.
+func manySinks(n int) string {
+	var b strings.Builder
+	b.WriteString("from flask import Flask, request\nimport os\napp = Flask(__name__)\n")
+	for i := range n {
+		fmt.Fprintf(&b, "\n@app.route(\"/r%d\")\ndef r%d():\n    return str(os.system(request.args[\"c\"]))\n", i, i)
+	}
+	return b.String()
+}
+
+var stepCapLine = regexp.MustCompile(`(\d+) sinks are past the tier's step cap`)
+
+// Regression (#473 audit A2): when the token budget runs out before the
+// step cap, the planner marks every sink left out budget, the ones past the
+// cap included. The step cap line counts those from the plan with no token
+// limit, so it appears whether or not tokens bind first, and the advice
+// asks only for the sinks the cap lets in.
+func TestEstimateStepCapBehindTokenBudget(t *testing.T) {
+	const sinks = 40 // tier S plans at most 32
+	tests := []struct {
+		name   string
+		budget string
+	}{
+		{"tokens bind first", "budget:\n  max_tokens: 50000\n"},
+		{"step cap binds first", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := scanRepo(t, map[string]string{"app.py": manySinks(sinks)}, tt.budget)
+			out := estimateOK(t, cfg)
+			tierS := out[strings.Index(out, "tier S:"):strings.Index(out, "tier M:")]
+			m := stepCapLine.FindStringSubmatch(tierS)
+			if m == nil || m[1] != strconv.Itoa(sinks-32) {
+				t.Fatalf("tier S step cap line %v, want %d sinks past the cap:\n%s", m, sinks-32, tierS)
+			}
+			if strings.Contains(out[strings.Index(out, "tier M:"):], "step cap") {
+				t.Errorf("tiers M and L reach every sink, yet name the step cap:\n%s", out)
+			}
+		})
+	}
 }
 
 // The default budget fits a small repository: no advice, no step cap note.

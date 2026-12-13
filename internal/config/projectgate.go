@@ -24,6 +24,7 @@ func (s *state) applyProject(c *Config, keys []string, src string) error {
 	if err := s.merge(c, keys, src); err != nil {
 		return err
 	}
+	s.projectSrc = src
 	return s.checkProjectGates(keys, src, inherited)
 }
 

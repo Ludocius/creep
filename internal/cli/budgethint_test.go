@@ -25,19 +25,21 @@ func TestIncompleteHint(t *testing.T) {
 		incomplete bool
 		format     string
 		want       []string // empty: no hint
+		project    map[string]bool
 	}{
-		{"budget, text", reasonPlanBudget, true, "text", budgetHint},
-		{"budget, json on stderr", reasonPlanBudget, true, "json", budgetHint},
-		{"step cap", reasonStepCap, true, "text", []string{"step cap stopped the plan, and no budget raises it", "run creep from a subdirectory", "--changed"}},
-		{"other reason", string(report.SkipTooLarge), true, "text", nil},
-		{"reason with control characters", "budget\x1b[2J", true, "text", nil},
-		{"complete run", "", false, "text", nil},
+		{"budget, text", reasonPlanBudget, true, "text", budgetHint, nil},
+		{"budget, json on stderr", reasonPlanBudget, true, "json", budgetHint, nil},
+		{"budget lowered by creep.yaml", reasonPlanBudget, true, "text", append([]string{"the repository's creep.yaml lowered budget.max_calls and budget.max_seconds, so the user file cannot raise it", "pass --config <file>"}, budgetHint...), map[string]bool{keyMaxCalls: true, keyMaxSeconds: true}},
+		{"step cap", reasonStepCap, true, "text", []string{"step cap stopped the plan, and no budget raises it", "run creep from a subdirectory", "--changed"}, map[string]bool{keyMaxCalls: true}},
+		{"other reason", string(report.SkipTooLarge), true, "text", nil, map[string]bool{keyMaxCalls: true}},
+		{"reason with control characters", "budget\x1b[2J", true, "text", nil, nil},
+		{"complete run", "", false, "text", nil, map[string]bool{keyMaxCalls: true}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			rep := &report.Report{Run: report.RunInfo{Incomplete: tt.incomplete, Reason: tt.reason}}
 			var out, errOut bytes.Buffer
-			if err := printScan(env{stdout: &out, stderr: &errOut}, tt.format, b, calibrate.Calibration{}, rep, nil); err != nil {
+			if err := printScan(env{stdout: &out, stderr: &errOut}, tt.format, budgetLimits{Budget: b, fromProject: tt.project}, calibrate.Calibration{}, rep, nil); err != nil {
 				t.Fatal(err)
 			}
 			text := out.String()

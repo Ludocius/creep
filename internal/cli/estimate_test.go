@@ -119,7 +119,7 @@ func TestEstimateBudgetSmallerThanPlan(t *testing.T) {
 		want   []string
 	}{
 		{"tokens", "budget:\n  max_tokens: 6000\n", []string{"budget", "the scan would end incomplete (reason budget, exit 4)"}},
-		{"calls", "budget:\n  max_calls: 1\n", []string{"uncached calls, over budget.max_calls 1"}},
+		{"calls", "budget:\n  max_calls: 1\n", []string{"over budget, the scan stops early (budget, exit 4); to finish, set at least budget.max_calls: "}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

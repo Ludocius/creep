@@ -301,10 +301,10 @@ func TestStabilityRespectsBudget(t *testing.T) {
 	}
 	calls1, _, _ := estimateRow(t, plain, "M *")
 	calls3, _, _ := estimateRow(t, est, "M *")
-	if calls3 != 3*calls1 || strings.Contains(plain, "over budget.max_calls") {
+	if calls3 != 3*calls1 || strings.Contains(plain, "budget.max_calls: ") {
 		t.Fatalf("estimate counts %d calls for three samples, %d for one; want three times as many, the warning only for three\n%s\n%s", calls3, calls1, plain, est)
 	}
-	for _, want := range []string{"stability: 3 runs", "uncached calls, over budget.max_calls"} {
+	for _, want := range []string{"stability: 3 runs", "to finish, set at least budget.max_calls: "} {
 		if !strings.Contains(est, want) {
 			t.Errorf("estimate lacks %q:\n%s", want, est)
 		}

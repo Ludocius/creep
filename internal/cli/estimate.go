@@ -51,14 +51,16 @@ func (est *estimateRun) unreadable() int {
 // discovery and the slicer read to measure request sizes, and none of
 // that is printed.
 type estimateRun struct {
-	cfg   config.Config
-	opts  globalOptions
-	repo  *os.Root
-	cache *state.Store // the run-state cache, or nil when .creep is missing
-	files repoFiles
-	seed  [32]byte // the stored discovery seed, so cached requests match
-	cal   calibrationEstimate
-	tiers []tierEstimate
+	cfg config.Config
+	// limits is the budget and which keys creep.yaml set, for the advice.
+	limits budgetLimits
+	opts   globalOptions
+	repo   *os.Root
+	cache  *state.Store // the run-state cache, or nil when .creep is missing
+	files  repoFiles
+	seed   [32]byte // the stored discovery seed, so cached requests match
+	cal    calibrationEstimate
+	tiers  []tierEstimate
 	// progress goes to stderr on a terminal, nil otherwise (#472).
 	progress *walkProgress
 
@@ -122,7 +124,7 @@ func newEstimate(e env, args []string) (*estimateRun, error) {
 	if err != nil {
 		return nil, err
 	}
-	est := &estimateRun{cfg: resolved.Config, opts: e.opts}
+	est := &estimateRun{cfg: resolved.Config, limits: newBudgetLimits(resolved), opts: e.opts}
 	if est.changed, err = readChangedList(e.opts.changed); err != nil {
 		return nil, err
 	}
