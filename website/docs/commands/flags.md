@@ -9,7 +9,7 @@ Every flag is global: it may come before or after the command (`creep --config m
 
 ## `--config`
 
-`--config <path>`: use this file instead of the user file (`~/.creep/config.yaml`) and the project file (`./creep.yaml`). The organization policy (`CREEP_POLICY`) still applies. All commands that read configuration.
+`--config <path>`: use this file instead of the user file (`~/.creep/config.yaml`) and the project file (`./creep.yaml`). Neither of them is read, so the file must hold every key you need, `model:` included: a file with only `budget:` has no model. The organization policy (`CREEP_POLICY`) still applies. All commands that read configuration.
 
 ## `--model-run`
 

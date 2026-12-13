@@ -9,7 +9,7 @@ description: creep config explain shows every effective configuration value and 
 creep config explain [--config <path>] [--mode pr|nightly]
 ```
 
-`explain` is the only subcommand. It prints a table of every configuration key, its effective value and its source: `default`, the policy, the user file (`~/.creep/config.yaml`), the project file (`./creep.yaml`) or a flag. The last two rows are the scan `mode` and the `gate` that mode applies.
+`explain` is the only subcommand. It prints a table of every configuration key, its effective value and its source: `default`, the policy, the user file (`~/.creep/config.yaml`), the project file (`./creep.yaml`) or a flag. The last two rows are the scan `mode` and the `gate` that mode applies. With `--config <path>` the source is that file, and neither the user file nor the project file is read. Where these files live on each OS: [Where does creep keep its files?](../troubleshooting.md#where-does-creep-keep-its-files)
 
 ```sh
 creep config explain

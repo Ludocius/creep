@@ -57,7 +57,7 @@ Each protection has a test that is proven able to fail, run by the required CI j
 
 ## Configuration layers
 
-1. Built-in safe defaults → 2. Org policy (`CREEP_POLICY`, can lock keys) → 3. User (`~/.creep/config.yaml`) → 4. Project (`./creep.yaml`) → 5. CLI flags.
+1. Built-in safe defaults → 2. Org policy (`CREEP_POLICY`, can lock keys) → 3. User (`~/.creep/config.yaml`) → 4. Project (`./creep.yaml`) → 5. CLI flags. An explicit `--config` file replaces layers 3 and 4 instead of layering on them, so a CI job reads one reviewed file.
 `creep config explain` shows each final value and its source, including a preset. There are no privacy modes (#414): redaction is always on, since `full` (unredacted) would break invariant 2, and `local-only` is a local model: a loopback endpoint as the only `egress.allow` entry, or the `ollama` preset. Include/exclude is not built and not scheduled. No config key names a recipe: `creep recipe` reads only the file the operator names, and a scan loads only recipes installed with `creep recipe add`, after `creep.lock` verification ([ADR 0025](adr/0025-recipes.md), [ADR 0028](adr/0028-recipe-install-and-lock.md), #34). A baseline is a file named on the command line (`--baseline`), never a config key ([ADR 0022](adr/0022-baseline-and-accepted-risks.md)).
 
 ## CI gates

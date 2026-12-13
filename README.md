@@ -69,7 +69,7 @@ Homebrew (macOS, Linux), Scoop (Windows), `go install`, or a release archive ver
 
 ## Quick start
 
-Put the model in **your** config (`~/.creep/config.yaml`, `--config` or the org policy), never in the repository's `creep.yaml`:
+Put the model in **your** config (`~/.creep/config.yaml`, `--config` or the org policy), never in the repository's `creep.yaml`. A `--config` file replaces `~/.creep/config.yaml` rather than adding to it, so it needs its own `model:`. Where creep keeps its files on each OS: [Troubleshooting](https://ludocius.github.io/creep/troubleshooting/#where-does-creep-keep-its-files).
 
 ```yaml
 # ~/.creep/config.yaml
