@@ -33,7 +33,7 @@ var compareDetectors = []patternDetector{
 	},
 	{
 		label: genericLabel, re: regexp.MustCompile(comparedName(shapedValueWords, notEqualOps) + quotedValue),
-		valid: comparedShape, when: compareGate, skip: harmlessComparedName, concat: true,
+		valid: comparedShape, when: compareGate, skip: harmlessComparedName, concat: true, spare: proseOrURL,
 	},
 	{
 		label: passwordLabel, re: regexp.MustCompile(lookupPath(anyValueWords) + `[ \t]*` + compareOps + `[ \t]*` + quotedValue),
@@ -41,7 +41,7 @@ var compareDetectors = []patternDetector{
 	},
 	{
 		label: genericLabel, re: regexp.MustCompile(lookupPath(credentialWords) + `[ \t]*` + compareOps + `[ \t]*` + quotedValue),
-		valid: comparedShape, when: lookupGate, skip: harmlessLookup, concat: true,
+		valid: comparedShape, when: lookupGate, skip: harmlessLookup, concat: true, spare: proseOrURL,
 	},
 }
 
