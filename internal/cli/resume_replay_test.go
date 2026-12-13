@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -24,6 +25,25 @@ type cutModel struct {
 	at      int // 1-based among the calls of purpose; 0 never cuts
 	seen    int
 	bodies  map[string]int
+	// maxCalls, when set, is budget.max_calls as the gateway counts it:
+	// the link's left reports it less every call sent, the killed run's
+	// included, as a reopened egress.log charges them (#544).
+	maxCalls int
+}
+
+// left is the link's budget left: every call sent counts, like the
+// gateway's Budget.Left after a resume reopened the log.
+func (m *cutModel) left() (tokens, calls int) {
+	return math.MaxInt32, max(m.maxCalls-m.sent(), 0)
+}
+
+// sent is every call sent, a cut one included.
+func (m *cutModel) sent() int {
+	n := 0
+	for _, c := range m.bodies {
+		n += c
+	}
+	return n
 }
 
 func newCutModel(verdict map[string]string, purpose string, at int) *cutModel {
@@ -43,7 +63,11 @@ func (m *cutModel) send(ctx context.Context, c gateway.Call) (*gateway.Reply, er
 func cutDeps(m *cutModel, tier calibrate.Tier) scanDeps {
 	deps := fakeDeps(m.fakeModel, tier)
 	deps.connect = func(*config.Resolved, string, io.Writer) (modelLink, error) {
-		return modelLink{send: m.send, close: func() error { return nil }}, nil
+		link := modelLink{send: m.send, close: func() error { return nil }}
+		if m.maxCalls > 0 {
+			link.left = m.left
+		}
+		return link, nil
 	}
 	if m.purpose == "calibrate" {
 		deps.calibrate = func(context.Context, calibrate.CacheOptions) (calibrate.Calibration, error) {
@@ -97,30 +121,47 @@ func TestResumeMatchesUninterruptedRun(t *testing.T) {
 		flags   []string // scan flags
 		again   []string // the resume's flags: the record mode comes from the run
 		resent  int      // calls sent twice: the one cut mid-flight
+		// short, when set, makes budget.max_calls bind: the gateway allows
+		// that many calls fewer than an unbounded run sends, so the plan
+		// leaves sinks out, and the resume, whose gateway is charged with
+		// the killed run's calls, must plan what the run recorded (#544).
+		short int
 	}{
-		{"calibrate", "calibrate", 1, nil, nil, 0},
-		{"first discovery call", "discover", 1, nil, nil, 1},
-		{"first reader call", "reader", 1, nil, nil, 1},
-		{"later reader call", "reader", 3, nil, nil, 1},
-		{"reader call, record mode", "reader", 2, []string{"--record"}, nil, 1},
-		{"second sample, stability", "reader-s2", 1, []string{"--stability", "2"}, []string{"--stability", "2"}, 1},
-		{"nightly mode", "reader", 1, []string{"--mode", "nightly"}, []string{"--mode", "nightly"}, 1},
+		{"calibrate", "calibrate", 1, nil, nil, 0, 0},
+		{"first discovery call", "discover", 1, nil, nil, 1, 0},
+		{"first reader call", "reader", 1, nil, nil, 1, 0},
+		{"later reader call", "reader", 3, nil, nil, 1, 0},
+		{"reader call, record mode", "reader", 2, []string{"--record"}, nil, 1, 0},
+		{"second sample, stability", "reader-s2", 1, []string{"--stability", "2"}, []string{"--stability", "2"}, 1, 0},
+		{"nightly mode", "reader", 1, []string{"--mode", "nightly"}, []string{"--mode", "nightly"}, 1, 0},
+		{"reader call, max_calls binds the plan", "reader", 2, nil, nil, 1, 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			files := resumeFiles(t)
+			maxCalls := 0
+			if tt.short > 0 {
+				probe := newCutModel(sqliVulnerable, "", 0)
+				runScanWith(cutDeps(probe, calibrate.TierM), append([]string{"scan", "--config", scanRepo(t, files, "")}, tt.flags...)...)
+				maxCalls = probe.sent() - tt.short
+			}
 			whole := newCutModel(sqliVulnerable, "", 0)
+			whole.maxCalls = maxCalls
 			cfg := scanRepo(t, files, "")
 			wantCode, wantOut, _ := runScanWith(cutDeps(whole, calibrate.TierM), append([]string{"scan", "--config", cfg}, tt.flags...)...)
 			wantReports := readReports(t)
+			if tt.short > 0 && !bytes.Contains([]byte(wantOut), []byte("INCOMPLETE RUN (reason budget)")) {
+				t.Fatalf("max_calls %d did not bind the plan:\n%s", maxCalls, wantOut)
+			}
 
 			cut := newCutModel(sqliVulnerable, tt.purpose, tt.at)
+			cut.maxCalls = maxCalls
 			cfg = scanRepo(t, files, "")
 			if !runKilled(cutDeps(cut, calibrate.TierM), append([]string{"scan", "--config", cfg}, tt.flags...)...) {
 				t.Fatal("the scan was not cut")
 			}
 			rest := newCutModel(sqliVulnerable, "", 0)
-			rest.bodies = cut.bodies
+			rest.bodies, rest.maxCalls = cut.bodies, maxCalls
 			code, out, errOut := runScanWith(cutDeps(rest, calibrate.TierM), append([]string{"resume", onlyRun(t), "--config", cfg}, tt.again...)...)
 			if code != wantCode || out != wantOut {
 				t.Fatalf("resume: exit %d, want %d\nstdout:\n%s\nwant:\n%s\nstderr: %s", code, wantCode, out, wantOut, errOut)

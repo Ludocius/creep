@@ -41,7 +41,12 @@
 // Each hypothesis is one reader step and reserves Budget.StepTokens, so a
 // plan never needs more than Budget.Tokens. The CLI sets StepTokens to an
 // estimate of what the gateway settles a step to (4.5 bytes per token), and
-// the gateway, not the plan, is the hard cap on spend (#520). The tier bounds the steps:
+// the gateway, not the plan, is the hard cap on spend (#520). Budget.Tokens
+// is what the run has left when it plans, not budget.max_tokens: the CLI
+// takes the tokens and calls the gateway has left after calibration,
+// discovery and a resumed run's log, and folds the calls into Tokens at one
+// call per --stability sample, so a plan never holds more steps than
+// either pays for (#544). The tier bounds the steps:
 // S plans at most 32 and skips RiskLow sinks, M at most 256, L at most
 // 1024. Sorting is O(n log n) in the sink count; BenchmarkBuild measures
 // it.

@@ -274,8 +274,12 @@ func (s *session) planAndRead(ctx context.Context, tier calibrate.Tier, rs repoS
 		return scanResult{}, err
 	}
 	findings := baseFindings(rs)
+	left, err := s.planLeft()
+	if err != nil {
+		return scanResult{}, err
+	}
 	done := s.stats.start(phasePlan)
-	budget := hintedBudget(planBudget(s.cfg.Budget.MaxTokens, rtier, s.opts.stability), len(s.recipes) > 0, s.opts.stability)
+	budget := leftBudget(hintedBudget(planBudget(s.cfg.Budget.MaxTokens, rtier, s.opts.stability), len(s.recipes) > 0, s.opts.stability), left, s.opts.stability)
 	plan, err := planSinks(rs, ptier, budget, findings, s.deps.planned)
 	done()
 	if errors.Is(err, planner.ErrInput) {
@@ -307,7 +311,8 @@ func rejectedScan(findings []report.Finding, gaps []report.NotEvaluated) scanRes
 	return scanResult{findings: findings, gaps: gaps, stop: reasonPlannerRejected}
 }
 
-// planBudget gives the planner the run's token budget and what one
+// planBudget gives the planner the run's token budget (leftBudget lowers
+// it to what the run has left, #544) and what one
 // hypothesis spends at the tier: the tier's largest prompt and slice in
 // tokens at the gateway's ratio, plus the whole reply, once per
 // --stability sample, since every sample asks it (ADR 0024).

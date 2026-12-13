@@ -299,8 +299,11 @@ func TestStabilityRespectsBudget(t *testing.T) {
 	if code != exitcode.OK {
 		t.Fatalf("estimate: exit %d\n%s", code, errOut)
 	}
+	// The tight budget caps the three-sample plan at what its calls left
+	// pay for (#544), so the counts compare under the default budget.
+	_, roomy, _ := runScanWith(offlineDeps(t, true), "estimate", "--stability", "3", "--config", cfg)
 	calls1, _, _ := estimateRow(t, plain, "M *")
-	calls3, _, _ := estimateRow(t, est, "M *")
+	calls3, _, _ := estimateRow(t, roomy, "M *")
 	if calls3 != 3*calls1 || strings.Contains(plain, "budget.max_calls: ") {
 		t.Fatalf("estimate counts %d calls for three samples, %d for one; want three times as many, the warning only for three\n%s\n%s", calls3, calls1, plain, est)
 	}
