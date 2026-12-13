@@ -65,7 +65,7 @@ func hintTarget(err error) string {
 	var cf *configFileError
 	if errors.As(err, &cf) {
 		return "the --config file " + escapeControl(cf.configPath) +
-			" (it replaces the user config file and ./" + projectFile + ", so neither is read)"
+			", which replaces the user config file and ./" + projectFile + ", so neither is read"
 	}
 	if path, ok := userConfigPath(); ok {
 		return "the user config file " + escapeControl(path)

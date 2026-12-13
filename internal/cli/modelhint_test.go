@@ -94,12 +94,12 @@ func TestNoModelHintConfigFile(t *testing.T) {
 		want    string // %s is the --config file, %u the user file
 		notWant []string
 	}{
-		{"scan with --config", []string{"scan"}, userModel, true, false, "Write it in the --config file %s (it replaces the user config file and ./creep.yaml, so neither is read)", []string{"%u"}},
-		{"doctor with --config", []string{"doctor"}, userModel, true, false, "Write it in the --config file %s (", []string{"%u"}},
-		{"live bench with --config", []string{"bench"}, userModel, true, false, "Write it in the --config file %s (", []string{"%u", "preset:"}},
+		{"scan with --config", []string{"scan"}, userModel, true, false, "Write it in the --config file %s, which replaces the user config file and ./creep.yaml, so neither is read (YAML file content", []string{"%u"}},
+		{"doctor with --config", []string{"doctor"}, userModel, true, false, "Write it in the --config file %s, which replaces", []string{"%u"}},
+		{"live bench with --config", []string{"bench"}, userModel, true, false, "Write it in the --config file %s, which replaces", []string{"%u", "preset:"}},
 		{"scan without --config", []string{"scan"}, userBudget, false, false, "Write it in the user config file %u (YAML", []string{"--config file"}},
 		{"no home directory", []string{"scan"}, userModel, false, true, "Write it in " + noHomeTarget, []string{"--config file"}},
-		{"--config without a home directory", []string{"scan"}, userModel, true, true, "Write it in the --config file %s (", []string{noHomeTarget}},
+		{"--config without a home directory", []string{"scan"}, userModel, true, true, "Write it in the --config file %s, which replaces", []string{noHomeTarget}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -147,10 +147,10 @@ func TestModelHintPath(t *testing.T) {
 		{"escape sequence in home", "\x1b[31mred", "", `\x1b[31mred`, "\x1b"},
 		{"bidi rune in home", "a\u202eb", "", `a\u202eb`, "\u202e"},
 		{"no home directory", "", "", "Write it in a file passed with --config or named by CREEP_POLICY", "config.yaml"},
-		{"escape sequence in --config", "home", "ci\x1b[2J.yaml", `the --config file ci\x1b[2J.yaml (it replaces`, "\x1b"},
-		{"bidi rune in --config", "home", "ci\u202e.yaml", `the --config file ci\u202e.yaml (it replaces`, "\u202e"},
+		{"escape sequence in --config", "home", "ci\x1b[2J.yaml", `the --config file ci\x1b[2J.yaml, which replaces`, "\x1b"},
+		{"bidi rune in --config", "home", "ci\u202e.yaml", `the --config file ci\u202e.yaml, which replaces`, "\u202e"},
 		{"newline in --config", "home", "ci\nWrite it in x.yaml", `ci\x0aWrite it in x.yaml`, "\nWrite it in x.yaml"},
-		{"--config without a home directory", "", "ci.yaml", "Write it in the --config file ci.yaml (", "CREEP_POLICY (there"},
+		{"--config without a home directory", "", "ci.yaml", "Write it in the --config file ci.yaml, which replaces", "CREEP_POLICY (there"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
