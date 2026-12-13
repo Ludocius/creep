@@ -44,8 +44,10 @@ package redact
 //     a host and port, an algorithm name such as aes128-ctr or a domain
 //     and path of lowercase words, each word ending in digits at most, or
 //     an identifier of words such as MyConfigKeyName1, whose words are
-//     common English or code words, all but one from 16 bytes on, and
-//     which is not hex digits and dashes alone). Not one of 200,000
+//     common English or code words, all but one from 16 bytes on, none a
+//     credential word such as password, secret or token, with numbers of
+//     at most five digits, and which is not hex digits and dashes alone).
+//     Not one of 200,000
 //     random tokens of each length from 10 to 40 bytes, alphanumeric,
 //     letters, base64url or lowercase hex with dashes, nor of random
 //     UUIDs, is left out (#578), but a passphrase of common words is

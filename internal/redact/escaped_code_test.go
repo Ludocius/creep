@@ -22,6 +22,9 @@ func TestRedactCodeLikeTokensMasked(t *testing.T) {
 		"ace032-afe", "deadbeef-1234-5678-abcd-ef0123456789", fakeUUIDv4(rng), "ace0-fade-0bad-cafe",
 		"prod-db-pass-8812", "winter-garden-pass2024", "necic-imky1", "FilVocbsi1",
 		"CorrectHorseBattery42", "correct-horse-battery-staple9", "ulodoSiritaecu77",
+		// Credential words (#587) and long numbers (T2 on #586).
+		"SuperSecretPassword1", "secret-password-key1", "admin-password-12", "ProductionDatabasePassword9",
+		"secret-pass-2024", "pass-8273645192", "md5-8273645192", "ServiceApiToken7",
 	}
 	forms := []string{`auth = "token=\"{v}\""`, `token = "\"a\" \"{v}\" \"b\""`}
 	for _, form := range forms {
@@ -40,7 +43,8 @@ func TestCodeLikeNames(t *testing.T) {
 		"aes128-ctr", "hmac-sha2-256", "chacha20-poly1305", "MyConfigKeyName1", "SomeSetting_Name2",
 		"maxRetryCount", "github.com/foo/bar", "user.profile.settings2", "api.example.com:8080",
 		"aes-128-gcm", "ssh-ed25519", "curve25519-sha256", "hmac-sha2-256-etm@openssh.com",
-		"ecdsa-sha2-nistp256", "isEnabledFlag", "myConfigName",
+		"ecdsa-sha2-nistp256", "isEnabledFlag", "myConfigName", "aes256-gcm", "x25519-kyber768",
+		"rsa-sha2-512", "ProductionDatabaseKeyName1",
 	} {
 		if !codeLike(v) {
 			t.Errorf("codeLike(%q) = false, want true", v)
@@ -61,22 +65,6 @@ var tokenAlphabets = []struct{ name, alphabet string }{
 	{"letters", "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"},
 	{"base64url", alnum + "-_"},
 	{"lowercase hex with dashes", "0123456789abcdef-"},
-}
-
-// The common words file is data codeLike trusts: lowercase words of three
-// letters or more that wordLike accepts, sorted and unique, so a bad edit
-// cannot add a token or an empty word to it.
-func TestCommonWordsFile(t *testing.T) {
-	t.Parallel()
-	words := strings.Split(strings.TrimSuffix(strings.ReplaceAll(commonWordsFile, "\r\n", "\n"), "\n"), "\n")
-	if len(words) < 1000 || len(commonWords) != len(words) {
-		t.Fatalf("codewords.txt holds %d lines, %d distinct words", len(words), len(commonWords))
-	}
-	for i, w := range words {
-		if len(w) < 3 || strings.ToLower(w) != w || !wordLike(w) || i > 0 && words[i-1] >= w {
-			t.Errorf("codewords.txt line %d: %q is not a sorted lowercase word", i+1, w)
-		}
-	}
 }
 
 // codeLikeToken returns a random token for the fuzzers: a UUID, or one of

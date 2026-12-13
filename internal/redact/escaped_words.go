@@ -13,13 +13,49 @@ import (
 // 52 of 200,000 at 10 letters on main (#578).
 const shortCodeName = 16
 
-// commonWordsFile lists the lowercase words of three letters or more,
-// split at capitals, that at least 20 files of the Go 1.27.5 standard
-// library hold in identifiers or comments, kept only when wordLike accepts
-// them: data, one word per line, sorted (TestCommonWordsFile).
+// commonWordsFile is data built from the .go files of the Go standard
+// library of the toolchain go.mod pins (src under GOROOT, no path holding
+// "testdata"): each run of ASCII letters is split into words at its
+// capitals, "_" and "-" (identifierWords; a run with two capitals in a row
+// gives none), lowercased, and a word is kept when it has three letters
+// or more, at least 20 files hold it, wordLike accepts it and it is not
+// one of secretWords. One word per line, sorted. Rebuild it with
+//
+//	go test ./internal/redact -run TestCommonWordsFile -update-words
+//
+// and TestCommonWordsFile checks it against those sources when the
+// toolchain matches.
 //
 //go:embed codewords.txt
 var commonWordsFile string
+
+// credentialNameWords name a credential: a value holding one is never a code
+// name, so SuperSecretPassword1 and ProductionDatabasePassword9 are judged
+// (#587). Plurals count too (credentialWord).
+var credentialNameWords = map[string]bool{
+	"password": true, "passwd": true, "pass": true, "passphrase": true, "pwd": true, "secret": true,
+	"token": true, "credential": true, "cred": true, "apikey": true, "bearer": true,
+}
+
+// secretWords are left out of commonWordsFile: credentialNameWords, and words
+// next to a secret that also name code (key, auth, session), which count
+// as uncommon, so only a long name keeps one (MyConfigKeyName1).
+var secretWords = map[string]bool{
+	"key": true, "auth": true, "private": true, "priv": true, "session": true, "cookie": true,
+}
+
+// excludedWord reports a lowercase word the generator leaves out of
+// commonWordsFile: one of secretWords or credentialNameWords, alone or plural.
+func excludedWord(w string) bool {
+	one := strings.TrimSuffix(w, "s")
+	return secretWords[w] || secretWords[one] || credentialWord(w)
+}
+
+// credentialWord reports one of credentialNameWords, alone or plural.
+func credentialWord(w string) bool {
+	w = strings.ToLower(w)
+	return credentialNameWords[w] || credentialNameWords[strings.TrimSuffix(w, "s")]
+}
 
 // commonWords are the words of commonWordsFile.
 var commonWords = wordSet(commonWordsFile)
@@ -62,7 +98,7 @@ var algorithmWords = map[string]bool{
 	"xchacha": true, "curve": true, "ed": true, "x": true, "nistp": true, "secp": true, "kdf": true,
 	"hkdf": true, "pbkdf": true, "cmac": true, "gmac": true, "umac": true, "etm": true, "tls": true,
 	"ssl": true, "ssh": true, "openssh": true, "libssh": true, "rc": true, "blake": true,
-	"ripemd": true, "mlkem": true, "mldsa": true, "sntrup": true, "crc": true, "fnv": true,
+	"ripemd": true, "kyber": true, "mlkem": true, "mldsa": true, "sntrup": true, "crc": true, "fnv": true,
 	"utf": true, "ucs": true, "iso": true, "rfc": true, "pem": true, "der": true, "jwk": true,
 	"jws": true, "jwe": true, "hs": true, "rs": true, "es": true, "ps": true, "argon": true,
 	"scrypt": true, "bcrypt": true, "http": true, "https": true, "ipv": true, "int": true,

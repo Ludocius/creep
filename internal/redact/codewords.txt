@@ -262,7 +262,6 @@ attempting
 attribute
 attributes
 austin
-auth
 authenticate
 authentication
 authenticator
@@ -779,8 +778,6 @@ converted
 convertible
 converting
 converts
-cookie
-cookies
 coordinate
 coordinates
 copied
@@ -821,7 +818,6 @@ created
 creates
 creating
 creation
-credentials
 credit
 criteria
 critical
@@ -1998,9 +1994,7 @@ kern
 kernel
 kernels
 kevent
-key
 keyed
-keys
 keyword
 kick
 kill
@@ -2664,11 +2658,9 @@ particular
 particularly
 partition
 parts
-pass
 passed
 passes
 passing
-password
 past
 pat
 patch
@@ -2850,8 +2842,6 @@ prints
 prio
 prior
 priority
-priv
-private
 pro
 probability
 probably
@@ -3320,8 +3310,6 @@ searching
 sec
 second
 secondary
-secret
-secrets
 sect
 section
 sections
@@ -3401,7 +3389,6 @@ serves
 service
 services
 serving
-session
 set
 setaffinity
 setdomainname
@@ -3847,8 +3834,6 @@ title
 today
 together
 tok
-token
-tokens
 tolen
 tolerance
 too

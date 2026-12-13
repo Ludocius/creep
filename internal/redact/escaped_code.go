@@ -48,23 +48,23 @@ func hexOnly(v string) bool {
 	return strings.Trim(v, "0123456789abcdefABCDEF-.@:/_") == ""
 }
 
-// codeNameWords reports a code name whose every word of letters is a
-// cipher, hash or protocol name (algorithmWords), or reads as a word
-// (wordLike), ends in at most two digits and is common, all but one in a
-// long value (uncommonAllowed): prod-db-pass-8812 and pass2024 are not
-// code, while sha256, poly1305 and curve25519 are. A number alone
-// (hmac-sha2-256, aes-128-gcm, :8080) is a word of its own.
+// maxNumberDigits bounds a number in a code name: a port or a key size
+// (8080, 25519) has at most five digits, a year or a random number used as
+// a password more (pass-8273645192, md5-8273645192).
+const maxNumberDigits = 5
+
+// codeNameWords reports a code name whose every part is code
+// (codeNamePart) and whose words are common, all but one in a long value
+// (uncommonAllowed): prod-db-pass-8812 and pass2024 are not code, while
+// hmac-sha2-256, aes-128-gcm and api.example.com:8080 are.
 func codeNameWords(v string) bool {
 	uncommon := uncommonAllowed(v)
 	for _, part := range strings.FieldsFunc(v, isCodeNameSeparator) {
-		letters := strings.TrimRight(part, "0123456789")
-		if letters == "" || algorithmWords[letters] {
-			continue
-		}
-		if len(part)-len(letters) > 2 || !wordLike(letters) {
+		ok, common := codeNamePart(part)
+		if !ok {
 			return false
 		}
-		if !commonWord(letters) {
+		if !common {
 			if uncommon == 0 {
 				return false
 			}
@@ -74,6 +74,24 @@ func codeNameWords(v string) bool {
 	return true
 }
 
+// codeNamePart reports whether one part of a code name is code, and
+// whether it is common. A number of at most maxNumberDigits digits is; a
+// cipher, hash or protocol name (algorithmWords) is, ending in a number
+// of that size (sha256, poly1305, curve25519); any other word must read as
+// one (wordLike), end in at most two digits and name no credential
+// (credentialWord), and is common when commonWord says so.
+func codeNamePart(part string) (ok, common bool) {
+	letters := strings.TrimRight(part, "0123456789")
+	digits := len(part) - len(letters)
+	if letters == "" || algorithmWords[letters] {
+		return digits <= maxNumberDigits, true
+	}
+	if digits > 2 || !wordLike(letters) || credentialWord(letters) {
+		return false, false
+	}
+	return true, commonWord(letters)
+}
+
 // isCodeNameSeparator reports the characters codeNameRe puts between words.
 func isCodeNameSeparator(r rune) bool {
 	return strings.ContainsRune(".-@:/_", r)
@@ -81,8 +99,9 @@ func isCodeNameSeparator(r rune) bool {
 
 // identifierLike reports a camel or snake case identifier of two words or
 // more, with at most two digits at its end: MyConfigKeyName1,
-// SomeSetting_Name2. Each word must read as one (identifierWord) and be
-// common, all but one in a long value (uncommonAllowed), and the letters
+// SomeSetting_Name2. Each word must read as one (identifierWord), name no
+// credential (SuperSecretPassword1, credentialWord) and be common, all but
+// one in a long value (uncommonAllowed), and the letters
 // hold vowels as words do (a third or more). A random token of letters has
 // its capitals and vowels where no word puts them.
 func identifierLike(v string) bool {
@@ -96,7 +115,7 @@ func identifierLike(v string) bool {
 	}
 	uncommon := uncommonAllowed(v)
 	for i, w := range words {
-		if !identifierWord(i, w) {
+		if !identifierWord(i, w) || credentialWord(w) {
 			return false
 		}
 		if len(w) > 2 && !commonWord(w) {
