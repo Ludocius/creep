@@ -133,8 +133,8 @@ func cliTests(t *testing.T) []string {
 // TestTestShardCoversEverything (#512): shards 1 and 2 together run every
 // package of go list ./... and every internal/cli test exactly once, with
 // the flags make check passed (so -race reaches every package on Linux),
-// and "all" does the same alone. Each cli part runs as its own process, so
-// both halves of internal/cli finish in parallel.
+// and "all" does the same alone. Each cli part, and internal/sandbox, runs
+// as a process of its own, so they all start at once.
 func TestTestShardCoversEverything(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the shard script runs under bash; CI tests it on Linux")
@@ -160,6 +160,9 @@ func TestTestShardCoversEverything(t *testing.T) {
 			}
 			for _, p := range c.pkgs {
 				ranPkg[p]++
+				if p == module+"/internal/sandbox" && len(c.pkgs) != 1 {
+					t.Errorf("shards %v: internal/sandbox shares a go test call with %q, want a process of its own", shards, c.pkgs)
+				}
 				if p != cliPackage {
 					continue
 				}
@@ -196,10 +199,11 @@ func TestTestShardCoversEverything(t *testing.T) {
 }
 
 // TestTestShardFailsClosed: an unknown shard, a stale package list, a
-// failed go list and a failed go test call each fail the shard; the failed
-// call's output is printed.
+// failed go list and a failed go test call (the shared one, a solo package's
+// or an internal/cli part's) each fail the shard; the failed call's output
+// is printed.
 func TestTestShardFailsClosed(t *testing.T) {
-	full := module + "/cmd/creep " + module + "/internal/redact " + module + "/internal/reader " + module + "/internal/gateway " + cliPackage
+	full := module + "/cmd/creep " + module + "/internal/redact " + module + "/internal/reader " + module + "/internal/gateway " + module + "/internal/calibrate " + module + "/internal/sandbox " + cliPackage
 	tests := []struct {
 		name, shard, pkgs, fail string
 		wantCode                int
@@ -210,9 +214,11 @@ func TestTestShardFailsClosed(t *testing.T) {
 		{"unknown shard", "3", full, "", 2, `unknown shard "3"`, false},
 		{"empty shard", "", full, "", 2, "usage", false},
 		{"shard 1 package gone", "1", strings.Replace(full, module+"/internal/reader ", "", 1), "", 2, "internal/reader is not a package", false},
+		{"solo package gone", "2", strings.Replace(full, module+"/internal/sandbox ", "", 1), "", 2, "internal/sandbox is not a package", false},
 		{"internal/cli gone", "all", strings.TrimSuffix(full, " "+cliPackage), "", 2, "internal/cli is not a package", false},
 		{"go list fails", "all", "fail", "", 1, "broken module", false},
 		{"package run fails", "2", full, module + "/cmd/creep", 1, "FAIL marker " + module + "/cmd/creep", true},
+		{"solo package fails", "2", full, module + "/internal/sandbox", 1, "FAIL marker " + module + "/internal/sandbox", true},
 		{"cli part fails", "1", full, "^Test[A-D]", 1, "FAIL marker ^Test[A-D]", true},
 	}
 	for _, tt := range tests {

@@ -11,7 +11,9 @@
 # top-level tests are split into parts by name: part i runs the tests
 # CLI_PARTS[i] matches and no earlier part does, the last part runs every
 # test no earlier part matches. Every other package runs in shard 1 when
-# SHARD1 lists it and in shard 2 otherwise. Each set is built as the
+# SHARD1 lists it and in shard 2 otherwise; a package SOLO lists runs in
+# a go test process of its own, started at once rather than queued behind
+# the others (internal/sandbox mostly waits on Docker). Each set is built as the
 # complement of the others, so shards 1 and 2 together run every package
 # of go list ./... and every internal/cli test, once (ciscripts
 # TestTestShardCoversEverything). "all" runs everything, as make check
@@ -22,7 +24,9 @@ shard="${1-}"
 [ "$#" -gt 0 ] && shift
 
 # Packages that are slow under -race, kept apart from part of internal/cli.
-SHARD1=(internal/redact internal/reader internal/gateway)
+SHARD1=(internal/redact internal/reader internal/gateway internal/calibrate)
+# Packages run in a process of their own, in whichever shard holds them.
+SOLO=(internal/sandbox)
 # Name patterns of the internal/cli parts; the last part takes the rest.
 CLI_PARTS=('^Test[A-D]' '^Test[E-P]' '^Test(R|Scan[A-L])')
 # The internal/cli parts each shard runs, numbered from 1.
@@ -42,9 +46,11 @@ list="$(go list ./...)"
 mapfile -t all <<<"$list"
 cli="$module/internal/cli"
 
-in_shard1() {
+# listed reports whether package $1 is in the list named $2.
+listed() {
+  local -n names="$2"
   local p
-  for p in "${SHARD1[@]}"; do
+  for p in "${names[@]}"; do
     [ "$1" = "$module/$p" ] && return 0
   done
   return 1
@@ -52,7 +58,7 @@ in_shard1() {
 
 # A listed package go list no longer reports would leave shard 1 unbalanced
 # and the list stale: refuse it.
-for p in "${SHARD1[@]}" internal/cli; do
+for p in "${SHARD1[@]}" "${SOLO[@]}" internal/cli; do
   found=0
   for q in "${all[@]}"; do
     [ "$q" = "$module/$p" ] && found=1
@@ -64,13 +70,18 @@ for p in "${SHARD1[@]}" internal/cli; do
 done
 
 pkgs=()
+solo=()
 for p in "${all[@]}"; do
   [ "$p" = "$cli" ] && continue
   case "$shard" in
-    1) in_shard1 "$p" || continue ;;
-    2) in_shard1 "$p" && continue ;;
+    1) listed "$p" SHARD1 || continue ;;
+    2) listed "$p" SHARD1 && continue ;;
   esac
-  pkgs+=("$p")
+  if listed "$p" SOLO; then
+    solo+=("$p")
+  else
+    pkgs+=("$p")
+  fi
 done
 
 # cli_args prints the -run/-skip flags of internal/cli part $1.
@@ -90,6 +101,10 @@ cli_args() {
 logs="$(mktemp -d)"
 trap 'rm -rf "$logs"' EXIT
 pids=()
+for i in "${!solo[@]}"; do
+  go test "$@" "${solo[i]}" >"$logs/solo$i" 2>&1 &
+  pids+=("$!")
+done
 go test "$@" "${pkgs[@]}" >"$logs/pkgs" 2>&1 &
 pids+=("$!")
 for i in "${parts[@]}"; do
@@ -104,6 +119,9 @@ for pid in "${pids[@]}"; do
   wait "$pid" || rc=1
 done
 cat "$logs/pkgs"
+for i in "${!solo[@]}"; do
+  cat "$logs/solo$i"
+done
 for i in "${parts[@]}"; do
   echo "internal/cli part $i of $((${#CLI_PARTS[@]} + 1)):"
   cat "$logs/cli$i"
