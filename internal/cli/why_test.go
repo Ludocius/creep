@@ -27,7 +27,7 @@ func TestWhy(t *testing.T) {
 	}{
 		{"probable finding", []string{"why", "sink-1"}, exitcode.OK,
 			[]string{"finding sink-1", "status:     probable", "class:      sqli", "app.py:44", "confidence: 80/100", "evidence:   lines 44"}, ""},
-		{"inconclusive finding", []string{"why", "sink-3"}, exitcode.OK, []string{"reason:     inconclusive", "evidence:   lines 61"}, ""},
+		{"inconclusive finding", []string{"why", "sink-3"}, exitcode.OK, []string{"reason:     inconclusive", "cause:      the reader read the code", "sink line:  61", "evidence:   lines 61"}, ""},
 		{"unknown ID", []string{"why", "sink-99"}, exitcode.ConfigError, []string{"no finding sink-99"}, ""},
 		{"malformed ID", []string{"why", "sink\x1b[2J-0"}, exitcode.ConfigError, []string{`invalid finding ID "sink\x1b[2J-0"`}, "\x1b"},
 		{"path-like ID", []string{"why", "../../etc/passwd"}, exitcode.ConfigError, []string{"invalid finding ID"}, ""},
@@ -72,6 +72,8 @@ func TestWhyDistrustsTheReportFile(t *testing.T) {
 		{"unclean path refused", strings.Replace(planted, `http:evil`, `http://evil`, 1), exitcode.ConfigError, "invalid report input"}, // #177
 		{"unknown field refused", strings.Replace(planted, `"line":3`, `"line":3,"cmd":"x"`, 1), exitcode.ConfigError, "invalid report input"},
 		{"not JSON", "#!/bin/sh\n", exitcode.ConfigError, "invalid report input"},
+		{"hostile reason refused", strings.Replace(planted, `"line":3`, `"line":3,"reason":"budget\u001b[2J\nverdict"`, 1), exitcode.ConfigError, "invalid report input"}, // #482
+		{"long reason refused", strings.Replace(planted, `"line":3`, `"line":3,"reason":"`+strings.Repeat("a", 200)+`"`, 1), exitcode.ConfigError, "invalid report input"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -69,22 +69,35 @@ func openStateDir() (*os.Root, error) {
 	return state.OpenExisting(stateDir)
 }
 
+// printWhy prints a finding's verdict and the reasons behind it: the
+// reader's answer (its verdict, confidence and the lines it cited) and, for
+// a sink not decided, the cause in plain words (#482). The reader answers
+// only an enum, a number and line ranges (reader.Answer), never free text,
+// so no model prose reaches the report; every string is escaped anyway.
 func printWhy(w io.Writer, f report.Finding) {
-	fmt.Fprintf(w, "finding %s\n", f.ID)
-	fmt.Fprintf(w, "  status:     %s\n", f.Status)
-	fmt.Fprintf(w, "  class:      %s\n", f.Class)
+	fmt.Fprintf(w, "finding %s\n", escapeControl(f.ID))
+	fmt.Fprintf(w, "  status:     %s\n", escapeControl(string(f.Status)))
+	fmt.Fprintf(w, "  class:      %s\n", escapeControl(f.Class))
 	fmt.Fprintf(w, "  location:   %s\n", escapeControl(location(f)))
+	if f.FileRole != "" {
+		fmt.Fprintf(w, "  file role:  %s; the planner reads production files first\n", escapeControl(f.FileRole))
+	}
 	if f.UnreliableModel {
 		fmt.Fprintf(w, "  model:      %s; it failed the calibration fitness floor (--allow-unfit-model)\n", report.LabelUnreliableModel)
 	}
 	if f.Reason != "" {
-		fmt.Fprintf(w, "  reason:     %s\n", f.Reason)
+		fmt.Fprintf(w, "  reason:     %s\n", whyReason(f.Reason))
 	}
-	if f.Status == report.StatusNotEvaluated && f.Reason != report.ReasonInconclusive {
-		fmt.Fprintln(w, "  evidence:   none; this sink was not evaluated")
+	if f.Status == report.StatusNotEvaluated {
+		fmt.Fprintf(w, "  cause:      %s\n", whyCause(f.Reason))
+	}
+	if !readerAnswered(f) {
+		fmt.Fprintln(w, "  evidence:   none; the reader gave no answer for this sink")
 		return
 	}
+	fmt.Fprintf(w, "  verdict:    the reader answered %s\n", readerVerdict(f.Status))
 	fmt.Fprintf(w, "  confidence: %d/100\n", f.Confidence)
+	fmt.Fprintf(w, "  sink line:  %s\n", sinkLine(f.Line))
 	fmt.Fprintf(w, "  evidence:   %s\n", evidenceText(f.Evidence))
 	if f.Partial {
 		fmt.Fprintln(w, "  slice:      partial; lines were left out, so this verdict is partial coverage")
@@ -92,6 +105,32 @@ func printWhy(w io.Writer, f report.Finding) {
 	if label := f.Stability.Text(); label != "" {
 		fmt.Fprintf(w, "  stability:  %s\n", label)
 	}
+}
+
+// readerAnswered reports whether the reader gave a valid answer: a decided
+// finding, or a not-evaluated one it answered inconclusive.
+func readerAnswered(f report.Finding) bool {
+	return f.Status != report.StatusNotEvaluated || f.Reason == report.ReasonInconclusive
+}
+
+// readerVerdict is the reader verdict behind a status, as the model's JSON
+// spells it; a verified finding was first read as vulnerable.
+func readerVerdict(s report.Status) string {
+	switch s {
+	case report.StatusDiscarded:
+		return "not_vulnerable"
+	case report.StatusNotEvaluated:
+		return "inconclusive"
+	}
+	return "vulnerable"
+}
+
+// sinkLine is the sink's line, or says the sink is the whole file (line 0).
+func sinkLine(line int) string {
+	if line <= 0 {
+		return "none; the sink is the whole file"
+	}
+	return fmt.Sprint(line)
 }
 
 func evidenceText(ranges []report.LineRange) string {
@@ -105,5 +144,5 @@ func evidenceText(ranges []report.LineRange) string {
 			parts[i] = fmt.Sprint(r.Start)
 		}
 	}
-	return "lines " + strings.Join(parts, ", ")
+	return "lines " + strings.Join(parts, ", ") + " (cited by the reader)"
 }
