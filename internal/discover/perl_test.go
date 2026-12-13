@@ -180,6 +180,22 @@ func TestPerlHeaderLines(t *testing.T) {
 	}
 }
 
+func TestPerlShebang(t *testing.T) {
+	for text, want := range map[string]bool{
+		"#!/usr/bin/perl\n": true, "#!/usr/bin/env -S perl -w\n": true, "#!perl5.38.2": true,
+		"\xef\xbb\xbf#!/usr/bin/perl\n": true, "#!/usr/bin/perlx\n": false, "#!/bin/sh\nperl\n": false,
+		"# !/usr/bin/perl\n": false, "use strict;\n#!/usr/bin/perl\n": false, "": false,
+	} {
+		if got := perlShebang(text); got != want {
+			t.Errorf("perlShebang(%q) = %v, want %v", text, got, want)
+		}
+	}
+}
+
+// perlOpenList opens a Perl list on line 1 that line 2's quotes close and
+// reopen: perl reads ('...', unlink, '...').
+const perlOpenList = "my @x = ('\nimport a, ', unlink, '\n');\n"
+
 // #541 through Run: a file the inventory labels perl keeps every sink
 // after its header, even on a line that reads as a declaration elsewhere.
 func TestPerlFileNeverHidesSink(t *testing.T) {
@@ -192,6 +208,23 @@ func TestPerlFileNeverHidesSink(t *testing.T) {
 		{"open string", "app.pm", "my $s = '\nimport a, ', unlink, ';\n", []uint32{1, 2}},
 		{"late use", "app.cgi", "print 1;\nuse Foo;\n", []uint32{1, 2}},
 		{"dotted builtin elsewhere", "app.txt", "import a.unlink;\nimport Foo, fork;\n", []uint32{1, 2}},
+		// #593 A1: a list opened on line 1 makes line 2's quotes close and
+		// reopen it, so perl runs unlink there; every Perl name and a perl
+		// "#!" line read the file as Perl.
+		{"open list .pl", "app.pl", perlOpenList, []uint32{1, 2, 3}},
+		{"open list .t", "t/app.t", perlOpenList, []uint32{1, 2, 3}},
+		{"open list .pmc", "app.pmc", perlOpenList, []uint32{1, 2, 3}},
+		{"open list .perl", "app.perl", perlOpenList, []uint32{1, 2, 3}},
+		{"open list .plx", "app.plx", perlOpenList, []uint32{1, 2, 3}},
+		{"open list .ph", "app.ph", perlOpenList, []uint32{1, 2, 3}},
+		{"open list .al", "auto/app.al", perlOpenList, []uint32{1, 2, 3}},
+		{"perl shebang any name", "app.py", "#!/usr/bin/perl -w\n" + perlOpenList, []uint32{1, 2, 3, 4}},
+		{"env perl version shebang", "app.txt", "#!/usr/bin/env perl5.38\n" + perlOpenList, []uint32{1, 2, 3, 4}},
+		{"perl shebang header", "app.rb", "#!/usr/bin/perl\nuse strict;\n", []uint32{1}},
+		// Residual (#594): perl may load a file of another name through
+		// do, require or a perl command; its lines are read one by one, so
+		// line 2 is dropped here.
+		{"open list .inc residual", "app.inc", perlOpenList, []uint32{1, 3}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

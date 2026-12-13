@@ -35,8 +35,9 @@
 # or ","), so perl splits the line where creep does. A "#" line is a
 # Perl comment. What is left is a class, a string or a sub defined or
 # imported elsewhere called with no argument: its code is a candidate
-# where it is written. In a file the inventory labels perl, only the
-# header counts (the lines before the first that is not blank, a "#"
+# where it is written. In a file the inventory labels perl (.pl, .pm,
+# .t, .pmc, .perl, .plx, .ph, .al, .cgi, .psgi) or whose "#!" line names
+# perl, only the header counts (the lines before the first that is not blank, a "#"
 # comment or "use Name;", "use Name 'string', ...;", "package Name;" or
 # "package Name VERSION;"), so no declaration can close a string or q{}
 # opened on an earlier line.
@@ -56,16 +57,17 @@
 #   "import a.{B, C}") stay candidates, since a brace may open a block;
 # - a declaration word inside a string or comment that spans lines is
 #   read as a declaration when the line holds plain names only; such a
-#   line names no call, so no tripwire call row can hit it;
+#   line names no call, so no tripwire call row can hit it (for Perl, see
+#   the residual below);
 # - imports with non-ASCII names, Haskell's "import X (f)" and Scala's
 #   "import a._ =>" forms stay candidates.
 #
-# Boundary: perl runs a file the inventory does not label perl only when
-# another line names it (a perl command, do or require), and that line
-# is no declaration, so nothing found on it is dropped. Such a file's
-# lines are read one by one, so a line
-# inside a Perl string opened on an earlier line is not read as perl
-# would read it.
+# Residual (#594): perl can load a file of any other name through an
+# explicit do, require or "perl <file>" on another line, which is no
+# declaration. Such a file's lines are read one by one, so a line inside
+# a Perl string or list opened on an earlier line may still be dropped
+# ("my @x = ('" then "import a, ', unlink, '"). A file whose "#!" line
+# names perl is read as a Perl file whatever its name.
 #
 # Java, Kotlin, Scala, Python, JavaScript, TypeScript, Go, Swift, Dart, Haskell
 import

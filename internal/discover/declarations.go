@@ -82,10 +82,10 @@ func validDeclarationWord(w string) bool {
 
 // declarationLines returns, in order, the 1-based numbers of the lines of
 // text that only import code from elsewhere (#481). In a file the
-// inventory labels perl only the header's strict declarations count
-// (#541).
+// inventory labels perl, or whose "#!" line names perl whatever its
+// name, only the header's strict declarations count (#541).
 func declarationLines(t *declarationTable, text string, perl bool) []uint32 {
-	if perl {
+	if perl || perlShebang(text) {
 		return perlHeaderLines(t.perl, text)
 	}
 	var out []uint32

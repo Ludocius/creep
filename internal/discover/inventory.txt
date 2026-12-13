@@ -115,6 +115,12 @@ ext     .pl                  language  perl
 ext     .pm                  language  perl
 ext     .cgi                 language  perl
 ext     .psgi                language  perl
+ext     .t                   language  perl
+ext     .pmc                 language  perl
+ext     .perl                language  perl
+ext     .plx                 language  perl
+ext     .ph                  language  perl
+ext     .al                  language  perl
 ext     .lua                 language  lua
 ext     .c                   language  c
 ext     .h                   language  c

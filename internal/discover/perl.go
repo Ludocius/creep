@@ -147,6 +147,14 @@ func perlHeaderLines(words map[string]bool, text string) []uint32 {
 	return out
 }
 
+// perlShebang reports a text whose "#!" line names perl, with or without
+// version digits ("perl", "perl5.38"), directly or through env, whatever
+// the file's name: perl runs such a file, so it is read as a Perl file.
+func perlShebang(text string) bool {
+	name, ok := strings.CutPrefix(interpreter([]byte(text)), "perl")
+	return ok && !strings.ContainsFunc(name, func(r rune) bool { return r != '.' && (r < '0' || r > '9') })
+}
+
 // perlDeclaration reports one of the four strict Perl declaration shapes,
 // ending in ";": "use Module::Name;", "use Module::Name LIST;" with LIST
 // only quoted strings of printable ASCII without "$", "@" or "\",
