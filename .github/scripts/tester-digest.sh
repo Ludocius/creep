@@ -21,18 +21,25 @@ mapfile -t versions < <(tr -d '\r' < go.mod | sed -nE 's/^toolchain[[:space:]]+g
 [ "${#versions[@]}" -eq 1 ] || fail "go.mod must have exactly one toolchain go<x.y[.z]> line, found ${#versions[@]}"
 version="${versions[0]}"
 
-mapfile -t pins < <(tr -d '\r' < "$tester" | { grep -oE 'golang:[^[:space:]@`"'"'"']+@sha256:[0-9a-fA-F]*' || true; } | sort -u)
+# Every whole word (up to a space, backtick or quote) that names golang and
+# carries an @ is a pin, so a registry prefix, a trailing character or a
+# second pin in any case is seen and fails the exact match below.
+mapfile -t pins < <(tr -d '\r' < "$tester" | { grep -oE "[^[:space:]\`\"']*golang:[^[:space:]\`\"']*@[^[:space:]\`\"']*" || true; } | sort -u)
 [ "${#pins[@]}" -eq 1 ] || fail "$tester must pin exactly one golang image by digest, found ${#pins[@]}"
 pin="${pins[0]}"
-[ "${pin%%@*}" = "golang:$version" ] || fail "$tester pins ${pin%%@*}, go.mod's toolchain is $version"
-pinned="${pin#*@}"
-[[ "$pinned" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "$tester digest $pinned is not sha256:<64 hex>"
+[[ "$pin" =~ ^golang:([0-9]+\.[0-9]+(\.[0-9]+)?)@(sha256:[0-9a-f]{64})$ ]] ||
+  fail "$tester pin $pin is not golang:<version>@sha256:<64 lowercase hex>"
+[ "${BASH_REMATCH[1]}" = "$version" ] || fail "$tester pins golang:${BASH_REMATCH[1]}, go.mod's toolchain is $version"
+pinned="${BASH_REMATCH[3]}"
 
 # The top-level descriptor of a multi-arch tag is its index; a platform
 # manifest would pin one architecture, so it fails too.
 answer="$(docker buildx imagetools inspect --format '{{.Manifest.MediaType}} {{.Manifest.Digest}}' "golang:$version")" ||
   fail "cannot resolve golang:$version in the registry"
-read -r media resolved rest <<< "$answer" || true
+# One descriptor gives one line; any other count is not an answer to trust.
+lines="$(grep -c . <<< "$answer" || true)"
+[ "$lines" = 1 ] || fail "golang:$version resolved to $lines non-empty lines, want exactly 1"
+read -r media resolved rest < <(grep . <<< "$answer") || true
 case "$media" in
   application/vnd.oci.image.index.v1+json | application/vnd.docker.distribution.manifest.list.v2+json) ;;
   *) fail "golang:$version resolved to media type '$media', want a multi-arch index" ;;
