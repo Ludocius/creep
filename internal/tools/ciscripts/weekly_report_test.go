@@ -13,8 +13,8 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// reportJob is the job of weekly.yml that turns a failed scheduled run into
-// a tracking issue (#531).
+// reportJob is the job of weekly.yml (#531) and live-verify.yml (#537) that
+// turns a failed scheduled run into a tracking issue.
 const reportJob = "report"
 
 // reportIf runs the report only for a scheduled run in which a job failed
@@ -73,7 +73,7 @@ func weeklyReportProblems(data []byte) []string {
 	if !ok {
 		return append(problems, "weekly.yml has no report job")
 	}
-	problems = append(problems, otherJobProblems(w.Jobs)...)
+	problems = append(problems, otherJobProblems("weekly", w.Jobs)...)
 	problems = append(problems, reportNeedsProblems(job.Needs, w.Jobs)...)
 	if job.If != reportIf || job.ContinueOnError != nil {
 		problems = append(problems, fmt.Sprintf("report job if %v, want exactly %q and no continue-on-error", job.If, reportIf))
@@ -81,11 +81,13 @@ func weeklyReportProblems(data []byte) []string {
 	if len(job.Permissions) != 1 || job.Permissions["issues"] != "write" {
 		problems = append(problems, fmt.Sprintf("report job permissions %v, want exactly issues: write", job.Permissions))
 	}
-	return append(problems, reportStepProblems(job.Steps)...)
+	wants := []string{reportList, `[ "$t" = "$TITLE" ]`, `gh issue comment "$number"`, `gh issue create --title "$TITLE"`, "$RUN_URL", "this issue is public", "SECURITY.md"}
+	return append(problems, reportStepProblems(job.Steps, reportEnv, wants)...)
 }
 
-// otherJobProblems keeps every job but the report read-only.
-func otherJobProblems(jobs map[string]weeklyJob) []string {
+// otherJobProblems keeps every job of the named workflow but the report
+// read-only.
+func otherJobProblems(workflow string, jobs map[string]weeklyJob) []string {
 	var problems []string
 	for _, name := range slices.Sorted(maps.Keys(jobs)) {
 		if name == reportJob {
@@ -93,7 +95,7 @@ func otherJobProblems(jobs map[string]weeklyJob) []string {
 		}
 		for scope, level := range jobs[name].Permissions {
 			if level != "read" {
-				problems = append(problems, fmt.Sprintf("weekly job %s has %s: %s, only the report job may write", name, scope, level))
+				problems = append(problems, fmt.Sprintf("%s job %s has %s: %s, only the report job may write", workflow, name, scope, level))
 			}
 		}
 	}
@@ -127,9 +129,9 @@ func reportNeedsProblems(needs any, jobs map[string]weeklyJob) []string {
 }
 
 // reportStepProblems wants one run step, no action (so no checkout of
-// repository code), exactly reportEnv, and a script that only lists,
-// comments on or creates the tracking issue.
-func reportStepProblems(steps []ciStep) []string {
+// repository code), exactly env, and a script that holds every want and
+// only lists, comments on or creates the tracking issue.
+func reportStepProblems(steps []ciStep, env map[string]string, wants []string) []string {
 	if len(steps) != 1 {
 		return []string{fmt.Sprintf("report job has %d steps, want exactly 1", len(steps))}
 	}
@@ -141,15 +143,15 @@ func reportStepProblems(steps []ciStep) []string {
 	if s.If != nil || s.ContinueOnError != nil {
 		problems = append(problems, "report step sets if or continue-on-error")
 	}
-	if !maps.Equal(s.Env, reportEnv) {
-		problems = append(problems, fmt.Sprintf("report step env %v, want exactly %v", s.Env, reportEnv))
+	if !maps.Equal(s.Env, env) {
+		problems = append(problems, fmt.Sprintf("report step env %v, want exactly %v", s.Env, env))
 	}
 	for _, bad := range reportForbidden {
 		if strings.Contains(s.Run, bad) {
 			problems = append(problems, fmt.Sprintf("report step run holds %q", bad))
 		}
 	}
-	for _, want := range []string{reportList, `[ "$t" = "$TITLE" ]`, `gh issue comment "$number"`, `gh issue create --title "$TITLE"`, "$RUN_URL", "this issue is public", "SECURITY.md"} {
+	for _, want := range wants {
 		if !strings.Contains(s.Run, want) {
 			problems = append(problems, fmt.Sprintf("report step run lacks %q", want))
 		}
@@ -220,11 +222,11 @@ func TestWeeklyReportOpensOneIssueWithoutLogs(t *testing.T) {
 	}
 }
 
-// reportScript writes the report step's script to a file, run as GitHub runs
-// a step with no shell set (bash -e).
-func reportScript(t *testing.T) string {
+// reportScript writes the report step's script of the workflow file to a
+// file, run as GitHub runs a step with no shell set (bash -e).
+func reportScript(t *testing.T, workflowFile string) string {
 	t.Helper()
-	data, err := os.ReadFile(weeklyWorkflow)
+	data, err := os.ReadFile(workflowFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,7 +280,7 @@ echo ---- >> "$FAKE_LOG"
 // text in the body, and fails the job (so the run shows it) when gh cannot
 // list the issues, without creating a duplicate.
 func TestWeeklyReportScript(t *testing.T) {
-	script := reportScript(t)
+	script := reportScript(t, weeklyWorkflow)
 	const (
 		title = "Weekly checks failed on main"
 		body  = "The scheduled Weekly run failed: https://github.com/o/r/actions/runs/7\n" +

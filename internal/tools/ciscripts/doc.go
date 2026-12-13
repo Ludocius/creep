@@ -20,7 +20,9 @@
 // gitleaks release and install step and to the default branch, and its
 // report job (#531), the only one with a write permission (issues only),
 // turns a failed scheduled run into one public tracking issue that holds
-// the run link and job results but never a log, finding or crasher. The drift
+// the run link and job results but never a log, finding or crasher;
+// live-verify.yml's report job (#537) is pinned the same way, and both reuse
+// only an issue the workflow opened with exactly its title. The drift
 // check must report an environment that is not on GitHub yet, or
 // whose deployment branch policy is null, as drift, which make rulesets
 // applies, and still fail on any other failed read. The tests run each
