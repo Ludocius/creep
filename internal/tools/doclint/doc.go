@@ -13,7 +13,8 @@
 // Security-sensitive section of .github/CODEOWNERS, whose entries all match a
 // path (#434). Two caps keep the docs reviewable (#436): AGENTS.md Current
 // state holds at most 10 lines of 400 characters, and no line of
-// docs/architecture.md §9 or docs/threat-model.md §4 passes 2,000 characters.
+// docs/architecture.md §9 or of docs/threat-model.md (the whole file,
+// #584) passes 2,000 characters.
 //
 // It lives apart from internal/tools/budget, which is over its size cap
 // (architecture §6), and is the home for further doc-consistency rules: each

@@ -13,6 +13,7 @@ const (
 	stateHeading     = "## Current state"
 	maxStateLines    = 10
 	maxStateLineRune = 400
+	maxRowNameRune   = 40
 )
 
 func currentStateProblems(agents string) []string {
@@ -49,14 +50,43 @@ func sectionLines(doc, heading string) ([]string, bool) {
 	return lines, found
 }
 
+// allLines returns every line of doc, blank ones included, so a line's
+// index plus one is its line number in the file.
+func allLines(doc string) []string {
+	return strings.Split(strings.ReplaceAll(doc, "\r\n", "\n"), "\n")
+}
+
 // longLines counts runes, not bytes, so a line of non-ASCII text is held to
-// the same visible length.
+// the same visible length. A table row is named by its first cell, so the
+// message points at the row ID a reviewer searches for.
 func longLines(what string, lines []string, limit int) []string {
 	var problems []string
 	for i, line := range lines {
-		if n := utf8.RuneCountInString(line); n > limit {
-			problems = append(problems, fmt.Sprintf("%s line %d is %d characters, cap is %d", what, i+1, n, limit))
+		n := utf8.RuneCountInString(line)
+		if n <= limit {
+			continue
 		}
+		problems = append(problems, fmt.Sprintf("%s line %d%s is %d characters, cap is %d", what, i+1, rowName(line), n, limit))
 	}
 	return problems
+}
+
+// rowName returns ` (row "<first cell>")` for a Markdown table row, or ""
+// for any other line. The cell comes from a file a pull request can change,
+// so it is cut short (a broken row cannot flood the log) and quoted with %q
+// (a control byte cannot rewrite the CI terminal).
+func rowName(line string) string {
+	rest, ok := strings.CutPrefix(strings.TrimLeft(line, " \t"), "|")
+	if !ok {
+		return ""
+	}
+	cell, _, _ := strings.Cut(rest, "|")
+	cell = strings.TrimSpace(cell)
+	if cell == "" {
+		return ""
+	}
+	if r := []rune(cell); len(r) > maxRowNameRune {
+		cell = string(r[:maxRowNameRune]) + "…"
+	}
+	return fmt.Sprintf(" (row %q)", cell)
 }

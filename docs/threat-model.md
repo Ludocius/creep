@@ -102,7 +102,7 @@ internal/baseline     TB1 (a committed baseline can hide findings, R24)
 
 ## 4. Threats and mitigations
 
-No line in this section passes 2,000 characters: link the ADR or test instead of restating it (#436). Tests are in the package named, as `file:Test`; "budget" means `make budget` (`internal/tools/budget`), which CI runs as a required job.
+No line of this file passes 2,000 characters: link the ADR or test instead of restating it (#436). Tests are in the package named, as `file:Test`; "budget" means `make budget` (`internal/tools/budget`), which CI runs as a required job.
 
 ### 4.1 Malicious repository
 
