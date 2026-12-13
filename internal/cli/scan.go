@@ -82,6 +82,8 @@ type scanResult struct {
 	// slices holds the reader's slice behind each probable finding, by
 	// finding index, for the PoC request (#25).
 	slices map[int]reader.Slice
+	// readNote says tier L read at tier M's step (#545), or "".
+	readNote string
 }
 
 // openSession checks the model settings before touching the disk, then
@@ -303,7 +305,9 @@ func (s *session) planAndRead(ctx context.Context, tier calibrate.Tier, rs repoS
 		return scanResult{}, err
 	}
 	labelStability(findings, rs.res.Sinks, stage.votes, 1+len(s.reruns))
-	return scanResult{findings: findings, gaps: append(rs.gaps, gaps...), stop: stop, planned: true, slices: stage.kept}, nil
+	note := st.readNote(len(plan.Hypotheses))
+	s.stats.setReadNote(note)
+	return scanResult{findings: findings, gaps: append(rs.gaps, gaps...), stop: stop, planned: true, slices: stage.kept, readNote: note}, nil
 }
 
 // rejectedScan fails the scan closed when the planner refuses its input

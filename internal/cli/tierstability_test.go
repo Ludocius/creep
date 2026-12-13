@@ -198,6 +198,39 @@ func TestEstimateTierLPlansAtLeastMWithSamples(t *testing.T) {
 	}
 }
 
+var depthAdvice = regexp.MustCompile(`to read every sink at tier L's own prompt and slice, set at least budget\.max_calls: (\d+), budget\.max_tokens: (\d+) \(#545\)`)
+
+// Regression (#566 audit A4): when tier L reads at tier M's step and that
+// plans every sink, estimate gives no "to finish" advice, so it prints the
+// switch and the budget that reads every sink at tier L's own step; at
+// that budget tier L keeps its own step and leaves no sink out.
+func TestEstimatePricesTierLDepth(t *testing.T) {
+	cfg := scanRepo(t, map[string]string{"app.py": manySinks(90)}, "budget:\n  max_tokens: 700000\n")
+	estimate := func() string {
+		code, out, errOut := runScanWith(offlineDeps(t, true), "estimate", "--config", cfg, "--stability", "3")
+		if code != exitcode.OK {
+			t.Fatalf("exit %d\n%s\n%s", code, out, errOut)
+		}
+		return out[strings.Index(out, "tier L:"):]
+	}
+	tierL := estimate()
+	d := depthAdvice.FindStringSubmatch(tierL)
+	if d == nil || !readNoteLine.MatchString(tierL) || strings.Contains(tierL, "to finish") || strings.Contains(tierL, "sinks not evaluated") {
+		t.Fatalf("tier L does not plan every sink at tier M's step with the switch and its depth advice:\n%s", tierL)
+	}
+	base, err := os.ReadFile(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raised := strings.Split(string(base), "budget:\n")[0] + fmt.Sprintf("budget:\n  max_calls: %s\n  max_tokens: %s\n", d[1], d[2])
+	if err := os.WriteFile(cfg, []byte(raised), 0o600); err != nil { //nolint:gosec // G703: the test's own file in t.TempDir()
+		t.Fatal(err)
+	}
+	if tierL = estimate(); readNoteLine.MatchString(tierL) || strings.Contains(tierL, "sinks not evaluated") {
+		t.Fatalf("at the depth advice %s tier L still reads at tier M's step or leaves sinks out:\n%s", d[0], tierL)
+	}
+}
+
 func mustAtoi(t *testing.T, s string) int {
 	t.Helper()
 	n, err := strconv.Atoi(s)

@@ -1,6 +1,9 @@
 package cli
 
 import (
+	"fmt"
+	"math"
+
 	"github.com/Ludocius/creep/internal/calibrate"
 	"github.com/Ludocius/creep/internal/planner"
 	"github.com/Ludocius/creep/internal/reader"
@@ -12,6 +15,10 @@ type planStep struct {
 	rtier  reader.Tier
 	budget planner.Budget // the plan's: what the run has left at rtier's step cost
 	depth  planner.Budget // at the calibrated tier's own reader tier, for estimate's advice
+	// shallow is set when tier L reads at tier M's step; own is then what
+	// tier L's own step plans.
+	shallow bool
+	own     int
 }
 
 // choosePlanStep prices the plan's steps at the calibrated tier's reader
@@ -42,11 +49,36 @@ func choosePlanStep(rs repoScan, tier calibrate.Tier, maxTokens int, left budget
 		return planStep{}, err
 	}
 	shallow := at(mr)
-	if plannedCount(rs, ptier, st.budget) >= plannedCount(rs, mp, shallow) {
+	own := plannedCount(rs, ptier, st.budget)
+	if own >= plannedCount(rs, mp, shallow) {
 		return st, nil
 	}
-	st.rtier, st.budget = mr, shallow
+	st.rtier, st.budget, st.shallow, st.own = mr, shallow, true, own
 	return st, nil
+}
+
+// readNote is the line a run prints when tier L reads at tier M's step
+// (#545), "" otherwise: tier names and counts only, so no repository text
+// reaches the terminal through it.
+func (st planStep) readNote(planned int) string {
+	if !st.shallow {
+		return ""
+	}
+	return fmt.Sprintf("reader: tier L reads at tier M's prompt and slice: the budget left plans %d sinks that way, %d at tier L's own (#545)", planned, st.own)
+}
+
+// depthFit is the least budget.max_calls and budget.max_tokens at which
+// tier L plans, at its own step, every sink it would plan with no limit,
+// so it reads them at full depth (#545): the requests before the plan,
+// every step at tier L's own cost, and room for the largest gap between a
+// call's reservation and what it settles to. A lower bound, as fit's.
+func (est *estimateRun) depthFit(rs repoScan, t tierEstimate, st planStep) budgetFit {
+	b := st.depth
+	b.Tokens = math.MaxUint32
+	steps := plannedCount(rs, st.ptier, b)
+	samples := min(max(est.opts.stability, 1), maxStability)
+	headroom := max(t.prePlan.headroom, readerHeadroom(t.tier, est.command()))
+	return budgetFit{calls: t.prePlan.live() + steps*samples, tokens: t.prePlan.settled + steps*int(st.depth.StepTokens) + headroom}
 }
 
 // plannedCount is how many hypotheses the planner plans for the scan's

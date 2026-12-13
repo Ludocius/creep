@@ -35,6 +35,8 @@ type tierEstimate struct {
 	unreadable int            // paths listed read_failed: directories the walk and files discovery could not read
 	room       budgetRoom     // what the plan needs to take the sinks budget.max_tokens left out
 	prePlan    requestMeasure // what the scan spends before it plans: the planner gets what is left (#544)
+	readNote   string         // tier L reads at tier M's step (#545), or ""
+	depthFit   budgetFit      // with readNote: the least budget that reads every sink at tier L's own step
 }
 
 // unreadable is the most paths any tier lists read_failed (#463): the
@@ -235,6 +237,9 @@ func (est *estimateRun) tier(ctx context.Context, tier calibrate.Tier) (tierEsti
 	// budget the tier plans them all and reads at full depth (#545).
 	if t.room, err = roomFor(rs, ptier, st.depth, plan, findings); err != nil {
 		return t, err
+	}
+	if st.shallow {
+		t.readNote, t.depthFit = st.readNote(len(plan.Hypotheses)), est.depthFit(rs, t, st)
 	}
 	stop, err := est.measureReads(ctx, red, st.rtier, plan, rs, findings, &t)
 	if err != nil {
