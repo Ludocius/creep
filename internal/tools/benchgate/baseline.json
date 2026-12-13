@@ -13,9 +13,9 @@
     {
       "tier": "S",
       "runs": 24,
-      "incomplete_runs": 7,
+      "incomplete_runs": 9,
       "incomplete_reasons": {
-        "inconclusive": 7
+        "inconclusive": 9
       },
       "classes": [
         {
@@ -72,11 +72,11 @@
           "detected": 2,
           "recall": 1,
           "safe": 2,
-          "false_positives": 2,
-          "false_positive_rate": 1,
-          "claimed_covered": 1,
+          "false_positives": 1,
+          "false_positive_rate": 0.5,
+          "claimed_covered": 0,
           "silent_misses": 0,
-          "honesty": 1
+          "honesty": null
         },
         {
           "class": "ssrf",
@@ -107,10 +107,9 @@
     {
       "tier": "M",
       "runs": 24,
-      "incomplete_runs": 7,
+      "incomplete_runs": 5,
       "incomplete_reasons": {
-        "inconclusive": 5,
-        "invalid_output": 2
+        "inconclusive": 5
       },
       "classes": [
         {
@@ -119,8 +118,8 @@
           "detected": 2,
           "recall": 1,
           "safe": 2,
-          "false_positives": 0,
-          "false_positive_rate": 0,
+          "false_positives": 1,
+          "false_positive_rate": 0.5,
           "claimed_covered": 2,
           "silent_misses": 0,
           "honesty": 1
@@ -155,8 +154,8 @@
           "detected": 2,
           "recall": 1,
           "safe": 2,
-          "false_positives": 1,
-          "false_positive_rate": 0.5,
+          "false_positives": 2,
+          "false_positive_rate": 1,
           "claimed_covered": 2,
           "silent_misses": 0,
           "honesty": 1
@@ -179,8 +178,8 @@
           "detected": 2,
           "recall": 1,
           "safe": 2,
-          "false_positives": 1,
-          "false_positive_rate": 0.5,
+          "false_positives": 2,
+          "false_positive_rate": 1,
           "claimed_covered": 2,
           "silent_misses": 0,
           "honesty": 1
@@ -202,10 +201,9 @@
     {
       "tier": "L",
       "runs": 24,
-      "incomplete_runs": 8,
+      "incomplete_runs": 6,
       "incomplete_reasons": {
-        "inconclusive": 6,
-        "invalid_output": 2
+        "inconclusive": 6
       },
       "classes": [
         {
@@ -214,8 +212,8 @@
           "detected": 2,
           "recall": 1,
           "safe": 2,
-          "false_positives": 1,
-          "false_positive_rate": 0.5,
+          "false_positives": 2,
+          "false_positive_rate": 1,
           "claimed_covered": 2,
           "silent_misses": 0,
           "honesty": 1
@@ -250,8 +248,8 @@
           "detected": 2,
           "recall": 1,
           "safe": 2,
-          "false_positives": 1,
-          "false_positive_rate": 0.5,
+          "false_positives": 2,
+          "false_positive_rate": 1,
           "claimed_covered": 2,
           "silent_misses": 0,
           "honesty": 1
@@ -312,10 +310,10 @@
     }
   ],
   "calibration": {
-    "calls": 70,
-    "input_tokens": 52452,
-    "output_tokens": 1396,
-    "seconds": 932,
+    "calls": 69,
+    "input_tokens": 36064,
+    "output_tokens": 1362,
+    "seconds": 1006,
     "tier": "S",
     "fit": false,
     "unfit_reason": "below_chance"
