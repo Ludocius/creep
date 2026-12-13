@@ -15,11 +15,19 @@ const (
 	maxDeclarationBytes = 16
 )
 
-// notPlainNames are the bytes that make the rest of a line more than
-// names: a call, an assignment, an interpolation, a command, a pipe, a
-// concatenation, a block or a second statement. A line holding any is no
-// declaration, so in doubt it stays a candidate.
-const notPlainNames = "()=$`|&+{};"
+// plainNameBytes are the only bytes besides letters, digits and blanks the
+// rest of a declaration may hold: names, paths, quotes and globs. Any
+// other byte, a call, an interpolation, a command, a pipe, a block or a
+// second statement, makes the line no declaration, so in doubt it stays a
+// candidate. A "#" keyword (#include, #import) may also hold "<" and ">".
+const (
+	plainNameBytes = `_.:,*/-"'\`
+	includeBytes   = "<>"
+)
+
+// commandWords are words a rest of plain-name bytes may still run as a
+// command: Perl's qx with any delimiter (qx/ls/, qx!id!).
+var commandWords = []string{"qx"}
 
 // declaration is one row of declarations.txt: a first word and, when set,
 // a word the rest of the line must also hold, blank on both sides.
@@ -75,8 +83,7 @@ func declarationLines(rows []declaration, text string) []uint32 {
 
 // isDeclaration reports a line whose first word is a row's keyword
 // followed by a blank, whose rest holds the row's second word if it names
-// one, and whose rest is plain names: none of notPlainNames but one last
-// ";".
+// one, and whose rest is plain names with at most one last ";".
 func isDeclaration(rows []declaration, line string) bool {
 	line = strings.ReplaceAll(strings.Trim(line, " \t\r"), "\t", " ")
 	word, rest, ok := strings.Cut(line, " ")
@@ -85,8 +92,25 @@ func isDeclaration(rows []declaration, line string) bool {
 		return false
 	}
 	rest = strings.TrimSuffix(strings.TrimSpace(rest), ";")
-	if rest == "" || strings.ContainsAny(rest, notPlainNames) {
+	extra := plainNameBytes
+	if strings.HasPrefix(word, "#") {
+		extra += includeBytes
+	}
+	if rest == "" || !plainNames(rest, extra) {
 		return false
 	}
 	return rows[i].needs == "" || strings.Contains(" "+rest+" ", " "+rows[i].needs+" ")
+}
+
+// plainNames reports a rest of only identifier bytes, blanks and extra,
+// with no command word.
+func plainNames(rest, extra string) bool {
+	for i := range len(rest) {
+		if c := rest[i]; !isIdentByte(c) && c != ' ' && !strings.ContainsRune(extra, rune(c)) {
+			return false
+		}
+	}
+	// The loop above let only ASCII through, so each rune is one byte.
+	words := strings.FieldsFunc(rest, func(r rune) bool { return !isIdentByte(byte(r)) }) //nolint:gosec // G115: ASCII only, checked above
+	return !slices.ContainsFunc(words, func(w string) bool { return slices.Contains(commandWords, w) })
 }
