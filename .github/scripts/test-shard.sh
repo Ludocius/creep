@@ -13,11 +13,15 @@
 # test no earlier part matches. Every other package runs in shard 1 when
 # SHARD1 lists it and in shard 2 otherwise; a package SOLO lists runs in
 # a go test process of its own, started at once rather than queued behind
-# the others (internal/sandbox mostly waits on Docker). Each set is built as the
-# complement of the others, so shards 1 and 2 together run every package
-# of go list ./... and every internal/cli test, once (ciscripts
+# the others (internal/sandbox mostly waits on Docker). Each set is built
+# as the complement of the others, so shards 1 and 2 together run every
+# package of go list ./... and every internal/cli test, once (ciscripts
 # TestTestShardCoversEverything). "all" runs everything, as make check
 # does locally.
+#
+# It keeps to bash 3.2, macOS's bash: no mapfile, no nameref, and no
+# expansion of an array that may be empty, which bash before 4.4 calls
+# unbound under set -u.
 set -euo pipefail
 
 shard="${1-}"
@@ -29,7 +33,7 @@ SHARD1=(internal/redact internal/reader internal/gateway internal/calibrate)
 # Packages run in a process of their own, in whichever shard holds them.
 SOLO=(internal/sandbox)
 # Name patterns of the internal/cli parts; the last part takes the rest.
-CLI_PARTS=('^Test[A-D]' '^Test[E-P]' '^Test(R|Scan[A-L])')
+CLI_PARTS=('^Test[A-D]' '^Test[E-P]' '^Test(R|Scan[A-E])')
 # The internal/cli parts each shard runs, numbered from 1.
 case "$shard" in
   all) parts=(1 2 3 4) ;;
@@ -44,15 +48,18 @@ esac
 # Assignments, not process substitution, so a failed go list fails the run.
 module="$(go list -m)"
 list="$(go list ./...)"
-mapfile -t all <<<"$list"
+all=()
+while IFS= read -r line; do
+  [ -n "$line" ] && all+=("$line")
+done <<<"$list"
 cli="$module/internal/cli"
 
-# listed reports whether package $1 is in the list named $2.
+# listed reports whether package $1 is one of the module paths $2...
 listed() {
-  local -n names="$2"
-  local p
-  for p in "${names[@]}"; do
-    [ "$1" = "$module/$p" ] && return 0
+  local want="$1" p
+  shift
+  for p in "$@"; do
+    [ "$want" = "$module/$p" ] && return 0
   done
   return 1
 }
@@ -61,8 +68,8 @@ listed() {
 # and the list stale: refuse it.
 for p in "${SHARD1[@]}" "${SOLO[@]}" internal/cli; do
   found=0
-  for q in "${all[@]}"; do
-    [ "$q" = "$module/$p" ] && found=1
+  for ((k = 0; k < ${#all[@]}; k++)); do
+    [ "${all[k]}" = "$module/$p" ] && found=1
   done
   if [ "$found" = 0 ]; then
     echo "test-shard.sh: $module/$p is not a package of go list ./..." >&2
@@ -75,41 +82,46 @@ solo=()
 for p in "${all[@]}"; do
   [ "$p" = "$cli" ] && continue
   case "$shard" in
-    1) listed "$p" SHARD1 || continue ;;
-    2) listed "$p" SHARD1 && continue ;;
+    1) listed "$p" "${SHARD1[@]}" || continue ;;
+    2) listed "$p" "${SHARD1[@]}" && continue ;;
   esac
-  if listed "$p" SOLO; then
+  if listed "$p" "${SOLO[@]}"; then
     solo+=("$p")
   else
     pkgs+=("$p")
   fi
 done
 
-# cli_args prints the -run/-skip flags of internal/cli part $1.
-cli_args() {
+# cli_flags sets flags to the -run/-skip flags of internal/cli part $1.
+cli_flags() {
   local i="$1" earlier="" k
+  flags=()
   for ((k = 0; k < i - 1 && k < ${#CLI_PARTS[@]}; k++)); do
     earlier="${earlier:+$earlier|}${CLI_PARTS[k]}"
   done
   if [ "$i" -le "${#CLI_PARTS[@]}" ]; then
-    printf '%s\n' -run "${CLI_PARTS[i - 1]}"
+    flags+=(-run "${CLI_PARTS[i - 1]}")
   fi
   if [ -n "$earlier" ]; then
-    printf '%s\n' -skip "$earlier"
+    flags+=(-skip "$earlier")
   fi
 }
 
 logs="$(mktemp -d)"
 trap 'rm -rf "$logs"' EXIT
 pids=()
-for i in "${!solo[@]}"; do
+for ((i = 0; i < ${#solo[@]}; i++)); do
   go test "$@" "${solo[i]}" >"$logs/solo$i" 2>&1 &
   pids+=("$!")
 done
-go test "$@" "${pkgs[@]}" >"$logs/pkgs" 2>&1 &
-pids+=("$!")
+# go test with no package would test the current directory instead.
+: >"$logs/pkgs"
+if [ "${#pkgs[@]}" -gt 0 ]; then
+  go test "$@" "${pkgs[@]}" >"$logs/pkgs" 2>&1 &
+  pids+=("$!")
+fi
 for i in "${parts[@]}"; do
-  mapfile -t flags < <(cli_args "$i")
+  cli_flags "$i"
   go test "$@" "${flags[@]}" "$cli" >"$logs/cli$i" 2>&1 &
   pids+=("$!")
 done
@@ -120,7 +132,7 @@ for pid in "${pids[@]}"; do
   wait "$pid" || rc=1
 done
 cat "$logs/pkgs"
-for i in "${!solo[@]}"; do
+for ((i = 0; i < ${#solo[@]}; i++)); do
   cat "$logs/solo$i"
 done
 for i in "${parts[@]}"; do
