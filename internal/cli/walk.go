@@ -72,11 +72,12 @@ func walkRepo(ctx context.Context, root *os.Root) (repoFiles, error) {
 // walkOptions change how walkRepoWith walks; the zero value is walkRepo.
 type walkOptions struct {
 	// treeOnce lists each ignored, untracked tree (vendortree.Proofs.ProvenDir)
-	// as one vendor entry, its directory, instead of walking it, when the
-	// index agrees with the working tree (#472). Its bytes are then not
-	// summed, so only creep estimate, which prints no vendor totals, sets it:
-	// a scan's report lists each file and their bytes (ADR 0039). Under any
-	// other index every file is walked, as the vendor bound weighs them.
+	// as one vendor_tree entry, its directory, instead of walking it, when
+	// the index agrees with the working tree (#472, #476, ADR 0043), so the
+	// walk's time is bounded by what is outside installs. Its files and
+	// bytes are then not counted: every report says so (report.VendorTreesText).
+	// Under any other index every file is walked, as the vendor bound
+	// weighs them, and listed vendor with its bytes (ADR 0039).
 	treeOnce bool
 	progress *walkProgress // nil prints nothing
 }
@@ -126,10 +127,12 @@ func walkOnce(ctx context.Context, root *os.Root, proofs *vendortree.Proofs, opt
 	return w.files, w.weight, nil
 }
 
-// hasVendor reports whether any gap is vendor.
+// hasVendor reports whether any gap is vendor or a whole vendor tree, so
+// vendor that leaves discovery nothing to open is never believed, listed
+// either way.
 func hasVendor(gaps []report.NotEvaluated) bool {
 	for _, g := range gaps {
-		if g.Reason == report.SkipVendor {
+		if g.Reason == report.SkipVendor || g.Reason == report.SkipVendorTree {
 			return true
 		}
 	}
@@ -161,7 +164,7 @@ func (w *repoWalk) visit(rel string, d fs.DirEntry, err error) error {
 		// Recorded as reached, so a link to the tree itself is covered as
 		// when it is walked; a link into it reaches nothing and is listed.
 		w.tree.add(rel, true)
-		w.files.gaps = append(w.files.gaps, report.NotEvaluated{Path: rel, Reason: report.SkipVendor})
+		w.files.gaps = append(w.files.gaps, report.NotEvaluated{Path: rel, Reason: report.SkipVendorTree})
 		return fs.SkipDir
 	}
 	if !d.IsDir() && !d.Type().IsRegular() {

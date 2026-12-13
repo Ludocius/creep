@@ -82,6 +82,7 @@ Some files are listed without being read, by design:
 
 - `not_code` and `binary`: known non-code formats (images, archives, Markdown, lockfiles, certificates...).
 - `vendor`: a tree your `.gitignore` ignores and git does not track, such as `node_modules/`.
+- `vendor_tree`: such a tree listed once by its directory, without walking it, when your git index agrees with the working tree; its files and bytes are not counted.
 - `unchanged`: left out of an incremental scan (`--changed`).
 
 Others make the run **incomplete** (exit `4`): a file too large for one discovery call (`too_large`), a link or junction that could point outside the repository (`not_regular`), a scan past its deadline or budget (`budget`), a batch whose discovery canary the model missed. An incomplete run writes its reports and says what it did not evaluate; it never exits `0`.

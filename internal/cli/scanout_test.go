@@ -110,7 +110,7 @@ func TestPrintScanTextOrder(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			rep := &report.Report{Run: report.RunInfo{Incomplete: true, Reason: "planner_rejected"}}
 			var out bytes.Buffer
-			printScanText(&out, budgetLimits{Budget: config.Defaults().Budget}, cal, rep, tt.written)
+			printScanText(&out, budgetLimits{Budget: config.Defaults().Budget}, cal, rep, tt.written, "")
 			lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
 			if !strings.HasPrefix(lines[0], `calibration: model "m`) || !strings.Contains(lines[0], "tier M") {
 				t.Errorf("first line %q, want the calibration header", lines[0])

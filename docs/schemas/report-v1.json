@@ -73,7 +73,7 @@
           "enum": ["language_neutral"]
         },
         "vendor_skipped": {
-          "description": "Totals of the files listed in not_evaluated with reason vendor or vendor_exceeds_read: files in a tree the repository ignores and git does not track, left unread. files counts them, bytes sums the regular files' sizes (a link counts no bytes). A handed-over archive sets its own .git/index and ignore files, so this states how much the vendor rule left unread (threat model R9). Written whenever a file is listed vendor since ADR 0039; a report written before it has none.",
+          "description": "Totals of the files listed in not_evaluated with reason vendor or vendor_exceeds_read: files in a tree the repository ignores and git does not track, left unread. files counts them, bytes sums the regular files' sizes (a link counts no bytes). A handed-over archive sets its own .git/index and ignore files, so this states how much the vendor rule left unread (threat model R9). Written whenever a file is listed vendor since ADR 0039; a report written before it has none. A directory listed vendor_tree is not counted here (ADR 0043).",
           "type": "object",
           "additionalProperties": false,
           "required": ["files", "bytes"],
@@ -201,8 +201,8 @@
       "properties": {
         "path": { "type": "string" },
         "reason": {
-          "description": "vendor, generated, minified, not_code, binary and unchanged are left out by design; any other reason makes the run incomplete. vendor_exceeds_read is a file in an ignored, untracked tree whose git index disagrees with the working tree, when such vendor would hide more code bytes than discovery reads (#380). It was added in v1 additively: a reader validating against an older copy of this schema with a strict enum rejects it.",
-          "enum": ["read_failed", "too_large", "line_too_long", "redact_failed", "run_full", "send_failed", "budget", "lines_shifted", "vendor", "generated", "minified", "not_regular", "invalid_path", "parse_failed", "syntax_error", "truncated", "unsupported_language", "unchanged", "not_code", "binary", "vendor_exceeds_read"]
+          "description": "vendor, vendor_tree, generated, minified, not_code, binary and unchanged are left out by design; any other reason makes the run incomplete. vendor_exceeds_read is a file in an ignored, untracked tree whose git index disagrees with the working tree, when such vendor would hide more code bytes than discovery reads (#380). vendor_tree is a whole ignored, untracked directory listed once and never walked, under a git index that agrees with the working tree, with nothing tracked at, under or above it; its path names the directory, and its files and bytes are in no total (ADR 0043). Both were added in v1 additively: a reader validating against an older copy of this schema with a strict enum rejects them.",
+          "enum": ["read_failed", "too_large", "line_too_long", "redact_failed", "run_full", "send_failed", "budget", "lines_shifted", "vendor", "generated", "minified", "not_regular", "invalid_path", "parse_failed", "syntax_error", "truncated", "unsupported_language", "unchanged", "not_code", "binary", "vendor_exceeds_read", "vendor_tree"]
         }
       }
     },

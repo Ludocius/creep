@@ -46,13 +46,15 @@ creep does not look for these classes in any language, so this report says nothi
 - regular-expression denial of service (`redos`, CWE-1333)
 - business-logic flaws (`business_logic`, CWE-840)
 
-**No class covers the 3 files left out by design (vendor 2, generated 1)**, listed under Not evaluated.
+**No class covers the 3 files and 1 directory left out by design (vendor 2, vendor_tree 1, generated 1)**, listed under Not evaluated.
 
 vendor: 2 files, 48213 bytes listed without being read (ignored, untracked trees); each is listed under Not evaluated.
 
+vendor trees: 1 directory listed once without being walked (ignored, untracked, under a git index that agrees with the working tree); their files and bytes are not counted; each is listed under Not evaluated.
+
 ## Not evaluated
 
-12 files were not evaluated in full; do not read this report as covering them.
+12 files and 1 directory were not evaluated in full; do not read this report as covering them.
 
 | File | Reason |
 |---|---|
@@ -68,6 +70,7 @@ vendor: 2 files, 48213 bytes listed without being read (ignored, untracked trees
 | `api_pb2.py` | `generated` |
 | `lib/after.py` | `run full` |
 | `lib/later.py` | `run full` |
+| `web/node_modules` | `vendor tree` |
 
 ## Optional scanners
 

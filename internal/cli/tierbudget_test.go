@@ -44,15 +44,15 @@ func plannedAt(t *testing.T, tier calibrate.Tier, maxTokens, samples int, hinted
 // Acceptance (#520): at the default budget tier L plans at least as many
 // sinks as tier M. S and M stop at their step caps (32, 256); L plans
 // what 2,000,000 tokens pay for at its estimated settled step cost (3,445 tokens, or
-// 3,545 with a recipe hint). With --stability 3 or more each hypothesis
-// costs three tier L calls and L plans fewer than M's cap: the operator
-// asked for that spend, and estimate prints the budget that completes it.
+// 3,545 with a recipe hint). These are each reader tier's own step
+// counts against max_tokens alone; where tier L's would plan fewer than
+// M's, as at --stability 3 (193), the scan reads at tier M's cost
+// instead (#545, choosePlanStep, TestTierSinkCountsPerSampleCount).
 //
 // A command model (#488) is planned at the gateway's charge: a token per
 // prompt and slice byte, the reply cap and 12,288 tokens of CLI overhead
-// per call, so the default budget plans 32 sinks at S (its cap), 102 at M
-// and 82 at L, whose larger slices cost more per call; raising
-// budget.max_tokens is the operator's choice (ADR 0011 #488 amendment).
+// per call, so tier L's own step pays for 82 sinks against M's 102, and
+// the scan reads them at tier M's cost (#545).
 func TestTierSinkCountsAtDefaultBudget(t *testing.T) {
 	budget := config.Defaults().Budget.MaxTokens
 	tests := []struct {

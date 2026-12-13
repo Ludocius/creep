@@ -40,7 +40,7 @@ The run finished and wrote its report, but did not evaluate everything. The repo
 
 ## Sizing the budget for a large repository
 
-The default budget (`budget.max_tokens` 2,000,000, `budget.max_calls` 500, `budget.max_seconds` 7200) fits a small or medium repository. It is fixed on purpose: it caps what a scan can spend, and a repository must never be able to raise it by holding more code. On a repository of a thousand files or more, a scan often needs more. The planner counts each sink at what a reader call settles to (about 1,900 tokens at tier S, 2,400 at M and 3,450 at L), so 2M tokens plan up to 580 sinks at tier L, and `budget.max_calls` (500) stops a large tier L scan first. A model CLI such as the `claude-code` preset reports no usage, so the gateway charges each call a token per byte sent and received plus 12,288 tokens for the CLI's own prompt and reasoning: a step costs about 19,600 tokens at tier M and 24,400 at L, and 2M tokens plan 102 sinks at M and 82 at L. Raising `budget.max_tokens` for such a scan is your choice; `creep estimate` prints the value that completes it. The gateway still refuses any call past `budget.max_tokens`.
+The default budget (`budget.max_tokens` 2,000,000, `budget.max_calls` 500, `budget.max_seconds` 7200) fits a small or medium repository. It is fixed on purpose: it caps what a scan can spend, and a repository must never be able to raise it by holding more code. On a repository of a thousand files or more, a scan often needs more. The planner counts each sink at what a reader call settles to (about 1,900 tokens at tier S, 2,400 at M and 3,450 at L), so 2M tokens plan up to 580 sinks at tier L, and `budget.max_calls` (500) stops a large, fresh, one-sample tier L scan first. With `--stability`, or after a costly discovery, tier L's tokens can run out before its calls; when its own step would then plan fewer sinks than tier M, tier L reads at tier M's step cost (a smaller prompt and slice) so it plans at least as many sinks as M, and prints a `reader:` line saying so; `creep estimate` prints the budget that reads every sink at tier L's own step. A model CLI such as the `claude-code` preset reports no usage, so the gateway charges each call a token per byte sent and received plus 12,288 tokens for the CLI's own prompt and reasoning: a step costs about 19,600 tokens at tier M and 24,400 at L, so 2M tokens plan 102 sinks at M, and tier L reads at M's step cost to plan as many. Raising `budget.max_tokens` for such a scan is your choice; `creep estimate` prints the value that completes it. The gateway still refuses any call past `budget.max_tokens`.
 
 1. Run `creep estimate` first. When a tier would not finish, it prints the least values that would, for example:
 
@@ -95,7 +95,7 @@ Other files are listed `unchanged`. A flow from a changed file into an unchanged
 
 ## Which files does creep skip?
 
-Known non-code formats (images, archives, Markdown, lockfiles...) are listed but not read, and so is a tree your `.gitignore` ignores and git does not track (`vendor`). Committed code, a committed `vendor/` included, is read like your own.
+Known non-code formats (images, archives, Markdown, lockfiles...) are listed but not read, and so is a tree your `.gitignore` ignores and git does not track (`vendor`; under a git index that agrees with the working tree it is listed once by its directory as `vendor_tree`, without being walked). Committed code, a committed `vendor/` included, is read like your own.
 
 ## Where does creep keep its files?
 

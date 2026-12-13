@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/Ludocius/creep/internal/discover"
 	"github.com/Ludocius/creep/internal/gateway"
 	"github.com/Ludocius/creep/internal/models"
 	"github.com/Ludocius/creep/internal/planner"
@@ -47,11 +48,7 @@ func sinkIndex[ID ~uint32](id ID) int { return int(id) - 1 }
 // reason. planner.ErrInput is returned for the caller to fail closed.
 // observe, when set, sees the input before the planner does.
 func planSinks(rs repoScan, tier planner.Tier, budget planner.Budget, findings []report.Finding, observe func(planner.Input)) (planner.Plan, error) {
-	in, unmapped := plannerInput(rs.res, tier, budget)
-	for i, s := range in.Sinks {
-		// Only the enum crosses: the path stays here (invariant 3, #479).
-		in.Sinks[i].Role = fileRole(rs.paths[rs.res.Sinks[sinkIndex(s.ID)].File])
-	}
+	in, unmapped := scanPlannerInput(rs, tier, budget)
 	if observe != nil {
 		observe(in)
 	}
@@ -66,6 +63,17 @@ func planSinks(rs repoScan, tier planner.Tier, budget planner.Budget, findings [
 		findings[sinkIndex(s.Sink)].Reason = skipName(s.Reason)
 	}
 	return plan, nil
+}
+
+// scanPlannerInput is the planner's input for the scan's candidates, each
+// sink with its file's role. Only the enum crosses: the path stays here
+// (invariant 3, #479).
+func scanPlannerInput(rs repoScan, tier planner.Tier, budget planner.Budget) (planner.Input, []discover.SinkID) {
+	in, unmapped := plannerInput(rs.res, tier, budget)
+	for i, s := range in.Sinks {
+		in.Sinks[i].Role = fileRole(rs.paths[rs.res.Sinks[sinkIndex(s.ID)].File])
+	}
+	return in, unmapped
 }
 
 func skipName(r planner.SkipReason) string {

@@ -84,6 +84,59 @@ func TestFileRole(t *testing.T) {
 		{"build/generated/source/Api.kt", planner.RoleGenerated},
 		{"src/test/generated/Fixture.java", planner.RoleGenerated},
 		{"lib/model.g.dart", planner.RoleGenerated},
+		// A production package named after a demoting directory stays
+		// production below a src/main/ root, where the build ships it
+		// (#492, the examples of #490 A3).
+		{"src/main/java/com/acme/migration/MigrationController.java", planner.RoleProduction},
+		{"src/main/java/com/acme/migrations/Runner.java", planner.RoleProduction},
+		{"src/main/kotlin/com/acme/migrate/Migrator.kt", planner.RoleProduction},
+		{"src/main/kotlin/com/acme/spec/SpecService.kt", planner.RoleProduction},
+		{"src/main/scala/acme/specs/Rules.scala", planner.RoleProduction},
+		{"src/main/java/com/acme/test/TestDataController.java", planner.RoleProduction},
+		{"src/main/java/com/acme/tests/Handler.java", planner.RoleProduction},
+		{"src/main/java/com/acme/e2e/Hooks.java", planner.RoleProduction},
+		{"src/main/java/com/acme/generated/Handler.java", planner.RoleProduction},
+		{"src/main/java/com/acme/gradle/Plugin.java", planner.RoleProduction},
+		{"services/api/src/main/java/com/acme/testdata/Seed.java", planner.RoleProduction},
+		{"SRC/Main/Java/Spec/Api.java", planner.RoleProduction},
+		// Look-alikes of the root keep their role: the root must be the
+		// segments src then main, resources below it is data, directories
+		// before it still count, and file names still count inside it.
+		{"src/main/resources/db/migration/V2__users.sql", planner.RoleBuild},
+		{"src/main/resources/test/fixture.json", planner.RoleTest},
+		{"src/mainline/test/App.java", planner.RoleTest},
+		{"main/src/test/App.java", planner.RoleTest},
+		{"src/test/java/main/App.java", planner.RoleTest},
+		{"src/x/main/test/App.java", planner.RoleTest},
+		{"testdata/app/src/main/java/App.java", planner.RoleTest},
+		{"migrations/src/main/java/App.java", planner.RoleBuild},
+		{"build/generated/src/main/java/App.java", planner.RoleGenerated},
+		{"src/main/java/com/acme/ApiTest.java", planner.RoleTest},
+		{"src/main/java/com/acme/Api.pb.java", planner.RoleGenerated},
+		{"src/main/Makefile", planner.RoleBuild},
+		{"src/main", planner.RoleProduction},
+		// The root only promotes: a test directory inside it never turns a
+		// build script into build, later in the plan than test.
+		{"src/main/docker/test/Dockerfile", planner.RoleTest},
+		{"src/main/java/test/build.gradle", planner.RoleTest},
+		{"src/main/java/com/acme/test/Makefile", planner.RoleTest},
+		{"migrations/src/main/test/A.java", planner.RoleTest},
+		{"src/main/java/test/Api.pb.java", planner.RoleGenerated},
+		// A Go file is a test only by _test.go or testdata/, as the go tool
+		// builds it; other directory names do not demote it (#492).
+		{"internal/spec/handler.go", planner.RoleProduction},
+		{"internal/migrate/migrate.go", planner.RoleProduction},
+		{"cmd/migrations/main.go", planner.RoleProduction},
+		{"test/e2e/framework/util.go", planner.RoleProduction},
+		{"gradle/plugin.go", planner.RoleProduction},
+		{"internal/Spec/Handler.GO", planner.RoleProduction},
+		{"internal/spec/handler_test.go", planner.RoleTest},
+		{"internal/spec/testdata/app.go", planner.RoleTest},
+		{"internal/generated/client.go", planner.RoleGenerated},
+		{"internal/spec/handler.go.txt", planner.RoleTest},
+		{"internal/spec/handler.gox", planner.RoleTest},
+		{"migrations/0001_init.sql", planner.RoleBuild},
+		{"app/migrations/0001_initial.py", planner.RoleBuild},
 		// Case, separators and empty input.
 		{"SRC/TEST/x.kt", planner.RoleTest},
 		{`src\test\x.kt`, roleWithBackslash()},
@@ -94,6 +147,41 @@ func TestFileRole(t *testing.T) {
 	for _, tt := range tests {
 		if got := fileRole(tt.path); got != tt.want {
 			t.Errorf("fileRole(%q) = %d, want %d", tt.path, got, tt.want)
+		}
+	}
+}
+
+// TestFileRoleOnlyPromotes pins #492's rule: over every path of up to three
+// directories from a fixed set of names (26,180 paths), fileRole never
+// reads a file later in the plan than its full path did before the
+// production-root and Go rules, so a repository cannot use them to demote.
+func TestFileRoleOnlyPromotes(t *testing.T) {
+	segments := []string{
+		"src", "main", "resources", "java", "test", "spec", "e2e", "testdata",
+		"migrations", "gradle", "generated", ".github", "internal",
+	}
+	bases := []string{
+		"App.java", "AppTest.java", "handler.go", "handler_test.go", "x.pb.go",
+		"Makefile", "build.gradle", "Dockerfile", "V1__init.sql", "user.spec.ts", "Jenkinsfile",
+	}
+	level := []string{""}
+	dirs := level
+	for range 3 {
+		var next []string
+		for _, d := range level {
+			for _, s := range segments {
+				next = append(next, d+s+"/")
+			}
+		}
+		dirs, level = append(dirs, next...), next
+	}
+	for _, d := range dirs {
+		for _, b := range bases {
+			p := d + b
+			byPath, _ := fileRoles(p)
+			if got := fileRole(p); got > byPath {
+				t.Fatalf("fileRole(%q) = %d, later than its full-path role %d", p, got, byPath)
+			}
 		}
 	}
 }

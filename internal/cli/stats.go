@@ -44,6 +44,14 @@ type runStats struct {
 	cal       calibrationCost // the calibrate-* requests alone (#363)
 	spent     int64           // usage's tokens in plus out, exact on a 32-bit int
 	maxTokens int             // budget.max_tokens; 0 prints no overrun line
+	readNote  string          // tier L read at tier M's step (#545): counts and tier names only
+}
+
+// setReadNote records the reader-depth line (planStep.readNote), "" for none.
+func (st *runStats) setReadNote(note string) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	st.readNote = note
 }
 
 type phaseTime struct {
@@ -192,6 +200,9 @@ func (st *runStats) print(w io.Writer, p pricing) {
 	fmt.Fprintln(w, "stats:")
 	fmt.Fprintf(w, "  phases: %s\n", st.phaseList())
 	fmt.Fprintf(w, "  calibration: %s\n", st.calibrationCostLocked().text())
+	if st.readNote != "" {
+		fmt.Fprintf(w, "  %s\n", escapeControl(st.readNote))
+	}
 	fmt.Fprintf(w, "  model requests: %d (%d sent, %d from cache, %d failed; cache hit rate %s)\n",
 		st.requests, st.sent, st.cached, st.failed, percent(st.cached, st.requests))
 	if len(st.byPurpose) > 0 {

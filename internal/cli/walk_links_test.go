@@ -237,7 +237,7 @@ func TestScanDirectoryLinkExitCode(t *testing.T) {
 					t.Fatal(err)
 				}
 				linkDir(t, abs, filepath.Join(".venv", "lib64"))
-			}, exitcode.OK, "", ".venv/lib64  vendor"},
+			}, exitcode.OK, "", ".venv  vendor_tree"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

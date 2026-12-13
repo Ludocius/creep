@@ -3,6 +3,7 @@
 - **Status:** Accepted (maintainer, 2026-11-29)
 - **Date:** 2026-11-29
 - **Deciders:** @Ludocius
+- **Amended by:** [ADR 0043](0043-scan-lists-vendor-trees-once.md) (scan lists each proven tree once as `vendor_tree`; its files and bytes are not in `vendor_skipped`).
 - **Amends:** [ADR 0009](0009-scan-and-why-contract.md) (JSON v1 gains `coverage.vendor_skipped`, SARIF a `creep/vendor-skipped` note, additive), [ADR 0017](0017-language-agnostic-analysis.md) (step C kept `vendorproof.go` and `trackedtree.go` in `cli`; they move out).
 - **Changes:** the report contract (two optional JSON fields, two text lines, two Markdown lines, two SARIF notes); the layer table (§3 of [architecture.md](../architecture.md)); caps on the ignore patterns per walk (2,048 patterns, 8,192 pattern names, 64 KiB of pattern names, 8 Ki wildcard units (a byte and a state per wildcard name, each file rounded up to 64), no name over 256 bytes), matched per directory, and the cap passed in every report. No flag, config key, dependency, exit code or network path.
 - **Fitness function:** the rows "A planted git index never hides code behind exit 0" and "Scan never reads as clean when coverage is partial" of [architecture.md §9](../architecture.md#9-fitness-functions); `manual: auditor` for the layer move.
