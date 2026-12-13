@@ -104,6 +104,7 @@ func htmlReportView(r *Report) htmlView {
 		Sections: []htmlSection{
 			htmlRunSection(r),
 			htmlFindingsSection(r.Findings),
+			htmlNeedsReviewSection(r.Findings),
 			htmlSuppressedSection(r.Baseline, r.Findings),
 			htmlClassesSection(r.Coverage.Classes),
 			htmlNotLookedForSection(),

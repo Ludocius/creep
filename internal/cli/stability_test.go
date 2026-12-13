@@ -126,7 +126,7 @@ func TestStabilityLabelsFindings(t *testing.T) {
 		{"seen only by a rerun", []string{"not_vulnerable", "not_vulnerable", "vulnerable"}, report.StatusProbable, "", report.NewStability(1, 3), exitcode.GateExceeded},
 		{"vulnerable beats inconclusive", []string{"inconclusive", "vulnerable"}, report.StatusProbable, "", report.NewStability(1, 2), exitcode.GateExceeded},
 		{"discarded in every run", []string{"not_vulnerable", "not_vulnerable"}, report.StatusDiscarded, "", nil, exitcode.OK},
-		{"inconclusive beats discarded", []string{"not_vulnerable", "inconclusive"}, report.StatusNotEvaluated, reasonInconclusive, nil, exitcode.Incomplete},
+		{"inconclusive beats discarded", []string{"not_vulnerable", "inconclusive"}, report.StatusNotEvaluated, report.ReasonInconclusive, nil, exitcode.Incomplete},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

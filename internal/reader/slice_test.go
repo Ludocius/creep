@@ -91,19 +91,31 @@ func TestBuildPicksTheFlow(t *testing.T) {
 	}
 }
 
-// Project accepts citations of shown lines only, so the unrelated line 8
-// and lines outside the handler are refused.
+// Project accepts citations of shown lines only: the unrelated line 8 and
+// lines outside the handler are refused, and a range across line 8 keeps
+// only its shown lines (#480).
 func TestSliceShownBoundsEvidence(t *testing.T) {
 	s := build(t, TierS, map[string]string{"app.py": app}, sqlTarget(1, "app.py")).Slices[0]
 	conf := 90
 	for _, tt := range []struct {
 		start, end int
-		ok         bool
-	}{{11, 13, true}, {6, 7, true}, {8, 8, false}, {7, 9, false}, {14, 14, false}, {1, 1, false}} {
+		want       []LineRange // nil means refused
+	}{
+		{11, 13, []LineRange{{11, 13}}},
+		{6, 7, []LineRange{{6, 7}}},
+		{7, 9, []LineRange{{7, 7}, {9, 9}}},
+		{8, 8, nil}, {7, 8, nil}, {8, 9, nil}, {14, 14, nil}, {1, 1, nil},
+	} {
 		a := Answer{Verdict: answerVulnerable, Evidence: []Evidence{{tt.start, tt.end}}, Confidence: &conf}
-		_, err := Project(1, a, s.Shown)
-		if (err == nil) != tt.ok {
-			t.Errorf("evidence %d-%d: err = %v, want ok %v", tt.start, tt.end, err, tt.ok)
+		sig, err := Project(1, a, s.Shown)
+		if tt.want == nil {
+			if !errors.Is(err, ErrEvidence) {
+				t.Errorf("evidence %d-%d: err = %v, want ErrEvidence", tt.start, tt.end, err)
+			}
+			continue
+		}
+		if err != nil || !reflect.DeepEqual(sig.Evidence, tt.want) {
+			t.Errorf("evidence %d-%d: got %v, %v; want %v", tt.start, tt.end, sig.Evidence, err, tt.want)
 		}
 	}
 }

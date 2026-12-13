@@ -22,8 +22,8 @@ type flow struct {
 
 // slicePicks orders the lines to show for a route→sink hypothesis: the sink,
 // the handler's def, its decorators and def continuation, the def of the
-// function around the sink, then reaching assignments and guards, nearest
-// to the sink first. lines are the redacted file's lines; source and sink
+// function around the sink, the lines that finish a multi-line sink call,
+// then reaching assignments and guards, nearest to the sink first. lines are the redacted file's lines; source and sink
 // are valid 1-based line numbers.
 func slicePicks(lines []string, source, sink int) flow {
 	picks := []int{sink, source}
@@ -33,8 +33,59 @@ func slicePicks(lines []string, source, sink int) flow {
 	if def > 0 && def != source {
 		picks = append(picks, def)
 	}
-	reach, partial := reaching(lines, max(def, 1), sink)
+	// After the header and def: a long multi-line call must not push the
+	// route's auth decorator out of a small tier's budget.
+	args := openCall(lines, sink)
+	picks = append(picks, args...)
+	reach, partial := reaching(lines, max(def, 1), sink, args)
 	return flow{lines: append(picks, reach...), partial: partial || !found}
+}
+
+// openCall returns the lines after line n that finish a bracket n leaves
+// open: the arguments of a sink call split over several lines, or the
+// parameters of a handler in a language whose functions are not Python
+// defs (#480). Without them the model sees `exchange(` with no argument,
+// or a handler with no parameter, and can only answer inconclusive. It
+// stops when the brackets close or at a line that ends with "{" or "=",
+// which opens a body, and keeps at most maxHeaderLines lines. A line that
+// itself ends with "{" opens a body, not a list, and gets none.
+func openCall(lines []string, n int) []int {
+	depth := bracketDepth(lines[n-1])
+	if depth <= 0 || opensBody(lines[n-1]) {
+		return nil
+	}
+	var out []int
+	for next := n + 1; next <= len(lines) && len(out) < maxHeaderLines; next++ {
+		out = append(out, next)
+		depth += bracketDepth(lines[next-1])
+		if depth <= 0 || opensBody(lines[next-1]) {
+			break
+		}
+	}
+	return out
+}
+
+// bracketDepth is how many round and square brackets line opens minus how
+// many it closes. Brackets inside strings count too: the walk is capped,
+// so a miscount only shows a few lines more or less.
+func bracketDepth(line string) int {
+	depth := 0
+	for i := 0; i < len(line); i++ {
+		switch line[i] {
+		case '(', '[':
+			depth++
+		case ')', ']':
+			depth--
+		}
+	}
+	return depth
+}
+
+// opensBody reports whether line ends by opening a block or an expression
+// body, as `) {` and `): String =` do.
+func opensBody(line string) bool {
+	t := strings.TrimSpace(line)
+	return strings.HasSuffix(t, "{") || strings.HasSuffix(t, "=")
 }
 
 // decorators returns the decorator lines right above a def, nearest first.
@@ -52,10 +103,11 @@ func decorators(lines []string, def int) []int {
 
 // defContinuation returns the lines after a def whose parameters span
 // several lines, up to the one that ends with ":". A source line that is
-// not a def has none.
+// not a Python def gets the lines that close the bracket it leaves open
+// (openCall), as a Kotlin or Java handler's parameter list.
 func defContinuation(lines []string, def int) []int {
 	if !isDef(lines[def-1]) {
-		return nil
+		return openCall(lines, def)
 	}
 	var out []int
 	for n := def; n < len(lines) && len(out) < maxHeaderLines; n++ {
@@ -89,12 +141,16 @@ func enclosingDef(lines []string, sink int) (def int, found bool) {
 }
 
 // reaching walks back from the sink to line lo and returns the assignments
-// that feed a name used on the sink line, transitively, and the guards that
-// test such a name, nearest first. It over-approximates: an assignment never
-// stops tracking a name, so a branch-dependent value is still followed.
-func reaching(lines []string, lo, sink int) ([]int, bool) {
+// that feed a name used on the sink line or its argument lines args,
+// transitively, and the guards that test such a name, nearest first. It
+// over-approximates: an assignment never stops tracking a name, so a
+// branch-dependent value is still followed.
+func reaching(lines []string, lo, sink int, args []int) ([]int, bool) {
 	scanned := 0
 	tracked := identifiers(lines[sink-1], map[string]bool{})
+	for _, n := range args {
+		identifiers(lines[n-1], tracked)
+	}
 	var out []int
 	for n := sink - 1; n >= lo; n-- {
 		line := lines[n-1]
