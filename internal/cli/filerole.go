@@ -15,7 +15,9 @@ import (
 // reaches the planner (invariant 3). A role only orders the plan: it never
 // skips a sink, and a sink the budget leaves out is still listed. The rules
 // are names alone, so a repository can choose its role by its layout (threat
-// model R31); a name matching no rule is production, never demoted.
+// model R31); a name matching no rule is production, never demoted, and a
+// directory name never demotes code that a known production root (src/main/)
+// or the go tool (any .go file but _test.go and testdata/) ships (#492).
 
 // testDirs are directory names, in lower case, that hold tests or test data.
 var testDirs = map[string]bool{
@@ -77,22 +79,70 @@ var generatedMarks = []string{".pb.", "_pb2.", "_pb2_grpc.", "_generated.", ".ge
 // fileRole says what the file at rel, a repository-relative path, is for.
 // CI configuration is production: a CI directory at the repository root or
 // a CI file name anywhere; a generated file under a test directory is
-// generated; a build script under a test directory is a test.
+// generated; a build script under a test directory is a test. Directory
+// names below a production root, or around a Go file, never demote (#492).
 func fileRole(rel string) planner.FileRole {
+	byPath, byRoot := fileRoles(rel)
+	return min(byPath, byRoot)
+}
+
+// fileRoles reads rel twice: byPath by every directory name, the rule
+// before #492, and byRoot with the production-root and Go rules. fileRole
+// keeps the earlier in the planner's read order (production first), so the
+// root rules only promote: a name inside src/main/ (src/main/java/test/
+// build.gradle) can never move a sink later than its path alone did.
+func fileRoles(rel string) (byPath, byRoot planner.FileRole) {
 	dir, base := path.Split(filepath.ToSlash(rel))
 	dirs := strings.Split(strings.Trim(strings.ToLower(dir), "/"), "/")
 	lower := strings.ToLower(base)
+	if dirs[0] != "" && ciDirs[dirs[0]] || ciFiles[lower] {
+		return planner.RoleProduction, planner.RoleProduction
+	}
+	tests, builds := testDirs, buildDirs
+	if path.Ext(lower) == ".go" {
+		tests, builds = goTestDirs, nil
+	}
+	return namedRole(dirs, base, lower, testDirs, buildDirs),
+		namedRole(outsideProductionRoot(dirs), base, lower, tests, builds)
+}
+
+// namedRole reads the role from the directory names in dirs, matched
+// against the given test and build sets, and the base name.
+func namedRole(dirs []string, base, lower string, tests, builds map[string]bool) planner.FileRole {
 	switch {
-	case dirs[0] != "" && ciDirs[dirs[0]] || ciFiles[lower]:
-		return planner.RoleProduction
 	case anyIn(dirs, generatedDirs) || containsAny(lower, generatedMarks):
 		return planner.RoleGenerated
-	case anyIn(dirs, testDirs) || isTestFile(base, lower):
+	case anyIn(dirs, tests) || isTestFile(base, lower):
 		return planner.RoleTest
-	case anyIn(dirs, buildDirs) || buildFiles[lower] || strings.HasSuffix(lower, ".mk") || strings.HasSuffix(lower, ".cmake"):
+	case anyIn(dirs, builds) || buildFiles[lower] || strings.HasSuffix(lower, ".mk") || strings.HasSuffix(lower, ".cmake"):
 		return planner.RoleBuild
 	}
 	return planner.RoleProduction
+}
+
+// goTestDirs are the only directory names that make a Go file a test: the
+// go tool builds every .go file but _test.go and those under testdata/ into
+// its package, so a Go package named spec, e2e, migrate or gradle ships, and
+// its name must not move it to the end of a partial budget (#492).
+var goTestDirs = map[string]bool{"testdata": true}
+
+// outsideProductionRoot drops the directories below a Maven or Gradle
+// src/main/ root, whose code the build always ships, so a package there
+// named test, spec, migration or generated stays production. Directories
+// before the root still count (testdata/app/src/main/ is a fixture), and
+// src/main/resources/ is no root: it holds data, such as Flyway's
+// db/migration scripts, that keeps its build role.
+func outsideProductionRoot(dirs []string) []string {
+	for i := 0; i+1 < len(dirs); i++ {
+		if dirs[i] != "src" || dirs[i+1] != "main" {
+			continue
+		}
+		if i+2 < len(dirs) && dirs[i+2] == "resources" {
+			return dirs
+		}
+		return dirs[:i]
+	}
+	return dirs
 }
 
 // isTestFile reads the base name as written (base) and in lower case.
