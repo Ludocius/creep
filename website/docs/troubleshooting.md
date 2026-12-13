@@ -75,7 +75,7 @@ In three folders outside the repository, and they are not the same folder. Your 
 | User config file (read only, never created) | `~/.creep/config.yaml` | `~/.creep/config.yaml` | `%USERPROFILE%\.creep\config.yaml` |
 | Recipe store and its `creep.lock` ([`creep recipe add`](commands/recipe.md)) | `~/.creep/recipes/` | `~/.creep/recipes/` | `%USERPROFILE%\.creep\recipes\` |
 | Consent answers, `consent.json` ([Privacy](privacy.md#consent)) | `$XDG_CONFIG_HOME/creep/`, else `~/.config/creep/` | `~/Library/Application Support/creep/` | `%APPDATA%\creep\` |
-| State key, `state.key` (mode `0600`, created by the first scan) | same folder as `consent.json` | same folder as `consent.json` | same folder as `consent.json` |
+| State key, `state.key` (mode `0600`, created on first use) | same folder as `consent.json` | same folder as `consent.json` | same folder as `consent.json` |
 | Calibrations and stability records | `$XDG_CACHE_HOME/creep/`, else `~/.cache/creep/` | `~/Library/Caches/creep/` | `%LOCALAPPDATA%\creep\` |
 | Working folder of each model CLI call (presets, `contract: command`), removed after the call | `model/run-*` in the cache folder above | same | same |
 | Organization policy | the absolute path in `CREEP_POLICY` | same | same |
@@ -87,7 +87,7 @@ In three folders outside the repository, and they are not the same folder. Your 
 
 - **No home directory** (some CI containers): no user config file is read and no recipe is read or installed; pass `--config` or set `CREEP_POLICY`.
 - **No user configuration directory**: consent answers are kept for that run only, and `creep scan` stops because it cannot create its state key.
-- **`--config <file>` replaces the user file and the project file; it does not layer on them.** Neither `~/.creep/config.yaml` nor `./creep.yaml` is read, and every key the `--config` file leaves out takes its built-in default, `model` included. This is deliberate: a CI job pins one reviewed file and ignores whatever the runner's home directory or the checked-out repository holds. The policy (`CREEP_POLICY`) and flags still apply on top. `creep config explain --config <file>` shows the result.
+- **`--config <file>` replaces the user file and the project file; it does not layer on them.** Neither `~/.creep/config.yaml` nor `./creep.yaml` is read, and every key the `--config` file leaves out takes the policy's `defaults` or the built-in default, `model` included. This is deliberate: a CI job pins one reviewed file and ignores whatever the runner's home directory or the checked-out repository holds. The policy (`CREEP_POLICY`) and flags still apply: the file sits between the policy's `defaults` and the flags, and the policy's `locked` and `limits` still bind. `creep config explain --config <file>` shows the result.
 
 ## Where do I report a bug or a false positive?
 
