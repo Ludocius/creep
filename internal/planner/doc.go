@@ -39,7 +39,9 @@
 // a mapping bug cannot demote a shell or file sink.
 //
 // Each hypothesis is one reader step and reserves Budget.StepTokens, so a
-// plan never needs more than Budget.Tokens. The tier bounds the steps:
+// plan never needs more than Budget.Tokens. The CLI sets StepTokens to an
+// estimate of what the gateway settles a step to (4.5 bytes per token), and
+// the gateway, not the plan, is the hard cap on spend (#520). The tier bounds the steps:
 // S plans at most 32 and skips RiskLow sinks, M at most 256, L at most
 // 1024. Sorting is O(n log n) in the sink count; BenchmarkBuild measures
 // it.

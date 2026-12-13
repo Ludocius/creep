@@ -6,8 +6,11 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Ludocius/creep/internal/calibrate"
 	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/gateway"
 	"github.com/Ludocius/creep/internal/planner"
+	"github.com/Ludocius/creep/internal/reader"
 	"github.com/Ludocius/creep/internal/report"
 )
 
@@ -17,7 +20,7 @@ import (
 // step cap, which no budget reaches.
 type budgetRoom struct {
 	unplanned  int // sinks a plan with no token limit adds
-	stepTokens int // what each planned sink reserves, every sample included
+	stepTokens int // the planner's step cost per sink: an estimate of what it settles to, every sample included
 	planTokens int // tokens a plan of every one of them needs
 	pastCap    int // sinks past the tier's step cap with no token limit
 }
@@ -67,10 +70,34 @@ type budgetFit struct {
 
 func (est *estimateRun) fit(t tierEstimate, r requestMeasure) budgetFit {
 	calls := r.live() + t.room.unplanned*max(est.opts.stability, 1)
-	// The gateway reserves for every call; the planner plans a sink only
-	// when max_tokens pays for every planned step: both must fit.
-	tokens := max(r.reserve+t.room.unplanned*t.room.stepTokens, t.room.planTokens)
+	// The gateway must admit every call at what the earlier ones settled
+	// to, and the planner plans a sink only when max_tokens pays for every
+	// planned step: both must fit (#520). A call is admitted only while its
+	// whole reservation fits, so both keep room for the largest gap
+	// between one call's reservation and what it settles to, an unplanned
+	// worst-slice reader call included, which may come last.
+	headroom := r.headroom
+	if t.room.unplanned > 0 {
+		headroom = max(headroom, readerHeadroom(t.tier))
+	}
+	tokens := max(r.settled+headroom+t.room.unplanned*t.room.stepTokens, t.room.planTokens+headroom)
 	return budgetFit{calls: calls, tokens: tokens, seconds: calls * callSeconds}
+}
+
+// readerHeadroom is what a worst-slice reader call at tier reserves past
+// what it settles to: its prompt and slice bytes counted as tokens, less
+// the same bytes at the gateway's ratio. One call is admitted at a time,
+// so --stability samples need it once, not once each.
+func readerHeadroom(tier calibrate.Tier) int {
+	rtier, err := readerTier(tier)
+	if err != nil {
+		return 0
+	}
+	call, err := reader.CallTokens(rtier)
+	if err != nil {
+		return 0
+	}
+	return call - gateway.EstimateTokens(call)
 }
 
 // scanLessAdvice is the other way to finish: a smaller scan, which needs
