@@ -42,6 +42,7 @@ func TestScanTierLReadsAtTierMStep(t *testing.T) {
 	if note == nil || strings.Count(out, note[0]) != 2 || readNoteLine.MatchString(errOut) {
 		t.Fatalf("the switch is not twice on stdout (summary, --stats) and never on stderr:\nstdout %s\nstderr %s", out, errOut)
 	}
+	checkReportReadTier(t, "M")
 	planned, own := mustAtoi(t, note[1]), mustAtoi(t, note[2])
 	if planned <= own || planned > 40 {
 		t.Fatalf("plans %d sinks at tier M's step, %d at tier L's own", planned, own)
@@ -71,6 +72,28 @@ func TestScanTierLReadsAtTierMStep(t *testing.T) {
 	row := tierLRow.FindStringSubmatch(est)
 	if row == nil || mustAtoi(t, row[2]) < planned*3 {
 		t.Fatalf("estimate's tier L row %v serves fewer than the scan's %d reader recordings:\n%s", row, planned*3, est)
+	}
+}
+
+// checkReportReadTier expects the last run's JSON, Markdown and SARIF
+// reports to state read tier want, or none of them to state one for ""
+// (#570).
+func checkReportReadTier(t *testing.T, want string) {
+	t.Helper()
+	rep, err := readLastReport()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Run.ReadTier != want {
+		t.Errorf("report.json run read_tier %q, want %q", rep.Run.ReadTier, want)
+	}
+	md, sarif := readStateFile(t, "report.md"), readStateFile(t, "report.sarif")
+	mdLine, sarifProp := "read with tier `"+want+"`'s prompt and slice", `"read_tier": "`+want+`"`
+	if want == "" {
+		mdLine, sarifProp = "read with tier", `"read_tier"`
+	}
+	if strings.Contains(md, mdLine) != (want != "") || strings.Contains(sarif, sarifProp) != (want != "") {
+		t.Errorf("report.md or report.sarif disagrees with read tier %q:\n%s", want, md)
 	}
 }
 

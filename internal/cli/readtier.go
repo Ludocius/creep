@@ -67,6 +67,15 @@ func (st planStep) readNote(planned int) string {
 	return fmt.Sprintf("reader: tier L reads at tier M's prompt and slice: the budget left plans %d sinks that way, %d at tier L's own (#545)", planned, st.own)
 }
 
+// readTier is the report's run read_tier (#570): tier M when tier L reads
+// at its step, "" when the run reads at the calibrated tier's own.
+func (st planStep) readTier() string {
+	if !st.shallow {
+		return ""
+	}
+	return string(calibrate.TierM)
+}
+
 // depthFit is the least budget.max_calls, budget.max_tokens and
 // budget.max_seconds (at callSeconds per call, as fit's) at which
 // tier L plans, at its own step, every sink it would plan with no limit,

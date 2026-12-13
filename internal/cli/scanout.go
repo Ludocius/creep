@@ -84,7 +84,7 @@ func (s *session) buildReport(cal calibrate.Calibration, res scanResult) (*repor
 			gapped: res.stop != "" || fileGapped(res.gaps),
 		}),
 		NotEvaluated: res.gaps, VendorBytes: s.vendorBytes, VendorNotProven: report.VendorNotProven(s.vendorCap), Scanners: res.scanners.coverage, DataHandling: data,
-		UnreliableModel: !cal.Fitness.Fit, Model: runModel(s.cfg.Model, cal),
+		UnreliableModel: !cal.Fitness.Fit, Model: runModel(s.cfg.Model, cal, res.readTier),
 		Discovery: res.disc, Verification: res.verify, Incremental: s.incremental,
 	})
 }

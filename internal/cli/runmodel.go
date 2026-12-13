@@ -12,8 +12,9 @@ import (
 // model.run, model.env or the endpoint URL, so no command line, environment
 // value or credential reaches a report; a custom command records no name,
 // and a name outside report.ValidModelName is dropped, not reported.
-func runModel(m config.Model, cal calibrate.Calibration) report.RunModel {
-	rm := report.RunModel{Tier: string(cal.Tier), Contract: m.Contract, Calibration: report.CalibrationMeasured}
+// readTier is the lower tier the reader ran at (#570), "" for none.
+func runModel(m config.Model, cal calibrate.Calibration, readTier string) report.RunModel {
+	rm := report.RunModel{Tier: string(cal.Tier), Contract: m.Contract, Calibration: report.CalibrationMeasured, ReadTier: readTier}
 	if cal.Cached {
 		rm.Calibration = report.CalibrationCached
 	}

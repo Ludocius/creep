@@ -18,6 +18,10 @@ type RunModel struct {
 	Contract    string `json:"contract,omitempty"`    // openai, anthropic or command
 	Model       string `json:"model,omitempty"`       // preset name, or the HTTP model name
 	Calibration string `json:"calibration,omitempty"` // cached or measured
+	// ReadTier is the tier whose prompt and slice the reader used, set only
+	// when it is lower than Tier: a tier L run that read at tier M's step
+	// (#545). Added to v1 additively by #570 (ADR 0009 #570 amendment).
+	ReadTier string `json:"read_tier,omitempty"`
 }
 
 // The closed sets a RunModel field may take.
@@ -57,6 +61,23 @@ func (m RunModel) check() error {
 	case m.Calibration != "" && !slices.Contains(runCalibrations, m.Calibration):
 		return fmt.Errorf("%w: run calibration %q", ErrInvalid, m.Calibration)
 	}
+	return m.checkReadTier()
+}
+
+// checkReadTier refuses a read tier outside the closed set, without a
+// tier, or not below it: a run reads at a lower tier's step or at its own,
+// which writes none, so an equal or higher one is a planted value.
+func (m RunModel) checkReadTier() error {
+	if m.ReadTier == "" {
+		return nil
+	}
+	read, tier := slices.Index(runTiers, m.ReadTier), slices.Index(runTiers, m.Tier)
+	switch {
+	case read < 0:
+		return fmt.Errorf("%w: run read tier %q", ErrInvalid, m.ReadTier)
+	case tier < 0 || read >= tier:
+		return fmt.Errorf("%w: run read tier %q not below tier %q", ErrInvalid, m.ReadTier, m.Tier)
+	}
 	return nil
 }
 
@@ -75,6 +96,9 @@ func (m RunModel) line(quote func(string) string) string {
 	}
 	if m.Tier != "" {
 		parts = append(parts, "tier "+quote(m.Tier))
+	}
+	if m.ReadTier != "" {
+		parts = append(parts, "read with tier "+quote(m.ReadTier)+"'s prompt and slice")
 	}
 	switch m.Calibration {
 	case CalibrationCached:

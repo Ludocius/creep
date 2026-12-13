@@ -205,3 +205,11 @@ The HTML report was planned for v1.0 (architecture §7, design.md); the maintain
 - Every repository, model or `egress.log` string is printed as text: control, format and bidi runes (U+202E included) and invalid UTF-8 are first shown as the Go escapes Markdown uses, a literal backslash doubled, and `html/template` then escapes the markup characters. No value is ever a URL, an attribute or CSS.
 
 **Consequences:** a reader can open the report in a browser without a Markdown renderer. A new section or a new report field must be added to both Markdown and HTML (`internal/report/htmlsections.go`); the goldens `testdata/golden/*.html` and `TestHTMLEscapesHostileValues` keep them in step and the page inert.
+
+## Amendment (Accepted, #570, 2026-12-13): the run's read tier
+
+- **Status:** Accepted by the maintainer on #570, which asks for this additive v1 field.
+
+Since the [ADR 0011](0011-estimate-and-stats.md) #545 amendment a scan calibrated to tier L reads every hypothesis with tier M's prompt and slice when tier L's own step would plan fewer sinks. The run's `tier` (#484) stays `L`, the calibrated tier, so a report alone could not show that reads ran at tier M's depth.
+
+**Decision:** report v1 gains one optional run field under the additive rule of the #26 amendment, `read_tier` (`S`, `M` or `L`): the tier whose reader prompt and slice the scan used, written only when it is below `tier` (today `M` under `L`). A run that reads at its own tier writes none, so every v1 report written before it still reads as it did. `report.New` and `report.ReadJSON` refuse a value outside the set, one without `tier`, and one equal to or above `tier`, so an edited report cannot claim a read deeper than its calibration. SARIF carries it in the run properties beside `tier`; Markdown and HTML add `read with tier M's prompt and slice` to the model line. The text summary, `--stats` and estimate keep the #545 line. The CLI sets it from `choosePlanStep` (tier enums only, invariant 3). The gate, the incompleteness rules and the exit codes do not read it.

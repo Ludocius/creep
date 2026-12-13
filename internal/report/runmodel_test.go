@@ -37,6 +37,17 @@ func TestRunModelCheck(t *testing.T) {
 		{"newline", RunModel{Model: "a\nb"}, false},
 		{"leading dash, a flag", RunModel{Model: "-p"}, false},
 		{"non-ASCII", RunModel{Model: "modèle"}, false},
+		// read_tier (#570): only below tier, never without one.
+		{"L read at M", RunModel{Tier: "L", ReadTier: "M"}, true},
+		{"L read at S", RunModel{Tier: "L", ReadTier: "S"}, true},
+		{"M read at S", RunModel{Tier: "M", ReadTier: "S"}, true},
+		{"read tier equal to tier", RunModel{Tier: "L", ReadTier: "L"}, false},
+		{"read tier above tier", RunModel{Tier: "M", ReadTier: "L"}, false},
+		{"read tier above tier S", RunModel{Tier: "S", ReadTier: "M"}, false},
+		{"read tier without tier", RunModel{ReadTier: "M"}, false},
+		{"unknown read tier", RunModel{Tier: "L", ReadTier: "XL"}, false},
+		{"lowercase read tier", RunModel{Tier: "L", ReadTier: "m"}, false},
+		{"markup read tier", RunModel{Tier: "L", ReadTier: "<b>"}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -69,29 +80,47 @@ func checkReadRefuses(t *testing.T, m RunModel) {
 	}
 }
 
+// The run section survives WriteJSON and ReadJSON; read_tier is written
+// only when set (#570), so a run at its own tier's step has no key.
 func TestRunModelRoundTrip(t *testing.T) {
-	var b bytes.Buffer
-	if err := WriteJSON(&b, newTestReport(t, Input{Run: completeRun, Model: fullRunModel})); err != nil {
-		t.Fatal(err)
+	shallow := fullRunModel
+	shallow.ReadTier = "M"
+	tests := []struct {
+		name string
+		m    RunModel
+		want map[string]any
+	}{
+		{"own step", fullRunModel, map[string]any{"incomplete": false, "tier": "L", "contract": "command", "model": "claude-code", "calibration": "cached"}},
+		{"read at tier M", shallow, map[string]any{"incomplete": false, "tier": "L", "contract": "command", "model": "claude-code", "calibration": "cached", "read_tier": "M"}},
 	}
-	var raw struct {
-		Run map[string]any `json:"run"`
-	}
-	if err := json.Unmarshal(b.Bytes(), &raw); err != nil {
-		t.Fatal(err)
-	}
-	want := map[string]any{"incomplete": false, "tier": "L", "contract": "command", "model": "claude-code", "calibration": "cached"}
-	for k, v := range want {
-		if raw.Run[k] != v {
-			t.Errorf("run.%s = %v, want %v", k, raw.Run[k], v)
-		}
-	}
-	got, err := ReadJSON(&b)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Run.RunModel != fullRunModel {
-		t.Errorf("read back %+v, want %+v", got.Run.RunModel, fullRunModel)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var b bytes.Buffer
+			if err := WriteJSON(&b, newTestReport(t, Input{Run: completeRun, Model: tt.m})); err != nil {
+				t.Fatal(err)
+			}
+			var raw struct {
+				Run map[string]any `json:"run"`
+			}
+			if err := json.Unmarshal(b.Bytes(), &raw); err != nil {
+				t.Fatal(err)
+			}
+			if len(raw.Run) != len(tt.want) {
+				t.Errorf("run = %v, want %v", raw.Run, tt.want)
+			}
+			for k, v := range tt.want {
+				if raw.Run[k] != v {
+					t.Errorf("run.%s = %v, want %v", k, raw.Run[k], v)
+				}
+			}
+			got, err := ReadJSON(&b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Run.RunModel != tt.m {
+				t.Errorf("read back %+v, want %+v", got.Run.RunModel, tt.m)
+			}
+		})
 	}
 }
 
@@ -112,6 +141,11 @@ func TestRunModelInEveryFormat(t *testing.T) {
 			"md":    {"Model: contract `command`, tier `S`, calibration measured in this run."},
 			"sarif": {`"calibration": "measured"`},
 		}},
+		{"tier L read at tier M (#570)", RunModel{Tier: "L", Contract: "command", Model: "claude-code", Calibration: CalibrationCached, ReadTier: "M"}, map[string][]string{
+			"md":    {"Model: `claude-code`, contract `command`, tier `L`, read with tier `M`'s prompt and slice, calibration from cache."},
+			"html":  {"Model: claude-code, contract command, tier L, read with tier M&#39;s prompt and slice, calibration from cache."},
+			"sarif": {`"tier": "L"`, `"read_tier": "M"`},
+		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -129,6 +163,12 @@ func TestRunModelInEveryFormat(t *testing.T) {
 	for format, text := range out {
 		if strings.Contains(text, "Model:") || strings.Contains(text, `"calibration"`) {
 			t.Errorf("%s states a model for a run with none", format)
+		}
+	}
+	// A run at its own tier's step states no read tier in any format.
+	for format, text := range renderAll(t, newTestReport(t, Input{Run: completeRun, Model: fullRunModel})) {
+		if strings.Contains(text, "read_tier") || strings.Contains(text, "read with tier") {
+			t.Errorf("%s states a read tier for a run at its own step", format)
 		}
 	}
 }
@@ -170,6 +210,9 @@ func TestRunModelSchema(t *testing.T) {
 		{"command line as model", `{"incomplete":false,"model":"claude -p"}`, false},
 		{"bad calibration", `{"incomplete":false,"calibration":"forced"}`, false},
 		{"model not a string", `{"incomplete":false,"model":1}`, false},
+		{"read tier", `{"incomplete":false,"tier":"L","read_tier":"M"}`, true},
+		{"bad read tier", `{"incomplete":false,"tier":"L","read_tier":"XL"}`, false},
+		{"read tier not a string", `{"incomplete":false,"tier":"L","read_tier":2}`, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
