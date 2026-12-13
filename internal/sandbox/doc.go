@@ -11,7 +11,10 @@
 //   - The runtime binary is found on PATH as the OS would find it; a match
 //     in the current directory, a relative PATH entry, the repository or the
 //     working directory (final path, links and junctions followed) is
-//     refused, and on Windows only an .exe runs.
+//     refused, and on Windows only an .exe runs. The lookup is
+//     repofile.LookPath, not exec.LookPath: a device or UNC PATH entry, or
+//     a link to a share, is skipped before it is stat'ed, since on Windows
+//     that stat alone opens an SMB session (#527).
 //   - Docker's endpoint is pinned: DOCKER_HOST or the current context must
 //     be a unix socket at an absolute path or a named pipe on this machine,
 //     and every later call passes it as --host. A tcp:// or ssh:// endpoint,

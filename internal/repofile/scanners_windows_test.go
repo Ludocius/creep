@@ -56,7 +56,7 @@ func TestStripVerbatim(t *testing.T) {
 			t.Errorf("stripVerbatim(%q) = %q, want %q", in, got, want)
 		}
 	}
-	if _, err := finalPath(`\\?\Volume{00000000-0000-0000-0000-000000000000}\x`); err == nil {
+	if _, err := OSPathFS().finalPath(`\\?\Volume{00000000-0000-0000-0000-000000000000}\x`); err == nil {
 		t.Error("a volume GUID path must fail closed")
 	}
 }

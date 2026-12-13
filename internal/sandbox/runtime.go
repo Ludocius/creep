@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -127,7 +126,17 @@ func (p prober) goos() string {
 // Detect checks Docker and Podman, the preferred one first. It runs only
 // the runtimes' own info commands and never starts a container.
 func Detect(ctx context.Context, env Env) Report {
-	return detect(ctx, env, prober{look: exec.LookPath, start: newExecRunner})
+	return detect(ctx, env, prober{look: pathLook(repofile.OSPathFS(), env.Getenv), start: newExecRunner})
+}
+
+// pathLook finds a runtime on the operator's PATH with repofile's lookup,
+// not exec.LookPath, which stats every entry: a device or UNC entry, or a
+// link to one, is skipped before it is stat'ed, because on Windows that
+// stat alone opens an SMB session to the host (#527).
+func pathLook(pfs repofile.PathFS, getenv func(string) string) func(string) (string, error) {
+	return func(name string) (string, error) {
+		return pfs.LookPath(name, getenv("PATH"), getenv("PATHEXT"))
+	}
 }
 
 func detect(ctx context.Context, env Env, p prober) Report {
@@ -169,7 +178,7 @@ func (p prober) check(ctx context.Context, rt Runtime, env Env) Status {
 func (p prober) locate(name, repo string) (string, Reason) {
 	found, err := p.look(name)
 	switch {
-	case errors.Is(err, exec.ErrDot):
+	case errors.Is(err, repofile.ErrRelativePath):
 		return "", ReasonRelativePath
 	case err != nil:
 		return "", ReasonNotFound

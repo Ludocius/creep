@@ -38,4 +38,14 @@
 //     directory above it is the repository or the current directory,
 //     compared by file identity (ADR 0013). internal/scanrun and
 //     internal/sandbox run only such final paths.
+//
+//   - LookPath walks PATH itself for the scanners and for the sandbox's
+//     docker and podman, instead of exec.LookPath, which stats every
+//     entry. A device or UNC entry (after \\?\ or \??\, anything but a
+//     drive or Volume{...}), an entry of \ or / (it joins to \\name), and
+//     a link or junction to a share, at any hop, are skipped before
+//     anything is stat'ed, and OutsideRepo refuses such paths the same
+//     way: on Windows a stat of \\host\share opens an SMB session to that
+//     host (#527, the gateway's rule from #487). The filesystem calls go
+//     through PathFS so the Windows tests prove no such stat happens.
 package repofile
