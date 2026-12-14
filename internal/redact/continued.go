@@ -68,7 +68,7 @@ var continuedDetectors = []patternDetector{
 	},
 	{
 		label: genericLabel, re: regexp.MustCompile(boundedKey(shapedValueWords) + heredocValue),
-		valid: genericLone, when: heredocGate, skip: harmlessAssignName,
+		valid: orSeedOrScheme(genericLone), when: heredocGate, skip: harmlessAssignName,
 	},
 	{
 		label: passwordLabel, re: regexp.MustCompile(boundedKey(anyValueWords) + continuedValue),
@@ -76,7 +76,8 @@ var continuedDetectors = []patternDetector{
 	},
 	{
 		label: genericLabel, re: regexp.MustCompile(boundedKey(shapedValueWords) + continuedValue),
-		valid: genericSingle, spare: joinedProse, alone: loneShape, when: continuedGate, skip: harmlessAssignName,
+		valid: orSeedOrScheme(genericSingle), spare: unlessSeedOrScheme(joinedProse), alone: orSeedOrScheme(loneShape),
+		when: continuedGate, skip: harmlessAssignName,
 		concat: true,
 	},
 }

@@ -62,16 +62,30 @@ package redact
 //     and "-", or "+" and "/" after a leading letter or digit), as that
 //     rule sends it after a plain "=" (#612: f"tenant:{tenant_id}:settings",
 //     String::from("Hello, world!"), a heredoc's SQL first line). So a
-//     secret of short runs with such a character is sent there ("Bearer
-//     abc:def", a seed phrase ending in "!"); one of short runs and nothing
-//     else stays masked (auditor A1 on #625). One with a longer run is
-//     masked even where that rule sends it after a plain "=" ("+ab/cd...",
-//     "ab:cd!..."): a random key may hold those characters, so these forms
-//     cannot take the rule's verdict whole. Still sent: a
-//     declaration with neither a size nor "As" (DECLARE @token sysname =
-//     '...'), a call not in that list, whose argument is a name far more
-//     often (getenv("API_TOKEN")), a fallback after nested parentheses,
-//     over 128 bytes or after more than six calls, subscripts or methods
+//     secret of short runs with such a character is sent there, as after
+//     a plain "=" (a seed phrase ending in "!", a password such as
+//     P@ss#123); one of short runs and nothing else stays masked (auditor
+//     A1 on #625). Two shapes are masked whatever their runs, after a
+//     plain "=", ":" or "=>" too and joined or not (#627): a seed phrase,
+//     12 words or more of 3 to 8 lowercase letters with none of the English
+//     function words the BIP39 list leaves out, and a credential after
+//     "Bearer" or "Basic" with a digit or punctuation that is no
+//     placeholder ({x}, $X, <x>, %s, API_TOKEN, :x, realm=, a backslash).
+//     Still sent: a seed phrase in capitals, with punctuation, split
+//     across literals or lines, or in an unquoted value (.env, YAML); a
+//     credential of letters, "_", "-" and "." alone (Bearer abcdefghi),
+//     split from its scheme ("Bearer " + "<value>") or unquoted; and a short
+//     password with "@", "#" or "!" (T1 on #625): that shape is also
+//     code's (Net::HTTP2, MyApp@1.2, item#3 under a key word), and most
+//     files hold "@" or "#", so no gate would keep its pass cheap. A lone
+//     literal with a longer run is masked even where that rule sends it
+//     after a plain "=" ("+ab/cd...", "ab:cd!..."): a random key may hold
+//     those characters, so these forms cannot take the rule's verdict
+//     whole. Still sent: a declaration with neither a size nor "As"
+//     (DECLARE @token sysname = '...'), a call not in that list, whose
+//     argument is a name far more often (getenv("API_TOKEN")), a
+//     fallback after nested parentheses, over 128 bytes or after more
+//     than six calls, subscripts or methods
 //     (a.b("x").c("y").d("z").e("w") || "..."), a heredoc's lines after its
 //     first, a continued concatenation's lines after its second, with more
 //     than three literals or one over 128 characters on its first line, or

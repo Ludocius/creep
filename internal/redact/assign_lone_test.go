@@ -49,9 +49,10 @@ func TestRedactLoneLiteralVerdict(t *testing.T) {
 		{"dollar interpolations", "${A}" + short() + "${B}" + short(), true},
 		{"nine byte runs", short() + " " + short(), true},
 		{"short runs beyond ascii", "contraseña " + short(), true},
+		// A scheme credential is masked whatever its runs (#627).
+		{"bearer with colon", "Bearer " + short()[:4] + ":" + short()[:4], true},
 		// Documented residual (limits.go): code punctuation in a run sends
 		// a literal of short runs, as after a plain "=".
-		{"residual bearer with colon", "Bearer " + short()[:4] + ":" + short()[:4], false},
 		{"residual seed phrase with bang", phrase + "!", false},
 		{"token", v, true},
 		{"token with plus and slash", "+" + v[:12] + "/" + v[12:], true},

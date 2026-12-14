@@ -151,6 +151,7 @@ var assignDetectors = []patternDetector{
 	},
 	{
 		label: genericLabel, re: regexp.MustCompile(assignForm(shapedValueWords)),
-		valid: genericSingle, spare: joinedProse, alone: loneShape, skip: harmlessAssignName, concat: true,
+		valid: orSeedOrScheme(genericSingle), spare: unlessSeedOrScheme(joinedProse), alone: orSeedOrScheme(loneShape),
+		skip: harmlessAssignName, concat: true,
 	},
 }
