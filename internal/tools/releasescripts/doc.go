@@ -29,4 +29,7 @@
 // It also holds .goreleaser.yaml to shipping NOTICE, with the commit's mtime,
 // in every release archive beside LICENSE (#636): the binary embeds the
 // MIT-licensed gitleaks rules, whose notice must travel with each copy.
+// .github/scripts/archive-files.sh checks the same on goreleaser's real
+// output in release.yml's dry-run: each archive must hold NOTICE and LICENSE
+// at its root, and an unreadable archive or an empty dist/ fails.
 package releasescripts
