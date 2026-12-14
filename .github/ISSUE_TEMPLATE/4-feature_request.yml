@@ -27,5 +27,6 @@ body:
       options:
         - label: Adds a dependency
         - label: Changes a public contract (CLI flags, exit codes, JSON/SARIF, config keys)
+        - label: Changes the layers, contracts or invariants of docs/architecture.md, or a policy file, the policy guard or .claude/
         - label: Touches privacy, the gateway, the sandbox or the planner
         - label: Changes results (prompts, rules, calibration)
