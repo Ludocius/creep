@@ -27,8 +27,9 @@
 #     124 s, KeyWindowsInCalls 123 s of 813 s; calibrate: ContextProbeRefusals
 #     249 s, CacheKeyedOnModelEnvValues 185 s, ProbesPassRedactionUnchanged
 #     112 s, RunReplayIsDeterministic 96 s, then RunOutcomes to
-#     StabilityFeedsCalibration 52-28 s, of 979 s). Split this way, redact's
-#     parts took 49-104 s in shard 1 on ubuntu-latest (PR #629).
+#     StabilityFeedsCalibration 52-28 s, of 979 s). Split this way, in shard 1
+#     on ubuntu-latest (PR #629, run 49240129571), the parts took 103-208 s
+#     (redact) and 85-224 s (calibrate), at most 37 % of the -timeout.
 # Every other package runs in shard 1 when SHARD1 lists it and in shard 2
 # otherwise. Each set is built as the complement of the others, so shards 1
 # and 2 together run every package of go list ./... and every test of a split
