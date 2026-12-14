@@ -42,6 +42,9 @@
 /internal/mcp/           @Ludocius
 # A committed baseline can hide findings (threat model R24).
 /internal/baseline/      @Ludocius
+# File roles order a partial budget; only a table row demotes (threat model R31, ADR 0017 #568).
+/internal/cli/filerole.go      @Ludocius
+/internal/cli/filerole_test.go @Ludocius
 # Prompts sit next to each package that sends them (internal/reader/prompts, internal/calibrate/prompts).
 prompts/                 @Ludocius
 /.github/workflows/      @Ludocius
