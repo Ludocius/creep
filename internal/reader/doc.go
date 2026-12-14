@@ -40,7 +40,11 @@
 //     capped at maxScanBytes). A sink line or a non-def handler line that
 //     leaves a bracket open also gets the lines that close it, at most
 //     maxHeaderLines: the arguments of a multi-line call and the parameters
-//     of a Kotlin, Java or Go handler (#480). Lines are numbered as in the
+//     of a Kotlin, Java or Go handler (#480). A guard also counts when it
+//     tests a name assigned in one target list with a tracked one, as
+//     `if !ok {` after Go's `v, ok := allowed[k]`, or ends with Ruby's
+//     `unless`, so the check that rejects the input is shown (#581); at
+//     most maxHeldGuards guards wait for such a pairing. Lines are numbered as in the
 //     file and Shown lists them, so Project refuses citations of lines not
 //     shown.
 //

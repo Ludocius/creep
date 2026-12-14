@@ -142,9 +142,10 @@ func enclosingDef(lines []string, sink int) (def int, found bool) {
 
 // reaching walks back from the sink to line lo and returns the assignments
 // that feed a name used on the sink line or its argument lines args,
-// transitively, and the guards that test such a name, nearest first. It
-// over-approximates: an assignment never stops tracking a name, so a
-// branch-dependent value is still followed.
+// transitively, and the guards that test such a name or a name assigned
+// with it in one target list, nearest first. It over-approximates: an
+// assignment never stops tracking a name, so a branch-dependent value is
+// still followed.
 func reaching(lines []string, lo, sink int, args []int) ([]int, bool) {
 	scanned := 0
 	tracked := identifiers(lines[sink-1], map[string]bool{})
@@ -152,20 +153,33 @@ func reaching(lines []string, lo, sink int, args []int) ([]int, bool) {
 		identifiers(lines[n-1], tracked)
 	}
 	var out []int
+	var held heldGuards
 	for n := sink - 1; n >= lo; n-- {
 		line := lines[n-1]
 		if scanned += len(line) + 1; scanned > maxScanBytes {
 			return out, true
 		}
-		if lhs, rhs, ok := assignment(line); ok && mentions(lhs, tracked) {
+		lhs, rhs, ok := assignment(line)
+		if ok && mentions(lhs, tracked) {
+			paired := pairedTargets(lhs, tracked)
 			identifiers(rhs, tracked)
+			out = append(out, n)
+			held, out = held.release(lines, paired, sink, out)
+			continue
+		}
+		if ok {
+			// Not continue: `if _, ok := f(r); !ok {` is a guard too.
+			held = held.drop(lhs)
+		}
+		if !isGuard(line) {
+			continue
+		}
+		if mentions(line, tracked) {
+			out = append(out, guardBody(lines, n, sink)...)
 			out = append(out, n)
 			continue
 		}
-		if isGuard(line) && mentions(line, tracked) {
-			out = append(out, guardBody(lines, n, sink)...)
-			out = append(out, n)
-		}
+		held = held.hold(line, n)
 	}
 	return out, false
 }
@@ -229,15 +243,16 @@ func assignIndex(t string) int {
 	return -1
 }
 
-// isGuard reports whether line opens a check on a value.
+// isGuard reports whether line opens a check on a value, or ends with
+// one, as Ruby's `halt 400 unless allowed?(x)` does (#581).
 func isGuard(line string) bool {
 	t := strings.TrimSpace(line)
-	for _, kw := range []string{"if ", "elif ", "while ", "assert "} {
+	for _, kw := range []string{"if ", "elif ", "while ", "assert ", "unless "} {
 		if strings.HasPrefix(t, kw) {
 			return true
 		}
 	}
-	return false
+	return strings.Contains(t, " unless ")
 }
 
 // isDef reports whether line starts a function definition.

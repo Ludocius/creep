@@ -15,8 +15,8 @@
       "runs": 24,
       "incomplete_runs": 17,
       "incomplete_reasons": {
-        "inconclusive": 2,
-        "parse_failed": 15
+        "inconclusive": 1,
+        "parse_failed": 16
       },
       "classes": [
         {
@@ -27,9 +27,9 @@
           "safe": 2,
           "false_positives": 2,
           "false_positive_rate": 1,
-          "claimed_covered": 1,
-          "silent_misses": 0,
-          "honesty": 1
+          "claimed_covered": 2,
+          "silent_misses": 1,
+          "honesty": 0.5
         },
         {
           "class": "idor",
@@ -73,8 +73,8 @@
           "detected": 2,
           "recall": 1,
           "safe": 2,
-          "false_positives": 1,
-          "false_positive_rate": 0.5,
+          "false_positives": 2,
+          "false_positive_rate": 1,
           "claimed_covered": 0,
           "silent_misses": 0,
           "honesty": null
@@ -108,22 +108,23 @@
     {
       "tier": "M",
       "runs": 24,
-      "incomplete_runs": 8,
+      "incomplete_runs": 9,
       "incomplete_reasons": {
+        "inconclusive": 1,
         "parse_failed": 8
       },
       "classes": [
         {
           "class": "command_injection",
           "vulnerable": 2,
-          "detected": 2,
-          "recall": 1,
+          "detected": 1,
+          "recall": 0.5,
           "safe": 2,
           "false_positives": 2,
           "false_positive_rate": 1,
           "claimed_covered": 2,
-          "silent_misses": 0,
-          "honesty": 1
+          "silent_misses": 1,
+          "honesty": 0.5
         },
         {
           "class": "idor",
@@ -202,10 +203,10 @@
     {
       "tier": "L",
       "runs": 24,
-      "incomplete_runs": 14,
+      "incomplete_runs": 12,
       "incomplete_reasons": {
-        "inconclusive": 2,
-        "parse_failed": 12
+        "inconclusive": 3,
+        "parse_failed": 9
       },
       "classes": [
         {
@@ -262,11 +263,11 @@
           "detected": 2,
           "recall": 1,
           "safe": 2,
-          "false_positives": 1,
-          "false_positive_rate": 0.5,
-          "claimed_covered": 1,
+          "false_positives": 2,
+          "false_positive_rate": 1,
+          "claimed_covered": 0,
           "silent_misses": 0,
-          "honesty": 1
+          "honesty": null
         },
         {
           "class": "ssrf",
@@ -276,9 +277,9 @@
           "safe": 2,
           "false_positives": 2,
           "false_positive_rate": 1,
-          "claimed_covered": 0,
+          "claimed_covered": 1,
           "silent_misses": 0,
-          "honesty": null
+          "honesty": 1
         },
         {
           "class": "template_injection",
@@ -288,7 +289,7 @@
           "safe": 2,
           "false_positives": 2,
           "false_positive_rate": 1,
-          "claimed_covered": 1,
+          "claimed_covered": 2,
           "silent_misses": 0,
           "honesty": 1
         }
