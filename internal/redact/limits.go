@@ -84,12 +84,14 @@ package redact
 //     common English or code words, all but one from 16 bytes on, none a
 //     credential word such as password, secret or token, with numbers of
 //     at most five digits, and which is not hex digits and dashes alone,
-//     nor holds a URL segment of 10 bytes or more that is, as a URL
-//     literal under a generic word may not either, #592).
+//     nor holds a URL segment (between "/", ":", "?", "&", "=") of 10
+//     bytes or more made of hex digits and separators only, which a URL
+//     literal under a generic word may not hold either, #592).
 //     Not one of 200,000
 //     random tokens of each length from 10 to 40 bytes, alphanumeric,
 //     letters, base64url or lowercase hex with dashes, nor of random
-//     UUIDs, is left out (#578), but a passphrase of common words is
+//     UUIDs, nor of 20,000 behind a host and path (#592), is left out
+//     (#578), but a passphrase of common words is
 //     (NewServerConfig42), since it is spelled as a code name is. Reading
 //     the whole literal masked HTTP requests and JSON under key or auth in
 //     this repository (4 of 5 new masks were wrong, #552), so JSON, markup

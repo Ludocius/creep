@@ -10,8 +10,9 @@ import (
 // that is a token (hexSegment), and whose words judge accepts. judge gets
 // what is left after the scheme and its words, split at urlSeparators.
 // codeLike (codeHostPath) and proseOrURL (urlLike) both read a URL
-// through it, so what a URL is, where its words end and which segment is
-// a token is decided once.
+// through it: urlRe is the outer shape they share, which codeHostPathRe
+// narrows for codeLike, and where its words end and which segment is a
+// token is decided here for both.
 //
 // Each passes its own word policy, and the two must differ, since they
 // judge different values: codeLike judges a whole value under a
