@@ -19,8 +19,9 @@ import (
 // valid judges each literal's content and each one it accepts is masked.
 // spare, when set, keeps a literal valid accepts when the concatenation
 // holds two literals or more that are not blank: a part of prose or a URL
-// (#547). A blank literal ("" + "<value>") joins nothing. part, when
-// set, splits a quoted value into the parts it returns: valid judges each,
+// (#547). A blank literal ("" + "<value>") joins nothing. alone, when
+// set, keeps a literal valid accepts when no other literal joins it, unless
+// alone accepts it too (#612). part, when set, splits a quoted value into the parts it returns: valid judges each,
 // and only the parts it accepts are masked.
 type patternDetector struct {
 	label  string
@@ -31,6 +32,7 @@ type patternDetector struct {
 	bare   func(key, value, after string) bareVerdict
 	concat bool
 	spare  func(literal string) bool
+	alone  func(literal string) bool
 	part   func(value string) [][2]int
 }
 
@@ -150,9 +152,8 @@ func (d patternDetector) literals(re *regexp.Regexp, padded string, start, end i
 }
 
 // judgeLiterals returns a span for each literal of lits, relative to
-// padded[start:], whose content valid accepts and spare, when a
-// concatenation joins it to another literal that is not blank
-// (joinedLiterals), does not keep, in the unpadded text.
+// padded[start:], whose content valid accepts and kept does not keep, in
+// the unpadded text.
 // A literal with an escaped quote also gets a span for each part around its
 // escapes (escapedParts) that valid accepts: it lies inside the literal's
 // mask, so the output is the same, but the token is remembered alone and
@@ -161,13 +162,13 @@ func (d patternDetector) literals(re *regexp.Regexp, padded string, start, end i
 func (d patternDetector) judgeLiterals(padded string, start int, lits []literalAt) []span {
 	var out []span
 	var joined []bool
-	if d.spare != nil {
+	if d.spare != nil || d.alone != nil {
 		joined = joinedLiterals(padded[start:], lits)
 	}
 	for i, l := range lits {
 		s, e := start+l.contentStart, start+l.contentEnd
 		content := padded[s:e]
-		if s == e || d.valid != nil && !d.valid(content) || joined != nil && joined[i] && d.spare(content) {
+		if s == e || d.valid != nil && !d.valid(content) || d.kept(content, joined, i) {
 			continue
 		}
 		out = append(out, span{start: s - 1, end: e - 1, label: d.label})
@@ -177,6 +178,19 @@ func (d patternDetector) judgeLiterals(padded string, start int, lits []literalA
 		out = append(out, d.parts(escapedParts, padded, s, e)...)
 	}
 	return out
+}
+
+// kept reports whether spare keeps literal i, which a concatenation joins
+// to another literal that is not blank (joinedLiterals), or alone rejects
+// it, which nothing joins.
+func (d patternDetector) kept(content string, joined []bool, i int) bool {
+	switch {
+	case joined == nil:
+		return false
+	case joined[i]:
+		return d.spare != nil && d.spare(content)
+	}
+	return d.alone != nil && !d.alone(content)
 }
 
 // parts returns a span for each part split returns of padded[start:end]

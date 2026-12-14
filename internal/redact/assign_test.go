@@ -170,7 +170,8 @@ func TestBoundedLiteral(t *testing.T) {
 
 // Near misses of the #556 forms stay readable: ordinary code with those
 // operators, a short value, prose or a URL, a placeholder, a lookup whose
-// argument is a name, a harmless name and a heredoc of prose.
+// argument is a name, a harmless name, a heredoc of prose and a lone
+// literal with no token run (#612).
 func TestRedactAssignmentFormsKeeps(t *testing.T) {
 	t.Parallel()
 	tests := []string{
@@ -200,6 +201,10 @@ func TestRedactAssignmentFormsKeeps(t *testing.T) {
 		"token_hint = \"Enter the\" +\n    \"access token please\"",
 		"api_url = \"https://\" +\n    \"api.example.com/v1/users\"",
 		`if token == "a" .. "b"`,
+		// #612: a lone literal the generic rule keeps after a plain "=".
+		`key = f"tenant:{tenant_id}:settings"`,
+		`token = String::from("Hello, world!")`,
+		"$token_sql = <<<SQL\nSELECT * FROM tokens WHERE id = ?\nSQL;",
 	}
 	for _, text := range tests {
 		text += "\n"

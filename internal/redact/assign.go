@@ -67,6 +67,29 @@ func genericSingle(v string) bool {
 	return genericShape(v) && !proseOrURL(v)
 }
 
+// genericLone is genericSingle for a literal that nothing joins: it must
+// also hold a token run, as the vendored generic rule's value must after a
+// plain "=" (#612).
+func genericLone(v string) bool {
+	return genericSingle(v) && tokenRun(v)
+}
+
+// tokenRun reports a run of 10 bytes or more with no blank and no
+// interpolation in a literal. The vendored generic rule masks a single
+// literal after a plain "=" only when its value holds such a run of word
+// characters, ".", "=" and "-", so a lone "Hello, world!" or
+// f"tenant:{tenant_id}:settings" is code there. Any other character in
+// the run (+, /, :, !) still makes it a token: a random key may hold one,
+// and the rule's narrower class would send it (limits.go).
+func tokenRun(v string) bool {
+	for _, f := range strings.Fields(interpolationRe.ReplaceAllString(v, " ")) {
+		if len(f) >= 10 {
+			return true
+		}
+	}
+	return false
+}
+
 // harmlessAssignName judges the name a match starts with: a subscript's
 // keys as harmlessKey does, a plain name as harmlessPlainName does.
 func harmlessAssignName(prefix string) bool {
@@ -78,7 +101,8 @@ func harmlessAssignName(prefix string) bool {
 
 // assignDetectors judge each literal of a value in an assignment form
 // (#556) with the rule of its key word: anything but a placeholder under a
-// password or secret word, genericSingle under the generic words. They
+// password or secret word, genericSingle under the generic words, and
+// genericLone for a literal nothing joins (#612). They
 // have no gate: a gate for these forms opens on most code and cost more
 // over a whole file than the detectors over its chunks, and it could not
 // be stopped (#607).
@@ -89,6 +113,6 @@ var assignDetectors = []patternDetector{
 	},
 	{
 		label: genericLabel, re: regexp.MustCompile(assignForm(shapedValueWords)),
-		valid: genericSingle, skip: harmlessAssignName, concat: true,
+		valid: genericSingle, alone: tokenRun, skip: harmlessAssignName, concat: true,
 	},
 }
