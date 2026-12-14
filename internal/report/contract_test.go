@@ -93,8 +93,8 @@ func TestContractFixtureUsesEveryField(t *testing.T) {
 		t.Error("fixture endpoint needs models and outcomes")
 	case !slices.ContainsFunc(r.Findings, func(f Finding) bool { return f.Reason != "" }) ||
 		!slices.ContainsFunc(r.Findings, func(f Finding) bool { return f.Partial }) ||
-		!slices.ContainsFunc(r.Findings, func(f Finding) bool { return f.Confidence > 0 && len(f.Evidence) > 0 }):
-		t.Error("fixture findings need a reason, a partial verdict, a confidence and evidence")
+		!slices.ContainsFunc(r.Findings, func(f Finding) bool { return f.Confidence > 0 && len(f.Evidence) > 0 && f.SourceLine > 0 }):
+		t.Error("fixture findings need a reason, a partial verdict, a confidence, evidence and a source line (#526)")
 	case !slices.ContainsFunc(r.Findings, func(f Finding) bool { return f.Fingerprint != "" && f.Suppression != nil && f.Suppression.Reason != "" }):
 		t.Error("fixture findings need a fingerprint and a suppression with a reason (#27)")
 	case !slices.ContainsFunc(r.Findings, func(f Finding) bool { return f.Stability != nil && f.Stability.Unstable }):

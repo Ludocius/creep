@@ -94,13 +94,17 @@ func printWhy(w io.Writer, f report.Finding) {
 	if f.Status == report.StatusNotEvaluated {
 		fmt.Fprintf(w, "  cause:      %s\n", whyCause(f.Reason))
 	}
-	if !readerAnswered(f) {
+	if !f.ReaderAnswered() {
 		fmt.Fprintln(w, "  evidence:   none; the reader gave no answer for this sink")
 		return
 	}
 	fmt.Fprintf(w, "  verdict:    the reader answered %s\n", readerVerdict(f.Status))
 	fmt.Fprintf(w, "  confidence: %d/100\n", f.Confidence)
 	fmt.Fprintf(w, "  sink line:  %s\n", sinkLine(f.Line))
+	if f.SourceLine > 0 {
+		// A number ReadJSON bounded, never the line's text (#526).
+		fmt.Fprintf(w, "  source:     line %d, the source line the reader's slice was built from\n", f.SourceLine)
+	}
 	fmt.Fprintf(w, "  evidence:   %s\n", evidenceText(f.Evidence))
 	if f.Partial {
 		fmt.Fprintln(w, "  slice:      partial; lines were left out, so this verdict is partial coverage")
@@ -108,12 +112,6 @@ func printWhy(w io.Writer, f report.Finding) {
 	if label := f.Stability.Text(); label != "" {
 		fmt.Fprintf(w, "  stability:  %s\n", label)
 	}
-}
-
-// readerAnswered reports whether the reader gave a valid answer: a decided
-// finding, or a not-evaluated one it answered inconclusive.
-func readerAnswered(f report.Finding) bool {
-	return f.Status != report.StatusNotEvaluated || f.Reason == report.ReasonInconclusive
 }
 
 // readerVerdict is the reader verdict behind a status, as the model's JSON

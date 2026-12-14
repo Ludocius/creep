@@ -27,6 +27,7 @@
           "end": 12
         }
       ],
+      "source_line": 4,
       "fingerprint": "0123456789abcdef0123456789abcdef",
       "suppression": {
         "kind": "accepted",

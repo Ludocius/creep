@@ -149,6 +149,11 @@ type Finding struct {
 	Partial    bool        `json:"partial,omitempty"`
 	Confidence int         `json:"confidence,omitempty"` // the reader's 0-100
 	Evidence   []LineRange `json:"evidence,omitempty"`   // lines the reader cited
+	// SourceLine is the 1-based line the reader's slice was built from, the
+	// route's first line (the sink's own for a file-level route), set only
+	// on a finding the reader answered; 0 when absent. A number, never the
+	// line's text. Added to v1 additively by #526 (ADR 0009 #526 amendment).
+	SourceLine int `json:"source_line,omitempty"`
 	// PoC is how many runs of the finding's PoC verified it (#25), for the
 	// text summary, Markdown and SARIF only: JSON v1 does not change, so a
 	// JSON consumer reads `verified`, and a report read back has none.
