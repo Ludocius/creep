@@ -161,6 +161,11 @@ func TestTripwireCIConditionLines(t *testing.T) {
 		{"block scalar", "    if: |\n      ${{ x || github.head_ref }}", []hit{{2, SinkShell}}},
 		{"folded block scalar", "    if: >-\n      ${{ format('{0}', github.event.issue.title) }}", []hit{{2, SinkShell}}},
 		{"flow mapping", "  - { if: ${{ x || github.head_ref }}, run: make }", []hit{{1, SinkShell}}},
+		// Residuals (R33): a script line starting "if:" is read as a
+		// condition (a false negative), and strings are not skipped (#634).
+		{"script line starting if", "    - run: |\n        if: ${{ x || github.head_ref }}", nil},
+		{"close inside a string", "    run: echo ${{ format('}}', github.head_ref) }}", nil},
+		{"context inside a string", "    run: echo ${{ contains(x, 'github.head_ref') }}", []hit{{1, SinkShell}}},
 	}
 	for _, tt := range tests {
 		hits, cut := tripwire(rows, []byte(tt.workflow))
