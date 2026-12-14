@@ -48,9 +48,10 @@ package redact
 //     concatenation's lines after its second or with more than three
 //     literals or one over 128 characters on its first line, and an
 //     escaped and a raw reading mixed past a literal that neither reading
-//     closes before an operator or the value's end. A prose or URL literal
-//     that one of these operators now joins to another is sent as #547
-//     sends it, where alone it was masked.
+//     closes before an operator or the value's end. "&&", "??", "?:" and
+//     "or" put an alternative after a literal, so each side is judged
+//     alone and a prose or URL literal is spared only inside its own
+//     concatenation (#547).
 //   - Escapes and raw literals (#548): a literal ends at its first
 //     unescaped quote; a concatenation with a backslash before a quote is
 //     also read as raw literals (Go, Rust, Visual Basic, SQL), and C#

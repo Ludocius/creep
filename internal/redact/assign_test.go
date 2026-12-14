@@ -2,6 +2,7 @@ package redact
 
 import (
 	"math/rand/v2"
+	"regexp/syntax"
 	"strings"
 	"testing"
 )
@@ -78,6 +79,16 @@ func TestRedactAssignmentForms(t *testing.T) {
 		{"mixed readings", `token = "a` + bs + `"b" + "C:` + bs + `" + "{v}"`},
 		{"mixed readings subscript", `cfg['token'] = "a` + bs + `"b" + "C:` + bs + `" + "{v}"`},
 		{"mixed readings compared", `if token != "a` + bs + `"b" + "C:` + bs + `" + "{v}"`},
+		// Tester T1 and T2 on #604: a continued concatenation after a
+		// declared type or an annotation, a fallback after a method chain
+		// and after PowerShell's $env:X.
+		{"continued vb declaration", "Dim token As String = \"a\" & _\n    \"{v}\""},
+		{"continued tsql declaration", "DECLARE @token NVARCHAR(100) = 'a' +\n    '{v}'"},
+		{"continued annotation", "token: str = \"a\" +\n    \"{v}\""},
+		{"continued go typed", "var token string = \"a\" +\n    \"{v}\""},
+		{"continued generic annotation", "token: Optional[str] = (\"a\"\n    + \"{v}\")"},
+		{"fallback method chain", `token = config.get("a").get("b") || "{v}"`},
+		{"fallback powershell env", `$token = $env:X ?? "{v}"`},
 	}
 	for _, tc := range tests {
 		text := strings.ReplaceAll(tc.text, "{v}", v) + "\n"
@@ -88,6 +99,46 @@ func TestRedactAssignmentForms(t *testing.T) {
 		if err != nil || strings.Contains(out, v) {
 			t.Errorf("%s: File(%q) = %q, %v, value leaked", tc.name, text, out, err)
 		}
+	}
+}
+
+// Regression (auditor A1 on #604): a literal before "&&", "??", "?:" or
+// "or" is an alternative, not a part of a concatenation, so the #547 prose
+// and URL spare does not apply to it: what main masked alone stays masked.
+func TestRedactAlternativesJudgedAlone(t *testing.T) {
+	t.Parallel()
+	tests := []struct{ text, masked string }{
+		{`token: str = "correct horse battery staple" ?? "x1"`, "correct horse battery staple"},
+		{`token: str = "Enter to continue" ?? "other value"`, "Enter to continue"},
+		{`token: str = "correct horse battery staple" or "x1"`, "correct horse battery staple"},
+		{`token: str = "correct horse battery staple" && "x1"`, "correct horse battery staple"},
+		{`cfg['token'] = "correct horse battery staple" ?: "x1"`, "correct horse battery staple"},
+	}
+	for _, tc := range tests {
+		text := tc.text + string(rune(10))
+		if out := mustRedact(t, newRedactor(t), text); strings.Contains(out, tc.masked) {
+			t.Errorf("Redact(%q) = %q, %q sent", text, out, tc.masked)
+		}
+		if out, err := newRedactor(t).File([]byte(text)); err != nil || strings.Contains(out, tc.masked) {
+			t.Errorf("File(%q) = %q, %v, %q sent", text, out, err, tc.masked)
+		}
+	}
+}
+
+// boundedLiteral bounds every repeat of quotedLiteral: the rewrite touches
+// the four literal bodies and leaves no unbounded repeat (auditor A6 on
+// #604), so the continued detectors stay within chunkOverlap.
+func TestBoundedLiteral(t *testing.T) {
+	t.Parallel()
+	if n := strings.Count(quotedLiteral, ")*"); n != 4 {
+		t.Errorf("quotedLiteral has %d bodies to bound, want 4", n)
+	}
+	parsed, err := syntax.Parse(boundedLiteral, syntax.Perl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := measure(parsed); e.max >= unbounded {
+		t.Errorf("boundedLiteral is unbounded: %+v", e)
 	}
 }
 
@@ -154,7 +205,7 @@ func TestMixedLiterals(t *testing.T) {
 	for _, tc := range tests {
 		var got []string
 		for _, b := range mixedLiterals(tc.text) {
-			got = append(got, tc.text[b[0]:b[1]])
+			got = append(got, tc.text[b.contentStart:b.contentEnd])
 		}
 		if strings.Join(got, "|") != strings.Join(tc.want, "|") || len(got) != len(tc.want) {
 			t.Errorf("mixedLiterals(%q) = %q, want %q", tc.text, got, tc.want)

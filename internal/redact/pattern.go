@@ -121,10 +121,10 @@ func (d patternDetector) rawLiterals(out []span, padded string, start, end, rawT
 		return out, rawTail
 	}
 	mixed := mixedLiterals(padded[start:])
-	out = append(out, d.contents(padded, start, mixed)...)
+	out = append(out, d.judgeLiterals(padded, start, mixed)...)
 	tail := start
 	if len(mixed) > 0 {
-		tail = start + mixed[len(mixed)-1][1]
+		tail = start + mixed[len(mixed)-1].end
 	}
 	m := rawConcatRe.FindStringIndex(padded[start:])
 	if m == nil {
@@ -133,44 +133,41 @@ func (d patternDetector) rawLiterals(out []span, padded string, start, end, rawT
 	return append(out, d.literals(rawLiteralRe, padded, start, start+m[1])...), max(tail, start+m[1])
 }
 
-// contents returns a span for each literal content at bounds, relative to
-// padded[start:], that valid accepts and spare, when the literals join two
-// or more that are not blank, does not keep.
-func (d patternDetector) contents(padded string, start int, bounds [][2]int) []span {
-	filledCount := 0
-	for _, b := range bounds {
-		if shapeText(escapeRe.ReplaceAllString(padded[start+b[0]:start+b[1]], "")) != "" {
-			filledCount++
-		}
-	}
-	var out []span
-	for _, b := range bounds {
-		s, e := start+b[0], start+b[1]
-		content := padded[s:e]
-		if s == e || d.valid != nil && !d.valid(content) || d.spare != nil && filledCount > 1 && d.spare(content) {
-			continue
-		}
-		out = append(out, span{start: s - 1, end: e - 1, label: d.label})
-	}
-	return out
-}
+// literalAt is a literal of a concatenation: its bounds and its
+// content's, relative to the concatenation's start.
+type literalAt struct{ start, end, contentStart, contentEnd int }
 
 // literals returns a span for each literal re finds in the concatenation
-// padded[start:end] whose content valid accepts, in the unpadded text.
+// padded[start:end] that judgeLiterals keeps.
+func (d patternDetector) literals(re *regexp.Regexp, padded string, start, end int) []span {
+	all := re.FindAllStringSubmatchIndex(padded[start:end], -1)
+	lits := make([]literalAt, len(all))
+	for i, m := range all {
+		s, e := firstGroup(m)
+		lits[i] = literalAt{m[0], m[1], s, e}
+	}
+	return d.judgeLiterals(padded, start, lits)
+}
+
+// judgeLiterals returns a span for each literal of lits, relative to
+// padded[start:], whose content valid accepts and spare, when a
+// concatenation joins it to another literal that is not blank
+// (joinedLiterals), does not keep, in the unpadded text.
 // A literal with an escaped quote also gets a span for each part around its
 // escapes (escapedParts) that valid accepts: it lies inside the literal's
 // mask, so the output is the same, but the token is remembered alone and
 // masked where a later fragment holds it without its quotes
 // (cfg['token'] = "\"<value>\"").
-func (d patternDetector) literals(re *regexp.Regexp, padded string, start, end int) []span {
+func (d patternDetector) judgeLiterals(padded string, start int, lits []literalAt) []span {
 	var out []span
-	all := re.FindAllStringSubmatchIndex(padded[start:end], -1)
-	joined := d.spare != nil && filled(padded[start:end], all) > 1
-	for _, m := range all {
-		s, e := firstGroup(m)
-		s, e = start+s, start+e
+	var joined []bool
+	if d.spare != nil {
+		joined = joinedLiterals(padded[start:], lits)
+	}
+	for i, l := range lits {
+		s, e := start+l.contentStart, start+l.contentEnd
 		content := padded[s:e]
-		if s == e || d.valid != nil && !d.valid(content) || joined && d.spare(content) {
+		if s == e || d.valid != nil && !d.valid(content) || joined != nil && joined[i] && d.spare(content) {
 			continue
 		}
 		out = append(out, span{start: s - 1, end: e - 1, label: d.label})
@@ -206,18 +203,37 @@ func firstGroup(m []int) (int, int) {
 	return m[0], m[1]
 }
 
-// filled counts the literals of matches in text whose content is not
-// blank once its escapes and interpolations are removed: "\n" + "<value>"
-// and "${x}" + "<value>" join nothing either (T5 on #591).
-func filled(text string, matches [][]int) int {
-	n := 0
-	for _, m := range matches {
-		if s, e := firstGroup(m); shapeText(escapeRe.ReplaceAllString(text[s:e], "")) != "" {
-			n++
+// joinedLiterals reports, for each literal of lits in text, whether its
+// run holds two literals or more that are not blank once their escapes and
+// interpolations are removed: "\n" + "<value>" and "${x}" + "<value>" join
+// nothing either (T5 on #591). A run is a chain of literals joined by
+// concatenation operators; "&&", "??", "?:" and "or" put an alternative
+// after a literal, not a part of it, so each side is a run of its own
+// (auditor A1 on #604).
+func joinedLiterals(text string, lits []literalAt) []bool {
+	out := make([]bool, len(lits))
+	for from := 0; from < len(lits); {
+		to := from + 1
+		for to < len(lits) && !alternativeRe.MatchString(text[lits[to-1].end:lits[to].start]) {
+			to++
 		}
+		n := 0
+		for _, l := range lits[from:to] {
+			if shapeText(escapeRe.ReplaceAllString(text[l.contentStart:l.contentEnd], "")) != "" {
+				n++
+			}
+		}
+		for i := from; i < to; i++ {
+			out[i] = n > 1
+		}
+		from = to
 	}
-	return n
+	return out
 }
+
+// alternativeRe finds an operator that puts an alternative after a
+// literal.
+var alternativeRe = regexp.MustCompile(`(?i)&&|\?\?|\?:|\bor\b`)
 
 // escapeRe finds an escape in a literal: hex, Unicode, octal, or a
 // backslash and the character after it.

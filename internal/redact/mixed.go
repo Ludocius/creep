@@ -20,18 +20,18 @@ var (
 	endAtRe = regexp.MustCompile(`^[ \t]*(?:[\r\n;,)\]}]|$)`)
 )
 
-// mixedLiterals returns the content bounds, in text, of each literal of
+// mixedLiterals returns the bounds, in text, of each literal of
 // the concatenation that starts text, read the mixed way. Each literal is
 // read at most twice and each read stops at its line's end or the next
 // quote after it, so the cost is linear in the concatenation.
-func mixedLiterals(text string) [][2]int {
-	var out [][2]int
+func mixedLiterals(text string) []literalAt {
+	var out []literalAt
 	for pos := 0; ; {
 		content, end, ok := mixedLiteral(text[pos:])
 		if !ok {
 			return out
 		}
-		out = append(out, [2]int{pos + content[0], pos + content[1]})
+		out = append(out, literalAt{pos, pos + end, pos + content[0], pos + content[1]})
 		pos += end
 		join := joinAtRe.FindStringIndex(text[pos:])
 		if join == nil {

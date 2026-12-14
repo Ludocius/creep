@@ -28,8 +28,11 @@ const declaredType = `[ \t]+(?:as[ \t]+[A-Za-z_][A-Za-z0-9_.]*(?:[ \t]*` + typeS
 const typeSize = `\([ \t]*[A-Za-z0-9]{1,8}(?:[ \t]*,[ \t]*[0-9]{1,4})?[ \t]*\)`
 
 // fallbackLead is a value that is not a literal and the fallback operator
-// after it: os.getenv("X") ||, process.env.X ??, cfg.get("t") ?:, x or.
-const fallbackLead = `[A-Za-z_$][A-Za-z0-9_.$]{0,128}(?:\[[^\]\r\n]{0,64}\]|\([^()\r\n]{0,128}\)){0,3}` +
+// after it: os.getenv("X") ||, process.env.X ??, cfg.get("t") ?:, x or,
+// a method chain (cfg.get("a").get("b") ||) and PowerShell's $env:X ??
+// (tester T2 on #604).
+const fallbackLead = `[A-Za-z_$][A-Za-z0-9_.$]{0,128}(?::[A-Za-z_][A-Za-z0-9_]{0,64})?` +
+	`(?:\[[^\]\r\n]{0,64}\]|\([^()\r\n]{0,128}\)|\.[A-Za-z_][A-Za-z0-9_]{0,64}){0,6}` +
 	`[ \t]*(?:\|\||\?\?|\?:|&&|or\b)[ \t]*`
 
 // wrapLead is a conversion call around the literal: str("…"), String("…"),

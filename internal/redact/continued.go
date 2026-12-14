@@ -28,12 +28,20 @@ const heredocValue = `(?:=|:=|\.=)[ \t]{0,8}<<[<~-]?[ \t]{0,8}["']?[A-Za-z_][A-Z
 // boundedLiteral is a quotedLiteral of at most 128 characters.
 var boundedLiteral = strings.ReplaceAll(quotedLiteral, ")*", "){0,128}")
 
+// boundedTypeLead is a type between a name and its "=", bounded: Visual
+// Basic's As String, T-SQL's NVARCHAR(100), Go's string (declaredType,
+// goTypedAssign) and an annotation, : str or : Optional[str]
+// (annotatedAssign), up to and with the "=" (tester T1 on #604).
+const boundedTypeLead = `(?:[ \t]{1,8}(?:as[ \t]{1,8})?\*?[A-Za-z_][A-Za-z0-9_.]{0,64}(?:[ \t]{0,8}\([ \t]{0,8}[A-Za-z0-9]{1,8}` +
+	`(?:[ \t]{0,8},[ \t]{0,8}[0-9]{1,4})?[ \t]{0,8}\))?|:[ \t]{0,8}[A-Za-z_][A-Za-z0-9_.]{0,64}(?:[\[<][^=:()\r\n]{0,64}[\]>])?\??)[ \t]{0,8}=`
+
 // continuedValue is a concatenation whose next literal is on the next
 // line: after an operator at the end of the key's line ("a" +), before
 // one that opens the next line (+ "…"), or after a line continuation, a
 // backslash or Visual Basic's " _". Its literals on the key's line, if any,
-// are at most three.
-var continuedValue = `(?:` + plainAssignOps + `|` + compoundOps + `)[ \t]{0,8}(?:\([ \t]{0,8}){0,3}((?:` + boundedLiteral +
+// are at most three. The operator may follow a declared type or an
+// annotation (boundedTypeLead).
+var continuedValue = `(?:` + plainAssignOps + `|` + compoundOps + `|` + boundedTypeLead + `)[ \t]{0,8}(?:\([ \t]{0,8}){0,3}((?:` + boundedLiteral +
 	`(?:[ \t]{0,8}` + concatOp + `[ \t]{0,8}` + boundedLiteral + `){0,2})?[ \t]{0,8}` +
 	`(?:` + concatOp + `[ \t]{0,8}(?:[\\_][ \t]{0,8})?\r?\n[ \t]*|(?:[\\_][ \t]{0,8})?\r?\n[ \t]*` + concatOp + `[ \t]*|[\\_][ \t]{0,8}\r?\n[ \t]*)` +
 	`(?:\([ \t]*){0,3}` + quotedLiteral + concatTail + `*)`
