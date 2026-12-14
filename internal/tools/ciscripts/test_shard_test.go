@@ -12,17 +12,20 @@ import (
 )
 
 const (
-	shardScript    = "../../../.github/scripts/test-shard.sh"
-	module         = "github.com/Ludocius/creep"
-	cliPackage     = module + "/internal/cli"
-	sandboxPackage = module + "/internal/sandbox"
+	shardScript      = "../../../.github/scripts/test-shard.sh"
+	module           = "github.com/Ludocius/creep"
+	cliPackage       = module + "/internal/cli"
+	sandboxPackage   = module + "/internal/sandbox"
+	redactPackage    = module + "/internal/redact"
+	calibratePackage = module + "/internal/calibrate"
 )
 
 // fakeShardGo stands in for go list and go test. go list ./... prints
 // FAKE_PKGS (fails when it is "fail"); each go test call writes its
 // arguments, one per line, to a file of its own in CALLS (the shard runs
-// them at once) and fails, with a marker on its output, when an argument
-// equals FAKE_FAIL.
+// them at once), fails, with a marker on its output, when an argument
+// equals FAKE_FAIL, and reports each package it tests as go test does:
+// FAKE_SLOW in FAKE_TIME seconds, every other one in 1.000.
 const fakeShardGo = `#!/usr/bin/env bash
 case "$1 $2" in
 "list -m") echo "` + module + `" ;;
@@ -35,7 +38,16 @@ test*)
   for a in "$@"; do
     if [ -n "${FAKE_FAIL:-}" ] && [ "$a" = "$FAKE_FAIL" ]; then echo "FAIL marker $a"; exit 1; fi
   done
-  echo "ok fake" ;;
+  echo "ok fake"
+  for a in "$@"; do
+    case "$a" in
+    ` + module + `/*)
+      secs=1.000
+      [ "$a" = "${FAKE_SLOW:-}" ] && secs="$FAKE_TIME"
+      printf 'ok  	%s	%ss
+' "$a" "$secs" ;;
+    esac
+  done ;;
 *) echo "unexpected go call: $*" >&2; exit 2 ;;
 esac
 `
@@ -52,10 +64,17 @@ type goCall struct {
 // and go test calls.
 func runShard(t *testing.T, shard, pkgs, fail string) (result, []goCall) {
 	t.Helper()
+	return runShardWith(t, map[string]string{"FAKE_PKGS": pkgs, "FAKE_FAIL": fail}, shard, "-count=1", "-race")
+}
+
+// runShardWith runs the script with fake go, env added to its environment
+// and args, and returns its result and go test calls.
+func runShardWith(t *testing.T, env map[string]string, args ...string) (result, []goCall) {
+	t.Helper()
 	calls := t.TempDir()
 	bin := fakes(t, map[string]string{"go": fakeShardGo})
-	env := map[string]string{"FAKE_PKGS": pkgs, "FAKE_FAIL": fail, "CALLS": calls}
-	r := runBash(t, shardScript, t.TempDir(), bin, env, shard, "-count=1", "-race")
+	env["CALLS"] = calls
+	r := runBash(t, shardScript, t.TempDir(), bin, env, args...)
 	files, err := filepath.Glob(filepath.Join(calls, "call.*"))
 	if err != nil {
 		t.Fatal(err)
@@ -133,10 +152,14 @@ func topTests(t *testing.T, dir string) []string {
 
 // splitPackages are the packages the script splits by test name, with the
 // directory of their tests.
-var splitPackages = map[string]string{cliPackage: "../../cli", sandboxPackage: "../../sandbox"}
+var splitPackages = map[string]string{
+	cliPackage: "../../cli", sandboxPackage: "../../sandbox",
+	redactPackage: "../../redact", calibratePackage: "../../calibrate",
+}
 
-// TestTestShardCoversEverything (#512): shards 1 and 2 together run every
-// package of go list ./... and every internal/cli and internal/sandbox test
+// TestTestShardCoversEverything (#512, #607): shards 1 and 2 together run
+// every package of go list ./... and every test of the split packages
+// (internal/cli, internal/sandbox, internal/redact, internal/calibrate)
 // exactly once, with the flags make check passed (so -race reaches every
 // package on Linux), and "all" does the same alone. Each part of a split
 // package runs as a go test process of its own; each shard runs one sandbox
@@ -186,7 +209,8 @@ func TestTestShardCoversEverything(t *testing.T) {
 }
 
 // countCall adds one go test call of shard to the counts: every package it
-// runs, every split-package test its -run and -skip select, and its process.
+// runs, every split-package test its -run and -skip select (at least one),
+// and its process.
 func countCall(t *testing.T, shard string, c goCall, tests map[string][]string, ranPkg, ranTest, procs map[string]int) {
 	t.Helper()
 	if !slices.Equal(c.flags, []string{"-count=1", "-race"}) {
@@ -202,10 +226,17 @@ func countCall(t *testing.T, shard string, c goCall, tests map[string][]string, 
 		if len(c.pkgs) != 1 {
 			t.Errorf("shard %s: %s shares a go test call with %q", shard, p, c.pkgs)
 		}
+		matched := 0
 		for _, name := range tests[p] {
 			if c.runsTop(name) {
 				ranTest[p+" "+name]++
+				matched++
 			}
+		}
+		// A renamed test would leave its part empty and its time in the
+		// last part, unnoticed until that part passes the time share.
+		if matched == 0 {
+			t.Errorf("shard %s: %s part -run %q -skip %q runs no test", shard, p, c.run, c.skip)
 		}
 	}
 	if c.run != "" || c.skip != "" {
@@ -233,10 +264,13 @@ func TestTestShardFailsClosed(t *testing.T) {
 		{"shard 1 package gone", "1", strings.Replace(full, module+"/internal/reader ", "", 1), "", 2, "internal/reader is not a package", false},
 		{"internal/sandbox gone", "2", strings.Replace(full, module+"/internal/sandbox ", "", 1), "", 2, "internal/sandbox is not a package", false},
 		{"internal/cli gone", "all", strings.TrimSuffix(full, " "+cliPackage), "", 2, "internal/cli is not a package", false},
+		{"internal/redact gone", "1", strings.Replace(full, module+"/internal/redact ", "", 1), "", 2, "internal/redact is not a package", false},
+		{"internal/calibrate gone", "1", strings.Replace(full, module+"/internal/calibrate ", "", 1), "", 2, "internal/calibrate is not a package", false},
 		{"go list fails", "all", "fail", "", 1, "broken module", false},
 		{"package run fails", "2", full, module + "/cmd/creep", 1, "FAIL marker " + module + "/cmd/creep", true},
 		{"sandbox part fails", "2", full, module + "/internal/sandbox", 1, "FAIL marker " + module + "/internal/sandbox", true},
 		{"cli part fails", "2", full, "^Test[A-D]", 1, "FAIL marker ^Test[A-D]", true},
+		{"redact part fails", "1", full, module + "/internal/redact", 1, "FAIL marker " + module + "/internal/redact", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
