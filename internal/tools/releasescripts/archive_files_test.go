@@ -13,9 +13,10 @@ const commitDate = `"{{ .CommitDate }}"`
 
 // archiveFiles are the files every release archive must hold beside the
 // binary. NOTICE carries the MIT notice of the embedded gitleaks rules
-// (internal/redact/rules/gitleaks.toml, #636); the cask and the Scoop
-// manifest unpack these archives, so it reaches them too.
-var archiveFiles = []string{"LICENSE", "NOTICE", "README.md"}
+// (internal/redact/rules/gitleaks.toml, #636) and THIRD_PARTY_NOTICES the
+// licenses of the linked Go code (#639); the cask and the Scoop manifest
+// unpack these archives, so they reach them too.
+var archiveFiles = []string{"LICENSE", "NOTICE", "THIRD_PARTY_NOTICES", "README.md"}
 
 var (
 	// archiveEntry matches one file of archives.files with its mtime.
@@ -68,8 +69,9 @@ func archiveFilesProblem(config string) string {
 	return ""
 }
 
-// Protection (#636): the MIT license of the embedded gitleaks rules needs
-// its notice in every copy of the binary, so dropping NOTICE (or LICENSE)
+// Protection (#636, #639): the MIT license of the embedded gitleaks rules
+// and the licenses of the linked Go code need their notices in every copy of
+// the binary, so dropping NOTICE, THIRD_PARTY_NOTICES (or LICENSE)
 // from the archives, hiding it in a comment or another section, or giving it
 // a build-time mtime that breaks reproducible archives fails.
 func TestArchivesShipNotice(t *testing.T) {
@@ -95,6 +97,11 @@ func TestArchivesShipNotice(t *testing.T) {
 		{"NOTICE only in another section", dropped + "\nextra:\n  files:\n" + notice, "does not ship NOTICE"},
 		{"NOTICE with the build time", strings.Replace(config, notice,
 			"      - src: NOTICE\n        info:\n          mtime: \"{{ .Now }}\"\n", 1), "ships NOTICE with mtime"},
+		{"THIRD_PARTY_NOTICES dropped", strings.Replace(config, "      - src: THIRD_PARTY_NOTICES\n",
+			"      - src: THIRD_PARTY_NOTICES.txt\n", 1), "does not ship THIRD_PARTY_NOTICES"},
+		{"THIRD_PARTY_NOTICES with the build time", strings.Replace(config,
+			"      - src: THIRD_PARTY_NOTICES\n        info:\n          mtime: "+commitDate+"\n",
+			"      - src: THIRD_PARTY_NOTICES\n        info:\n          mtime: \"{{ .Now }}\"\n", 1), "ships THIRD_PARTY_NOTICES with mtime"},
 		{"LICENSE dropped", strings.Replace(config, "      - src: LICENSE\n", "      - src: LICENSE.txt\n", 1), "does not ship LICENSE"},
 		{"second archive without NOTICE", strings.Replace(config, "    builds_info:",
 			"  - id: bare\n    formats: [binary]\n    builds_info:", 1), "want 1"},
@@ -111,11 +118,12 @@ func TestArchivesShipNotice(t *testing.T) {
 }
 
 // NOTICE must keep the gitleaks copyright and the MIT text the archives
-// ship it for (#636).
+// ship it for (#636), and point at THIRD_PARTY_NOTICES (#639).
 func TestNoticeHoldsGitleaksLicense(t *testing.T) {
 	notice := readRepo(t, "NOTICE")
 	for _, want := range []string{
 		"internal/redact/rules/gitleaks.toml",
+		"are in THIRD_PARTY_NOTICES,\nshipped beside this file in each release archive",
 		"MIT License",
 		"Copyright (c) 2019 Zachary Rice",
 		"The above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.",

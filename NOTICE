@@ -2,7 +2,10 @@ creep
 Copyright 2026 The creep Authors
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
-Third-party components and their licenses are listed in the SBOM attached to each release.
+The licenses, copyright notices and NOTICE files of the Go standard library
+and of every Go module linked into the creep binary are in THIRD_PARTY_NOTICES,
+shipped beside this file in each release archive; the SBOM attached to each
+release lists the same components.
 
 This product includes data from gitleaks (https://github.com/gitleaks/gitleaks):
   internal/redact/rules/gitleaks.toml, the default gitleaks configuration,

@@ -26,10 +26,12 @@
 // product code and the layers table (internal/tools/*) keeps it out of the
 // binary.
 //
-// It also holds .goreleaser.yaml to shipping NOTICE, with the commit's mtime,
-// in every release archive beside LICENSE (#636): the binary embeds the
-// MIT-licensed gitleaks rules, whose notice must travel with each copy.
-// .github/scripts/archive-files.sh checks the same on goreleaser's real
-// output in release.yml's dry-run: each archive must hold NOTICE and LICENSE
-// at its root, and an unreadable archive or an empty dist/ fails.
+// It also holds .goreleaser.yaml to shipping NOTICE and THIRD_PARTY_NOTICES,
+// with the commit's mtime, in every release archive beside LICENSE: the
+// binary embeds the MIT-licensed gitleaks rules (#636) and links Go code
+// whose licenses internal/tools/notices collects (#639), and their notices
+// must travel with each copy. .github/scripts/archive-files.sh checks the
+// same on goreleaser's real output in release.yml's dry-run: each archive
+// must hold NOTICE, THIRD_PARTY_NOTICES and LICENSE at its root, and an
+// unreadable archive or an empty dist/ fails.
 package releasescripts
