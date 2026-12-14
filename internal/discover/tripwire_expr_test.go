@@ -119,6 +119,11 @@ func TestExprRowMatches(t *testing.T) {
 		{"context after escaped quote", "${{ github.head_ref", "${{ format('it''s github.head_ref') }}", false},
 		{"unclosed quote", "${{ github.head_ref", "${{ format('{0}, github.head_ref) }}", false},
 		{"double quotes are no string", "${{ github.head_ref", `${{ format("}}", github.head_ref) }}`, false},
+		// Residuals (ADR 0017 #634): a "${{" inside a string restarts the
+		// expression, so a later quote reads as opening a string, and a
+		// "${{ }}" inside one ends it; the runner pastes the title in both.
+		{"open inside a string then context", "${{ github.event.issue.title", "${{ format('${{ {0}', github.event.issue.title) }}", false},
+		{"expression inside a string", "${{ github.event.issue.title", "${{ format('${{}}', github.event.issue.title) }}", false},
 		// Call near misses: another function, argument or spelling.
 		{"call longer name", "${{ tojson(github)", "${{ xtoJSON(github) }}", false},
 		{"call nbsp in name", "${{ tojson(github)", "${{ to\u00a0JSON(github) }}", false},
