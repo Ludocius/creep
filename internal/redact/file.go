@@ -9,18 +9,19 @@ import (
 
 // MaxFileBytes bounds one File call. Ordinary code costs about 2 s per MiB
 // on a 2019 laptop CPU (BenchmarkFileRepoCode). The worst case is a file at
-// the cap crafted to wake every rule, in short or in alternating long lines:
-// about 4 to 5 minutes on an i7-10510U (BenchmarkFileEveryKeyword), so plan
-// for 5. Line lengths cannot raise it much: the chunks scan about 1.2 times
-// the bytes of the short-line shape at most, about 1.3 times the file
-// (TestChunkScanIsBounded), and
-// the whole-file key scan is linear (TestFileBlankTailIsLinear). A format
-// character outside a leading run makes every detector run twice
-// (format.go), so the same crafted file with one costs about twice as much:
-// 2.3 minutes for short lines without one and 4.7 with one, measured in one
-// run ("short lines, format char"), so plan for 10 minutes. A larger
-// cap would let one hostile file stall a scan for longer; larger files fail
-// closed with ErrFileTooLarge.
+// the cap crafted to wake every rule and open every detector gate
+// (TestWorstCaseOpensEveryGate), in short or in alternating long lines, with
+// or without a format character outside a leading run, which makes every
+// detector run twice (format.go). BenchmarkFileEveryKeyword measured it
+// twice on an i7-10510U that other jobs kept at 51 to 98% CPU (#609), so
+// the figures are upper bounds: at best 3.1 minutes for short lines, 9.2
+// for long lines, 8.8 and 8.3 for each with a format character, and at
+// worst 17.7 minutes (long lines with one, at 97% load), so plan for 18.
+// Line lengths cannot raise it much: the chunks scan about 1.2 times the
+// bytes of the short-line shape at most, about 1.3 times the file
+// (TestChunkScanIsBounded), and the whole-file key scan is linear
+// (TestFileBlankTailIsLinear). A larger cap would let one hostile file
+// stall a scan for longer; larger files fail closed with ErrFileTooLarge.
 const MaxFileBytes = 1 << 20
 
 // MaxLineBytes bounds one line of a file given to File, newline included.
