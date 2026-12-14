@@ -36,19 +36,40 @@ func worstCaseHead(tb testing.TB) string {
 }
 
 // worstCaseFiles are the inputs of BenchmarkFileEveryKeyword: a file at the
-// cap that wakes every rule and opens every gate, padded with word runs,
-// in short lines and in the alternating long lines of #102, each also
-// with a format character, which takes both passes of withoutFormat (#70).
+// cap that wakes every rule and opens every gate, padded with word runs
+// that each end in an encoded separator, in short lines and in the
+// alternating long lines of #102, each also with a format character, which
+// takes both passes of withoutFormat (#70).
 func worstCaseFiles(tb testing.TB) map[string]string {
 	head := worstCaseHead(tb)
-	short := head + wordLines(MaxFileBytes-len(head), 100)
-	long := head + wordLines(MaxFileBytes-len(head), 1000, 21379)
+	short := head + encodedLines(MaxFileBytes-len(head), 100)
+	long := head + encodedLines(MaxFileBytes-len(head), 1000, 21379)
 	return map[string]string{
 		"short lines":              short,
 		"long lines":               long,
 		"short lines, format char": withFormatChar(short),
 		"long lines, format char":  withFormatChar(long),
 	}
+}
+
+// encodedLines is wordLines with every line ending in "%2F". File gates the
+// encoded pass on the whole file but runs it only on a chunk that holds an
+// encoded separator itself (findEncoded), so without one in every line the
+// pass would run on the first chunk alone (#647).
+func encodedLines(n int, sizes ...int) string {
+	return strings.ReplaceAll(wordLines(n, sizes...), "aaa\n", "%2F\n")
+}
+
+// chunksWithoutEncoded returns the indexes of text's File chunks that hold
+// no encoded separator, on which the encoded pass does not run.
+func chunksWithoutEncoded(text string) []int {
+	var out []int
+	for i, c := range chunkBounds(text) {
+		if !hasEncodedSeparator(text[c.start:c.end]) {
+			out = append(out, i)
+		}
+	}
+	return out
 }
 
 // closedGates returns the gated detectors text does not wake, named by
@@ -115,6 +136,46 @@ func TestWorstCaseOpensEveryGate(t *testing.T) {
 		}
 		if len(set.encoded) != urlShaped {
 			t.Errorf("%s: wakes %d of %d URL-shaped rules on encoded separators", name, len(set.encoded), urlShaped)
+		}
+		if missing := chunksWithoutEncoded(tc.text); len(missing) > 0 {
+			t.Errorf("%s: the encoded pass skips chunks %v", name, missing)
+		}
+	}
+}
+
+// The encoded pass runs per chunk (findEncoded), so the worst case needs an
+// encoded separator in every chunk, not only in its head (#647). The same
+// files padded with plain word runs show the check has teeth: past the
+// first chunk the pass would not run.
+func TestWorstCaseEncodedPassInEveryChunk(t *testing.T) {
+	t.Parallel()
+	head := worstCaseHead(t)
+	cases := map[string]struct {
+		text      string
+		wantEvery bool
+	}{
+		"plain short lines": {text: head + wordLines(MaxFileBytes-len(head), 100)},
+		"plain long lines":  {text: head + wordLines(MaxFileBytes-len(head), 1000, 21379)},
+	}
+	for name, text := range worstCaseFiles(t) {
+		cases["benchmark "+name] = struct {
+			text      string
+			wantEvery bool
+		}{text: text, wantEvery: true}
+	}
+	for name, tc := range cases {
+		if n := len(chunkBounds(tc.text)); n < 2 {
+			t.Fatalf("%s: %d chunk, want several", name, n)
+		}
+		missing := chunksWithoutEncoded(tc.text)
+		if tc.wantEvery && len(missing) > 0 {
+			t.Errorf("%s: the encoded pass skips chunks %v", name, missing)
+		}
+		if !tc.wantEvery && len(missing) == 0 {
+			t.Errorf("%s: every chunk holds an encoded separator, so it cannot show a skipped one", name)
+		}
+		if len(tc.text) != MaxFileBytes {
+			t.Errorf("%s: %d bytes, want MaxFileBytes", name, len(tc.text))
 		}
 	}
 }
