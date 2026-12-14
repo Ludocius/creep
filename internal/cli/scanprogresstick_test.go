@@ -246,3 +246,67 @@ func TestStalledTerminalFreesStats(t *testing.T) {
 	close(w.release)
 	<-entered
 }
+
+// TestInFlightCadence: with ticks every tickEvery that land a hair early or
+// on time, as a real ticker's do, a slow request still gets a line at
+// least every one and a half seconds, never every other second.
+func TestInFlightCadence(t *testing.T) {
+	tests := []struct {
+		name   string
+		jitter func(i int) time.Duration
+	}{
+		{"on time", func(int) time.Duration { return 0 }},
+		{"every tick early", func(int) time.Duration { return -time.Nanosecond }},
+		{"every other tick early", func(i int) time.Duration { return -time.Duration(i%2) * time.Nanosecond }},
+		{"every tick late", func(int) time.Duration { return time.Millisecond }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var start time.Time
+			p := startPhaseProgress(io.Discard, "creep scan", func() time.Time { return start })
+			p.enter(phaseRead, 0)
+			last, bound := start, progressEvery+progressEvery/2
+			for i := 1; i <= 40; i++ {
+				at := start.Add(time.Duration(i)*tickEvery + tt.jitter(i))
+				if p.tick(at, 0, 1) == "" {
+					continue
+				}
+				if gap := at.Sub(last); gap > bound {
+					t.Fatalf("tick %d: a line after %s, want at most %s", i, gap, bound)
+				}
+				last = at
+			}
+		})
+	}
+}
+
+// TestStopWaitsForWrite: stop does not return while the ticker is writing
+// a line, so nothing reaches the terminal after the run ends.
+func TestStopWaitsForWrite(t *testing.T) {
+	w := &blockingWriter{writing: make(chan struct{}, 1), release: make(chan struct{})}
+	st := newRunStats(nil)
+	var start time.Time
+	st.progress = startPhaseProgress(w, "creep scan", func() time.Time { return start })
+	st.progress.enter(phaseRead, 0) // built, not written: only the tick writes
+	st.begin()
+	ticks := make(chan time.Time, 1)
+	ticks <- start.Add(progressEvery)
+	stop, _ := st.watchTicks(context.Background(), ticks)
+	<-w.writing
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		stop()
+	}()
+	select {
+	case <-stopped:
+		t.Fatal("stop returned while a line was being written")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(w.release)
+	select {
+	case <-stopped:
+	case <-time.After(10 * time.Second):
+		t.Fatal("stop did not return after the write")
+	}
+}
