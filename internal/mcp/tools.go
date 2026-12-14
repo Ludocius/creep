@@ -56,7 +56,7 @@ type FindingsResult struct {
 type WhyResult struct {
 	Finding  Finding            `json:"finding"`
 	Evidence []report.LineRange `json:"evidence,omitempty"`
-	// SourceLine is the line the reader's slice started from, a number
+	// SourceLine is the line the reader's slice was built from, a number
 	// only; absent in a report written before #526.
 	SourceLine int    `json:"source_line,omitempty"`
 	Stability  string `json:"stability,omitempty"`

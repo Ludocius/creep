@@ -103,7 +103,7 @@ func printWhy(w io.Writer, f report.Finding) {
 	fmt.Fprintf(w, "  sink line:  %s\n", sinkLine(f.Line))
 	if f.SourceLine > 0 {
 		// A number ReadJSON bounded, never the line's text (#526).
-		fmt.Fprintf(w, "  source:     line %d, where the reader's slice started\n", f.SourceLine)
+		fmt.Fprintf(w, "  source:     line %d, the source line the reader's slice was built from\n", f.SourceLine)
 	}
 	fmt.Fprintf(w, "  evidence:   %s\n", evidenceText(f.Evidence))
 	if f.Partial {

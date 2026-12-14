@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// #526: the source line the reader's slice started from is a number on
+// #526: the source line the reader's slice was built from is a number on
 // the finding, bounded like line, and only with a sink line.
 func TestSourceLineCheck(t *testing.T) {
 	tests := []struct {
@@ -82,20 +82,53 @@ func TestReadJSONRefusesPlantedSourceLine(t *testing.T) {
 		})
 	}
 	// A source line on a whole-file finding, or on one the reader never
-	// answered, is refused too: no slice was read there.
-	for name, in := range map[string]string{
-		"whole-file finding": strings.Replace(text, `"line": 12,`, `"line": 0,`, 1),
-		"not evaluated":      strings.Replace(text, `"status": "verified"`, `"status": "not_evaluated"`, 1),
-		"budget":             strings.Replace(text, `"status": "verified"`, `"status": "not_evaluated", "reason": "budget"`, 1),
-		"invalid output":     strings.Replace(text, `"status": "verified"`, `"status": "not_evaluated", "reason": "invalid_output"`, 1),
-	} {
-		if in == text {
-			t.Fatalf("%s: test input was not changed", name)
-		}
-		if _, err := ReadJSON(strings.NewReader(in)); !errors.Is(err, ErrInvalid) {
-			t.Errorf("ReadJSON(source line on %s) = %v, want ErrInvalid", name, err)
+	// answered, is refused too: no slice was read there. f1 carries no
+	// stability here, so only the source line check can refuse these, and
+	// the error must name it.
+	plain := plainSampleJSON(t)
+	tests2 := []struct {
+		name, in, want string
+	}{
+		{"whole-file finding", strings.Replace(plain, `"line": 12,`, `"line": 0,`, 1), "without a sink line"},
+		{"not evaluated", strings.Replace(plain, `"status": "verified"`, `"status": "not_evaluated"`, 1), "the reader did not answer"},
+		{"budget", strings.Replace(plain, `"status": "verified"`, `"status": "not_evaluated", "reason": "budget"`, 1), "the reader did not answer"},
+		{"invalid output", strings.Replace(plain, `"status": "verified"`, `"status": "not_evaluated", "reason": "invalid_output"`, 1), "the reader did not answer"},
+	}
+	for _, tt := range tests2 {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.in == plain {
+				t.Fatal("test input was not changed")
+			}
+			_, err := ReadJSON(strings.NewReader(tt.in))
+			if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "source line") || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("ReadJSON = %v, want ErrInvalid naming the source line and %q", err, tt.want)
+			}
+		})
+	}
+	// The unchanged input reads, so each refusal above is the edit's.
+	if _, err := ReadJSON(strings.NewReader(plain)); err != nil {
+		t.Fatalf("ReadJSON(plain sample) = %v", err)
+	}
+}
+
+// plainSampleJSON is sampleJSON with no stability on f1, so no other
+// finding check can refuse an edit of f1's status.
+func plainSampleJSON(t *testing.T) string {
+	t.Helper()
+	in := sampleInput(t, false)
+	for i := range in.Findings {
+		if in.Findings[i].ID == "f1" {
+			in.Findings[i].Stability = nil
 		}
 	}
+	var b bytes.Buffer
+	if err := WriteJSON(&b, newTestReport(t, in)); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(b.String(), `"id": "f1",`) && !strings.Contains(b.String(), `"source_line": 4`) {
+		t.Fatal("plain sample lost f1's source line")
+	}
+	return b.String()
 }
 
 // A report written before #526 has no source_line and still reads, with

@@ -13,7 +13,7 @@ import (
 	"github.com/Ludocius/creep/internal/report"
 )
 
-// #526: a finding the reader answered records the line its slice started
+// #526: a finding the reader answered records the line its slice was built
 // from; one it never answered (skipped, refused, its answer invalid)
 // records none, so why never claims a slice that was not read.
 func TestRecordSources(t *testing.T) {
@@ -61,7 +61,7 @@ func TestPrintWhySourceLine(t *testing.T) {
 		never []string
 	}{
 		{"recorded", report.Finding{Status: report.StatusProbable, Line: 20, SourceLine: 4, Confidence: 80},
-			[]string{"  sink line:  20\n  source:     line 4, where the reader's slice started\n"}, nil},
+			[]string{"  sink line:  20\n  source:     line 4, the source line the reader's slice was built from\n"}, nil},
 		{"file-level route", report.Finding{Status: report.StatusDiscarded, Line: 20, SourceLine: 20},
 			[]string{"source:     line 20,"}, nil},
 		{"report before #526", report.Finding{Status: report.StatusProbable, Line: 20, Confidence: 80},
@@ -101,7 +101,7 @@ func TestWhyPlantedSourceLine(t *testing.T) {
 		wantCode int
 		want     string
 	}{
-		{"valid", `2`, exitcode.OK, "source:     line 2, where the reader's slice started"},
+		{"valid", `2`, exitcode.OK, "source:     line 2, the source line the reader's slice was built from"},
 		{"terminal escape", `"\u001b]8;;http://evil\u0007x"`, exitcode.ConfigError, "invalid report input"},
 		{"markup", `"<img src=x onerror=alert(1)>"`, exitcode.ConfigError, "invalid report input"},
 		{"secret text", `"password = hunter2"`, exitcode.ConfigError, "invalid report input"},

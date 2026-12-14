@@ -129,7 +129,7 @@
           "items": { "$ref": "#/definitions/lineRange" }
         },
         "source_line": {
-          "description": "The 1-based line of the finding's file the reader's slice started from: the route's first line, or the sink's own for a file-level route. Written only on a finding the reader answered, and only with a sink line; absent in reports written before it. A line number, never the line's text. Added to v1 additively by #526 (ADR 0009, #526 amendment).",
+          "description": "The 1-based line of the finding's file the reader's slice was built from: the route's first line, or the sink's own for a file-level route. Written only on a finding the reader answered, and only with a sink line; absent in reports written before it. A line number, never the line's text. Added to v1 additively by #526 (ADR 0009, #526 amendment).",
           "type": "integer",
           "minimum": 1
         },
