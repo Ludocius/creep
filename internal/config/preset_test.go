@@ -13,7 +13,7 @@ func TestPresetResolvesCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := r.Config.Model
-	if m.Contract != "command" || m.Run != `claude -p --tools "" --strict-mcp-config --output-format text` {
+	if m.Contract != "command" || m.Run != `claude -p --tools "" --strict-mcp-config --output-format json` {
 		t.Errorf("model = %+v", m)
 	}
 	for _, e := range r.Explain() {

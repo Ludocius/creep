@@ -23,6 +23,7 @@ import (
 const (
 	fakeCLIEnv   = "CREEP_FAKE_CLI"
 	fakeStdinEnv = "CREEP_FAKE_STDIN" // where "answer" saves its stdin, outside its cwd
+	fakeReplyEnv = "CREEP_FAKE_REPLY" // the file "envelope" prints as its stdout
 )
 
 func TestMain(m *testing.M) {
@@ -62,6 +63,9 @@ func fakeCLI(mode string) int {
 	case "run", "stray", "mkdir":
 		fakeToolUse(mode, string(in))
 		fmt.Print(`{"done":true}`)
+	case "envelope":
+		b, _ := os.ReadFile(os.Getenv(fakeReplyEnv)) //nolint:gosec // G304,G703: the test sets this path in t.TempDir()
+		_, _ = os.Stdout.Write(b)
 	case "fail":
 		return 2
 	}

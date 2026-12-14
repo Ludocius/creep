@@ -9,6 +9,7 @@ import (
 	"github.com/Ludocius/creep/internal/calibrate"
 	"github.com/Ludocius/creep/internal/config"
 	"github.com/Ludocius/creep/internal/discover"
+	"github.com/Ludocius/creep/internal/gateway"
 	"github.com/Ludocius/creep/internal/models"
 	"github.com/Ludocius/creep/internal/planner"
 	"github.com/Ludocius/creep/internal/reader"
@@ -58,7 +59,7 @@ func benchPlanAndRead(ctx context.Context, m *models.HTTP, red *redact.Redactor,
 	findings := baseFindings(rs)
 	// One case file plans a handful of sinks, far under the default budget
 	// at either step cost, so the HTTP cost keeps the plan model-neutral.
-	plan, err := planSinks(rs, ptier, planBudget(config.Defaults().Budget.MaxTokens, rtier, 1, false), findings, nil)
+	plan, err := planSinks(rs, ptier, planBudget(config.Defaults().Budget.MaxTokens, rtier, 1, gateway.PriceHTTP), findings, nil)
 	if errors.Is(err, planner.ErrInput) {
 		return rejectedScan(findings, rs.gaps), nil
 	}

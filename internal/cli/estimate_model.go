@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/gateway"
 	"github.com/Ludocius/creep/internal/models"
 	"github.com/Ludocius/creep/internal/reader"
 	"github.com/Ludocius/creep/internal/recipe"
@@ -49,10 +50,18 @@ func measureContract(m config.Model) string {
 	return "openai"
 }
 
-// command reports whether the scan's model is a CLI, which the gateway
-// charges, and estimate and the planner count, by its own rule (#488).
+// command reports whether the scan's model is a CLI, which runs the tool
+// canary and is charged by its own rule (#488, #561).
 func (est *estimateRun) command() bool {
 	return measureContract(est.cfg.Model) == "command"
+}
+
+// pricing is how the gateway charges, and estimate and the planner count,
+// the scan's calls in the contract estimate measures.
+func (est *estimateRun) pricing() gateway.Pricing {
+	m := est.cfg.Model
+	m.Contract = measureContract(m)
+	return modelPricing(m)
 }
 
 // measureCanary counts the tool canary a scan through a command model

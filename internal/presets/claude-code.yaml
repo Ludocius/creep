@@ -5,8 +5,9 @@
 #                         to switch every tool off.
 #   --strict-mcp-config   load MCP servers only from --mcp-config, which is not
 #                         given, so no user or project MCP server loads.
-#   --output-format text  the bare reply; json would wrap it in an envelope
-#                         the command contract does not unwrap.
+#   --output-format json  one result object on stdout: the reply in "result",
+#                         the bill in "usage" and "modelUsage", which the
+#                         gateway charges (output: claude-json, #561).
 # Credentials: claude's own login under HOME, or ANTHROPIC_API_KEY declared
 # in model.env. Hooks in ~/.claude settings still run; the tool canary is
 # the check.
@@ -14,15 +15,18 @@
 # of the CONTRIBUTING.md canary check, with the operator's login (doctor
 # exit 0, no file created, no command run); the tools-on control was not
 # run. Re-check on each preset change or CLI upgrade.
+# #561 changed --output-format text to json: verified is false until the
+# live preset check (#454) and the manual check pass again with these args.
 version: 1
 name: claude-code
 description: Claude Code in print mode with every built-in tool and MCP server off.
 docs: https://docs.anthropic.com/en/docs/claude-code/cli-reference
 program: claude
-args: [-p, --tools, "", --strict-mcp-config, --output-format, text]
+args: [-p, --tools, "", --strict-mcp-config, --output-format, json]
 tools_off:
   - [--tools, ""]
   - [--strict-mcp-config]
 no_tools: false
 host_reads: none
-verified: true
+verified: false
+output: claude-json

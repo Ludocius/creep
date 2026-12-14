@@ -16,8 +16,8 @@ import (
 // TestPresetArgsPinned pins the same lists); gateway may not import
 // presets (docs/architecture.md §3), so they are copied here.
 var shimPresetArgs = map[string][]string{
-	"claude-code": {"-p", "--tools", "", "--strict-mcp-config", "--output-format", "text"},
-	"gemini":      {"--skip-trust", "--approval-mode", "default", "--extensions", "none", "--allowed-mcp-server-names", "creep-no-mcp-server", "--output-format", "text"},
+	"claude-code": {"-p", "--tools", "", "--strict-mcp-config", "--output-format", "json"},
+	"gemini":      {"--skip-trust", "--approval-mode", "default", "--extensions", "none", "--allowed-mcp-server-names", "creep-no-mcp-server", "--output-format", "json"},
 	"codex":       {"exec", "--sandbox", "read-only", "--ignore-user-config", "-c", "features.shell_tool=false", "-c", "features.view_image=false", "-c", "features.apps=false", "-c", "features.plugins=false", "-c", "features.image_generation=false", "-c", "features.browser_use=false", "-c", "features.computer_use=false", "-c", "features.in_app_browser=false", "-c", "web_search=disabled", "-c", "project_root_markers=[]", "--skip-git-repo-check", "--ephemeral", "--color", "never", "-"},
 	"ollama":      {"run", "llama3.1:8b", "--format", "json"},
 }

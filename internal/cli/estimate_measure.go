@@ -43,7 +43,8 @@ type requestMeasure struct {
 	// settled is what the gateway charges the uncached ones once each
 	// reply's count replaces its reservation, gateway.CallTokens: request
 	// bytes at the gateway's ratio plus the whole reply cap (#520), or a
-	// command model's charge (#488), the cost planBudget plans a step at.
+	// model CLI's by its pricing (#488, #561), the cost planBudget plans a
+	// step at.
 	settled int
 	// headroom is the most any one uncached call reserves past what it
 	// settles to: the gateway admits a call only while its whole
@@ -79,11 +80,11 @@ func (r requestMeasure) plus(o requestMeasure) requestMeasure {
 // add counts one uncached call. The reply cap is what the gateway reserves
 // past the request bytes (models.Complete reserves both).
 func (r *requestMeasure) add(c gateway.Call) {
-	bytes, command := len(c.Payload), gateway.IsCommandEndpoint(c.Endpoint)
-	settles := gateway.CallTokens(command, bytes, max(c.ReserveTokens-bytes, 0))
+	bytes, pricing := len(c.Payload), gateway.CallPricing(c)
+	settles := gateway.CallTokens(pricing, bytes, max(c.ReserveTokens-bytes, 0))
 	r.inBytes += bytes
 	r.settled += settles
-	r.headroom = max(r.headroom, gateway.ReservedTokens(command, c.ReserveTokens)-settles)
+	r.headroom = max(r.headroom, gateway.ReservedTokens(pricing, c.ReserveTokens)-settles)
 }
 
 // meter is a models.SendFunc that measures each request and never sends

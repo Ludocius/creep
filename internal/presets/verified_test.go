@@ -15,10 +15,11 @@ import (
 // the real CLI (CONTRIBUTING.md, Manual canary check). The PR that sets
 // verified: true adds the pin; a later change to program or args fails
 // TestVerifiedPresetsArePinned until it sets verified: false again (#229).
-var verifiedPins = map[string]string{
-	"claude-code": "448088925e425c2b5a60c20cb1d05cda76a847b43bf4e2d6aca8e948c0405e5d",
-	"gemini":      "d2f9cb5f5eaca0a7e487b1e1df2c2a0d808bca2dd847c5c3a42632ca44e7f6dc",
-}
+//
+// #561 changed the args of claude-code and gemini (--output-format json),
+// so both are unverified until the live re-check (#454) and their pins
+// come back with it.
+var verifiedPins = map[string]string{}
 
 // commandDigest hashes the program and its arguments, each length-prefixed
 // so moving text between arguments ("a b" vs "a", "b") changes the digest,
@@ -74,8 +75,9 @@ func TestVerifiedPinCatchesEdits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pins := map[string]string{"claude-code": commandDigest(base)}
 	yes, no := true, false
+	base.Verified = &yes // as checked by hand (#7); #561 reset it until the re-check
+	pins := map[string]string{"claude-code": commandDigest(base)}
 	edit := func(f func(*Preset)) Preset {
 		p := base
 		p.Args = slices.Clone(base.Args)
@@ -121,6 +123,11 @@ func TestVerifiedPinCoversVerifiedEnv(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if base.IsVerified() && !slices.Equal(base.VerifiedEnv, []string{"GEMINI_CLI_HOME"}) {
+		t.Errorf("gemini verified_env = %q, want [GEMINI_CLI_HOME]", base.VerifiedEnv)
+	}
+	yes := true
+	base.Verified, base.VerifiedEnv = &yes, []string{"GEMINI_CLI_HOME"} // as checked in #338
 	pins := map[string]string{"gemini": commandDigest(base)}
 	tests := []struct {
 		name string
@@ -139,9 +146,6 @@ func TestVerifiedPinCoversVerifiedEnv(t *testing.T) {
 			t.Errorf("%s: err = %v, want %q", tt.name, err, tt.want)
 		}
 	}
-	if !slices.Equal(base.VerifiedEnv, []string{"GEMINI_CLI_HOME"}) {
-		t.Errorf("gemini verified_env = %q, want [GEMINI_CLI_HOME]", base.VerifiedEnv)
-	}
 }
 
 // The exact argv of every preset. Each flag is load-bearing: gemini exits 55
@@ -151,8 +155,8 @@ func TestVerifiedPinCoversVerifiedEnv(t *testing.T) {
 // for a verified preset, reset verified.
 func TestPresetArgsPinned(t *testing.T) {
 	tests := map[string][]string{
-		"claude-code": {"-p", "--tools", "", "--strict-mcp-config", "--output-format", "text"},
-		"gemini":      {"--skip-trust", "--approval-mode", "default", "--extensions", "none", "--allowed-mcp-server-names", "creep-no-mcp-server", "--output-format", "text"},
+		"claude-code": {"-p", "--tools", "", "--strict-mcp-config", "--output-format", "json"},
+		"gemini":      {"--skip-trust", "--approval-mode", "default", "--extensions", "none", "--allowed-mcp-server-names", "creep-no-mcp-server", "--output-format", "json"},
 		"codex":       {"exec", "--sandbox", "read-only", "--ignore-user-config", "-c", "features.shell_tool=false", "-c", "features.view_image=false", "-c", "features.apps=false", "-c", "features.plugins=false", "-c", "features.image_generation=false", "-c", "features.browser_use=false", "-c", "features.computer_use=false", "-c", "features.in_app_browser=false", "-c", "web_search=disabled", "-c", "project_root_markers=[]", "--skip-git-repo-check", "--ephemeral", "--color", "never", "-"},
 		"ollama":      {"run", ModelPlaceholder, "--format", "json"},
 	}
