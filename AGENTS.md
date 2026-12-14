@@ -51,7 +51,7 @@ go test ./... -failfast           # tests replay recorded model responses; no ke
   - Changing or removing this loop needs an ADR in `docs/adr/` and maintainer approval; do not weaken it as a side effect of another change. The required `docs-only` check fails a PR that changes a policy file, the policy guard (`internal/tools/budget/policy*.go`, `internal/tools/prcheck`) or AGENTS.md outside Current state and adds or modifies no ADR ([ADR 0018](docs/adr/0018-docs-only-exclusions.md) amendment).
 - Merge (squash) only when GitHub checks are green, the tester passes and the auditor allows it. Up to three features in flight at once, chosen from different packages or layers so they do not edit the same files ([ADR 0006](docs/adr/0006-three-features-in-flight.md)); each runs the full loop independently, and each branch is rebased on `main` only when it conflicts, and `main` must be green before the next merge (ADR 0006 amendment, #494).
 - Branch `feat/<issue>-<slug>`; PR body `Closes #N`; labels from the issue.
-- ADR only when a change adds a dependency or alters a public contract.
+- ADR only when a change adds a dependency, alters a public contract, or changes the layers, contracts or invariants of [docs/architecture.md](docs/architecture.md#8-engineering-principles) (§8).
 - After each merge, update **Current state** below (max 10 lines).
 
 ## Current state
