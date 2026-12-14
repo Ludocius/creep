@@ -112,9 +112,11 @@ func parseSignature(line string) (signature, error) {
 // #622 lets them skip blanks around "." and in "[ ]" and folds the six
 // exact toJSON rows into three call rows (327 rows, 26 expression rows),
 // which share one search for "(" (callLines; the whitespace before it is
-// read back once, #624);
-// every shape, blank runs and calls included, took the same time as on
-// main, measured side by side (ADR 0017 amendment #622).
+// read back once, #624). Measured side by side with main, expression
+// shapes took the same time and call shapes up to about 25% more, while
+// bare "(" lines and non-ASCII whitespace paths cost more but stay linear
+// and far below the slowest shape; ADR 0017 amendment #622 has the
+// numbers.
 func tripwire(rows []signature, text []byte) (hits []hit, cut bool) {
 	var exprs, calls []signature
 	for _, r := range rows {
