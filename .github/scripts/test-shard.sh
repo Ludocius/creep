@@ -17,16 +17,18 @@
 #     runners and engines, because creep clean (TestRealCleanRemovesNetworks)
 #     removes every creep resource on its engine; "all" runs the two parts
 #     one after the other for the same reason.
-#   - internal/redact (REDACT_PARTS, shard 1) and internal/calibrate
-#     (CALIBRATE_PARTS, shard 2): CPU-heavy under -race. As one process each
-#     in shard 1 they took 237-353 s (redact) and 236-363 s (calibrate) of
+#   - internal/redact (REDACT_PARTS) and internal/calibrate
+#     (CALIBRATE_PARTS), both in shard 1: CPU-heavy under -race. As one
+#     process each they took 237-353 s (redact) and 236-363 s (calibrate) of
 #     the 600 s -timeout on ubuntu-latest (six main runs, 2026-12-14), up to
 #     the share below (#607). Each part is its own process with its own
 #     timeout; the named tests are the heaviest under -race -parallel 1
 #     (redact: SplitPrivateKey 150 s, KeyBodyWindows 132 s, SplitLiteralKey
 #     124 s, KeyWindowsInCalls 123 s of 813 s; calibrate: ContextProbeRefusals
 #     249 s, CacheKeyedOnModelEnvValues 185 s, ProbesPassRedactionUnchanged
-#     112 s, RunReplayIsDeterministic 96 s of over 940 s).
+#     112 s, RunReplayIsDeterministic 96 s, then RunOutcomes to
+#     StabilityFeedsCalibration 52-28 s, of 979 s). Split this way, redact's
+#     parts took 49-104 s in shard 1 on ubuntu-latest (PR #629).
 # Every other package runs in shard 1 when SHARD1 lists it and in shard 2
 # otherwise. Each set is built as the complement of the others, so shards 1
 # and 2 together run every package of go list ./... and every test of a split
@@ -49,14 +51,15 @@ shard="${1-}"
 [ "$#" -gt 0 ] && shift
 
 # Packages that are CPU-heavy under -race; shard 1 also runs the static
-# checks, so it gets them and the internal/redact parts, and shard 2 the
-# internal/cli and internal/calibrate parts.
+# checks, so it gets them and the internal/redact and internal/calibrate
+# parts, and shard 2 the internal/cli parts.
 SHARD1=(internal/reader internal/gateway)
 # Name patterns of the split packages' parts; the last part takes the rest.
 CLI_PARTS=('^Test[A-D]' '^Test[E-P]' '^Test(R|Scan[A-E])')
 SANDBOX_PARTS=('^TestReal(NetworkIsolated|TestAppsBuild|HostReachWithoutInhibit|BuildIsOffline)$')
 REDACT_PARTS=('^TestRedact(SplitPrivateKey|KeyWindowsInCalls)$' '^TestRedact(KeyBodyWindows|SplitLiteralKey)$')
-CALIBRATE_PARTS=('^TestContextProbeRefusals$' '^TestCacheKeyedOnModelEnvValues$' '^Test(ProbesPassRedactionUnchanged|RunReplayIsDeterministic)$')
+CALIBRATE_PARTS=('^TestContextProbeRefusals$' '^TestCacheKeyedOnModelEnvValues$' '^Test(ProbesPassRedactionUnchanged|RunReplayIsDeterministic)$'
+  '^Test(RunOutcomes|NewerCacheVersionFailsClosed|TaskPromptHoldsNoAnswerKey|RunCallOrder|LiveCalibrationReplay|StabilityFeedsCalibration)$')
 # The largest share of the -timeout, in percent, one package may take in
 # one go test process (#607).
 TIME_SHARE=60
@@ -64,8 +67,8 @@ TIME_SHARE=60
 # the internal/redact, internal/calibrate and internal/cli parts.
 case "$shard" in
   all) sandbox_parts=(1 2) run_redact=1 run_calibrate=1 run_cli=1 ;;
-  1) sandbox_parts=(1) run_redact=1 run_calibrate=0 run_cli=0 ;;
-  2) sandbox_parts=(2) run_redact=0 run_calibrate=1 run_cli=1 ;;
+  1) sandbox_parts=(1) run_redact=1 run_calibrate=1 run_cli=0 ;;
+  2) sandbox_parts=(2) run_redact=0 run_calibrate=0 run_cli=1 ;;
   *)
     echo "usage: test-shard.sh all|1|2 [go test flags...]; unknown shard \"$shard\"" >&2
     exit 2
