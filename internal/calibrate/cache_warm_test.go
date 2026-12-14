@@ -24,8 +24,9 @@ var warmCache struct {
 }
 
 // warm stores in e the calibration RunCached at calibrated stores, and
-// returns it as that run did. The planted file must equal the measured
-// run's byte for byte, so a test starts from exactly what RunCached wrote.
+// returns a copy of what that run returned. The planted file must equal
+// the measured run's byte for byte, so a test starts from exactly what
+// RunCached wrote.
 func (e *cacheEnv) warm(t *testing.T) Calibration {
 	t.Helper()
 	warmCache.once.Do(func() { measureWarmCache(t) })
@@ -43,7 +44,13 @@ func (e *cacheEnv) warm(t *testing.T) Calibration {
 	if err != nil || !bytes.Equal(got, warmCache.file) {
 		t.Fatalf("planted calibration differs from the measured one (%v):\n%s\nwant\n%s", err, got, warmCache.file)
 	}
-	return warmCache.cal
+	// A Result decoded afresh, so parallel tests never share its slices.
+	c := warmCache.cal
+	c.Result = Result{}
+	if err := json.Unmarshal(raw, &c.Result); err != nil {
+		t.Fatal(err)
+	}
+	return c
 }
 
 // measureWarmCache runs the first calibration for real and keeps its file;
