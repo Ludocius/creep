@@ -144,9 +144,9 @@ func TestJoinedProse(t *testing.T) {
 // name, or in a config name, and main's twin of each: the same sentence
 // with a common word in place of the note word, or with the token as a
 // word of prose, which proseOrURL judges. undotted marks a wrap a
-// lowercase token with "." can pass: "bafxje.cli" + ".max_tokens" is a config
-// name of one uncommon word (5 of 620,000 random dotted tokens,
-// limits.go).
+// lowercase token with "." can pass ("see bafxje.cli.max_tokens": a
+// config name of one uncommon word, limits.go), so its rate is bounded
+// instead (TestConfigNameSparesFewDottedTokens).
 var noteWraps = []struct {
 	note, twin string
 	undotted   bool
@@ -205,4 +205,61 @@ func noteDraws() int {
 		return raceTokenDraws / 100
 	}
 	return tokenDraws() / 40
+}
+
+// maxDottedSpared bounds the share of random dotted tokens a note sends
+// as the one uncommon word of a config name: 1 in 10,000 of each
+// alphabet. Fewer are (limits.go).
+const maxDottedSpared = 10_000
+
+// dottedTokens are the random token shapes a config name can take a piece
+// of: lowercase letters with "." and "_", with "." only, and with one ".".
+var dottedTokens = []struct {
+	name  string
+	token func(rng *rand.Rand, n int) string
+}{
+	{"dots and underscores", func(rng *rand.Rand, n int) string {
+		return fakeToken(rng, "abcdefghijklmnopqrstuvwxyz._", n)
+	}},
+	{"dots", func(rng *rand.Rand, n int) string { return fakeToken(rng, "abcdefghijklmnopqrstuvwxyz.", n) }},
+	{"one dot", func(rng *rand.Rand, n int) string {
+		v := []byte(fakeToken(rng, "abcdefghijklmnopqrstuvwxyz", n))
+		v[1+rng.IntN(n-2)] = '.'
+		return string(v)
+	}},
+}
+
+// The residual of #608 stays rare: a random dotted token at the start of
+// a config name in a note joined to another literal
+// (token = "see bafxje.cli.max_tokens" + "now") is sent as the name's one
+// uncommon word far less often than once in maxDottedSpared draws of each
+// shape, over each length from 10 to 40 bytes. Each draw the note keeps
+// is confirmed through File. It draws noteDraws() tokens of each length,
+// 155,000 per shape, and 3,100 under -race, which then allows one (#607).
+func TestConfigNameSparesFewDottedTokens(t *testing.T) {
+	t.Parallel()
+	for i, s := range dottedTokens {
+		rng := rand.New(rand.NewPCG(608, uint64(1_000+i)))
+		t.Run(s.name, func(t *testing.T) {
+			t.Parallel()
+			draws, spared := 0, 0
+			for n := 10; n <= 40; n++ {
+				for range noteDraws() {
+					v := s.token(rng, n)
+					draws++
+					if !joinedProse("see " + v + ".max_tokens") {
+						continue
+					}
+					text := `token = "see ` + v + `.max_tokens" + "now"`
+					if got, err := newRedactor(t).File([]byte(text)); err == nil && strings.Contains(got, v) {
+						spared++
+					}
+				}
+			}
+			t.Logf("%s: %d of %d sent", s.name, spared, draws)
+			if spared > max(draws/maxDottedSpared, 1) {
+				t.Errorf("%d of %d random tokens sent in a config name, want at most 1 in %d", spared, draws, maxDottedSpared)
+			}
+		})
+	}
 }
