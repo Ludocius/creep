@@ -83,14 +83,17 @@ func validDeclarationWord(w string) bool {
 // declarationLines returns, in order, the 1-based numbers of the lines of
 // text that only import code from elsewhere (#481). In a file the
 // inventory labels perl, or whose "#!" line names perl whatever its
-// name, only the header's strict declarations count (#541).
+// name, only the header's strict declarations count (#541). In any other
+// file perl may still load, a line counts only when it starts outside
+// every Perl string, quote-like body, heredoc and POD (#594).
 func declarationLines(t *declarationTable, text string, perl bool) []uint32 {
 	if perl || perlShebang(text) {
 		return perlHeaderLines(t.perl, text)
 	}
 	var out []uint32
+	scan := newPerlScanner()
 	for i, line := range strings.Split(text, "\n") {
-		if isDeclaration(t, line) {
+		if scan.next(line) && isDeclaration(t, line) {
 			out = append(out, uint32(i+1)) //nolint:gosec // G115: at most redact.MaxFileBytes lines
 		}
 	}
