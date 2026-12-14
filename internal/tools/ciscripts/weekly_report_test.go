@@ -48,6 +48,7 @@ var reportEnv = map[string]string{ //nolint:gosec // G101: workflow expressions,
 	"TESTER_DIGEST": "${{ needs.tester-digest.result }}",
 	// A fixed word the report maps to a fixed sentence, never echoed (#598).
 	"TESTER_DIGEST_STATUS": "${{ needs.tester-digest.outputs.status }}",
+	"PERL_SCANNER":         "${{ needs.perl-scanner.result }}",
 }
 
 // reportForbidden are commands that would read a run's logs or artifacts,
@@ -185,7 +186,7 @@ func TestWeeklyReportOpensOneIssueWithoutLogs(t *testing.T) {
 		t.Fatalf("weekly.yml:\n%s", strings.Join(problems, "\n"))
 	}
 	const (
-		needs = "    needs: [vuln, secrets, fuzz, tester-digest]\n"
+		needs = "    needs: [vuln, secrets, fuzz, tester-digest, perl-scanner]\n"
 		cond  = "    if: " + weeklyReportIf + "\n"
 		perms = "    timeout-minutes: 5\n    permissions:\n      issues: write\n"
 		step  = "      - name: Open or update the tracking issue\n"
@@ -195,7 +196,9 @@ func TestWeeklyReportOpensOneIssueWithoutLogs(t *testing.T) {
 	)
 	cases := []struct{ name, old, new, want string }{
 		{"a job not needed", needs, "    needs: [vuln, secrets]\n", "want every other job"},
-		{"tester-digest not needed", needs, "    needs: [vuln, secrets, fuzz]\n", "want every other job"},
+		{"tester-digest not needed", needs, "    needs: [vuln, secrets, fuzz, perl-scanner]\n", "want every other job"},
+		{"perl-scanner not needed", needs, "    needs: [vuln, secrets, fuzz, tester-digest]\n", "want every other job"},
+		{"perl-scanner result dropped", "          PERL_SCANNER: ${{ needs.perl-scanner.result }}\n", "", "env"},
 		{"tester-digest result dropped", "          TESTER_DIGEST: ${{ needs.tester-digest.result }}\n", "", "env"},
 		{"tester-digest status dropped", "          TESTER_DIGEST_STATUS: ${{ needs.tester-digest.outputs.status }}\n", "", "env"},
 		{"tester-digest notes ignored", cond, "    if: " + reportIf + "\n", "want exactly"},
@@ -302,9 +305,9 @@ func TestWeeklyReportScript(t *testing.T) {
 	const (
 		title  = "Weekly checks failed on main"
 		head   = "The scheduled Weekly run needs attention: https://github.com/o/r/actions/runs/7\n"
-		result = "Job results: vuln success, secrets failure, fuzz skipped, tester-digest success."
+		result = "Job results: vuln success, secrets failure, fuzz skipped, tester-digest success, perl-scanner failure."
 		tail   = "\nTriage from the run. Do not paste logs, findings or crasher inputs here: this issue is public. " +
-			"A secrets or fuzz failure may be a vulnerability; report it privately (SECURITY.md).\n"
+			"A secrets, fuzz or perl-scanner failure may be a vulnerability; report it privately (SECURITY.md).\n"
 		body        = head + result + tail
 		republished = head + result + "\nNote: the golang tag the tester pins was republished for the same Go version; " +
 			"update the pin in .claude/agents/tester.md (ADR 0041)." + tail
@@ -341,7 +344,7 @@ func TestWeeklyReportScript(t *testing.T) {
 				"FAKE_LOG": log, "FAKE_ISSUES": tc.issues,
 				"RUN_URL": "https://github.com/o/r/actions/runs/7", "TITLE": title,
 				"VULN": "success", "SECRETS": "failure", "FUZZ": "skipped", "TESTER_DIGEST": "success",
-				"TESTER_DIGEST_STATUS": tc.status,
+				"TESTER_DIGEST_STATUS": tc.status, "PERL_SCANNER": "failure",
 			}
 			if tc.listFails {
 				env["FAKE_LIST_FAILS"] = "1"
