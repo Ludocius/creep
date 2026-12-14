@@ -64,17 +64,28 @@
 #   "import a.{B, C}") stay candidates, since a brace may open a block;
 # - a declaration word inside a string or comment that spans lines is
 #   read as a declaration when the line holds plain names only; such a
-#   line names no call, so no tripwire call row can hit it (for Perl, see
-#   the residual below);
+#   line names no call, so no tripwire call row can hit it (Perl's own
+#   strings and comments are tracked, see below);
 # - imports with non-ASCII names, Haskell's "import X (f)" and Scala's
 #   "import a._ =>" forms stay candidates.
 #
-# Residual (#594): perl can load a file of any other name through an
-# explicit do, require or "perl <file>" on another line, which is no
-# declaration. Such a file's lines are read one by one, so a line inside
-# a Perl string or list opened on an earlier line may still be dropped
-# ("my @x = ('" then "import a, ', unlink, '"). A file whose "#!" line
-# names perl is read as a Perl file whatever its name.
+# Any other file (#594): perl can load a file of any name through an
+# explicit do, require or "perl <file>" on another line. Its lines carry
+# Perl state (perlscan.go): a line is a declaration only when, reading
+# the lines above as perl 5.38 does, it starts outside every string,
+# quote-like body (q qq qw qx qr m s tr y, any delimiter, brackets nest),
+# regex, heredoc (<<"EOF", <<'EOF', <<~EOF, <<EOF) and POD (=word to
+# =cut), so "my @x = ('" then "import a, ', unlink, '" keeps line 2 a
+# candidate. Where perl's reading depends on what it expects next ("/"
+# divides or opens a regex, "<<" shifts or opens a heredoc, "{s}" is a
+# key or a substitution) or on its version ("a'b" as a::b), every reading
+# is followed and a line counts only when all start outside. Past a bound
+# (16 readings, 16 pending heredocs, a 256-byte terminator, 8 steps a
+# byte) or after a construct it does not track (format, __END__,
+# __DATA__, ^D, ^Z, a non-ASCII delimiter, any "<<" in a body perl may
+# run code from, as in "@{[ <<EOF ]}" or s/a/<<EOF/e) no later line of
+# the file is a declaration: noise, never a hidden sink. A file whose "#!" line names
+# perl is read as a Perl file whatever its name.
 #
 # Java, Kotlin, Scala, Python, JavaScript, TypeScript, Go, Swift, Dart, Haskell
 import

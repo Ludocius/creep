@@ -284,11 +284,17 @@ func TestPerlFileNeverHidesSink(t *testing.T) {
 		{"perl shebang any name", "app.py", "#!/usr/bin/perl -w\n" + perlOpenList, []uint32{1, 2, 3, 4}},
 		{"env perl version shebang", "app.txt", "#!/usr/bin/env perl5.38\n" + perlOpenList, []uint32{1, 2, 3, 4}},
 		{"perl shebang header", "app.rb", "#!/usr/bin/perl\nuse strict;\n", []uint32{1}},
-		// Residual (#594): perl may load a file of another name through
-		// do, require or a perl command; its lines are read one by one, so
-		// line 2, where perl calls a sub named tempfile, is dropped here.
-		{"open list .inc residual", "app.inc", "my @x = ('\nimport a, '.tempfile.'\n');\n", []uint32{1, 3}},
-		{"open list .inc keyword", "app.inc", perlOpenList, []uint32{1, 2, 3}},
+		// #594: perl may load a file of another name through do, require
+		// or a perl command. Its lines carry Perl string, quote-like,
+		// heredoc and POD state, so line 2, which starts inside a string
+		// and calls unlink or a sub named tempfile, stays a candidate.
+		{"open list x.inc", "x.inc", perlOpenList, []uint32{1, 2, 3}},
+		{"open list .inc sub", "app.inc", "my @x = ('\nimport a, '.tempfile.'\n');\n", []uint32{1, 2, 3}},
+		{"open double quote .inc", "app.inc", "my $s = \"\nimport a, \".tempfile.\"\n\";\n", []uint32{1, 2, 3}},
+		{"open q .inc", "app.inc", "my $s = q{\nimport a;\n};\nimport b;\n", []uint32{1, 2, 3}},
+		{"heredoc .inc", "app.inc", "print <<EOF;\nimport a;\nEOF\nimport b;\n", []uint32{1, 2, 3}},
+		{"pod .inc", "app.inc", "=pod\nimport a;\n=cut\nimport b;\n", []uint32{1, 2, 3}},
+		{"closed string .inc", "app.inc", "my $s = 'x';\nimport a;\n", []uint32{1}},
 		// #593 T1: core "ok" evals its first string, in any file.
 		{"ok list .pl", "app.pl", perlOkList, []uint32{1, 2}},
 		{"ok list .t", "t/app.t", perlOkList, []uint32{1, 2}},
