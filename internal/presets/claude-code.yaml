@@ -18,8 +18,10 @@
 # Re-checked with Claude Code 2.1.327 on 2026-12-14 (#643) after #561 moved
 # to --output-format json: the live preset check (#454) passed on main
 # (https://github.com/Ludocius/creep/actions/runs/49386362527,
-# also 49386058809): tool canary passed, doctor exit 0, and every call in
-# egress.log charged the usage the CLI reported, none estimated.
+# also 49386058809): tool canary passed, doctor exit 0, and the usage of
+# every call in egress.log was read, none estimated. The CONTRIBUTING.md
+# manual check was not run: neither the tools-on control nor the comparison
+# of the tokens with the CLI's own usage (#660).
 version: 1
 name: claude-code
 description: Claude Code in print mode with every built-in tool and MCP server off.

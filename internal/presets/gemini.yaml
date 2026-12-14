@@ -38,8 +38,10 @@
 # to --output-format json: the live preset check (#454) passed on main
 # (https://github.com/Ludocius/creep/actions/runs/49386362527),
 # with an AI Studio key and an isolated GEMINI_CLI_HOME: tool canary
-# passed, doctor exit 0, and every call in egress.log charged the usage the
-# CLI reported, none estimated.
+# passed, doctor exit 0, and the usage of every call in egress.log was
+# read, none estimated. The CONTRIBUTING.md manual check was not run:
+# neither the tools-on control nor the comparison of the tokens with the
+# CLI's own usage (#660).
 version: 1
 name: gemini
 description: Gemini CLI in headless mode with approvals pinned to default, no extensions and no MCP servers.
