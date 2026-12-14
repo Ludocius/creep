@@ -44,3 +44,9 @@ The #582 job failed on every moved tag and on every registry error, so a routine
 - **Notes (exit 0, a run warning and the job's `status` output):** `republished`, the tag moved to a new index digest and the pin is still an image of the same Go; `unavailable`, Docker Hub kept answering 429 or 5xx, reset the connection, or hit a DNS or connect timeout or the 30 s per-call timeout through three attempts 15 s and 45 s apart on the tag lookup, before anything is known. A moved tag never becomes a note unless the pinned digest is verified as the same Go (`republished`): a moved tag whose pin cannot be verified fails (tester T1 on #617). The `report` job also runs on a scheduled run with either status and adds one fixed sentence per word to the tracking issue; any other value adds nothing. The pin is then updated in a normal pull request.
 
 No authenticated read: it would need a Docker Hub secret in a job that holds none today, for one lookup a week; the bounded retries and the `unavailable` note cover the rate limit. The job keeps `contents: read`, no action but checkout and no new network destination (the lookup by digest goes to the same Docker Hub); its timeout rises from 5 to 10 minutes to fit two retried lookups.
+
+## Amendment: the auditor's ADR rule follows CONTRIBUTING.md item 2 (#650)
+
+- **Status:** Accepted (maintainer, under the user's standing approval, 2026-12-14; recorded by Claude Code in #650)
+
+#628 widened when an ADR is needed (CONTRIBUTING.md item 2, AGENTS.md Workflow), but `auditor.md` step 3 still named only a new dependency or a public contract change, so the auditor would not ask for an ADR on a layer, contract or invariant change, or on a change to a policy file, the policy guard or `.claude/`. Step 3 now names all four cases and points to CONTRIBUTING.md item 2. No other agent definition states the rule.
