@@ -35,6 +35,12 @@ func TestPerlScannerNeverHidesSink(t *testing.T) {
 		{"fat comma after comment, quote", "my %h = (s # c\n=> 1,\n('==);\nimport a, '.tempfile.'\n'));\n"},
 		{"pod before second body", "s{a}\n=pod\n{\n=cut\n{'}'\nimport a, '.tempfile.'\n');\n"},
 		{"pod before delimiter", "my $s = q\n=pod\n'\n=cut\n'; " + list},
+		// #614, found by the differential test against perl 5.38.
+		{"cut outside pod opens pod", "1;\n=cut\n'\n=cut\n" + list},
+		{"substitution before colons", "$v =~ s::#:; my @x = ('\nimport a, '.tempfile.'\n');\n"},
+		{"transliteration before colons", "$v =~ y::#:; my @x = ('\nimport a, '.tempfile.'\n');\n"},
+		// #630 A1: perl drops a UTF-8 BOM, so "=pod;" opens POD.
+		{"pod after a byte order mark", utf8BOM + "=pod;\n=cut\nmy @x = ('\n=cut\nimport a, '.tempfile.'\n');\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
