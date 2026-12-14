@@ -43,30 +43,20 @@ func proseLike(t string) bool {
 // opening and closing punctuation.
 var proseFieldRe = regexp.MustCompile(`^[("'\[]*([A-Za-z0-9]+(?:['-][A-Za-z0-9]+)*)[)"'\].,;:!?]*$`)
 
-// urlLike reports a URL or path with no token in it: an optional scheme,
-// a host and port or a first segment, path segments and a query, made of
-// words (allParts). A URL of 10 bytes or more is judged whole, so a base64
-// piece whose "/" cut it into short parts (taG/i03/JQ) stays masked, and
-// so is each segment of the generic rule's value class (between "/", ":",
-// "?", "&" and "="), so an ID of hex digits and dashes stays masked too.
+// urlLike reports a URL or path with no token in it (hostPathWords): an
+// optional scheme, a host and port or a first segment, path segments and
+// a query, made of words (urlWords).
 func urlLike(t string) bool {
-	if !strings.Contains(t, "/") || !urlRe.MatchString(t) {
-		return false
-	}
-	t = schemeRe.ReplaceAllString(t, "")
-	for _, segment := range strings.FieldsFunc(t, func(r rune) bool { return strings.ContainsRune("/:?&=", r) }) {
-		if len(segment) >= minTokenRun && hexOnly(segment) {
-			return false
-		}
-	}
-	return allParts(t, "/:?&=.-_~", urlPart)
+	return hostPathWords(t, urlWords)
 }
 
-var (
-	schemeRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://`)
-	urlRe    = regexp.MustCompile(`^(?:[A-Za-z][A-Za-z0-9+.-]*://)?[A-Za-z0-9._~-]*(?::[0-9]{1,5})?` +
-		`(?:/[A-Za-z0-9._~-]*)*(?:\?[A-Za-z0-9._~&=-]*)?$`)
-)
+// urlWords is proseOrURL's word policy for a URL (allParts). A URL of 10
+// bytes or more is judged whole, so a base64 piece whose "/" cut it into
+// short parts (taG/i03/JQ) stays masked; an ID of hex digits and dashes
+// in a segment is hostPathWords' (hexSegment).
+func urlWords(rest string, words []string) bool {
+	return partsRead(rest, words, urlPart)
+}
 
 // allParts reports whether s splits at seps into parts that short accepts
 // or, when s has 10 bytes or more, that longPart accepts: a run that long
@@ -74,11 +64,15 @@ var (
 // of four letters or more at least. Hex digits and separators alone
 // (dead-beef-cafe1) are a token (hexOnly).
 func allParts(s, seps string, short func(string) bool) bool {
+	return partsRead(s, strings.FieldsFunc(s, func(r rune) bool { return strings.ContainsRune(seps, r) }), short)
+}
+
+// partsRead is allParts on s already split into parts.
+func partsRead(s string, parts []string, short func(string) bool) bool {
 	long := len(s) >= minTokenRun
 	if long && hexOnly(s) {
 		return false
 	}
-	parts := strings.FieldsFunc(s, func(r rune) bool { return strings.ContainsRune(seps, r) })
 	word := false
 	for _, p := range parts {
 		if long && !longPart(p) || !long && !short(p) {

@@ -15,19 +15,30 @@ const codeWord = `[a-z]+[0-9]*`
 // places #565 newly reads (list items, a value under its own name): a
 // dotted path of words (user.profile.settings2), a host and port
 // (api.example.com:8080), an algorithm or option name of words and
-// numbers (aes128-ctr, hmac-sha2-256, chacha20-poly1305) and an import
-// path or URL whose path segments are words too (github.com/foo/bar).
-// Where main already judged a value, it is not applied, so no value
-// masked before is kept now (A1 on #569).
+// numbers (aes128-ctr, hmac-sha2-256, chacha20-poly1305); an import path
+// or URL is codeHostPath's. Where main already judged a value, it is not
+// applied, so no value masked before is kept now (A1 on #569).
 var codeNameRe = regexp.MustCompile(`^(?:` +
 	codeWord + `(?:\.` + codeWord + `){2,}` +
 	`|` + codeWord + `(?:[.-]` + codeWord + `)+:[0-9]{1,5}` +
 	`|` + codeWord + `(?:[-@.](?:` + codeWord + `|[0-9]+))+` +
-	`|[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:/` + codeWord + `(?:[-_]` + codeWord + `)*)+/?` +
 	`)$`)
 
+// codeHostPathRe is the import path or URL a code name may be: a
+// lowercase domain whose path segments are words too (github.com/foo/bar).
+var codeHostPathRe = regexp.MustCompile(`^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:/` +
+	codeWord + `(?:[-_]` + codeWord + `)*)+/?$`)
+
+// codeHostPath reports an import path or URL that names code: the
+// codeHostPathRe form of a host and path (hostPathWords) whose words are
+// code (codeWords).
+func codeHostPath(v string) bool {
+	return codeHostPathRe.MatchString(v) && hostPathWords(v, codeWords)
+}
+
 // codeLike reports a value that names code: codeNameRe whose words read as
-// words (codeNameWords), or an identifier of words (identifierLike). A
+// words (codeNameWords), an import path or URL of such words
+// (codeHostPath), or an identifier of words (identifierLike). A
 // value of hex digits and separators only is a token (a UUID, ace032-afe,
 // deadbeef-1234), whatever words its letters spell. Not one of 200,000
 // random tokens of each length from 10 to 40 bytes, alphanumeric, letters,
@@ -39,11 +50,11 @@ func codeLike(v string) bool {
 	if hexOnly(v) {
 		return false
 	}
-	return codeNameRe.MatchString(v) && codeNameWords(v) || identifierLike(v)
+	return codeNameRe.MatchString(v) && codeNameWords(v) || codeHostPath(v) || identifierLike(v)
 }
 
-// hexOnly reports a value of hex digits and the separators codeNameRe
-// takes, with no other letter.
+// hexOnly reports a value of hex digits and the separators a code name
+// or a URL takes (codeNameRe, hostPathWords), with no other letter.
 func hexOnly(v string) bool {
 	return strings.Trim(v, "0123456789abcdefABCDEF-.@:/_") == ""
 }
@@ -58,8 +69,14 @@ const maxNumberDigits = 5
 // (uncommonAllowed): prod-db-pass-8812 and pass2024 are not code, while
 // hmac-sha2-256, aes-128-gcm and api.example.com:8080 are.
 func codeNameWords(v string) bool {
+	return codeWords(v, strings.FieldsFunc(v, isCodeNameSeparator))
+}
+
+// codeWords is codeNameWords on v already split into its parts, which is
+// also codeLike's word policy for a host and path (hostPathWords).
+func codeWords(v string, parts []string) bool {
 	uncommon := uncommonAllowed(v)
-	for _, part := range strings.FieldsFunc(v, isCodeNameSeparator) {
+	for _, part := range parts {
 		ok, common := codeNamePart(part)
 		if !ok {
 			return false
@@ -94,7 +111,7 @@ func codeNamePart(part string) (ok, common bool) {
 
 // isCodeNameSeparator reports the characters codeNameRe puts between words.
 func isCodeNameSeparator(r rune) bool {
-	return strings.ContainsRune(".-@:/_", r)
+	return strings.ContainsRune(".-@:", r)
 }
 
 // identifierLike reports a camel or snake case identifier of two words or

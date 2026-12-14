@@ -83,7 +83,9 @@ package redact
 //     an identifier of words such as MyConfigKeyName1, whose words are
 //     common English or code words, all but one from 16 bytes on, none a
 //     credential word such as password, secret or token, with numbers of
-//     at most five digits, and which is not hex digits and dashes alone).
+//     at most five digits, and which is not hex digits and dashes alone,
+//     nor holds a URL segment of 10 bytes or more that is, as a URL
+//     literal under a generic word may not either, #592).
 //     Not one of 200,000
 //     random tokens of each length from 10 to 40 bytes, alphanumeric,
 //     letters, base64url or lowercase hex with dashes, nor of random
