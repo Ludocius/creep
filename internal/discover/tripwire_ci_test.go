@@ -71,10 +71,11 @@ func TestTripwireCIExpressionInjection(t *testing.T) {
 		{"merge group head sha", `run: git checkout ${{ github.event.merge_group.head_sha }}`, false},
 		{"merge group base ref", `run: echo ${{ github.event.merge_group.base_ref }}`, false},
 		{"check suite head sha", `run: git checkout ${{ github.event.check_suite.head_sha }}`, false},
-		// Spellings the exact match misses (#563 residual, #585).
-		{"two blanks", `run: echo "${{  github.event.issue.title }}"`, false},
-		{"other case", `run: echo "${{ github.event.issue.Title }}"`, false},
-		{"index syntax", `run: echo "${{ github.event['issue']['title'] }}"`, false},
+		// Spellings the Actions evaluator reads the same (#585).
+		{"two blanks", `run: echo "${{  github.event.issue.title }}"`, true},
+		{"other case", `run: echo "${{ github.event.issue.Title }}"`, true},
+		{"index syntax", `run: echo "${{ github.event['issue']['title'] }}"`, true},
+		// A wrapped context stays a residual (#585).
 		{"join", `run: echo "${{ join(github.event.commits.*.message) }}"`, false},
 		{"condition", `if: contains(github.event.issue.title, 'bug')`, false},
 		{"wrapped condition", `if: ${{ startsWith(github.event.comment.body, '/retest') }}`, false},
@@ -132,7 +133,7 @@ func TestTripwireCIRowsQuietOnOwnWorkflows(t *testing.T) {
 	}
 	var ci []signature
 	for _, r := range rows {
-		if strings.Contains(string(r.token), "github") {
+		if r.path != nil || strings.Contains(string(r.token), "github") {
 			ci = append(ci, r)
 		}
 	}

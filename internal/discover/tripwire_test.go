@@ -200,7 +200,8 @@ func TestParseTripwireRejects(t *testing.T) {
 // redact.MaxFileBytes. Empty and one-byte lines were the slow shape of a
 // per-line matcher; near-misses make the searches resume after each
 // rejected occurrence; blanks test the call skip; dense hits test the
-// per-row cap; expressions are near-misses of every CI row (#563).
+// per-row cap; expressions are near-misses of every CI row (#563), also
+// in other case, with blanks, in index syntax and as bare "${{" (#585).
 func BenchmarkTripwire(b *testing.B) {
 	rows, err := loadTripwire()
 	if err != nil {
@@ -216,6 +217,11 @@ func BenchmarkTripwire(b *testing.B) {
 		"hits":         fill("os.system(x)\n"),
 		"code":         fill("    rows = db.execute(query).fetchall()\n"),
 		"expressions":  fill("run: echo ${{ github.event.issue.number }}\n"),
+		// #585: expression rows fold case, skip blanks and read index syntax.
+		"folded expressions": fill("run: echo ${{ GitHub.Event.Issue.Number }}\n"),
+		"blank expressions":  fill("${{ \t \t \t \t github.event.x\n"),
+		"index expressions":  fill("${{ github['event']['issue']['number'] }}\n"),
+		"opens":              fill("${{"),
 	}
 	for name, text := range shapes {
 		b.Run(name, func(b *testing.B) {
