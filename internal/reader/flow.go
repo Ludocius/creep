@@ -11,10 +11,6 @@ const (
 	// file holds many hypotheses, so without it a large file would cost
 	// targets × file size; past the cap the slice is partial.
 	maxScanBytes = 64 << 10
-	// maxHeldGuards caps the guards the walk holds until an assignment pairs
-	// their name with a tracked one (#581), nearest to the sink first, so a
-	// hostile file of guards and target lists stays linear.
-	maxHeldGuards = 8
 )
 
 // flow is the lines a hypothesis's slice is built from, most important
@@ -156,18 +152,24 @@ func reaching(lines []string, lo, sink int, args []int) ([]int, bool) {
 	for _, n := range args {
 		identifiers(lines[n-1], tracked)
 	}
-	var out, held []int
+	var out []int
+	var held heldGuards
 	for n := sink - 1; n >= lo; n-- {
 		line := lines[n-1]
 		if scanned += len(line) + 1; scanned > maxScanBytes {
 			return out, true
 		}
-		if lhs, rhs, ok := assignment(line); ok && mentions(lhs, tracked) {
-			paired := untracked(lhs, tracked)
+		lhs, rhs, ok := assignment(line)
+		if ok && mentions(lhs, tracked) {
+			paired := pairedTargets(lhs, tracked)
 			identifiers(rhs, tracked)
 			out = append(out, n)
-			held, out = releaseGuards(lines, held, paired, sink, out)
+			held, out = held.release(lines, paired, sink, out)
 			continue
+		}
+		if ok {
+			// Not continue: `if _, ok := f(r); !ok {` is a guard too.
+			held = held.drop(lhs)
 		}
 		if !isGuard(line) {
 			continue
@@ -177,51 +179,9 @@ func reaching(lines []string, lo, sink int, args []int) ([]int, bool) {
 			out = append(out, n)
 			continue
 		}
-		if len(held) < maxHeldGuards {
-			held = append(held, n)
-		}
+		held = held.hold(line, n)
 	}
 	return out, false
-}
-
-// untracked returns the names in lhs that are not in tracked: the names
-// assigned together with a tracked one, as ok in Go's
-// `v, ok := allowed[k]` or err in `v, err := parse(k)` (#581). Only a
-// target list pairs names: a single target such as `const v` has none, so
-// a keyword in it never pairs a guard.
-func untracked(lhs string, tracked map[string]bool) map[string]bool {
-	out := map[string]bool{}
-	if !strings.Contains(lhs, ",") {
-		return out
-	}
-	forEachName(lhs, func(name string) bool {
-		if !tracked[name] {
-			out[name] = true
-		}
-		return true
-	})
-	return out
-}
-
-// releaseGuards adds to out each held guard, with its first body line,
-// that tests a name in paired, and returns the guards still held. The walk
-// meets such a guard before the assignment that gives it a tracked
-// partner, as `if !ok {` after `v, ok := allowed[k]`: without it the slice
-// skips the check that rejects the input (#581).
-func releaseGuards(lines []string, held []int, paired map[string]bool, sink int, out []int) ([]int, []int) {
-	if len(paired) == 0 {
-		return held, out
-	}
-	kept := held[:0]
-	for _, g := range held {
-		if !mentions(lines[g-1], paired) {
-			kept = append(kept, g)
-			continue
-		}
-		out = append(out, guardBody(lines, g, sink)...)
-		out = append(out, g)
-	}
-	return kept, out
 }
 
 // guardBody returns the first line of a guard's body when it lies before
