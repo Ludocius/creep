@@ -1,7 +1,6 @@
 package discover
 
 import (
-	"slices"
 	"strings"
 	"testing"
 )
@@ -58,6 +57,16 @@ func TestExprRowMatches(t *testing.T) {
 		{"call wrapped", "${{ tojson(github)", "${{ format('{0}', toJSON(github)) }}", true},
 		{"call after dot", "${{ tojson(github)", "x.toJSON(github)", true},
 		{"call at start", "${{ tojson(github)", "toJSON(github)", true},
+		// #624 A1: the runner skips whitespace between a name and "(".
+		{"call blank before paren", "${{ tojson(github)", "${{ toJSON (github) }}", true},
+		{"call line break before paren", "${{ tojson(github)", "toJSON\n(github)", true},
+		{"call blanks before paren", "${{ tojson(github.event)", "${{ toJSON \t\r\n (github.event) }}", true},
+		// #624 A2: the runner skips .NET whitespace, non-ASCII included.
+		{"nbsp after open", "${{ github.event.issue.title", "${{\u00a0github.event.issue.title }}", true},
+		{"wide spaces around dot", "${{ github.event.issue.title", "${{ github\u2003.\u3000event\u2028.issue\u0085.title }}", true},
+		{"wide spaces in index", "${{ github.event.issue.title", "${{ github.event[\u202f'issue'\u205f][\u1680'title'\u200a] }}", true},
+		{"nbsp before paren", "${{ tojson(github)", "${{ toJSON\u00a0(github) }}", true},
+		{"wide spaces in call", "${{ tojson(github.event)", "${{ toJSON(\u2029github.event\u2000) }}", true},
 		// Near misses: another context, another property, or not Actions.
 		{"other property", "${{ github.event.issue.title", "${{ github.event.issue.number }}", false},
 		{"underscore for dot", "${{ github.event.issue.title", "${{ github.event.issue_title }}", false},
@@ -80,7 +89,9 @@ func TestExprRowMatches(t *testing.T) {
 		{"bare condition", "${{ github.event.issue.title", "if: github.event.issue.title == 'x'", false},
 		// Call near misses: another function, argument or spelling.
 		{"call longer name", "${{ tojson(github)", "${{ xtoJSON(github) }}", false},
-		{"call blank before paren", "${{ tojson(github)", "${{ toJSON (github) }}", false},
+		{"call nbsp in name", "${{ tojson(github)", "${{ to\u00a0JSON(github) }}", false},
+		{"call blank before longer name", "${{ tojson(github)", "${{ x toJSONx (github) }}", false},
+		{"call blanks only", "${{ tojson(github)", "   (github)", false},
 		{"call other argument", "${{ tojson(github)", "${{ toJSON(githubx) }}", false},
 		{"call property of closed row", "${{ tojson(github)", "${{ toJSON(github.sha) }}", false},
 		{"call other property", "${{ tojson(github.event)", "${{ toJSON(github.event_name) }}", false},
@@ -192,6 +203,13 @@ func TestExprRowsHostileLines(t *testing.T) {
 		{"call flood", strings.Repeat("toJSON( ", mib/8), nil},
 		{"call near miss flood", strings.Repeat("ToJson( github . event_name )\n", mib/30), nil},
 		{"call blank run", "toJSON(" + strings.Repeat(" \n", mib/2) + "github )", []hit{{1, SinkShell}}},
+		// #624: blank runs before "(", each read back once by its "(".
+		{"blank paren flood", strings.Repeat(" (", mib/2), nil},
+		{"name blank paren flood", strings.Repeat("toJSON  \t (", mib/12), nil},
+		{"blank run before paren", "toJSON" + strings.Repeat(" \n", mib/2) + "(github)", []hit{{1, SinkShell}}},
+		{"wide space run before paren", "toJSON" + strings.Repeat("\u3000", mib/3) + "(github)", []hit{{1, SinkShell}}},
+		{"wide space flood", "${{ github" + strings.Repeat("\u00a0.", mib/3), nil},
+		{"cut wide space flood", strings.Repeat("${{\xe2\x80github(", mib/12), nil},
 		{"call after flood", strings.Repeat("(toJSON(github.sha)\n", 1000) + "x(TOJSON( GITHUB ))", []hit{{1001, SinkShell}}},
 		{"blank run", "${{" + strings.Repeat(" \t", mib/2) + "github.head_ref }}", []hit{{1, SinkShell}}},
 		{"line break run", "${{" + strings.Repeat("\n", 1000) + "github.head_ref }}", []hit{{1, SinkShell}}},
@@ -297,35 +315,35 @@ func walkLines(rows []signature) []string {
 	return lines
 }
 
-// #622: the call anchor search finds every "(" after a pattern's first
-// byte, in order, from any offset, and nothing else.
-func TestPairSearch(t *testing.T) {
-	pats := [][]byte{[]byte("n("), []byte("N(")}
+// #624 A2: skipSpace and backSpace skip the same whitespace, ASCII and
+// the UTF-8 forms of .NET's other whitespace, and stop at anything else,
+// a cut or invalid form included.
+func TestSkipSpace(t *testing.T) {
 	tests := []struct {
-		text string
-		want []int
+		name, text string
+		want       int // bytes of leading whitespace
 	}{
-		{"", nil},
-		{"(((", nil},
-		{"n(", []int{1}},
-		{"(n(", []int{2}},
-		{"aN(n(xx(N(n", []int{2, 4, 9}},
-		{"n(((N(n(", []int{1, 5, 7}},
-		{"nn((NN((", []int{2, 6}},
+		{"none", "x", 0},
+		{"empty", "", 0},
+		{"ascii", " \t\n\r\v\fx", 6},
+		{"nbsp", "\u00a0x", 2},
+		{"next line", "\u0085x", 2},
+		{"em space", "\u2003x", 3},
+		{"ideographic", "\u3000\u3000x", 6},
+		{"mixed", " \u2028\u2029\u202f\u205f\u1680\u200a x", 20},
+		{"cut wide space", "\xe2\x80", 0},
+		{"zero width space", "\u200bx", 0},
+		{"other non-ASCII", "\u00e9x", 0},
+		{"byte order mark", "\ufeffx", 0},
 	}
 	for _, tt := range tests {
-		next := pairSearch([]byte(tt.text), pats)
-		var got []int
-		for from := 0; ; {
-			at := next(from)
-			if at < 0 {
-				break
-			}
-			got = append(got, at)
-			from = at + 1
+		text := []byte(tt.text)
+		if got := skipSpace(text, 0); got != tt.want {
+			t.Errorf("%s: skipSpace = %d, want %d", tt.name, got, tt.want)
 		}
-		if !slices.Equal(got, tt.want) {
-			t.Errorf("%q: anchors %v, want %v", tt.text, got, tt.want)
+		run := append([]byte("y"), text[:tt.want]...)
+		if got := backSpace(run, len(run)); got != 1 {
+			t.Errorf("%s: backSpace = %d, want 1", tt.name, got)
 		}
 	}
 }

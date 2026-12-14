@@ -111,7 +111,8 @@ func parseSignature(line string) (signature, error) {
 // the 46 exact rows they replaced, measured side by side under one load.
 // #622 lets them skip blanks around "." and in "[ ]" and folds the six
 // exact toJSON rows into three call rows (327 rows, 26 expression rows),
-// which share one search for "(" after a name's last byte (callLines);
+// which share one search for "(" (callLines; the whitespace before it is
+// read back once, #624);
 // every shape, blank runs and calls included, took the same time as on
 // main, measured side by side (ADR 0017 amendment #622).
 func tripwire(rows []signature, text []byte) (hits []hit, cut bool) {

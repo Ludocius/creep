@@ -202,7 +202,8 @@ func TestParseTripwireRejects(t *testing.T) {
 // rejected occurrence; blanks test the call skip; dense hits test the
 // per-row cap; expressions are near-misses of every CI row (#563), also
 // in other case, with blanks, in index syntax and as bare "${{" (#585),
-// with blanks around "." and in "[ ]", as calls and as bare "(" (#622).
+// with blanks around "." and in "[ ]", as calls and as bare "(" (#622),
+// with blanks before "(" and non-ASCII whitespace (#624).
 func BenchmarkTripwire(b *testing.B) {
 	rows, err := loadTripwire()
 	if err != nil {
@@ -228,6 +229,10 @@ func BenchmarkTripwire(b *testing.B) {
 		"index blank expressions": fill("${{ github[ 'event' ][ 'issue' ][ 'number' ] }}\n"),
 		"calls":                   fill("run: echo '${{ toJSON( github.event_name ) }}'\n"),
 		"parens":                  fill("("),
+		// #624: blanks before "(" and non-ASCII whitespace.
+		"blank calls":  fill("run: echo '${{ toJSON \t (github.sha) }}'\n"),
+		"blank parens": fill("x  ("),
+		"wide blanks":  fill("${{\u00a0github\u3000.\u00a0event\u2003.\u00a0number }}\n"),
 	}
 	for name, text := range shapes {
 		b.Run(name, func(b *testing.B) {

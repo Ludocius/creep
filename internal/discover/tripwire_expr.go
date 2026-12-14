@@ -3,8 +3,8 @@ package discover
 import (
 	"bytes"
 	"fmt"
-	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // exprOpen starts a GitHub Actions expression. A row that starts with it
@@ -79,12 +79,12 @@ func isExprNameByte(c byte) bool {
 // exprLines appends the hits of the path rows at each "${{": its blank
 // run is skipped once for all of them.
 func exprLines(rows []signature, text []byte, hits []hit) []hit {
-	start := func(at int) int {
+	start := func(at int) (int, int) {
 		j := skipSpace(text, at+len(exprOpen))
 		if j >= len(text) || !isExprNameByte(lowerASCII(text[j])) {
-			return -1
+			return -1, at
 		}
-		return j
+		return j, at
 	}
 	next := func(from int) int {
 		if i := bytes.Index(text[from:], []byte(exprOpen)); i >= 0 {
@@ -136,49 +136,41 @@ func sharedNames(rows []signature) []int {
 	return share
 }
 
-// callLines appends the hits of the call rows at each "(" that follows,
-// in either letter case, the last byte of one of their function names:
-// the lexer reads a function only when "(" follows its name.
+// callLines appends the hits of the call rows at each "(" whose blank
+// run before it (the runner's lexer skips whitespace between a function
+// name and "(") follows, in either letter case, the last byte of one of
+// their function names. Each blank run is read back only by the "(" that
+// ends it, so the work stays linear.
 func callLines(rows []signature, text []byte, hits []hit) []hit {
-	var pats [][]byte
+	var ends [256]bool
 	for _, r := range rows {
 		c := r.fn[len(r.fn)-1]
-		for _, b := range []byte{c, upperASCII(c)} {
-			p := []byte{b, callOpen[0]}
-			if !slices.ContainsFunc(pats, func(q []byte) bool { return bytes.Equal(p, q) }) {
-				pats = append(pats, p)
-			}
-		}
+		ends[c], ends[upperASCII(c)] = true, true
 	}
-	start := func(at int) int { return at }
+	// next skips, in one tight loop, each "(" that follows neither a name's
+	// last byte nor a byte whitespace can end with; start checks the rest.
+	next := func(from int) int {
+		for from < len(text) {
+			i := bytes.IndexByte(text[from:], callOpen[0])
+			if i < 0 {
+				return -1
+			}
+			at := from + i
+			if c := text[at-min(at, 1)]; at > 0 && (ends[c] || c >= utf8.RuneSelf || isExprSpace(c)) {
+				return at
+			}
+			from = at + 1
+		}
+		return -1
+	}
+	start := func(at int) (int, int) {
+		if e := backSpace(text, at); e > 0 && ends[text[e-1]] {
+			return at, e - 1 // the hit is the line of the name, as the exact rows' was
+		}
+		return -1, at
+	}
 	match := func(k, at int) bool { return rows[k].callAt(text, at) }
-	return anchorLines(rows, text, pairSearch(text, pats), start, match, hits)
-}
-
-// pairSearch returns the next offset at or after from of a "(" that ends
-// one of the two-byte pats. Each pattern keeps the offset of its next
-// occurrence and searches again only once from passes it, so over a
-// forward scan every pattern is searched once through the text.
-func pairSearch(text []byte, pats [][]byte) func(from int) int {
-	pos := make([]int, len(pats))
-	for i := range pos {
-		pos[i] = -2
-	}
-	return func(from int) int {
-		best := -1
-		for i, p := range pats {
-			if pos[i] != -1 && pos[i]+1 < from {
-				pos[i] = -1
-				if j := bytes.Index(text[max(from-1, 0):], p); j >= 0 {
-					pos[i] = max(from-1, 0) + j
-				}
-			}
-			if pos[i] >= 0 && (best < 0 || pos[i]+1 < best) {
-				best = pos[i] + 1
-			}
-		}
-		return best
-	}
+	return anchorLines(rows, text, next, start, match, hits)
 }
 
 func upperASCII(b byte) byte {
@@ -191,13 +183,14 @@ func upperASCII(b byte) byte {
 // anchorLines appends the hits of rows that all read from one anchor, in
 // one forward search for it (next gives the next occurrence at or after
 // an offset, or -1): start gives where the rows read from at an
-// occurrence (or -1 to skip it), and each row reads at most its own path,
+// occurrence (or -1 to skip it) and the offset whose line a hit takes,
+// never before the occurrence's own blank run, and each row reads at most its own path,
 // its brackets and their blank runs. None of those bytes starts an
 // anchor, so what one occurrence reads ends where the next can begin and
 // the work is linear in the file size times the number of rows, whatever
 // the file holds. Like signature.lines, a row stops one hit past the cap
 // and hits a line once.
-func anchorLines(rows []signature, text []byte, next, start func(int) int, match func(k, j int) bool, hits []hit) []hit {
+func anchorLines(rows []signature, text []byte, next func(int) int, start func(int) (int, int), match func(k, j int) bool, hits []hit) []hit {
 	if len(rows) == 0 {
 		return hits
 	}
@@ -210,12 +203,12 @@ func anchorLines(rows []signature, text []byte, next, start func(int) int, match
 			return hits
 		}
 		from = at + 1
-		j := start(at)
+		j, mark := start(at)
 		if j < 0 {
 			continue
 		}
-		line += uint32(bytes.Count(text[counted:at], []byte{'\n'})) //nolint:gosec // G115: at most redact.MaxFileBytes lines
-		counted = at
+		line += uint32(bytes.Count(text[counted:mark], []byte{'\n'})) //nolint:gosec // G115: at most redact.MaxFileBytes lines
+		counted = mark
 		for k, r := range rows {
 			if lastLine[k] == line || found[k] > MaxTripwireHits || !match(k, j) {
 				continue
@@ -235,10 +228,11 @@ func (r signature) exprAt(text []byte, j int) bool {
 }
 
 // callAt reports whether the row's call opens at text[p], its "(": the
-// function name before it in any case, not after an identifier byte, as
-// the exact rows were bounded, then the path and, for a closed row, ")".
+// function name before it and any blanks in any case, not after an
+// identifier byte, as the exact rows were bounded, then the path and, for
+// a closed row, ")".
 func (r signature) callAt(text []byte, p int) bool {
-	at := p - len(r.fn)
+	at := backSpace(text, p) - len(r.fn)
 	if at < 0 || !hasFoldAt(text, at, r.fn) || at > 0 && isIdentByte(text[at-1]) {
 		return false
 	}
@@ -313,16 +307,61 @@ func closeIndex(text []byte, j int) int {
 }
 
 // skipSpace returns the offset of the first byte at or after j that is
-// not whitespace to the expression lexer, line breaks included.
+// not whitespace to the expression lexer. The runner's lexer skips every
+// character .NET's char.IsWhiteSpace accepts (#624 A2), so besides ASCII
+// blanks and line breaks this skips the UTF-8 forms of isWideSpace.
 func skipSpace(text []byte, j int) int {
-	for j < len(text) && isExprSpace(text[j]) {
-		j++
+	for j < len(text) {
+		if c := text[j]; c < utf8.RuneSelf {
+			if !isExprSpace(c) {
+				return j
+			}
+			j++
+			continue
+		}
+		r, n := utf8.DecodeRune(text[j:])
+		if !isWideSpace(r) {
+			return j
+		}
+		j += n
+	}
+	return j
+}
+
+// backSpace returns the offset where the whitespace run that ends at j
+// starts: skipSpace read backwards.
+func backSpace(text []byte, j int) int {
+	for j > 0 {
+		if c := text[j-1]; c < utf8.RuneSelf {
+			if !isExprSpace(c) {
+				return j
+			}
+			j--
+			continue
+		}
+		r, n := utf8.DecodeLastRune(text[:j])
+		if !isWideSpace(r) {
+			return j
+		}
+		j -= n
 	}
 	return j
 }
 
 func isExprSpace(c byte) bool {
 	return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f'
+}
+
+// isWideSpace reports whether r is one of the non-ASCII characters
+// .NET's char.IsWhiteSpace accepts: U+0085, U+00A0, U+1680, U+2000 to
+// U+200A, U+2028, U+2029, U+202F, U+205F and U+3000. A cut or invalid
+// UTF-8 form decodes as utf8.RuneError and is none of them.
+func isWideSpace(r rune) bool {
+	switch r {
+	case 0x85, 0xa0, 0x1680, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000:
+		return true
+	}
+	return r >= 0x2000 && r <= 0x200a
 }
 
 func hasAt(text []byte, j int, s string) bool {

@@ -354,10 +354,12 @@ sql	execSQL(	db.execSQL(sql);
 # lowercase names joined by "."; it matches "${{", then the names in any
 # ASCII letter case, each after the first written ".name" or "['name']"
 # (the last name is a prefix, so its "']" is not needed), with any
-# spaces, tabs or line breaks after "${{", around "." and inside "[ ]",
-# as the Actions evaluator reads them. A row "${{ fn(names" names a call,
-# closed or not by ")": it matches fn in any case wherever the call sits
-# in an expression (the toJSON rows below). Still missed, left to
+# whitespace the runner skips (spaces, tabs, line breaks and the
+# non-ASCII .NET whitespace such as U+00A0) after "${{", around "." and
+# inside "[ ]", as the Actions evaluator reads them. A row
+# "${{ fn(names" names a call, closed or not by ")": it matches fn in any
+# case, then any whitespace and "(", wherever the call sits in an
+# expression (the toJSON rows below). Still missed, left to
 # discovery: a non-ASCII index string, and a context that is not first in
 # the expression (after an operator or parenthesis, or wrapped:
 # join(...), format(...)). Lines outside a script also hit: the env: or
