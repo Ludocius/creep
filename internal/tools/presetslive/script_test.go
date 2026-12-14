@@ -41,7 +41,9 @@ const (
 // call), failed (no usage), twologs (a second run directory) or none (no
 // log). For each call with a result it runs the CLI on PATH, FAKE_PROGRAM
 // or claude, as creep would (FAKE_INVOKE=once: only for the first), and
-// logs the path it resolved and its exit code.
+// logs the path it resolved, its exit code and whether the stdout it got
+// is the envelope the CLI printed (FAKE_LOG.sent). mixed charges the two
+// calls different counts.
 const fakeCreep = `#!/usr/bin/env bash
 { echo "argv=$*"; echo "pwd=$PWD"; echo "policy=$CREEP_POLICY"; ls -A; cat "$CREEP_POLICY"; } >>"$FAKE_LOG"
 { echo "home=$HOME"; echo "env=$(compgen -e | tr '\n' ' ')"; } >>"$FAKE_LOG"
@@ -54,8 +56,14 @@ call() { # ID ENDPOINT RESULT: a request line and, unless RESULT is empty, its r
   [ -n "$3" ] && [ "${FAKE_INVOKE:-}" != none ] || return 0
   local cli="${FAKE_PROGRAM:-claude}" code=0
   echo "cli=$(command -v "$cli")" >>"$FAKE_LOG"
-  echo prompt | "$cli" >/dev/null || code=$?
+  local out
+  out="$(echo prompt | "$cli")" || code=$?
   echo "cli-exit=$code" >>"$FAKE_LOG"
+  if [ -n "$out" ] && [ "$out" = "$(tail -n 1 "$FAKE_LOG.sent")" ]; then
+    echo "cli-stdout=match" >>"$FAKE_LOG"
+  else
+    echo "cli-stdout=mismatch" >>"$FAKE_LOG"
+  fi
   [ "${FAKE_INVOKE:-}" != once ] || FAKE_INVOKE=none
 }
 fake_egress() {
@@ -64,6 +72,7 @@ fake_egress() {
   mkdir .creep/runs/second
   case "${FAKE_USAGE:-reported}" in
   reported) call AAAA "$ep" "$ok"; call BBBB "$ep" "$ok" ;;
+  mixed) call AAAA "$ep" "$ok"; call BBBB "$ep" '"response","tokens":{"input":220,"output":9}' ;;
   estimated) call AAAA "$ep" "$ok"; call BBBB "$ep" "$est" ;;
   stray) call AAAA "$ep" "$ok"; printf '{"v":1,"type":"result","id":"ZZZZ","time":"t","outcome":%s}\n' "$est" ;;
   early)
@@ -386,12 +395,4 @@ func TestPresetsLiveInstall(t *testing.T) {
 			}
 		})
 	}
-}
-
-func merge(base map[string]string, k, v string) map[string]string {
-	out := map[string]string{k: v}
-	for bk, bv := range base {
-		out[bk] = bv
-	}
-	return out
 }

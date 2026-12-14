@@ -76,6 +76,10 @@ func TestPresetsLiveUsageMatchesCLI(t *testing.T) {
 	}{
 		{"claude usage and modelUsage", nil, 0, match},
 		{"claude usage only", map[string]string{"FAKE_ENVELOPE": "usageonly"}, 0, match},
+		// The calls are charged in the reverse of the order the CLI ran
+		// them, at different counts, so a sort missing or reversed on one
+		// side fails (#666 T3).
+		{"calls with different counts", map[string]string{"FAKE_USAGE": "mixed", "FAKE_ENVELOPE": "mixed"}, 0, match},
 		{"claude side call of another model", map[string]string{"FAKE_ENVELOPE": "sidecall"}, 1, "differ from the usage the CLI reported (420 28, 420 28)"},
 		{"claude input counter the reader skips", map[string]string{"FAKE_ENVELOPE": "newcounter"}, 1, "(input output per call: 120 8, 120 8) differ from the usage the CLI reported (125 8, 125 8)"},
 		{"claude count not an integer", map[string]string{"FAKE_ENVELOPE": "fraction"}, 1, "holds no usage counts the check can read"},
@@ -94,6 +98,10 @@ func TestPresetsLiveUsageMatchesCLI(t *testing.T) {
 			if r.code != tt.code || !strings.Contains(r.out, tt.want) {
 				t.Fatalf("exit %d, want %d; output %q, want %q", r.code, tt.code, r.out, tt.want)
 			}
+			// The shim must pass the envelope on unchanged (#666 T1).
+			if strings.Contains(r.log, "cli-stdout=mismatch") {
+				t.Errorf("creep got other stdout than the CLI printed:\n%s", r.log)
+			}
 			if strings.Contains(r.out, "done") || strings.Contains(r.out, "sonnet") {
 				t.Errorf("the envelope's text reached the output: %q", r.out)
 			}
@@ -107,11 +115,11 @@ func TestPresetsLiveUsageMatchesCLI(t *testing.T) {
 	}
 }
 
-// The shim passes the CLI's stdout and exit code on unchanged, so creep
+// The shim passes the CLI's stdout and exit code on unchanged (#666 T1), so creep
 // sees the CLI it would see without it.
 func TestPresetsLiveShimKeepsExitCode(t *testing.T) {
 	r := runPresetsScript(t, map[string]string{"TEST_KEY": fakeKey, "FAKE_ENVELOPE": "exit7"}, "doctor", "reported", "TEST_KEY")
-	if r.code != 0 || strings.Count(r.log, "cli-exit=7") != 2 {
+	if r.code != 0 || strings.Count(r.log, "cli-exit=7") != 2 || strings.Count(r.log, "cli-stdout=match") != 2 {
 		t.Fatalf("exit %d; the shim must pass exit 7 on for both calls:\n%s\n%s", r.code, r.out, r.log)
 	}
 }
@@ -123,13 +131,18 @@ func TestPresetsLiveShimKeepsExitCode(t *testing.T) {
 // included), usageonly (no modelUsage), sidecall (a second model in
 // modelUsage), newcounter (an input counter the reader does not know),
 // fraction (a count that is not an integer), garbage (no JSON), exit7 (ok,
-// then exit 7). gemini: ok, nototal (no total), routing (a second model).
+// then exit 7), mixed (220 and 9 on its first call, then usageonly: the
+// reverse of the order mixed charges them). gemini: ok, nototal (no total),
+// routing (a second model). Each envelope is also appended to FAKE_LOG.sent,
+// so creep can check the stdout it got.
 const fakeCLI = `#!/usr/bin/env bash
 cat >/dev/null
+calls="$(grep -c . "$FAKE_LOG.sent" 2>/dev/null || echo 0)"
 claude_usage='"usage":{"input_tokens":20,"cache_creation_input_tokens":60,"cache_read_input_tokens":40,"output_tokens":8,"cache_creation":{"ephemeral_5m_input_tokens":60},"server_tool_use":{"web_search_requests":0}}'
 sonnet='"claude-sonnet":{"inputTokens":20,"outputTokens":8,"cacheReadInputTokens":40,"cacheCreationInputTokens":60,"webSearchRequests":0,"costUSD":0.0123,"contextWindow":200000}'
 head='{"type":"result","subtype":"success","is_error":false,"result":"{\"done\":true}",'
-flash='"gemini-3.5-flash-lite":{"tokens":{"prompt":100,"candidates":5,"total":128,"cached":50,"thoughts":3,"tool":0}}'
+flash='"gemini-3.5-flash-lite":{"tokens":{"prompt":90,"candidates":5,"total":128,"cached":50,"thoughts":3,"tool":10}}'
+envelope() {
 case "$(basename "$0"):${FAKE_ENVELOPE:-ok}" in
 claude:ok | claude:exit7) echo "$head$claude_usage,\"modelUsage\":{$sonnet}}" ;;
 claude:usageonly) echo "$head$claude_usage}" ;;
@@ -137,9 +150,24 @@ claude:sidecall) echo "$head$claude_usage,\"modelUsage\":{$sonnet,\"claude-haiku
 claude:newcounter) echo "$head${claude_usage%\}},\"tool_input_tokens\":5}}" ;;
 claude:fraction) echo "$head${claude_usage/\"output_tokens\":8/\"output_tokens\":8.5}}" ;;
 claude:garbage) echo "not json" ;;
+claude:mixed) if [ "$calls" = 0 ]; then echo "$head\"usage\":{\"input_tokens\":220,\"output_tokens\":9}}"; else echo "$head$claude_usage}"; fi ;;
 gemini:ok) echo "{\"response\":\"{\\\"done\\\":true}\",\"stats\":{\"models\":{$flash}}}" ;;
-gemini:nototal) echo '{"response":"x","stats":{"models":{"g":{"tokens":{"prompt":120,"candidates":8}}}}}' ;;
+gemini:nototal) echo '{"response":"x","stats":{"models":{"g":{"tokens":{"prompt":110,"candidates":8,"tool":10}}}}}' ;;
 gemini:routing) echo "{\"response\":\"x\",\"stats\":{\"models\":{$flash,\"gemini-router\":{\"tokens\":{\"prompt\":40,\"candidates\":2,\"total\":42}}}}}" ;;
 esac
+}
+out="$(envelope)"
+printf '%s
+' "$out" >>"$FAKE_LOG.sent"
+printf '%s
+' "$out"
 [ "${FAKE_ENVELOPE:-}" != exit7 ] || exit 7
 `
+
+func merge(base map[string]string, k, v string) map[string]string {
+	out := map[string]string{k: v}
+	for bk, bv := range base {
+		out[bk] = bv
+	}
+	return out
+}
