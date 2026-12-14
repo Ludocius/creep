@@ -203,8 +203,8 @@ func logAgreement(t *testing.T, tier Tier, outcomes map[string]string) {
 func TestReplayFixturesHoldNoProviderData(t *testing.T) {
 	for _, tier := range replayTiers {
 		check := gatewaytest.CheckStoreRecording
-		if tierProvenance(t, tier).Contract == gatewaytest.ContractCommand {
-			check = gatewaytest.CheckCommandStoreRecording
+		if p := tierProvenance(t, tier); p.Contract == gatewaytest.ContractCommand {
+			check = func(path string) error { return gatewaytest.CheckCommandStoreRecording(path, p.Envelope) }
 		}
 		for _, c := range appCases {
 			dir := fixtureDir(tier, c.app)

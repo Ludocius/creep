@@ -30,6 +30,8 @@ type LiveSettings struct {
 	Preset   string   // embedded preset name, for a command model
 	Run      string   // the preset's command line
 	Env      []string // env names passed to the command (model.env)
+	Envelope string   // the preset's output envelope, empty for bare text (#644)
+	Reduce   Reducer  // models.RecordedEnvelope, set by the recording test
 }
 
 // ErrNotLoopback means a live endpoint is not plain HTTP on 127.0.0.1.

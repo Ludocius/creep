@@ -44,6 +44,10 @@ func fakeCLI(mode string) int {
 	case "write":
 		_ = os.WriteFile("left-behind", []byte("x"), 0o600)
 		fmt.Print(fakeAnswer)
+	case "claude-json":
+		fmt.Print(claudeStdout)
+	case "gemini-json":
+		fmt.Print(geminiStdout)
 	case "fail":
 		return 2
 	}
@@ -266,13 +270,13 @@ func TestCheckCommandStoreRecording(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := CheckCommandStoreRecording(filepath.Join(dir, "ok")); err != nil {
+	if err := CheckCommandStoreRecording(filepath.Join(dir, "ok"), ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := CheckStoreRecording(filepath.Join(dir, "ok")); err == nil {
 		t.Fatal("the HTTP check accepted a reply that is not JSON")
 	}
-	if err := CheckCommandStoreRecording(filepath.Join(dir, "home")); err == nil {
+	if err := CheckCommandStoreRecording(filepath.Join(dir, "home"), ""); err == nil {
 		t.Fatal("home path accepted")
 	}
 }
