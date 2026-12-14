@@ -33,6 +33,21 @@ func TestTripwireRowsMatchFixtures(t *testing.T) {
 	}
 }
 
+// #662 T1: fetch on a receiver that is no jOOQ DSLContext is no sql
+// candidate of the shipped table, whatever its argument.
+func TestTripwireFetchIsNoSQLOffJOOQ(t *testing.T) {
+	rows, err := loadTripwire()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{"ENV.fetch(key)", "Rails.cache.fetch(cache_key) do", "opts.fetch(name, nil)", "window.fetch(url)"} {
+		hits, _ := tripwire(rows, []byte(line))
+		if containsHit(hits, 1, SinkSQL) {
+			t.Errorf("%q gives %+v, want no sql hit", line, hits)
+		}
+	}
+}
+
 func containsHit(hits []hit, line uint32, kind SinkKind) bool {
 	for _, h := range hits {
 		if h.line == line && h.kind == kind {
@@ -117,13 +132,30 @@ func TestSignatureBoundary(t *testing.T) {
 		{"DSL.field(?", "DSL.field(sql, Integer.class)", true},
 		{"DSL.table(?", "DSL.table(Tables.USERS)", false},
 		{"DSL.table(?", "DSL.table(tableName)", true},
-		{".fetch(?", "dsl.selectFrom(USERS).fetch()", false},
-		{".fetch(?", "dsl.fetch(USERS, USERS.ID.eq(id))", false},
-		{".fetch(?", "q.fetch(r -> r.get(0))", false},
-		{".fetch(?", `dsl.fetch("SELECT 1")`, false},
-		{".fetch(?", `dsl.fetch("SELECT * FROM t WHERE a = " + a)`, true},
-		{".fetch(?", "dsl.fetch(sql)", true},
-		{".fetch(?", "dsl.fetch(" + `"` + strings.Repeat("x", maxPlainArgBytes) + `" + a)`, false},
+		{"dsl.fetch(?", "dsl.selectFrom(USERS).fetch()", false},
+		{"dsl.fetch(?", "dsl.fetch(USERS, USERS.ID.eq(id))", false},
+		{"dsl.fetch(?", "q.fetch(r -> r.get(0))", false},
+		{"dsl.fetch(?", `dsl.fetch("SELECT 1")`, false},
+		{"dsl.fetch(?", `dsl.fetch("SELECT * FROM t WHERE a = " + a)`, true},
+		{"dsl.fetch(?", "dsl.fetch(sql)", true},
+		{"dsl.fetch(?", "dsl.fetch(" + `"` + strings.Repeat("x", maxPlainArgBytes) + `" + a)`, false},
+		// #662 T1: fetch on other receivers takes a plain name too.
+		{"dsl.fetch(?", "ENV.fetch(key)", false},
+		{"dsl.fetch(?", "Rails.cache.fetch(cache_key) do", false},
+		{"dsl.fetch(?", "opts.fetch(name, nil)", false},
+		{"dsl.fetch(?", "window.fetch(url)", false},
+		{"dsl.fetch(?", "mydsl.fetch(sql)", false},
+		{"dsl.fetch(?", "this.dsl.fetch(sql)", true},
+		{"ctx.fetch(?", "ENV.fetch(key)", false},
+		{"ctx.fetch(?", "Rails.cache.fetch(cache_key) do", false},
+		{"ctx.fetch(?", "opts.fetch(name, nil)", false},
+		{"ctx.fetch(?", "window.fetch(url)", false},
+		{"ctx.fetch(?", "ctx.fetch(sql)", true},
+		{"create.fetch(?", "ENV.fetch(key)", false},
+		{"create.fetch(?", "Rails.cache.fetch(cache_key) do", false},
+		{"create.fetch(?", "opts.fetch(name, nil)", false},
+		{"create.fetch(?", "window.fetch(url)", false},
+		{"create.fetch(?", "create.fetch(sql)", true},
 		// #507: a bare-name call that asks for a shell is a hit on its own
 		// line, whatever name it was imported as.
 		{"shell=True", "run(cmd, shell=True)", true},
@@ -275,8 +307,8 @@ func BenchmarkTripwire(b *testing.B) {
 		"quote flood":     append([]byte("${{ "), fill("'")...),
 		"unclosed string": append([]byte("${{ '"), fill("github.event.issue.number }} ")...),
 		// #665: "(?" rows read the first argument, at most maxPlainArgBytes.
-		"plain args":     fill(`.fetch(".fetch(q DSL.condition(sql `),
-		"plain literals": fill(`.fetch("` + strings.Repeat("x", maxPlainArgBytes) + "\n"),
+		"plain args":     fill(`dsl.fetch("dsl.fetch(q DSL.condition(sql `),
+		"plain literals": fill(`ctx.fetch("` + strings.Repeat("x", maxPlainArgBytes) + "\n"),
 	}
 	for name, text := range shapes {
 		b.Run(name, func(b *testing.B) {

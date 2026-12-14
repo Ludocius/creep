@@ -74,11 +74,17 @@ sql	sql_query(	diesel::sql_query(q).load(conn)
 # jOOQ plain-SQL APIs (#665): a type-safe chain passes no SQL string, so
 # only a plain-string argument hits. Missed: a static import used with no
 # "DSL." ("condition(s)"), and an argument that is a field or a call
-# ("DSL.field(req.sql)", "DSL.condition(build())").
+# ("DSL.field(req.sql)", "DSL.condition(build())"). fetch is read only on
+# the DSLContext names jOOQ's docs use (dsl, ctx, create), since
+# "ENV.fetch(key)", "opts.fetch(name, nil)" and "window.fetch(url)" take a
+# plain name too (#662 T1); another receiver name rests on discovery, and
+# a non-jOOQ receiver named dsl, ctx or create still hits.
 sql	DSL.condition(?	.where(DSL.condition(userInput))
 sql	DSL.field(?	.where(DSL.field("lower(" + col + ")").eq(v))
 sql	DSL.table(?	dsl.selectFrom(DSL.table(tableName)).fetch()
-sql	.fetch(?	dsl.fetch("SELECT * FROM users WHERE name = '" + name + "'")
+sql	dsl.fetch(?	dsl.fetch("SELECT * FROM users WHERE name = '" + name + "'")
+sql	ctx.fetch(?	Result<Record> r = ctx.fetch(sql);
+sql	create.fetch(?	create.fetch("SELECT * FROM t WHERE id = " + id)
 #
 # NoSQL
 nosql	.find(	db.users.find({ name: req.query.name })
