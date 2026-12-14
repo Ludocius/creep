@@ -24,10 +24,11 @@ const (
 // signature is one tripwire row.
 type signature struct {
 	kind    SinkKind
-	token   []byte // searched bytes: the row without a call's final "("
-	call    bool   // the row ends in "(" after an identifier byte: blanks may come before it
-	args    bool   // the row ends in "(+": a call that closes with no argument does not match (#481)
-	bounded bool   // starts with an identifier byte, so must not follow one
+	token   []byte   // searched bytes: the row without a call's final "("
+	call    bool     // the row ends in "(" after an identifier byte: blanks may come before it
+	args    bool     // the row ends in "(+": a call that closes with no argument does not match (#481)
+	bounded bool     // starts with an identifier byte, so must not follow one
+	path    [][]byte // an expression row's lowercase names after "${{" (#585); token is then "${{"
 	fixture string
 }
 
@@ -79,6 +80,14 @@ func parseSignature(line string) (signature, error) {
 		return signature{}, fmt.Errorf("signature of %d bytes, want %d to %d", len(token), minSignatureBytes, maxSignatureBytes)
 	}
 	s := signature{kind: kind, token: []byte(token), bounded: isIdentByte(token[0]), fixture: cols[2]}
+	if rest, ok := strings.CutPrefix(token, exprOpen); ok {
+		path, err := parseExprPath(rest)
+		if err != nil {
+			return signature{}, err
+		}
+		s.token, s.path = []byte(exprOpen), path
+		return s, nil
+	}
 	if base, ok := strings.CutSuffix(token, "(+"); ok && base != "" && isIdentByte(base[len(base)-1]) {
 		s.token, s.call, s.args = []byte(base), true, true
 		return s, nil
@@ -99,11 +108,20 @@ func parseSignature(line string) (signature, error) {
 // line holds a hit or a near-miss (BenchmarkTripwire, 353 rows; measured
 // 0.14 to 0.24 s across runs, the slowest a file of Actions expressions
 // that each CI row nearly matches, #563), below what redact.File takes on
-// the same file.
+// the same file. Expression rows (#585, 330 rows of which 23) share one
+// search for "${{" instead (exprLines); with them a file of Actions
+// expressions in any case, spacing or index syntax took the same time as
+// the 46 exact rows they replaced, measured side by side under one load.
 func tripwire(rows []signature, text []byte) (hits []hit, cut bool) {
+	var exprs []signature
 	for _, r := range rows {
+		if r.path != nil {
+			exprs = append(exprs, r)
+			continue
+		}
 		hits = r.lines(text, hits)
 	}
+	hits = exprLines(exprs, text, hits)
 	slices.SortFunc(hits, func(a, b hit) int {
 		return cmp.Or(cmp.Compare(a.line, b.line), cmp.Compare(a.kind, b.kind))
 	})
@@ -161,6 +179,9 @@ func (r signature) next(text []byte, from int) int {
 func (r signature) allowed(text []byte, at int) bool {
 	if r.bounded && at > 0 && isIdentByte(text[at-1]) {
 		return false
+	}
+	if r.path != nil {
+		return r.exprAt(text, at+len(r.token))
 	}
 	if !r.call {
 		return true
