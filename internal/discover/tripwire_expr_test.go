@@ -1,13 +1,15 @@
 package discover
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
 
-// #585: an expression row matches the spellings the Actions evaluator
-// reads as the same context (any blanks after "${{", any letter case,
-// index syntax) and nothing it reads as another one.
+// #585, #622: an expression row matches the spellings the Actions
+// evaluator reads as the same context (blanks between tokens, any letter
+// case, index syntax, a call in any case) and nothing it reads as another
+// one.
 func TestExprRowMatches(t *testing.T) {
 	tests := []struct {
 		name, token, line string
@@ -32,6 +34,30 @@ func TestExprRowMatches(t *testing.T) {
 		{"open property index", "${{ github.event.head_commit.author.", "${{ github.event.head_commit.author['name'] }}", true},
 		{"second expression", "${{ github.head_ref", "${{ github.sha }} ${{ github.head_ref }}", true},
 		{"nested open", "${{ github.head_ref", "${{${{ github.head_ref }}", true},
+		// #622: the lexer skips blanks around "." and inside "[ ]" too.
+		{"blanks around dots", "${{ github.event.issue.title", "${{ github . event . issue . title }}", true},
+		{"blank before dot", "${{ github.event.issue.title", "${{ github .event.issue.title }}", true},
+		{"blank after dot", "${{ github.event.issue.title", "${{ github. event.issue.title }}", true},
+		{"tabs and line breaks around dots", "${{ github.event.issue.title", "${{ github\n\t.\r\n event\v.\fissue .title }}", true},
+		{"blanks in index", "${{ github.event.issue.title", "${{ github.event[ 'issue' ][ 'title' ] }}", true},
+		{"blank before index", "${{ github.event.issue.title", "${{ github.event ['issue'] ['title'] }}", true},
+		{"blank in index then dot", "${{ github.event.issue.title", "${{ github[ 'event' ] . issue.title }}", true},
+		{"blank before open property", "${{ github.event.head_commit.author.", "${{ github.event.head_commit.author .email }}", true},
+		{"blank in open property index", "${{ github.event.head_commit.author.", "${{ github.event.head_commit.author[ 'name' ] }}", true},
+		{"blank before last prefix index", "${{ github.event.commits", "${{ github.event [ 'commits' ][0] }}", true},
+		// #622: the toJSON rows fold case and skip blanks as calls.
+		{"call", "${{ tojson(github)", "${{ toJSON(github) }}", true},
+		{"call lower case", "${{ tojson(github)", "${{ tojson(github) }}", true},
+		{"call upper case", "${{ tojson(github)", "${{ TOJSON(GITHUB) }}", true},
+		{"call blanks", "${{ tojson(github.event)", "${{ toJSON( github.event ) }}", true},
+		{"call blanks around dot", "${{ tojson(github.event)", "${{ toJson(github . event) }}", true},
+		{"call line breaks", "${{ tojson(github.event)", "${{ toJSON(\n  github.event\n) }}", true},
+		{"call index", "${{ tojson(github.event)", "${{ toJSON(github[ 'event' ]) }}", true},
+		{"call open property", "${{ tojson(github.event.", "${{ toJSON(github.event.issue) }}", true},
+		{"call open property index", "${{ tojson(github.event.", "${{ toJSON(github.event['issue']) }}", true},
+		{"call wrapped", "${{ tojson(github)", "${{ format('{0}', toJSON(github)) }}", true},
+		{"call after dot", "${{ tojson(github)", "x.toJSON(github)", true},
+		{"call at start", "${{ tojson(github)", "toJSON(github)", true},
 		// Near misses: another context, another property, or not Actions.
 		{"other property", "${{ github.event.issue.title", "${{ github.event.issue.number }}", false},
 		{"underscore for dot", "${{ github.event.issue.title", "${{ github.event.issue_title }}", false},
@@ -39,20 +65,41 @@ func TestExprRowMatches(t *testing.T) {
 		{"other context", "${{ github.event.issue.title", "${{ secrets.github.event.issue.title }}", false},
 		{"no dollar", "${{ github.event.issue.title", "{{ github.event.issue.title }}", false},
 		{"split open", "${{ github.event.issue.title", "${ { github.event.issue.title }}", false},
-		{"blank before dot", "${{ github.event.issue.title", "${{ github .event.issue.title }}", false},
-		{"blank in index", "${{ github.event.issue.title", "${{ github.event[ 'issue' ].title }}", false},
+		{"blank in index string", "${{ github.event.issue.title", "${{ github.event[' issue'].title }}", false},
+		{"blank at index string end", "${{ github.event.issue.title", "${{ github.event['issue ']['title'] }}", false},
+		{"blank in name", "${{ github.event.issue.title", "${{ github.ev ent.issue.title }}", false},
+		{"two dots", "${{ github.event.issue.title", "${{ github . . event.issue.title }}", false},
+		{"dot then index", "${{ github.event.issue.title", "${{ github.['event'].issue.title }}", false},
+		{"unopened index", "${{ github.event.issue.title", "${{ github.event 'issue' ].title }}", false},
+		{"blank-separated name", "${{ github.event.issue.title", "${{ github event.issue.title }}", false},
 		{"double-quoted index", "${{ github.event.issue.title", `${{ github.event["issue"]["title"] }}`, false},
 		{"unclosed index", "${{ github.event.issue.title", "${{ github.event['issue['title'] }}", false},
 		{"open property missing", "${{ github.event.head_commit.author.", "${{ github.event.head_commit.author }}", false},
 		{"non-ASCII letter", "${{ github.event.check_suite.head_branch", "${{ github.event.checK_suite.head_branch }}", false},
 		{"function wrap", "${{ github.event.issue.title", "${{ format('{0}', github.event.issue.title) }}", false},
 		{"bare condition", "${{ github.event.issue.title", "if: github.event.issue.title == 'x'", false},
+		// Call near misses: another function, argument or spelling.
+		{"call longer name", "${{ tojson(github)", "${{ xtoJSON(github) }}", false},
+		{"call blank before paren", "${{ tojson(github)", "${{ toJSON (github) }}", false},
+		{"call other argument", "${{ tojson(github)", "${{ toJSON(githubx) }}", false},
+		{"call property of closed row", "${{ tojson(github)", "${{ toJSON(github.sha) }}", false},
+		{"call other property", "${{ tojson(github.event)", "${{ toJSON(github.event_name) }}", false},
+		{"call open property missing", "${{ tojson(github.event.", "${{ toJSON(github.event) }}", false},
+		{"call unclosed index", "${{ tojson(github.event)", "${{ toJSON(github['event') }}", false},
+		{"call other function", "${{ tojson(github)", "${{ fromJSON(github) }}", false},
+		{"call non-ASCII letter", "${{ tojson(github)", "${{ toJ\u017fON(github) }}", false},
+		{"call cut", "${{ tojson(github)", "toJSON( github ", false},
+		{"call cut at paren", "${{ tojson(github)", "toJSON(", false},
+		{"call name only", "${{ tojson(github)", "(github)", false},
 		// Truncated input never reads past the end.
 		{"open at end", "${{ github.head_ref", "x ${{", false},
 		{"blanks at end", "${{ github.head_ref", "x ${{   ", false},
 		{"cut name", "${{ github.head_ref", "x ${{ github.head_r", false},
 		{"cut index", "${{ github.event.issue.title", "${{ github.event['issue'", false},
 		{"cut after dot", "${{ github.event.issue.title", "${{ github.", false},
+		{"cut after blank dot", "${{ github.event.issue.title", "${{ github . ", false},
+		{"cut in blank index", "${{ github.event.issue.title", "${{ github[ ", false},
+		{"cut before index close", "${{ github.event.issue.title", "${{ github.event[ 'issue' ", false},
 	}
 	for _, tt := range tests {
 		s, err := parseSignature("shell\t" + tt.token + "\tfixture")
@@ -66,7 +113,8 @@ func TestExprRowMatches(t *testing.T) {
 }
 
 // No expression row stops matching what the exact rows it replaced
-// matched: zero or one blank after "${{", the table's own letter case.
+// matched: zero or one blank after "${{", the table's own letter case,
+// and the six exact toJSON rows #622 folded into three call rows.
 func TestExprRowsKeepExactMatches(t *testing.T) {
 	rows, err := loadTripwire()
 	if err != nil {
@@ -74,7 +122,7 @@ func TestExprRowsKeepExactMatches(t *testing.T) {
 	}
 	n := 0
 	for _, r := range rows {
-		if r.path == nil {
+		if r.path == nil || r.fn != nil {
 			continue
 		}
 		n++
@@ -93,6 +141,21 @@ func TestExprRowsKeepExactMatches(t *testing.T) {
 	if n == 0 {
 		t.Fatal("no expression rows; the check would be vacuous")
 	}
+	// The exact rows matched case-sensitively anywhere not after an
+	// identifier byte, whatever came after them.
+	for _, exact := range []string{"toJSON(github)", "toJson(github)", "toJSON(github.event)", "toJSON(github.event.", "toJson(github.event)", "toJson(github.event."} {
+		for _, line := range []string{
+			exact,
+			"run: echo '${{ " + exact + "x }}'",
+			"${{ format('{0}', " + exact + "x) }}",
+			"if: x." + exact + "x",
+		} {
+			hits, _ := tripwire(rows, []byte(line))
+			if !containsHit(hits, 1, SinkShell) {
+				t.Errorf("exact row %q: %q gives %+v, want a shell hit", exact, line, hits)
+			}
+		}
+	}
 }
 
 func joinPath(path [][]byte) []byte {
@@ -107,7 +170,8 @@ func joinPath(path [][]byte) []byte {
 }
 
 // A hostile file cannot make expression rows match wrongly or report the
-// wrong line: a huge blank run, a flood of "${{" and dense near misses.
+// wrong line: a huge blank run, a flood of "${{", of "(" or of blank runs
+// around "." and in "[ ]" (#622), and dense near misses.
 func TestExprRowsHostileLines(t *testing.T) {
 	rows, err := loadTripwire()
 	if err != nil {
@@ -118,6 +182,17 @@ func TestExprRowsHostileLines(t *testing.T) {
 		name, text string
 		want       []hit
 	}{
+		{"dot blank flood", "${{ github" + strings.Repeat(". ", mib/2), nil},
+		{"index blank flood", "${{ github" + strings.Repeat("[ ", mib/2), nil},
+		{"blank dot flood", strings.Repeat("${{ github . event . ", mib/20), nil},
+		{"blank index flood", strings.Repeat("${{ github [ 'event' ] [ '", mib/26), nil},
+		{"blank run before dot", "${{ github" + strings.Repeat(" ", mib) + ".head_ref }}", []hit{{1, SinkShell}}},
+		{"blank run in index", "${{ github[" + strings.Repeat("\n", 1000) + "'head_ref' ] }}", []hit{{1, SinkShell}}},
+		{"paren flood", strings.Repeat("(", mib), nil},
+		{"call flood", strings.Repeat("toJSON( ", mib/8), nil},
+		{"call near miss flood", strings.Repeat("ToJson( github . event_name )\n", mib/30), nil},
+		{"call blank run", "toJSON(" + strings.Repeat(" \n", mib/2) + "github )", []hit{{1, SinkShell}}},
+		{"call after flood", strings.Repeat("(toJSON(github.sha)\n", 1000) + "x(TOJSON( GITHUB ))", []hit{{1001, SinkShell}}},
 		{"blank run", "${{" + strings.Repeat(" \t", mib/2) + "github.head_ref }}", []hit{{1, SinkShell}}},
 		{"line break run", "${{" + strings.Repeat("\n", 1000) + "github.head_ref }}", []hit{{1, SinkShell}}},
 		{"open flood", strings.Repeat("${{", mib/3), nil},
@@ -142,10 +217,115 @@ func TestParseExprRowRejects(t *testing.T) {
 		"${{ .github",
 		"${{ github['event']",
 		"${{ github.event }}",
+		"${{ (github)",
+		"${{ toJSON(github)",
+		"${{ to json(github)",
+		"${{ tojson()",
+		"${{ tojson(github.)",
+		"${{ tojson(github))",
+		"${{ tojson(tojson(github)",
+		"${{ tojson(github['event'])",
 		"${{ github.event\tx",
 	} {
 		if _, err := parseSignature("shell\t" + token + "\tfixture"); err == nil {
 			t.Errorf("parseSignature accepted expression row %q", token)
+		}
+	}
+}
+
+// #622: resuming a row's walk where the row before it passed their
+// shared names gives the same answer as walking it alone, whichever rows
+// are skipped, on every spelling and cut of every path row: the shipped
+// rows, and rows whose last name is another row's inner one.
+func TestSharedWalkMatchesRowByRow(t *testing.T) {
+	all, err := loadTripwire()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var shipped []signature
+	for _, r := range all {
+		if r.path != nil && r.fn == nil {
+			shipped = append(shipped, r)
+		}
+	}
+	var nested []signature
+	for _, token := range []string{"${{ a.b", "${{ a.b.c", "${{ a.b.", "${{ a.b.c.d", "${{ a.b", "${{ a.bc.d", "${{ a.b.c"} {
+		r, err := parseSignature("shell\t" + token + "\tfixture")
+		if err != nil {
+			t.Fatal(err)
+		}
+		nested = append(nested, r)
+	}
+	for _, rows := range [][]signature{shipped, nested} {
+		for _, line := range walkLines(rows) {
+			text := []byte(line)
+			j := skipSpace(text, len(exprOpen))
+			for skip := range 3 {
+				match := sharedWalk(rows, text)
+				for k, r := range rows {
+					if (k+skip)%3 == 0 {
+						continue
+					}
+					if got, want := match(k, j), r.pathAt(text, j); got != want {
+						t.Fatalf("row %q on %q (skip %d): shared %v, alone %v", joinPath(r.path), line, skip, got, want)
+					}
+				}
+			}
+		}
+	}
+}
+
+// walkLines spells each row's path four ways, plus a further name, and
+// cuts each spelling at every byte.
+func walkLines(rows []signature) []string {
+	spell := []func(names []string) string{
+		func(n []string) string { return strings.Join(n, ".") },
+		func(n []string) string { return strings.ToUpper(strings.Join(n, " . ")) },
+		func(n []string) string { return n[0] + "[ '" + strings.Join(n[1:], "' ][ '") + "' ]" },
+		func(n []string) string { return n[0] + "\n['" + strings.Join(n[1:], "'] .") },
+	}
+	var lines []string
+	for _, r := range rows {
+		names := strings.Split(string(joinPath(r.path))+".x", ".")
+		for _, f := range spell {
+			full := "${{ " + f(names) + " }}"
+			for cut := len("${{ "); cut <= len(full); cut++ {
+				lines = append(lines, full[:cut])
+			}
+		}
+	}
+	return lines
+}
+
+// #622: the call anchor search finds every "(" after a pattern's first
+// byte, in order, from any offset, and nothing else.
+func TestPairSearch(t *testing.T) {
+	pats := [][]byte{[]byte("n("), []byte("N(")}
+	tests := []struct {
+		text string
+		want []int
+	}{
+		{"", nil},
+		{"(((", nil},
+		{"n(", []int{1}},
+		{"(n(", []int{2}},
+		{"aN(n(xx(N(n", []int{2, 4, 9}},
+		{"n(((N(n(", []int{1, 5, 7}},
+		{"nn((NN((", []int{2, 6}},
+	}
+	for _, tt := range tests {
+		next := pairSearch([]byte(tt.text), pats)
+		var got []int
+		for from := 0; ; {
+			at := next(from)
+			if at < 0 {
+				break
+			}
+			got = append(got, at)
+			from = at + 1
+		}
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("%q: anchors %v, want %v", tt.text, got, tt.want)
 		}
 	}
 }
