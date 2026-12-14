@@ -127,7 +127,7 @@ func TestScanChangedListsInstalledTreeOnce(t *testing.T) {
 func TestScanWalkOptions(t *testing.T) {
 	root := treeOnceRepo(t, map[string]string{"a.js": "a\n"})
 	for name, stderr := range map[string]io.Writer{"buffer": &bytes.Buffer{}, "nil file": (*os.File)(nil)} {
-		opts := scanWalkOptions(stderr, root)
+		opts := scanWalkOptions(stderr, "creep scan", root)
 		if !opts.treeOnce || opts.progress != nil {
 			t.Errorf("%s: treeOnce %v, progress %v; want true and none", name, opts.treeOnce, opts.progress)
 		}
@@ -136,7 +136,7 @@ func TestScanWalkOptions(t *testing.T) {
 	// device is one (Linux, macOS): the scan then gets progress.
 	if dev, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0); err == nil {
 		defer dev.Close()
-		if isTerminal(dev) && scanWalkOptions(dev, root).progress == nil {
+		if isTerminal(dev) && scanWalkOptions(dev, "creep scan", root).progress == nil {
 			t.Error("no walk progress on a character device")
 		}
 	}
@@ -149,5 +149,40 @@ func TestScanWalkOptions(t *testing.T) {
 	p.entry("secret-dir/token.js", false)
 	if got, want := out.String(), "creep scan: walking, 0 files seen, top-level directory 1 of 2\ncreep scan: walking, 1 files seen, top-level directory 1 of 2\n"; got != want {
 		t.Errorf("progress = %q, want %q", got, want)
+	}
+}
+
+// TestWalkNoticesNameTheCommand: the walk's notices and progress carry the
+// name of the command that walks, so creep resume never prints as creep
+// scan (#572).
+func TestWalkNoticesNameTheCommand(t *testing.T) {
+	for _, cmd := range []string{"creep scan", "creep resume"} {
+		t.Run(cmd, func(t *testing.T) {
+			var whole bytes.Buffer
+			noteWholeFiles(&whole, cmd, "http://127.0.0.1:1", 3, 1)
+			if !strings.HasPrefix(whole.String(), cmd+": discovery sends up to 3 whole source files") {
+				t.Errorf("whole-file notice %q, want it under %s", whole.String(), cmd)
+			}
+			root, err := os.OpenRoot(t.TempDir()) // no .git
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer root.Close()
+			var norepo bytes.Buffer
+			noteNotRepository(&norepo, cmd, root)
+			if !strings.HasPrefix(norepo.String(), cmd+": no .git") {
+				t.Errorf("no-repository notice %q, want it under %s", norepo.String(), cmd)
+			}
+			// Where the null device is a character device, it stands in for
+			// a terminal, so the walk progress name can be read.
+			dev, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+			if err != nil {
+				return
+			}
+			defer dev.Close()
+			if p := scanWalkOptions(dev, cmd, root).progress; p != nil && p.cmd != cmd {
+				t.Errorf("walk progress under %q, want %q", p.cmd, cmd)
+			}
+		})
 	}
 }

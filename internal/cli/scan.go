@@ -43,6 +43,7 @@ type session struct {
 	red    *redact.Redactor
 	repo   *os.Root
 	stats  *runStats
+	cmd    string  // "creep scan" or "creep resume", the prefix of its notices
 	gate   runGate // the mode and the gate that judges the run (#28)
 	// changed is the --changed list, nil for a full scan, and incremental
 	// the scope the walk applied it with (#26).
@@ -99,7 +100,7 @@ func openSession(ctx context.Context, e env, in scanInputs, cmd string, open fun
 		return nil, withConfigFile(err, e.opts.configPath)
 	}
 	s := &session{cfg: r.Config, limits: newBudgetLimits(r), opts: e.opts, deps: e.deps, stats: newRunStats(e.deps.now),
-		gate: in.gate, changed: in.changed, baseline: in.baseline, installed: in.recipes}
+		gate: in.gate, changed: in.changed, baseline: in.baseline, installed: in.recipes, cmd: cmd}
 	s.stats.maxTokens = r.Config.Budget.MaxTokens
 	s.stats.progress = newPhaseProgress(e.stderr, cmd, e.deps.now)
 	if err := open(s); err != nil {
