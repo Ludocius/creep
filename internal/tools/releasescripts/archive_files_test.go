@@ -83,6 +83,12 @@ func TestArchivesShipNotice(t *testing.T) {
 		name, config, want string
 	}{
 		{"committed config", config, ""},
+		// The comment filter in archivesSection decides these two (#638 T1):
+		// a column-0 comment would end the section, an indented one would
+		// split the entry, and either would fail a config that ships NOTICE.
+		{"column-0 comment inside archives", strings.Replace(config, notice, "# a note\n"+notice, 1), ""},
+		{"comment inside the NOTICE entry", strings.Replace(config, notice,
+			"      - src: NOTICE\n        # why\n        info:\n          mtime: "+commitDate+"\n", 1), ""},
 		{"NOTICE dropped", dropped, "does not ship NOTICE"},
 		{"NOTICE commented out", strings.Replace(config, notice,
 			"      # - src: NOTICE\n      #   info:\n      #     mtime: "+commitDate+"\n", 1), "does not ship NOTICE"},
