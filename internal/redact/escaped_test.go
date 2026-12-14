@@ -212,12 +212,18 @@ func TestEscapedFormsAreLinear(t *testing.T) {
 	const maxRatio, rounds, small = 4, 5, 4 << 10
 	const calls = MaxInputBytes / small
 	r := newRedactor(t)
-	counted := 0
+	for name := range escapedPartShapes {
+		if _, ok := escapedShapes[name]; !ok {
+			t.Fatalf("escapedPartShapes names %q, which escapedShapes lacks", name)
+		}
+	}
 	for name, unit := range escapedShapes {
 		smallText := strings.Repeat(unit, small/len(unit))
 		largeText := strings.Repeat(smallText, calls)
 		read := escapedPartBytes(largeText)
-		counted += read
+		if escapedPartShapes[name] && read == 0 {
+			t.Errorf("%s: no escaped detector handed a part reader any bytes: the work count checks nothing", name)
+		}
 		if read > len(largeText) {
 			t.Errorf("%s: an escaped detector read %d bytes of parts from %d bytes of text: not linear",
 				name, read, len(largeText))
@@ -235,9 +241,13 @@ func TestEscapedFormsAreLinear(t *testing.T) {
 				name, len(largeText), largeTime, calls, len(smallText), smallTime, ratio, maxRatio)
 		}
 	}
-	if counted == 0 {
-		t.Fatal("no shape reached an escaped part reader: the work count checks nothing")
-	}
+}
+
+// escapedPartShapes are the escapedShapes whose literals reach a part
+// reader, so their work count must be above zero; the others are pairs and
+// quote encodings that the part-less detectors read.
+var escapedPartShapes = map[string]bool{
+	"escaped tails": true, "open escapes": true, "quote forms": true, "listed parts": true,
 }
 
 // escapedPartBytes returns the most bytes one escaped detector hands its
