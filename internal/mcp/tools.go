@@ -54,10 +54,13 @@ type FindingsResult struct {
 // creep proposes no fix yet; one would come back here as a unified diff for
 // the host agent to show, never applied (ADR 0027).
 type WhyResult struct {
-	Finding   Finding            `json:"finding"`
-	Evidence  []report.LineRange `json:"evidence,omitempty"`
-	Stability string             `json:"stability,omitempty"`
-	Note      string             `json:"note,omitempty"`
+	Finding  Finding            `json:"finding"`
+	Evidence []report.LineRange `json:"evidence,omitempty"`
+	// SourceLine is the line the reader's slice started from, a number
+	// only; absent in a report written before #526.
+	SourceLine int    `json:"source_line,omitempty"`
+	Stability  string `json:"stability,omitempty"`
+	Note       string `json:"note,omitempty"`
 }
 
 type tools struct{ b Backend }
@@ -125,7 +128,7 @@ func (t tools) why(_ context.Context, _ *sdk.CallToolRequest, a WhyArgs) (*sdk.C
 	if !ok {
 		return nil, WhyResult{}, fmt.Errorf("no finding %s in %s", a.ID, reportPath)
 	}
-	res := WhyResult{Finding: summarize(f), Evidence: f.Evidence, Stability: f.Stability.Text()}
+	res := WhyResult{Finding: summarize(f), Evidence: f.Evidence, SourceLine: f.SourceLine, Stability: f.Stability.Text()}
 	if f.Partial {
 		res.Note = "the reader saw a partial slice: lines were left out, so this verdict is partial coverage"
 	}

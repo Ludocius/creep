@@ -92,7 +92,7 @@ func call(t *testing.T, cs *sdk.ClientSession, tool string, args any) (string, b
 
 func sampleReport() *report.Report {
 	return &report.Report{Findings: []report.Finding{
-		{ID: "F1", Class: "sqli", Status: report.StatusProbable, Path: "app.py", Line: 12, Confidence: 80, Evidence: []report.LineRange{{Start: 10, End: 12}}},
+		{ID: "F1", Class: "sqli", Status: report.StatusProbable, Path: "app.py", Line: 12, Confidence: 80, Evidence: []report.LineRange{{Start: 10, End: 12}}, SourceLine: 4},
 		{ID: "F2", Class: "xss", Status: report.StatusDiscarded, Path: "web/a\u202eb.js", Line: 3},
 		{ID: "F3", Class: "cmdi", Status: report.StatusNotEvaluated, Path: "jobs.py", Line: 5, Reason: "budget", Partial: true},
 	}}
@@ -234,6 +234,7 @@ func TestWhyTool(t *testing.T) {
 		want      string
 	}{
 		{"evidence", "F1", false, `"evidence":[{"end":12,"start":10}]`},
+		{"source line (#526)", "F1", false, `"source_line":4`},
 		{"partial slice", "F3", false, "partial coverage"},
 		{"unknown", "F9", true, "no finding F9"},
 	}
@@ -245,6 +246,15 @@ func TestWhyTool(t *testing.T) {
 				t.Errorf("why %s: error %v, %s; want %v and %s", tt.id, isErr, text, tt.wantError, tt.want)
 			}
 		})
+	}
+}
+
+// A finding with no recorded source line (a report written before #526)
+// has no source_line key in the why reply.
+func TestWhyToolWithoutSourceLine(t *testing.T) {
+	text, isErr := call(t, connect(t, (&fakeBackend{rep: sampleReport()}).backend()), "why", map[string]any{"id": "F3"})
+	if isErr || strings.Contains(text, "source_line") {
+		t.Errorf("why F3: error %v, %s; want no source_line", isErr, text)
 	}
 }
 

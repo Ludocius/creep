@@ -129,6 +129,7 @@ func (r readStage) run(ctx context.Context, plan planner.Plan, rs repoScan, find
 		findings[sinkOf[n.Hypothesis]].Reason = string(n.Reason)
 	}
 	stop := r.evaluate(ctx, rep.Slices, sinkOf, findings)
+	recordSources(targets, sinkOf, findings)
 	if incomplete {
 		stop = string(report.SkipRunFull)
 	}
@@ -163,6 +164,17 @@ func targetsFor(plan planner.Plan, rs repoScan, findings []report.Finding) ([]re
 		sinkOf[id] = at
 	}
 	return targets, sinkOf
+}
+
+// recordSources puts each target's source line on its finding once the
+// reader answered it, for `creep why` (#526): only the number, which the
+// slice started from, never the line's text.
+func recordSources(targets []reader.Target, sinkOf map[reader.HypothesisID]int, findings []report.Finding) {
+	for _, t := range targets {
+		if f := &findings[sinkOf[t.Hypothesis]]; readerAnswered(*f) {
+			f.SourceLine = t.SourceLine
+		}
+	}
 }
 
 // evaluate asks the model about each slice in plan order. A failure that

@@ -101,6 +101,10 @@ func printWhy(w io.Writer, f report.Finding) {
 	fmt.Fprintf(w, "  verdict:    the reader answered %s\n", readerVerdict(f.Status))
 	fmt.Fprintf(w, "  confidence: %d/100\n", f.Confidence)
 	fmt.Fprintf(w, "  sink line:  %s\n", sinkLine(f.Line))
+	if f.SourceLine > 0 {
+		// A number ReadJSON bounded, never the line's text (#526).
+		fmt.Fprintf(w, "  source:     line %d, where the reader's slice started\n", f.SourceLine)
+	}
 	fmt.Fprintf(w, "  evidence:   %s\n", evidenceText(f.Evidence))
 	if f.Partial {
 		fmt.Fprintln(w, "  slice:      partial; lines were left out, so this verdict is partial coverage")

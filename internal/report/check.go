@@ -48,10 +48,23 @@ func checkFinding(f Finding, seen map[string]bool) error {
 	if _, ok := statusRank[f.Status]; !ok {
 		return fmt.Errorf("%w: finding %s: status %q", ErrInvalid, f.ID, f.Status)
 	}
-	if err := errors.Join(checkPoC(f), checkStability(f), checkSuppression(f)); err != nil {
+	if err := errors.Join(checkPoC(f), checkStability(f), checkSuppression(f), checkSourceLine(f)); err != nil {
 		return err
 	}
 	seen[f.ID] = true
+	return nil
+}
+
+// checkSourceLine refuses a negative source line, and one on a finding
+// with no sink line: a slice runs from a source line to a sink line, and a
+// whole-file finding (line 0) was never sliced (#526).
+func checkSourceLine(f Finding) error {
+	switch {
+	case f.SourceLine < 0:
+		return fmt.Errorf("%w: finding %s: source line %d", ErrInvalid, f.ID, f.SourceLine)
+	case f.SourceLine > 0 && f.Line == 0:
+		return fmt.Errorf("%w: finding %s: source line %d without a sink line", ErrInvalid, f.ID, f.SourceLine)
+	}
 	return nil
 }
 
