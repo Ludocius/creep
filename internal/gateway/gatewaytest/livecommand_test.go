@@ -74,9 +74,8 @@ func TestLiveFromEnvPreset(t *testing.T) {
 		wantErr                            bool
 		wantEnv                            []string
 	}{
-		// claude-code is unverified since #561 switched it to JSON output, so
-		// it records nothing until the live re-check (#643) pins it again.
-		{"claude-code while unverified", "claude-code", "", "claude-haiku-5-5", "ANTHROPIC_MODEL, ", true, nil},
+		{"claude-code", "claude-code", "", "claude-haiku-5-5", "ANTHROPIC_MODEL, ", false, []string{"ANTHROPIC_MODEL"}},
+		{"no extra env", "claude-code", "", "m", "", false, nil},
 		{"preset and endpoint", "claude-code", "http://127.0.0.1:11434/v1", "m", "", true, nil},
 		{"preset without model", "claude-code", "", "", "", true, nil},
 		{"unknown preset", "no-such-cli", "", "m", "", true, nil},
@@ -104,44 +103,24 @@ func TestLiveFromEnvPreset(t *testing.T) {
 	if _, _, err := LiveFromEnv(); !errors.Is(err, ErrLivePreset) {
 		t.Fatalf("codex: %v", err)
 	}
-	t.Setenv(LivePresetEnv, "claude-code")
-	if _, _, err := LiveFromEnv(); !errors.Is(err, ErrLivePreset) {
-		t.Fatalf("unverified claude-code: %v", err)
-	}
 }
 
-// A verified preset that reads no host files resolves to its own command
-// line with the extra env names; claude-code is verified here as #7 and
-// #418 checked it, since #561 reset it until the live re-check.
-func TestLivePresetVerifiedResolves(t *testing.T) {
+// Protection: only a verified preset that reads no host files may answer a
+// recording. The embedded claude-code is both (#643), so each refusal is
+// checked on a copy that lost one of the two.
+func TestLivePresetRefusals(t *testing.T) {
 	p, err := presets.Lookup("claude-code")
 	if err != nil {
 		t.Fatal(err)
 	}
-	yes := true
-	p.Verified = &yes
-	for _, tt := range []struct {
-		name, env string
-		wantEnv   []string
-	}{
-		{"extra env", "ANTHROPIC_MODEL, ", []string{"ANTHROPIC_MODEL"}},
-		{"no extra env", "", nil},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv(LiveCommandEnvEnv, tt.env)
-			s, ok, err := commandFromPreset(LiveSettings{Model: "claude-haiku-5-5"}, p)
-			if err != nil || !ok {
-				t.Fatalf("ok %v err %v", ok, err)
-			}
-			if s.Preset != "claude-code" || !strings.HasPrefix(s.Run, "claude -p") || fmt.Sprint(s.Env) != fmt.Sprint(tt.wantEnv) {
-				t.Fatalf("settings %+v", s)
-			}
-		})
-	}
-	reads := p
+	no := false
+	unverified, reads := p, p
+	unverified.Verified = &no
 	reads.HostReads = presets.HostReadsUnbounded
-	if _, _, err := commandFromPreset(LiveSettings{Model: "m"}, reads); !errors.Is(err, ErrLivePreset) {
-		t.Fatalf("verified preset that reads the host: %v", err)
+	for name, q := range map[string]presets.Preset{"unverified": unverified, "verified preset that reads the host": reads} {
+		if _, ok, err := commandFromPreset(LiveSettings{Model: "m"}, q); ok || !errors.Is(err, ErrLivePreset) {
+			t.Errorf("%s: ok %v err %v, want ErrLivePreset", name, ok, err)
+		}
 	}
 }
 

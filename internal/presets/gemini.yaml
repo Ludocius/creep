@@ -34,9 +34,12 @@
 # Checked with Gemini CLI 0.70.0 on 2026-11-24 (#338), with an AI Studio key
 # and an empty GEMINI_CLI_HOME (the CONTRIBUTING.md canary check). Not
 # re-checked in #418: no GEMINI_API_KEY was available there.
-# #561 changed --output-format text to json: verified is false until the
-# live preset check (#454) and the manual check pass again with these args,
-# with GEMINI_CLI_HOME set as before (verified_env returns with the pin).
+# Re-checked with Gemini CLI 0.70.0 on 2026-12-14 (#643) after #561 moved
+# to --output-format json: the live preset check (#454) passed on main
+# (https://github.com/Ludocius/creep/actions/runs/49386362527),
+# with an AI Studio key and an isolated GEMINI_CLI_HOME: tool canary
+# passed, doctor exit 0, and every call in egress.log charged the usage the
+# CLI reported, none estimated.
 version: 1
 name: gemini
 description: Gemini CLI in headless mode with approvals pinned to default, no extensions and no MCP servers.
@@ -50,7 +53,9 @@ tools_off:
 no_tools: false
 host_reads: unbounded
 host_reads_detail: tools, policies and include directories from ~/.gemini/settings.json still apply unless GEMINI_CLI_HOME names an isolated home, which creep does not check
-verified: false
-# The #338 check ran with GEMINI_CLI_HOME naming an isolated home; the
-# re-check restores verified_env: [GEMINI_CLI_HOME] with verified: true.
+verified: true
+# The checks ran with GEMINI_CLI_HOME naming an isolated home (#338, #643):
+# without it in model.env, a scan warns that the preset is not verified for
+# the run.
+verified_env: [GEMINI_CLI_HOME]
 output: gemini-json
