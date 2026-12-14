@@ -38,6 +38,9 @@
 #     took 6.7 min and calibrate's last part 343 s (57 %). Shard 1 runs all
 #     redact parts and calibrate's two single-goroutine chains (parts 1-2);
 #     shard 2 runs the other calibrate parts beside the internal/cli parts.
+#     So laid out (run 49242962954) the redact parts took 114-217 s and the
+#     calibrate parts 102-240 s, at most 40 % of the -timeout, in shards of
+#     4.7 and 5.2 min.
 # Every other package runs in shard 1 when SHARD1 lists it and in shard 2
 # otherwise. Each set is built as the complement of the others, so shards 1
 # and 2 together run every package of go list ./... and every test of a split
