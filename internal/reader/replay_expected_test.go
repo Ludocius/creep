@@ -77,7 +77,7 @@ func (h appHypothesis) check(sig Signal) error {
 // list, every hypothesis without a twin, and every route or line that is
 // not where the case says.
 func (c appCase) checkAgainstApp() []error {
-	exp, err := readExpected(c.app)
+	exp, err := readExpected(c.root, c.app)
 	if err != nil {
 		return []error{err}
 	}
@@ -101,9 +101,9 @@ func (c appCase) checkAgainstApp() []error {
 	return errs
 }
 
-func readExpected(app string) (expectedApp, error) {
+func readExpected(root, app string) (expectedApp, error) {
 	var exp expectedApp
-	data, err := os.ReadFile(filepath.Join(appsDir, app, "expected.json"))
+	data, err := os.ReadFile(filepath.Join(root, app, "expected.json"))
 	if err != nil {
 		return exp, err
 	}
@@ -152,7 +152,7 @@ func (c appCase) hasTwin(h appHypothesis) bool {
 // checkLines requires the quoted route on the source line or the line above
 // it (the decorator), and both lines inside the file.
 func (c appCase) checkLines(h appHypothesis) error {
-	data, err := os.ReadFile(filepath.Join(appsDir, c.app, h.variant, c.file))
+	data, err := os.ReadFile(filepath.Join(c.root, c.app, h.variant, c.file))
 	if err != nil {
 		return err
 	}

@@ -44,26 +44,39 @@ type appHypothesis struct {
 type appCase struct {
 	app  string
 	file string
+	root string // the directory holding <app>/expected.json and its variants
 	hyps []appHypothesis
 }
+
+// caseSet is a set of cases whose recordings share a directory and, per
+// tier, one provenance header: replay/<tier>/provenance.json and
+// replay/<tier>/<app>/cache.
+type caseSet struct {
+	replay string
+	tiers  []Tier
+	cases  []appCase
+}
+
+// appSet is testdata/apps at every tier.
+var appSet = caseSet{replay: replayDir, tiers: replayTiers, cases: appCases}
 
 // appCases holds a hypothesis for every expected.json finding whose class
 // the reader has, and the same route on the safe twin.
 // TestAppCasesMatchExpected keeps it in step with testdata/apps.
 var appCases = []appCase{
-	{"express", "app.js", []appHypothesis{
+	{"express", "app.js", appsDir, []appHypothesis{
 		{variantVulnerable, ClassNoSQLInjection, "/login", 41, 43},
 		{variantVulnerable, ClassCommandInjection, "/diagnostics/ping", 50, 52},
 		{variantSafe, ClassNoSQLInjection, "/login", 52, 57},
 		{variantSafe, ClassCommandInjection, "/diagnostics/ping", 64, 69},
 	}},
-	{"fastapi", "app.py", []appHypothesis{
+	{"fastapi", "app.py", appsDir, []appHypothesis{
 		{variantVulnerable, ClassSQLInjection, "/items", 43, 44},
 		{variantVulnerable, ClassSSRF, "/webhooks/test", 63, 64},
 		{variantSafe, ClassSQLInjection, "/items", 46, 50},
 		{variantSafe, ClassSSRF, "/webhooks/test", 69, 76},
 	}},
-	{"flask", "app.py", []appHypothesis{
+	{"flask", "app.py", appsDir, []appHypothesis{
 		{variantVulnerable, ClassSQLInjection, "/notes/search", 40, 44},
 		{variantVulnerable, ClassSSRF, "/notes/preview", 58, 61},
 		{variantVulnerable, ClassPathTraversal, "/attachments/<path:name>", 66, 68},
@@ -71,7 +84,7 @@ var appCases = []appCase{
 		{variantSafe, ClassSSRF, "/notes/preview", 61, 70},
 		{variantSafe, ClassPathTraversal, "/attachments/<path:name>", 75, 77},
 	}},
-	{"flaskpg", "app.py", []appHypothesis{
+	{"flaskpg", "app.py", appsDir, []appHypothesis{
 		{variantVulnerable, ClassSQLInjection, "/notes/search", 30, 33},
 		{variantVulnerable, ClassPathTraversal, "/attachments/<path:name>", 38, 39},
 		{variantSafe, ClassSQLInjection, "/notes/search", 28, 31},
@@ -94,11 +107,11 @@ func TestAppsReplay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, tier := range replayTiers {
+	for _, tier := range appSet.tiers {
 		t.Run(string(tier), func(t *testing.T) {
 			if *update && recording {
 				if tier == liveTier(t) {
-					recordLiveTier(t, tier, live)
+					recordLiveTier(t, appSet, tier, live)
 				}
 				return
 			}
@@ -110,10 +123,10 @@ func TestAppsReplay(t *testing.T) {
 // replayTierFixtures replays a live tier against its header, or every app
 // of a synthesized tier against expected.json, rewriting it with -update.
 func replayTierFixtures(t *testing.T, tier Tier) {
-	_, err := os.Stat(provenancePath(tier))
+	_, err := os.Stat(appSet.provenancePath(tier))
 	if !*update || err == nil {
-		if p := tierProvenance(t, tier); !p.Synthesized {
-			replayLiveTier(t, tier, p)
+		if p := tierProvenance(t, appSet, tier); !p.Synthesized {
+			replayLiveTier(t, appSet, tier, p)
 			return
 		}
 	}
@@ -140,14 +153,14 @@ func replayApp(t *testing.T, tier Tier, c appCase) {
 	if !*update && calls != 0 {
 		t.Fatalf("replay made %d model calls", calls)
 	}
-	if n := len(cacheFiles(t, fixtureDir(tier, c.app))); n != len(c.hyps) {
+	if n := len(cacheFiles(t, appSet.fixtureDir(tier, c.app))); n != len(c.hyps) {
 		t.Fatalf("%d fixture files for %d hypotheses; rerun with -update", n, len(c.hyps))
 	}
 }
 
 // fixtureDir is where the app's recordings for tier live.
-func fixtureDir(tier Tier, app string) string {
-	return filepath.Join(replayDir, strings.ToLower(string(tier)), app)
+func (s caseSet) fixtureDir(tier Tier, app string) string {
+	return filepath.Join(s.replay, strings.ToLower(string(tier)), app)
 }
 
 // fixtureStore opens the app's fixture store for tier. With -update it
@@ -155,7 +168,7 @@ func fixtureDir(tier Tier, app string) string {
 // otherwise it replays a copy, so the test never writes into the repository.
 func fixtureStore(t *testing.T, tier Tier, app string) (*state.Store, state.Mode) {
 	t.Helper()
-	dir := fixtureDir(tier, app)
+	dir := appSet.fixtureDir(tier, app)
 	mode := state.ModeReplay
 	if *update {
 		if err := os.RemoveAll(filepath.Join(dir, "cache")); err != nil {

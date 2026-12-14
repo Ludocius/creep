@@ -45,13 +45,13 @@ const liveVaries = " Live replies vary between runs of the same pinned model (th
 
 const synthesizedNote = "Synthesized from expected.json by synthesizedReply, not a model's judgement: no model that calibrates at this tier has been recorded (#356)."
 
-func provenancePath(tier Tier) string {
-	return filepath.Join(replayDir, strings.ToLower(string(tier)), "provenance.json")
+func (s caseSet) provenancePath(tier Tier) string {
+	return filepath.Join(s.replay, strings.ToLower(string(tier)), "provenance.json")
 }
 
-func tierProvenance(t *testing.T, tier Tier) gatewaytest.Provenance {
+func tierProvenance(t *testing.T, s caseSet, tier Tier) gatewaytest.Provenance {
 	t.Helper()
-	p, err := gatewaytest.ReadProvenance(provenancePath(tier))
+	p, err := gatewaytest.ReadProvenance(s.provenancePath(tier))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,18 +66,19 @@ func tierProvenance(t *testing.T, tier Tier) gatewaytest.Provenance {
 func writeSynthesizedProvenance(t *testing.T, tier Tier) {
 	t.Helper()
 	p := gatewaytest.SynthesizedProvenance(replayModelName, string(tier), synthesizedNote)
-	if err := gatewaytest.WriteProvenance(provenancePath(tier), p); err != nil {
+	if err := gatewaytest.WriteProvenance(appSet.provenancePath(tier), p); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// recordLiveTier records every app at tier from the live model, replacing
-// the tier's recordings, and writes the header with what it answered.
-func recordLiveTier(t *testing.T, tier Tier, live gatewaytest.LiveSettings) {
+// recordLiveTier records every case of set at tier from the live model,
+// replacing the tier's recordings, and writes the header with what it
+// answered.
+func recordLiveTier(t *testing.T, set caseSet, tier Tier, live gatewaytest.LiveSettings) {
 	newClient, send, note := liveRecorder(t, live)
 	outcomes := map[string]string{}
-	for _, c := range appCases {
-		dir := fixtureDir(tier, c.app)
+	for _, c := range set.cases {
+		dir := set.fixtureDir(tier, c.app)
 		if err := os.RemoveAll(filepath.Join(dir, "cache")); err != nil {
 			t.Fatal(err)
 		}
@@ -86,23 +87,23 @@ func recordLiveTier(t *testing.T, tier Tier, live gatewaytest.LiveSettings) {
 	}
 	logAgreement(t, tier, outcomes)
 	p := gatewaytest.LiveProvenance(live, string(tier), note, outcomes)
-	if err := gatewaytest.WriteProvenance(provenancePath(tier), p); err != nil {
+	if err := gatewaytest.WriteProvenance(set.provenancePath(tier), p); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// replayLiveTier replays every app at a live tier, offline, and requires
-// exactly the outcomes the recording header holds.
-func replayLiveTier(t *testing.T, tier Tier, p gatewaytest.Provenance) {
+// replayLiveTier replays every case of set at a live tier, offline, and
+// requires exactly the outcomes the recording header holds.
+func replayLiveTier(t *testing.T, set caseSet, tier Tier, p gatewaytest.Provenance) {
 	refuse := func(context.Context, gateway.Call) (*gateway.Reply, error) {
 		return nil, errors.New("replay must not call the model")
 	}
 	newClient := replayClientFor(p)
 	got := map[string]string{}
-	for _, c := range appCases {
-		store := openStore(t, copyFixtures(t, fixtureDir(tier, c.app)), fixtureSecret)
+	for _, c := range set.cases {
+		store := openStore(t, copyFixtures(t, set.fixtureDir(tier, c.app)), fixtureSecret)
 		maps.Copy(got, liveOutcomes(t, store, state.ModeReplay, tier, c, newClient, refuse))
-		if n := len(cacheFiles(t, fixtureDir(tier, c.app))); n != len(c.hyps) {
+		if n := len(cacheFiles(t, set.fixtureDir(tier, c.app))); n != len(c.hyps) {
 			t.Fatalf("%s: %d fixture files for %d hypotheses", c.app, n, len(c.hyps))
 		}
 	}
@@ -201,17 +202,24 @@ func logAgreement(t *testing.T, tier Tier, outcomes map[string]string) {
 // No committed reply holds an endpoint, a key, a provider response ID or a
 // routing field (#356), and every tier says whether it is live.
 func TestReplayFixturesHoldNoProviderData(t *testing.T) {
-	for _, tier := range replayTiers {
-		check := gatewaytest.CheckStoreRecording
-		if p := tierProvenance(t, tier); p.Contract == gatewaytest.ContractCommand {
-			check = func(path string) error { return gatewaytest.CheckCommandStoreRecording(path, p.Envelope) }
+	for _, set := range []caseSet{appSet, slicingSet} {
+		for _, tier := range set.tiers {
+			checkTierRecordings(t, set, tier)
 		}
-		for _, c := range appCases {
-			dir := fixtureDir(tier, c.app)
-			for _, name := range cacheFiles(t, dir) {
-				if err := check(filepath.Join(dir, "cache", name)); err != nil {
-					t.Errorf("%s %s: %v", dir, name, err)
-				}
+	}
+}
+
+func checkTierRecordings(t *testing.T, set caseSet, tier Tier) {
+	t.Helper()
+	check := gatewaytest.CheckStoreRecording
+	if p := tierProvenance(t, set, tier); p.Contract == gatewaytest.ContractCommand {
+		check = func(path string) error { return gatewaytest.CheckCommandStoreRecording(path, p.Envelope) }
+	}
+	for _, c := range set.cases {
+		dir := set.fixtureDir(tier, c.app)
+		for _, name := range cacheFiles(t, dir) {
+			if err := check(filepath.Join(dir, "cache", name)); err != nil {
+				t.Errorf("%s %s: %v", dir, name, err)
 			}
 		}
 	}

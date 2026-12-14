@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "app": "kotlin",
+  "language": "kotlin",
+  "framework": "spring web, a reader slicing case only: not a runnable app (#505)",
+  "vulnerable": [
+    {"class": "ssrf", "file": "PreviewController.kt", "line": 25, "route": "/preview", "sink": "restTemplate.exchange(target, HttpMethod.GET, null, String::class.java)"}
+  ],
+  "safe": []
+}
