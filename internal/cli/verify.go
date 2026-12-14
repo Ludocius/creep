@@ -99,6 +99,7 @@ func (s *session) verifyApp(ctx context.Context, w io.Writer, files repoFiles, d
 	if !s.cfg.Sandbox.Enabled || !s.gate.verifies(w) {
 		return report.Verification{}
 	}
+	s.stats.enter(phaseVerify)
 	rep, checked := detectSandbox(ctx, s.deps.sandbox, s.cfg.Sandbox)
 	best, ok := rep.Best()
 	switch {

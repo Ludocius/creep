@@ -128,7 +128,7 @@ func readRepoFile(root *os.Root) func(string) ([]byte, error) {
 // counts-only progress (#476).
 func (s *session) walk(ctx context.Context, stderr io.Writer) (all, scanned repoFiles, err error) {
 	done := s.stats.start(phaseWalk)
-	all, err = walkRepoWith(ctx, s.repo, scanWalkOptions(stderr, s.repo))
+	all, err = walkRepoWith(ctx, s.repo, scanWalkOptions(stderr, s.cmd, s.repo))
 	done()
 	if err != nil {
 		return repoFiles{}, repoFiles{}, err
@@ -136,28 +136,28 @@ func (s *session) walk(ctx context.Context, stderr io.Writer) (all, scanned repo
 	scanned, s.incremental = s.changed.scope(all)
 	s.vendorBytes, s.vendorCap = all.vendorBytes, all.vendorCap
 	if s.mode() != state.ModeReplay {
-		noteWholeFiles(stderr, wholeFileTarget(s.cfg.Model, s.link.command), scanned.sources(), s.opts.stability)
+		noteWholeFiles(stderr, s.cmd, wholeFileTarget(s.cfg.Model, s.link.command), scanned.sources(), s.opts.stability)
 	}
-	noteNotRepository(stderr, "creep scan", s.repo)
+	noteNotRepository(stderr, s.cmd, s.repo)
 	return all, scanned, nil
 }
 
-// scanWalkOptions is how creep scan walks: each proven tree once, and
-// progress on stderr only when it is a terminal.
-func scanWalkOptions(stderr io.Writer, root *os.Root) walkOptions {
-	return walkOptions{treeOnce: true, progress: newWalkProgress(stderr, "creep scan", root)}
+// scanWalkOptions is how creep scan and creep resume (cmd) walk: each
+// proven tree once, and progress on stderr only when it is a terminal.
+func scanWalkOptions(stderr io.Writer, cmd string, root *os.Root) walkOptions {
+	return walkOptions{treeOnce: true, progress: newWalkProgress(stderr, cmd, root)}
 }
 
 // noteWholeFiles is the scan-start notice: consent per endpoint carries
 // over to discovery's whole-file egress, so the operator is told every
 // time. The count is the walk's, made with no model call.
-func noteWholeFiles(w io.Writer, target string, files, samples int) {
+func noteWholeFiles(w io.Writer, cmd, target string, files, samples int) {
 	times := ""
 	if samples > 1 {
 		times = fmt.Sprintf(" %d times (--stability)", samples)
 	}
-	fmt.Fprintf(w, "creep scan: discovery sends up to %d whole source files%s, each redacted, to %s; run creep estimate to see the volume\n",
-		files, times, escapeControl(target))
+	fmt.Fprintf(w, "%s: discovery sends up to %d whole source files%s, each redacted, to %s; run creep estimate to see the volume\n",
+		cmd, files, times, escapeControl(target))
 }
 
 // discover runs discovery at the calibrated tier with the run's seed.
