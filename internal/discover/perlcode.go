@@ -193,7 +193,23 @@ func formatDecl(line string, end int) bool {
 }
 
 // sigilStep reads a variable or a dereference after the sigil at line[i].
+// A variable followed by a blank or the line end may be a filehandle
+// before a term ("print $fh <<EOF", "print $fh /x/"), as toke.c's
+// PL_last_lop check allows, so perl may read a term or an operator
+// next (#613 T8).
 func sigilStep(st plState, line string, i int, out []plThread) []plThread {
+	n := len(out)
+	out = sigilReadings(st, line, i, out)
+	for k := n; k < len(out); k++ {
+		if r := &out[k]; r.st.after == plValue && (r.pos == len(line) || isPerlBlank(line[r.pos])) {
+			r.st.after = plWord
+		}
+	}
+	return out
+}
+
+// sigilReadings returns the readings of the variable at line[i].
+func sigilReadings(st plState, line string, i int, out []plThread) []plThread {
 	c, j := line[i], i+1
 	st.after = plValue
 	if j == len(line) || isPerlBlank(line[j]) {

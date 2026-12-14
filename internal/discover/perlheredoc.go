@@ -44,7 +44,7 @@ func heredoc(st plState, line string, i int) (plState, int, bool) {
 	name, end := "", 0
 	q := skipPerlBlanks(line, k)
 	switch {
-	case q < len(line) && (line[q] == '"' || line[q] == '\''):
+	case q < len(line) && strings.IndexByte("\"'`", line[q]) >= 0: // `EOF` runs its body as a command (#613 T7)
 		n := strings.IndexByte(line[q+1:min(len(line), q+2+maxPerlDocBytes)], line[q])
 		switch {
 		case n < 0 && len(line) > q+1+maxPerlDocBytes:
