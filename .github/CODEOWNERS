@@ -42,6 +42,9 @@
 /internal/mcp/           @Ludocius
 # A committed baseline can hide findings (threat model R24).
 /internal/baseline/      @Ludocius
+# File roles order a partial budget; only a table row demotes (threat model R31, ADR 0017 #568).
+/internal/cli/filerole.go      @Ludocius
+/internal/cli/filerole_test.go @Ludocius
 # Prompts sit next to each package that sends them (internal/reader/prompts, internal/calibrate/prompts).
 prompts/                 @Ludocius
 /.github/workflows/      @Ludocius
@@ -64,6 +67,8 @@ prompts/                 @Ludocius
 /go.mod                  @Ludocius
 /go.sum                  @Ludocius
 /.claude/                @Ludocius
+# This list itself: dropping an entry needs the label too (#620).
+/.github/CODEOWNERS      @Ludocius
 # Security-sensitive: end
 
 # Guardrails: lint rules, build checks and ADRs
@@ -78,4 +83,3 @@ prompts/                 @Ludocius
 /internal/exitcode/      @Ludocius
 /docs/schemas/           @Ludocius
 /schema/                 @Ludocius
-/.github/CODEOWNERS      @Ludocius
