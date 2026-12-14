@@ -17,7 +17,7 @@ Closes #
 - [ ] Tests added or updated (new model behavior has a replay fixture)
 - [ ] Commits are signed and have `Signed-off-by` (DCO)
 - [ ] Release-note label added (`breaking`, `security`, `affects-results`, `type/*` or `skip-changelog`)
-- [ ] New direct dependency or public-contract change → ADR linked: <!-- docs/adr/NNNN-... -->
+- [ ] New direct dependency, public-contract change, or change to the layers, contracts or invariants of docs/architecture.md → ADR linked: <!-- docs/adr/NNNN-... -->
 
 ## Security-sensitive changes
 
