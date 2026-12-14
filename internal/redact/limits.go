@@ -43,10 +43,12 @@ package redact
 //     even alone, since no rule judged these forms before. Still sent: a
 //     declaration with neither a size nor "As" (DECLARE @token sysname =
 //     '...'), a call not in that list, whose argument is a name far more
-//     often (getenv("API_TOKEN")), a fallback after nested parentheses or
-//     over 128 bytes, a heredoc's lines after its first, a continued
-//     concatenation's lines after its second or with more than three
-//     literals or one over 128 characters on its first line, and an
+//     often (getenv("API_TOKEN")), a fallback after nested parentheses,
+//     over 128 bytes or after more than six calls, subscripts or methods
+//     (a.b("x").c("y").d("z").e("w") || "..."), a heredoc's lines after its
+//     first, a continued concatenation's lines after its second, with more
+//     than three literals or one over 128 characters on its first line, or
+//     after a union annotation (let token: string | undefined = "a" +), and an
 //     escaped and a raw reading mixed past a literal that neither reading
 //     closes before an operator or the value's end. "&&", "??", "?:" and
 //     "or" put an alternative after a literal, so each side is judged
