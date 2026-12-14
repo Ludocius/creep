@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -64,8 +65,9 @@ func TestSlicingReplay(t *testing.T) {
 	}
 }
 
-// Every slicing case matches its expected.json and sits at its lines, and
-// every directory under slicingDir but replay has a case.
+// Every slicing case matches its expected.json, sits at its lines and
+// holds only its source files, and every directory under slicingDir but
+// replay has a case.
 func TestSlicingCasesMatchExpected(t *testing.T) {
 	dirs, err := os.ReadDir(slicingDir)
 	if err != nil {
@@ -81,6 +83,9 @@ func TestSlicingCasesMatchExpected(t *testing.T) {
 	for _, c := range slicingCases {
 		cased = append(cased, c.app)
 		for _, err := range c.checkAgainstApp() {
+			t.Errorf("%s: %v", c.app, err)
+		}
+		for _, err := range checkCaseLayout(filepath.Join(slicingDir, c.app), c.file) {
 			t.Errorf("%s: %v", c.app, err)
 		}
 	}
@@ -178,4 +183,107 @@ func replayCaseStore(t *testing.T, store *state.Store, tier Tier, c appCase, new
 		}
 	}
 	return nil
+}
+
+// slicingVariants are the folders a slicing case holds besides expected.json.
+var slicingVariants = []string{variantSafe, variantVulnerable}
+
+// checkCaseLayout requires a slicing case to hold exactly expected.json and
+// its two variant folders, each holding exactly the regular file file: a
+// Dockerfile, script, manifest or link added later fails, so the case stays
+// data nothing builds or runs (#505 audit A2).
+func checkCaseLayout(dir, file string) []error {
+	errs := checkEntries(dir, map[string]bool{"expected.json": false, variantSafe: true, variantVulnerable: true})
+	for _, v := range slicingVariants {
+		errs = append(errs, checkEntries(filepath.Join(dir, v), map[string]bool{file: false})...)
+	}
+	return errs
+}
+
+// checkEntries requires dir to hold exactly the names in want, each a
+// directory when want says true and a regular file otherwise.
+func checkEntries(dir string, want map[string]bool) []error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return []error{err}
+	}
+	var errs []error
+	seen := map[string]bool{}
+	for _, e := range entries {
+		isDir, ok := want[e.Name()]
+		switch {
+		case !ok:
+			errs = append(errs, fmt.Errorf("%s: unexpected entry %q", dir, e.Name()))
+		case isDir != e.IsDir() || (!isDir && !e.Type().IsRegular()):
+			errs = append(errs, fmt.Errorf("%s: %q has the wrong type %v", dir, e.Name(), e.Type()))
+		}
+		seen[e.Name()] = true
+	}
+	for name := range want {
+		if !seen[name] {
+			errs = append(errs, fmt.Errorf("%s: missing %q", dir, name))
+		}
+	}
+	return errs
+}
+
+// The layout check refuses each way a slicing case could become something
+// that builds or runs, and accepts the committed shape.
+func TestCheckCaseLayout(t *testing.T) {
+	const file = "PreviewController.kt"
+	tests := []struct {
+		name   string
+		mutate func(t *testing.T, dir string)
+		ok     bool
+	}{
+		{"committed shape", func(*testing.T, string) {}, true},
+		{"Dockerfile in a variant", writeAt(variantVulnerable, "Dockerfile"), false},
+		{"script in a variant", writeAt(variantSafe, "run.sh"), false},
+		{"build manifest at the case root", writeAt("", "build.gradle.kts"), false},
+		{"second source file", writeAt(variantSafe, "Other.kt"), false},
+		{"folder in a variant", func(t *testing.T, dir string) { mkdir(t, filepath.Join(dir, variantSafe, "gradle")) }, false},
+		{"source file missing", func(t *testing.T, dir string) { remove(t, filepath.Join(dir, variantVulnerable, file)) }, false},
+		{"source file is a folder", func(t *testing.T, dir string) {
+			remove(t, filepath.Join(dir, variantSafe, file))
+			mkdir(t, filepath.Join(dir, variantSafe, file))
+		}, false},
+		{"expected.json missing", func(t *testing.T, dir string) { remove(t, filepath.Join(dir, "expected.json")) }, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeAt("", "expected.json")(t, dir)
+			for _, v := range slicingVariants {
+				mkdir(t, filepath.Join(dir, v))
+				writeAt(v, file)(t, dir)
+			}
+			tt.mutate(t, dir)
+			if errs := checkCaseLayout(dir, file); (len(errs) == 0) != tt.ok {
+				t.Fatalf("checkCaseLayout = %v, want ok %t", errs, tt.ok)
+			}
+		})
+	}
+}
+
+func writeAt(sub, name string) func(*testing.T, string) {
+	return func(t *testing.T, dir string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, sub, name), []byte("x\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func mkdir(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func remove(t *testing.T, path string) {
+	t.Helper()
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
 }
