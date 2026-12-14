@@ -45,6 +45,7 @@ type runStats struct {
 	spent     int64           // usage's tokens in plus out, exact on a 32-bit int
 	maxTokens int             // budget.max_tokens; 0 prints no overrun line
 	readNote  string          // tier L read at tier M's step (#545): counts and tier names only
+	progress  *phaseProgress  // terminal phase lines (#572); nil prints nothing
 }
 
 // setReadNote records the reader-depth line (planStep.readNote), "" for none.
@@ -66,15 +67,38 @@ func newRunStats(now func() time.Time) *runStats {
 	return &runStats{now: now, byPurpose: map[string]int{}}
 }
 
-// start times a phase; the returned func records it.
+// start times a phase and prints it on a terminal; the returned func
+// records it.
 func (st *runStats) start(name string) func() {
+	st.enter(name)
 	began := st.now()
 	return func() {
 		took := st.now().Sub(began)
 		st.mu.Lock()
 		defer st.mu.Unlock()
+		st.progress.leave()
 		st.phases = append(st.phases, phaseTime{name: name, took: took})
 	}
+}
+
+// enter prints the phase a scan has reached on a terminal (#572).
+func (st *runStats) enter(name string) {
+	if st == nil {
+		return
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	st.progress.enter(name, st.sent)
+}
+
+// planRead gives the read phase's progress the hypotheses it asks about.
+func (st *runStats) planRead(hypotheses int) {
+	if st == nil {
+		return
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	st.progress.plan(hypotheses)
 }
 
 // sentMark is the context key the inner wrapper uses to tell the outer one
@@ -126,6 +150,7 @@ func (st *runStats) addSent(c gateway.Call, r *gateway.Reply, err error) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	st.sent++
+	st.progress.sent(st.sent)
 	if isCalibration(c) {
 		st.cal.Sent++
 	}

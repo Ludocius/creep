@@ -43,6 +43,7 @@ type session struct {
 	red    *redact.Redactor
 	repo   *os.Root
 	stats  *runStats
+	cmd    string  // "creep scan" or "creep resume", the prefix of its notices
 	gate   runGate // the mode and the gate that judges the run (#28)
 	// changed is the --changed list, nil for a full scan, and incremental
 	// the scope the walk applied it with (#26).
@@ -92,15 +93,16 @@ type scanResult struct {
 // openSession checks the model settings before touching the disk, then
 // opens the state store and the run (openState for a scan, a reopened run
 // for resume), the model link and the repository. The redactor stops with
-// ctx.
-func openSession(ctx context.Context, e env, in scanInputs, open func(*session) error) (*session, error) {
+// ctx. cmd names the command on its terminal phase lines (#572).
+func openSession(ctx context.Context, e env, in scanInputs, cmd string, open func(*session) error) (*session, error) {
 	r := in.resolved
 	if err := checkModelConfig(r.Config.Model); err != nil {
 		return nil, withConfigFile(err, e.opts.configPath)
 	}
 	s := &session{cfg: r.Config, limits: newBudgetLimits(r), opts: e.opts, deps: e.deps, stats: newRunStats(e.deps.now),
-		gate: in.gate, changed: in.changed, baseline: in.baseline, installed: in.recipes}
+		gate: in.gate, changed: in.changed, baseline: in.baseline, installed: in.recipes, cmd: cmd}
 	s.stats.maxTokens = r.Config.Budget.MaxTokens
+	s.stats.progress = newPhaseProgress(e.stderr, cmd, e.deps.now)
 	if err := open(s); err != nil {
 		s.close()
 		return nil, err
@@ -302,6 +304,7 @@ func (s *session) planAndRead(ctx context.Context, tier calibrate.Tier, rs repoS
 	stage := readStage{model: s.model, reruns: s.reruns, tier: rtier, reads: reads, slicer: reader.Slicer{Redactor: s.red, Tier: rtier, Read: reads.Read},
 		kept: map[int]reader.Slice{}, votes: map[int]uint8{}, recipes: s.recipes}
 	done = s.stats.start(phaseRead)
+	s.stats.planRead(len(plan.Hypotheses))
 	gaps, stop, err := stage.run(ctx, plan, rs, findings)
 	done()
 	if err != nil {

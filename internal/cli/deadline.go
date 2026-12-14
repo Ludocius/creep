@@ -44,7 +44,7 @@ func (s *session) scanWithin(ctx context.Context, cancel context.CancelCauseFunc
 	stop := startDeadline(ctx, cancel, s.timeLeft())
 	res, err := s.scan(ctx, tier, files)
 	if err == nil {
-		res.scanners = runScanners(ctx, s.cfg.Scanners.Enabled, s.deps.scannerRunner(), stderr)
+		res.scanners = s.runScanners(ctx, stderr)
 	}
 	if fired := stop(); err != nil || !fired {
 		return res, err
@@ -54,6 +54,15 @@ func (s *session) scanWithin(ctx context.Context, cancel context.CancelCauseFunc
 		res.stop = reasonDeadline
 	}
 	return res, nil
+}
+
+// runScanners runs the enabled scanners, under their own phase line on a
+// terminal when any is enabled (#572).
+func (s *session) runScanners(ctx context.Context, stderr io.Writer) scannerRun {
+	if len(s.cfg.Scanners.Enabled) > 0 {
+		s.stats.enter(phaseScanners)
+	}
+	return runScanners(ctx, s.cfg.Scanners.Enabled, s.deps.scannerRunner(), stderr)
 }
 
 // deadlineDiscovery names for the deadline what discovery left undone once

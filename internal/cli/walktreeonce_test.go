@@ -270,7 +270,7 @@ func BenchmarkWalkInstalledTree(b *testing.B) {
 			files[fmt.Sprintf("node_modules/p%d/q/index%d.js", i/100, i%100)] = "x\n"
 		}
 		root := treeOnceRepo(b, withGitIndex(files, []string{"node_modules"}))
-		for name, opts := range map[string]walkOptions{"scan": scanWalkOptions(io.Discard, root), "file by file": {}} {
+		for name, opts := range map[string]walkOptions{"scan": scanWalkOptions(io.Discard, "creep scan", root), "file by file": {}} {
 			b.Run(fmt.Sprintf("install %d, %s", n, name), func(b *testing.B) {
 				for b.Loop() {
 					if _, err := walkRepoWith(context.Background(), root, opts); err != nil {
