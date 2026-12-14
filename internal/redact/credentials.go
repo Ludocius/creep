@@ -94,7 +94,7 @@ var credentialDetectors = slices.Concat([]patternDetector{
 		valid: mixedCase,
 		when:  regexp.MustCompile(`(?:A3T[A-Z0-9]|AKIA|ASIA|ABIA|ACCA)[A-Z2-7]{16}`),
 	},
-}, subscriptDetectors, compareDetectors, plainConcatDetectors, assignDetectors, continuedDetectors, escapedDetectors)
+}, subscriptDetectors, compareDetectors, plainConcatDetectors, assignDetectors, continuedDetectors, escapedDetectors, seedOrSchemeDetectors)
 
 // callRe matches a value that is a call without arguments in code, not a
 // literal password: getPassword(). A call with arguments is judged by
