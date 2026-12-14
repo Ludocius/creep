@@ -157,6 +157,14 @@ var splitPackages = map[string]string{
 	redactPackage: "../../redact", calibratePackage: "../../calibrate",
 }
 
+// unlistedTests are top-level names no split package has yet: a new test,
+// one that extends a listed name (which an anchored pattern must not take
+// and the last part must) and a fuzz target and example.
+var unlistedTests = []string{
+	"TestZzzAddedLater", "TestContextProbeRefusalsAddedLater", "TestRedactSplitPrivateKeyAddedLater",
+	"TestRealBuildIsOfflineAddedLater", "FuzzAddedLater", "ExampleAddedLater",
+}
+
 // TestTestShardCoversEverything (#512, #607): shards 1 and 2 together run
 // every package of go list ./... and every test of the split packages
 // (internal/cli, internal/sandbox, internal/redact, internal/calibrate)
@@ -175,6 +183,9 @@ func TestTestShardCoversEverything(t *testing.T) {
 		if !slices.Contains(pkgs, pkg) || len(tests[pkg]) < 50 {
 			t.Fatalf("go list ./... has no %s or it has only %d tests", pkg, len(tests[pkg]))
 		}
+		// Names no part lists, as a test added later has: the last part of
+		// each split package must catch them (#646).
+		tests[pkg] = append(tests[pkg], unlistedTests...)
 	}
 	for _, shards := range [][]string{{"1", "2"}, {"all"}} {
 		ranPkg, ranTest, procs := map[string]int{}, map[string]int{}, map[string]int{}

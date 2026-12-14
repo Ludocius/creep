@@ -40,7 +40,10 @@
 #     shard 2 runs the other calibrate parts beside the internal/cli parts.
 #     So laid out (run 49242962954) the redact parts took 114-217 s and the
 #     calibrate parts 102-240 s, at most 40 % of the -timeout, in shards of
-#     4.7 and 5.2 min.
+#     4.7 and 5.2 min. Calibrate's last part then grew to 216-334 s in
+#     shard 2 (six main runs, 2026-12-14), most of it cache tests that each
+#     measured the same first calibration again; they now share one
+#     (calibrate warmCache, #646), which halves that part's work under -race.
 # Every other package runs in shard 1 when SHARD1 lists it and in shard 2
 # otherwise. Each set is built as the complement of the others, so shards 1
 # and 2 together run every package of go list ./... and every test of a split
