@@ -40,7 +40,7 @@ func runResume(e env, args []string) int {
 	}
 	ctx, cancel := context.WithCancelCause(e.parent())
 	defer cancel(nil)
-	s, err := openSession(ctx, e, in, func(s *session) error { return s.reopenRun(sum.ID) })
+	s, err := openSession(ctx, e, in, "creep resume", func(s *session) error { return s.reopenRun(sum.ID) })
 	if err != nil {
 		printError(e.stderr, "creep resume", err)
 		return exitcode.ConfigError

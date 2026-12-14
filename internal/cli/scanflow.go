@@ -27,7 +27,7 @@ func runScan(e env, args []string) int {
 	// redactor stops with it.
 	ctx, cancel := context.WithCancelCause(e.parent())
 	defer cancel(nil)
-	s, err := openSession(ctx, e, in, (*session).openState)
+	s, err := openSession(ctx, e, in, "creep scan", (*session).openState)
 	if err != nil {
 		printError(e.stderr, "creep scan", err)
 		return exitcode.ConfigError
