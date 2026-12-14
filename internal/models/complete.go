@@ -171,7 +171,7 @@ func (h *HTTP) call(req Request, payload []byte) gateway.Call {
 		Redactions:    req.Redactions,
 		Header:        h.wire.headers(h.key),
 		ReserveTokens: len(payload) + h.replyCap(req),
-		Usage:         h.wire.usage,
+		Usage:         h.usageReader(),
 	}
 }
 

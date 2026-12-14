@@ -38,7 +38,7 @@ func TestEstimateTokens(t *testing.T) {
 func TestExecChargesCommandTokens(t *testing.T) {
 	const o = CommandOverheadTokens
 	payload := strings.Repeat("a", 90) // echoed back: 90 bytes each way
-	reported := func([]byte) (Usage, bool) { return Usage{InputTokens: 7, OutputTokens: 3}, true }
+	reported := func([]byte) (Usage, bool) { return Usage{InputTokens: 9000, OutputTokens: 30}, true }
 	tests := []struct {
 		name          string
 		mode          string
@@ -50,7 +50,7 @@ func TestExecChargesCommandTokens(t *testing.T) {
 	}{
 		{"estimated from bytes", "echo", nil, nil, &Usage{InputTokens: 90 + o, OutputTokens: 90}, true, 180 + o},
 		{"no count on stdout", "echo", func([]byte) (Usage, bool) { return Usage{}, false }, nil, &Usage{InputTokens: 90 + o, OutputTokens: 90}, true, 180 + o},
-		{"reported by the CLI", "echo", reported, nil, &Usage{InputTokens: 7, OutputTokens: 3}, false, 10},
+		{"reported by the CLI", "echo", reported, nil, &Usage{InputTokens: 9000, OutputTokens: 30}, false, 9030},
 		{"tool use keeps the reservation", "touch", nil, ErrToolUse, nil, false, 100 + o},
 		{"failure keeps the reservation", "exit3", reported, ErrCommandFailed, nil, false, 100 + o},
 	}

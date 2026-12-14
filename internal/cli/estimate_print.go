@@ -32,9 +32,13 @@ func printEstimate(w io.Writer, est *estimateRun) {
 	}
 	fmt.Fprintf(w, "assumes ~%.1f bytes per token, ~%d output tokens per reply and ~%ds per call (a hosted model; a local CPU model measured ~%ds), one call at a time; cached calls are served from .creep/cache and cost nothing\n",
 		float64(gateway.BytesPerTenTokens)/10, replyEstimateTokens, callSeconds, cpuCallSeconds)
-	if est.command() {
+	switch est.pricing() {
+	case gateway.PriceCommandBound:
 		fmt.Fprintf(w, "a model CLI reports no usage, so the gateway charges budget.max_tokens a token per byte sent and received plus %d tokens per call, the tool canary included; the plan and the budget values above count that charge, the token columns do not (#488)\n",
 			gateway.CommandOverheadTokens)
+	case gateway.PriceCommandReported:
+		fmt.Fprintf(w, "the model CLI reports its usage, which the gateway charges once it is plausible; each call reserves a token per byte sent plus the reply cap and %d tokens, the tool canary included, and the plan and the budget values above count it at the bytes per token above plus those %d tokens, the token columns do not (#561)\n",
+			gateway.CommandOverheadTokens, gateway.CommandOverheadTokens)
 	}
 }
 

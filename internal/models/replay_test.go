@@ -17,6 +17,9 @@ import (
 // array replayed in order. Each fixture holds exactly the replies a test may
 // consume, so an extra call fails the test.
 type recordedReply struct {
+	// Source says where a fixture's shape comes from when no provider run
+	// recorded it (a CLI envelope built from the CLI's published format).
+	Source string          `json:"source,omitempty"`
 	Status int             `json:"status"`
 	Body   json.RawMessage `json:"body"`
 }

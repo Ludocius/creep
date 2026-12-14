@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -54,12 +55,12 @@ func fakeCLI(mode string) int {
 	}
 	if answer, ok := promptAnswer(string(in), false); ok {
 		out, _ := json.Marshal(answer)
-		fmt.Print(string(out))
+		printReply(in, string(out))
 		return 0
 	}
 	match := hypothesisLine.FindSubmatch(in)
 	if match == nil {
-		fmt.Print(`{"done":true}`)
+		printReply(in, `{"done":true}`)
 		return 0
 	}
 	sink, _ := strconv.Atoi(string(match[3]))
@@ -68,8 +69,30 @@ func fakeCLI(mode string) int {
 		verdict = "vulnerable" // the template recipe's vulnerable fixture
 	}
 	out, _ := json.Marshal(map[string]any{"verdict": verdict, "evidence": []map[string]int{{"start": sink, "end": sink}}, "confidence": 80})
-	fmt.Print(string(out))
+	printReply(in, string(out))
 	return 0
+}
+
+// printReply prints text as the preset the fake stands in for would: alone,
+// or inside the CLI's usage envelope when its args ask for JSON output
+// (#561), gemini's when they hold --skip-trust, claude's otherwise. The
+// bill is plausible: a token per byte each way.
+func printReply(in []byte, text string) {
+	i := slices.Index(os.Args, "--output-format")
+	if i < 0 || i+1 >= len(os.Args) || os.Args[i+1] != "json" {
+		fmt.Print(text)
+		return
+	}
+	var env map[string]any
+	if slices.Contains(os.Args, "--skip-trust") {
+		tokens := map[string]int{"prompt": len(in), "candidates": len(text), "total": len(in) + len(text)}
+		env = map[string]any{"response": text, "stats": map[string]any{"models": map[string]any{"fake": map[string]any{"tokens": tokens}}}}
+	} else {
+		usage := map[string]int{"input_tokens": len(in), "output_tokens": len(text)}
+		env = map[string]any{"type": "result", "subtype": "success", "is_error": false, "result": text, "usage": usage}
+	}
+	out, _ := json.Marshal(env)
+	fmt.Print(string(out))
 }
 
 // leakyApp has one injectable route whose sink line holds personal data,

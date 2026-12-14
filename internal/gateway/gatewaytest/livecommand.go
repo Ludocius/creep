@@ -48,6 +48,13 @@ func commandFromEnv(s LiveSettings, preset string) (LiveSettings, bool, error) {
 	if err != nil {
 		return LiveSettings{}, false, err
 	}
+	return commandFromPreset(s, p)
+}
+
+// commandFromPreset is commandFromEnv once the preset is looked up: only a
+// verified preset that reads no host files may answer a recording.
+func commandFromPreset(s LiveSettings, p presets.Preset) (LiveSettings, bool, error) {
+	preset := p.Name
 	if !p.IsVerified() || p.HostReads != presets.HostReadsNone {
 		return LiveSettings{}, false, fmt.Errorf("%w: %q", ErrLivePreset, preset)
 	}

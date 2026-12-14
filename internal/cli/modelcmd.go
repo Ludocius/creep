@@ -9,6 +9,7 @@ import (
 	"github.com/Ludocius/creep/internal/config"
 	"github.com/Ludocius/creep/internal/gateway"
 	"github.com/Ludocius/creep/internal/models"
+	"github.com/Ludocius/creep/internal/presets"
 )
 
 // newModelCommand opens the configured model CLI. model.run and model.env
@@ -52,8 +53,39 @@ func commandModelOptions(m config.Model, endpoint string, send models.SendFunc) 
 	}
 	return models.Options{
 		Contract: "command", Endpoint: endpoint, Model: name,
-		Structured: models.StructuredPrompt, MaxOutputTokens: replyTokens, Retries: scanRetries, Send: send,
+		Structured: models.StructuredPrompt, MaxOutputTokens: replyTokens, Retries: scanRetries,
+		Envelope: commandEnvelope(m), Send: send,
 	}
+}
+
+// commandEnvelope is how the model CLI wraps its reply on stdout: the
+// preset's output (#561), which config only sets when model.run is the
+// preset's own command line (a preset next to another model.run is an
+// error). An operator's own model.run, or an unknown preset, has none, so
+// its calls are charged the #488 bound.
+func commandEnvelope(m config.Model) string {
+	if m.Preset == "" {
+		return models.EnvelopeText
+	}
+	p, err := presets.Lookup(m.Preset)
+	if err != nil {
+		return models.EnvelopeText
+	}
+	return p.Output
+}
+
+// modelPricing is how the gateway charges, and the planner and estimate
+// count, the scan's model calls: HTTP, a model CLI with a usage envelope
+// (#561), or one charged the #488 bound. It comes from operator config
+// only, never from the scanned repository (ADR 0001).
+func modelPricing(m config.Model) gateway.Pricing {
+	switch {
+	case m.Contract != "command":
+		return gateway.PriceHTTP
+	case commandEnvelope(m) != models.EnvelopeText:
+		return gateway.PriceCommandReported
+	}
+	return gateway.PriceCommandBound
 }
 
 // checkTools runs the tool canary on a command model before anything from

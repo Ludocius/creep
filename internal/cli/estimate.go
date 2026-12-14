@@ -222,7 +222,7 @@ func (est *estimateRun) tier(ctx context.Context, tier calibrate.Tier) (tierEsti
 	t.requests = t.requests.plus(checks)
 	findings := baseFindings(rs)
 	t.prePlan = est.rowMeasure(t) // canary, calibration unless cached, recipe checks and discovery
-	st, err := choosePlanStep(rs, tier, est.cfg.Budget.MaxTokens, est.leftAfter(t.prePlan), est.opts.stability, len(est.installed) > 0, est.command())
+	st, err := choosePlanStep(rs, tier, est.cfg.Budget.MaxTokens, est.leftAfter(t.prePlan), est.opts.stability, len(est.installed) > 0, est.pricing())
 	if err != nil {
 		return t, err
 	}

@@ -47,7 +47,7 @@ name: claude-code              # equals the file name; lowercase letters, digits
 description: One line.
 docs: https://...              # the CLI's flag reference
 program: claude                # bare program name, found on PATH; never a path or a command line
-args: [-p, --tools, "", --strict-mcp-config, --output-format, text]   # a list, never a shell string
+args: [-p, --tools, "", --strict-mcp-config, --output-format, json]   # a list, never a shell string
 tools_off:                     # every argument run that switches tools off; each must be in args
   - [--tools, ""]
   - [--strict-mcp-config]
@@ -56,11 +56,13 @@ host_reads: none               # none: nothing can read outside the empty workin
                                # unbounded: some tool can still read HOME or the web; then also
 # host_reads_detail: one line naming what can still read (printed as a warning at doctor and scan)
 verified: false                # true only after the manual canary check below passed with the real CLI
+output: claude-json            # optional: the usage envelope stdout carries (claude-json, gemini-json),
+                               # only with --output-format json in args; none charges the #488 bound
 ```
 
 The canary only sees writes, so `host_reads` is declared, not tested: say `unbounded` whenever a read-only tool, a shell under a read-only sandbox, web search or user MCP servers can remain.
 
-`{model}` as a whole argument is replaced by `model.name`. Unknown or duplicate keys fail `TestEmbeddedPresets`, which `make check` and CI run. The CLI must read the prompt on stdin and print only the reply on stdout; comment each flag in the file and say what you could not verify.
+`{model}` as a whole argument is replaced by `model.name`. Unknown or duplicate keys fail `TestEmbeddedPresets`, which `make check` and CI run. The CLI must read the prompt on stdin and print only the reply on stdout, or the envelope `output` names; comment each flag in the file and say what you could not verify.
 
 ### Manual canary check and `verified`
 

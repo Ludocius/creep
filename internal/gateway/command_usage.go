@@ -7,8 +7,8 @@ import (
 
 // BytesPerTenTokens is the ratio creep forecasts tokens from bytes with:
 // about 4.5 bytes per token. `creep estimate` and the planner count an HTTP
-// call by it (CallTokens); a command call is charged and planned by
-// commandTokens instead (#488), since the ratio is typical, not a bound.
+// call by it (CallTokens); a command call is charged and planned by its
+// Pricing instead (#488, #561), since the ratio is typical, not a bound.
 const BytesPerTenTokens = 45
 
 // CommandOverheadTokens is what a command call is charged, and reserves,
@@ -20,16 +20,53 @@ const BytesPerTenTokens = 45
 // one call the CLI answered in two internal turns (#488).
 const CommandOverheadTokens = 12_288
 
+// Pricing is how the planner and estimate count a call, and what Exec
+// charges it once it succeeds. It is chosen from the operator's model
+// config, never from repository text.
+type Pricing uint8
+
+const (
+	// PriceHTTP: the provider reports usage; a call is counted at
+	// BytesPerTenTokens and reserves a token per byte.
+	PriceHTTP Pricing = iota
+	// PriceCommandBound: a model CLI that reports no usage is charged
+	// the #488 bound, a token per byte each way plus
+	// CommandOverheadTokens, which is also what it reserves.
+	PriceCommandBound
+	// PriceCommandReported: a model CLI whose envelope reports usage
+	// (call.Usage set, #561) is charged that count when it is plausible
+	// (plausibleCommandUsage), else the #488 bound. It reserves the bound
+	// and is counted at what it settles to: its bytes at
+	// BytesPerTenTokens plus CommandOverheadTokens.
+	PriceCommandReported
+)
+
+// CallPricing is the Pricing of a call: a command endpoint whose adapter
+// reads usage from stdout (call.Usage set) is PriceCommandReported.
+func CallPricing(c Call) Pricing {
+	switch {
+	case !IsCommandEndpoint(c.Endpoint):
+		return PriceHTTP
+	case c.Usage != nil:
+		return PriceCommandReported
+	}
+	return PriceCommandBound
+}
+
+// Command reports whether p is a model CLI's.
+func (p Pricing) Command() bool { return p != PriceHTTP }
+
 // commandUsage is the token count a finished command call charges: the
-// CLI's own when call.Usage reads one from stdout, else a bound from the
-// bytes sent and received (estimated true), commandTokens. A failed run
-// returns nil, which keeps the reservation spent: a CLI that timed out or
-// used a tool may have spent more than its stdout shows.
+// CLI's own when call.Usage reads one from stdout and it is plausible,
+// else a bound from the bytes sent and received (estimated true),
+// commandTokens. A failed run returns nil, which keeps the reservation
+// spent: a CLI that timed out or used a tool may have spent more than its
+// stdout shows.
 func commandUsage(call Call, body []byte, runErr error) (used *Usage, estimated bool) {
 	if runErr != nil {
 		return nil, false
 	}
-	if u := reportedUsage(call, body, nil); u != nil {
+	if u := reportedUsage(call, body, nil); u != nil && plausibleCommandUsage(*u, len(call.Payload)) {
 		return u, false
 	}
 	return &Usage{InputTokens: commandTokens(len(call.Payload)), OutputTokens: len(body)}, true
@@ -46,16 +83,16 @@ func commandTokens(n int) int {
 }
 
 // IsCommandEndpoint reports whether endpoint is a command model's
-// ("command://..."), the endpoints Exec charges by commandTokens.
+// ("command://..."), the endpoints Exec charges by commandUsage.
 func IsCommandEndpoint(endpoint string) bool {
 	return strings.HasPrefix(endpoint, commandScheme)
 }
 
 // SendTokens is what n more bytes sent add to a call's settled cost: a
-// token per byte for a command model, as the gateway charges it, else
-// EstimateTokens, since an HTTP provider reports its usage.
-func SendTokens(command bool, n int) int {
-	if command {
+// token per byte for a CLI charged the bound, as the gateway charges it,
+// else EstimateTokens, since the provider or the CLI reports its usage.
+func SendTokens(p Pricing, n int) int {
+	if p == PriceCommandBound {
 		return max(n, 0)
 	}
 	return EstimateTokens(n)
@@ -63,21 +100,26 @@ func SendTokens(command bool, n int) int {
 
 // CallTokens is what a call sending n bytes and answering with reply
 // tokens settles to, the cost the planner and estimate count a call at
-// (#520, #488): for a command model exactly its charge, n and the reply
-// at a token per byte plus CommandOverheadTokens. At most 2^31-1.
-func CallTokens(command bool, n, reply int) int {
+// (#520, #488, #561): the bytes at BytesPerTenTokens plus the reply for
+// HTTP; exactly the #488 charge for PriceCommandBound; and for
+// PriceCommandReported the bytes at the ratio plus the reply plus
+// CommandOverheadTokens for what the CLI adds unseen. At most 2^31-1.
+func CallTokens(p Pricing, n, reply int) int {
 	in := EstimateTokens(n)
-	if command {
+	switch p {
+	case PriceCommandBound:
 		in = commandTokens(n)
+	case PriceCommandReported:
+		in = cappedSum(in, CommandOverheadTokens)
 	}
 	return cappedSum(in, max(reply, 0))
 }
 
 // ReservedTokens is what the budget reserves for a call whose
-// Call.ReserveTokens is reserve: Exec adds CommandOverheadTokens to a
-// command call's.
-func ReservedTokens(command bool, reserve int) int {
-	if command {
+// Call.ReserveTokens is reserve: Exec adds CommandOverheadTokens to every
+// command call's, reported usage or not, so admission is the #488 bound.
+func ReservedTokens(p Pricing, reserve int) int {
+	if p.Command() {
 		return commandTokens(reserve)
 	}
 	return reserve

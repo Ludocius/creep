@@ -9,6 +9,7 @@ import (
 
 	"github.com/Ludocius/creep/internal/calibrate"
 	"github.com/Ludocius/creep/internal/discover"
+	"github.com/Ludocius/creep/internal/gateway"
 	"github.com/Ludocius/creep/internal/planner"
 	"github.com/Ludocius/creep/internal/reader"
 )
@@ -218,7 +219,7 @@ func TestPlanBudgetClampsTokens(t *testing.T) {
 		if tt.in > math.MaxInt {
 			continue // a 32-bit int cannot hold it
 		}
-		b := planBudget(int(tt.in), reader.TierS, 1, false)
+		b := planBudget(int(tt.in), reader.TierS, 1, gateway.PriceHTTP)
 		if b.Tokens != tt.want || b.StepTokens == 0 {
 			t.Errorf("planBudget(%d) = %+v; want Tokens %d and a step cost", tt.in, b, tt.want)
 		}

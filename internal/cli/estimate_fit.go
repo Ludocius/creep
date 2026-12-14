@@ -86,7 +86,7 @@ func (est *estimateRun) fit(t tierEstimate, r requestMeasure) budgetFit {
 	// worst-slice reader call included, which may come last.
 	headroom := r.headroom
 	if t.room.unplanned > 0 {
-		headroom = max(headroom, readerHeadroom(t.tier, est.command()))
+		headroom = max(headroom, readerHeadroom(t.tier, est.pricing()))
 	}
 	tokens := max(r.settled+headroom+t.room.unplanned*t.room.stepTokens, t.prePlan.settled+t.room.planTokens+headroom)
 	return budgetFit{calls: calls, tokens: tokens, seconds: calls * callSeconds}
@@ -94,10 +94,11 @@ func (est *estimateRun) fit(t tierEstimate, r requestMeasure) budgetFit {
 
 // readerHeadroom is what a worst-slice reader call at tier reserves past
 // what it settles to: its prompt and slice bytes counted as tokens, less
-// the same bytes at the gateway's ratio; none for a command model, whose
-// reservation is its charge (#488). One call is admitted at a time, so
+// the same bytes at the gateway's ratio; none for a model CLI charged the
+// bound, whose reservation is its charge (#488). One call is admitted at a
+// time, so
 // --stability samples need it once, not once each.
-func readerHeadroom(tier calibrate.Tier, command bool) int {
+func readerHeadroom(tier calibrate.Tier, pricing gateway.Pricing) int {
 	rtier, err := readerTier(tier)
 	if err != nil {
 		return 0
@@ -106,7 +107,7 @@ func readerHeadroom(tier calibrate.Tier, command bool) int {
 	if err != nil {
 		return 0
 	}
-	return gateway.ReservedTokens(command, call+replyTokens) - gateway.CallTokens(command, call, replyTokens)
+	return gateway.ReservedTokens(pricing, call+replyTokens) - gateway.CallTokens(pricing, call, replyTokens)
 }
 
 // scanLessAdvice is the other way to finish: a smaller scan, which needs

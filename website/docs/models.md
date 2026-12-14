@@ -61,8 +61,8 @@ A preset runs a model CLI with a reviewed command line that switches its tools o
 
 | Preset | Runs | Notes |
 |---|---|---|
-| `claude-code` | `claude -p --tools "" --strict-mcp-config --output-format text` | Verified with the real CLI. Reads no host files. Recommended. |
-| `gemini` | Gemini CLI with tools, extensions and MCP servers off | Verified only with an API key and an isolated `GEMINI_CLI_HOME`. **Can read host files** through the tools and policies in your `~/.gemini/settings.json`. |
+| `claude-code` | `claude -p --tools "" --strict-mcp-config --output-format json` | Reads no host files. Its usage is charged as the CLI reports it (#561). Being re-verified with the real CLI after the switch to JSON output. |
+| `gemini` | Gemini CLI with tools, extensions and MCP servers off, JSON output | Being re-verified after the switch to JSON output (#561); the last check used an API key and an isolated `GEMINI_CLI_HOME`. **Can read host files** through the tools and policies in your `~/.gemini/settings.json`. |
 | `codex` | `codex exec` with a read-only sandbox and tools off | **Unverified**: its `apply_patch` tool cannot be switched off and can probe host files. Avoid on untrusted code. |
 | `ollama` | `ollama run <model.name> --format json` | Local; needs `name`. Unverified until a local model passes end to end. |
 
