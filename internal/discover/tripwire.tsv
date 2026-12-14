@@ -355,9 +355,9 @@ sql	execSQL(	db.execSQL(sql);
 # breaks, then the names in any ASCII letter case, each after the first
 # written ".name" or "['name']" (the last name is a prefix, so its "']"
 # is not needed), as the Actions evaluator reads them. Still missed, left
-# to discovery: blanks around "." or inside "[ ]", a double-quoted or
-# non-ASCII index string, and a context inside another function such as
-# join(github.event.commits.*.message) or format(...). The toJSON rows
+# to discovery: blanks around "." or inside "[ ]", a non-ASCII index
+# string, and a context that is not first in the expression (after an
+# operator or parenthesis, or wrapped: join(...), format(...)). The toJSON rows
 # below are exact. Lines outside a script also hit: the env: or
 # with: line that moves such a value into a variable or an action input
 # (only its "$VAR" use is safe, and that line does not hit), a
