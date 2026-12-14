@@ -16,10 +16,12 @@ import (
 // twice on an i7-10510U that other jobs kept at 51 to 98% CPU (#609), so
 // the figures are upper bounds: at best 3.1 minutes for short lines, 9.2
 // for long lines, 8.8 and 8.3 for each with a format character, and at
-// worst 17.7 minutes (long lines with one, at 97% load), so plan for 18.
-// Line lengths cannot raise it much: the chunks scan about 1.2 times the
-// bytes of the short-line shape at most, about 1.3 times the file
-// (TestChunkScanIsBounded), and the whole-file key scan is linear
+// worst 17.7 minutes (long lines with one, at 97% load). Those runs predate
+// the seed-or-scheme gate (#627) and the encoded-separator pass in the
+// input, so plan for 20 minutes; #647 re-measures on an idle machine. Line
+// lengths cannot raise the bytes scanned much: the chunks scan about 1.2
+// times the bytes of the short-line shape at most, about 1.3 times the
+// file (TestChunkScanIsBounded), and the whole-file key scan is linear
 // (TestFileBlankTailIsLinear). A larger cap would let one hostile file
 // stall a scan for longer; larger files fail closed with ErrFileTooLarge.
 const MaxFileBytes = 1 << 20

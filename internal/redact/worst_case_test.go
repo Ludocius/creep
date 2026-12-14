@@ -9,9 +9,10 @@ import (
 // gateLines open the context gate of every patternDetector (#609): a URL
 // with "://", a password key, an AWS access key id, a credential subscript,
 // a comparison, a credential lookup, a concatenation, an escaped quote, a
-// heredoc, an auth scheme after a quote (#627) and a concatenation
-// continued on the next line. Without them the worst case on MaxFileBytes
-// measured the vendored rules only.
+// heredoc, an auth scheme after a quote (#627), a concatenation
+// continued on the next line, and encoded separators, which run the
+// URL-shaped rules again on the decoded text (encodedRules). Without them
+// the worst case on MaxFileBytes measured the vendored rules only.
 func gateLines() string {
 	return strings.Join([]string{
 		`dsn = "postgres://user:pw@db.example"`,
@@ -24,6 +25,7 @@ func gateLines() string {
 		`header = "Bearer abc"`,
 		`token = "a" +`,
 		`    "b"`,
+		`url = "https:\/\/x%2Fy&#x2F;z"`,
 	}, "\n") + "\n"
 }
 
@@ -53,7 +55,7 @@ func worstCaseFiles(tb testing.TB) map[string]string {
 // label and gate.
 func closedGates(text string) []string {
 	var closed []string
-	for _, d := range slices.Concat(credentialDetectors, piiDetectors) {
+	for _, d := range slices.Concat(patternDetectorLists...) {
 		if !d.applies(text) {
 			closed = append(closed, d.label+" "+d.when.String())
 		}
@@ -63,8 +65,10 @@ func closedGates(text string) []string {
 
 // The documented worst case must run every detector, or the figure on
 // MaxFileBytes understates it (#609). The detectors are those gated()
-// chooses from, so a new detector or gate is covered without editing this
-// test; the keyword lines alone show the check has teeth.
+// chooses from (patternDetectorLists), so a new detector, gate or list is
+// covered without editing this test, and so are gated()'s other two gates:
+// every rule's keywords and the URL-shaped rules' encoded separators. The
+// keyword lines alone show the check has teeth.
 func TestWorstCaseOpensEveryGate(t *testing.T) {
 	t.Parallel()
 	r := newRedactor(t)
@@ -81,7 +85,13 @@ func TestWorstCaseOpensEveryGate(t *testing.T) {
 			wantOpen bool
 		}{text: text, wantOpen: true}
 	}
-	total := len(credentialDetectors) + len(piiDetectors)
+	total := len(slices.Concat(patternDetectorLists...))
+	urlShaped := 0
+	for _, rule := range r.rules {
+		if rule.urlShaped {
+			urlShaped++
+		}
+	}
 	for name, tc := range cases {
 		closed := closedGates(tc.text)
 		if !tc.wantOpen {
@@ -97,8 +107,14 @@ func TestWorstCaseOpensEveryGate(t *testing.T) {
 		if got := len(set.patterns); got != total {
 			t.Errorf("%s: gated() runs %d pattern detectors, want all %d", name, got, total)
 		}
-		if name != "gate lines alone" && len(set.rules) != len(r.rules) {
+		if name == "gate lines alone" {
+			continue
+		}
+		if len(set.rules) != len(r.rules) {
 			t.Errorf("%s: wakes %d of %d rules", name, len(set.rules), len(r.rules))
+		}
+		if len(set.encoded) != urlShaped {
+			t.Errorf("%s: wakes %d of %d URL-shaped rules on encoded separators", name, len(set.encoded), urlShaped)
 		}
 	}
 }
