@@ -10,20 +10,28 @@ const exprClose = "}}"
 
 // exprScan gives, in one forward pass over text, the offsets where path
 // rows are tried (#621): the start of each name that does not follow "."
-// inside an expression, which runs from "${{" to the next "}}" or the end
-// of the file, and that neither follows another name byte or "-". A
-// context after an operator or a parenthesis, inside a function call or
-// second in the expression is thus read the way the runner reads it,
-// while a property (".github") is not. An expression that opens on an if: key
-// keeps the #585 rule, only the name right after each "${{" and its
-// whitespace: a condition pastes no text into a script, and keeping that
-// rule there leaves no hit of the earlier rule out. The pass reads each
-// byte once, the search for "}}" once more and the line prefix of each
-// line with an expression once more.
+// inside an expression, which runs from "${{" to the next "}}" outside a
+// '…' string or the end of the file, and that neither follows another name
+// byte or "-". A context after an operator or a parenthesis, inside a
+// function call or second in the expression is thus read the way the
+// runner reads it, while a property (".github") is not. Strings are read
+// as the runner's template reader reads them (#634): each "'" opens or
+// closes one, so two quotes in a string are an escaped one, a "}}" in one
+// does not end the expression and no name in one is offered. Unlike the
+// runner, which reads one YAML value at a time, the pass reads the whole
+// file, so a "${{" inside a string starts an expression afresh: a stray
+// quote (in a comment, or a quote never closed) cannot hide the
+// expressions after it. An expression that opens on an if: key keeps the
+// #585 rule, only the name right after each "${{" and its whitespace, and
+// its end, the next "}}", ignores strings as before #634: a condition
+// pastes no text into a script, and keeping that rule there leaves no hit
+// of the earlier rule out. The pass reads each byte once, an if: key's
+// expression a second time for its "}}", and the line prefix of each line
+// with an expression once more.
 type exprScan struct {
 	text    []byte
 	pos     int       // next byte the pass reads
-	end     int       // where the open expression ends, its "}}"; -1 when none is open
+	end     int       // where the open expression ends, its "}}" (the file end until it is read); -1 when none is open
 	cond    bool      // the open expression starts on an if: key
 	open    int       // the last "${{" read, whose line a hit takes as #585's did
 	dot     bool      // the last byte read that is not whitespace is "."
@@ -69,10 +77,14 @@ func (s *exprScan) openNext() bool {
 	}
 	o := s.pos + i
 	s.end = len(s.text)
+	s.cond = s.onIfKey(o)
+	if !s.cond {
+		s.enter(o)
+		return true
+	}
 	if k := bytes.Index(s.text[o+len(exprOpen):], []byte(exprClose)); k >= 0 {
 		s.end = o + len(exprOpen) + k
 	}
-	s.cond = s.onIfKey(o)
 	s.enter(o)
 	return true
 }
@@ -83,7 +95,8 @@ func (s *exprScan) enter(o int) {
 }
 
 // inside returns the next offset in the open expression where the rows
-// are tried, or -1 when the expression has none left.
+// are tried, or -1 when the expression has none left; it sets end at the
+// "}}" outside a string that closes the expression.
 func (s *exprScan) inside() int {
 	if s.cond {
 		return s.insideCond()
@@ -91,6 +104,10 @@ func (s *exprScan) inside() int {
 	for s.pos < s.end {
 		c := s.text[s.pos]
 		switch {
+		case c == '}' && hasAt(s.text, s.pos, exprClose):
+			s.end = s.pos
+		case c == '\'':
+			s.skipString()
 		case c == '$' && hasAt(s.text, s.pos, exprOpen):
 			s.enter(s.pos)
 		case isExprSpace(c):
@@ -113,6 +130,24 @@ func (s *exprScan) inside() int {
 		}
 	}
 	return -1
+}
+
+// skipString reads past the string whose "'" is at pos: up to its closing
+// "'", or to a "${{", which starts an expression afresh, or to the end.
+// Two quotes in a row close the string and open it again at once, as the
+// runner reads it, so each byte is read once.
+func (s *exprScan) skipString() {
+	s.dot = false
+	for s.pos++; s.pos < len(s.text); s.pos++ {
+		switch c := s.text[s.pos]; {
+		case c == '\'':
+			s.pos++
+			return
+		case c == '$' && hasAt(s.text, s.pos, exprOpen):
+			s.enter(s.pos)
+			return
+		}
+	}
 }
 
 // insideCond returns the name right after the next "${{" and its
