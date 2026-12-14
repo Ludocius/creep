@@ -24,12 +24,15 @@
 #     the share below (#607). Each part is its own process with its own
 #     timeout; the named tests are the heaviest under -race -parallel 1
 #     (redact: SplitPrivateKey 150 s, KeyBodyWindows 132 s, SplitLiteralKey
-#     124 s, KeyWindowsInCalls 123 s of 813 s; calibrate: ContextProbeRefusals
+#     124 s, KeyWindowsInCalls 123 s, then HostPathSparesNoRandomToken to
+#     CodeLikeSparesRandomTokens 69-31 s, of 813 s; calibrate: ContextProbeRefusals
 #     249 s, CacheKeyedOnModelEnvValues 185 s, ProbesPassRedactionUnchanged
 #     112 s, RunReplayIsDeterministic 96 s, then RunOutcomes to
 #     StabilityFeedsCalibration 52-28 s, of 979 s). Split this way, in shard 1
 #     on ubuntu-latest (PR #629, run 49240129571), the parts took 103-208 s
-#     (redact) and 85-224 s (calibrate), at most 37 % of the -timeout.
+#     (redact, then in three parts) and 85-224 s (calibrate), at most 37 %
+#     of the -timeout. #608 (PR #631) makes redact about 45 % slower under
+#     -race (302 s to 444 s alone in docker), so redact has a fourth part.
 # Every other package runs in shard 1 when SHARD1 lists it and in shard 2
 # otherwise. Each set is built as the complement of the others, so shards 1
 # and 2 together run every package of go list ./... and every test of a split
@@ -58,7 +61,10 @@ SHARD1=(internal/reader internal/gateway)
 # Name patterns of the split packages' parts; the last part takes the rest.
 CLI_PARTS=('^Test[A-D]' '^Test[E-P]' '^Test(R|Scan[A-E])')
 SANDBOX_PARTS=('^TestReal(NetworkIsolated|TestAppsBuild|HostReachWithoutInhibit|BuildIsOffline)$')
-REDACT_PARTS=('^TestRedact(SplitPrivateKey|KeyWindowsInCalls)$' '^TestRedact(KeyBodyWindows|SplitLiteralKey)$')
+# TestJoinedProseSparesNoRandomToken is #608's random-token property test,
+# named here before it lands so it starts out of redact's last part.
+REDACT_PARTS=('^TestRedact(SplitPrivateKey|KeyWindowsInCalls)$' '^TestRedact(KeyBodyWindows|SplitLiteralKey)$'
+  '^Test(HostPathSparesNoRandomToken|FileStopsInsideCraftedFile|FileNeverAddsNewlines|CodeLikeSparesRandomTokens|JoinedProseSparesNoRandomToken)$')
 CALIBRATE_PARTS=('^TestContextProbeRefusals$' '^TestCacheKeyedOnModelEnvValues$' '^Test(ProbesPassRedactionUnchanged|RunReplayIsDeterministic)$'
   '^Test(RunOutcomes|NewerCacheVersionFailsClosed|TaskPromptHoldsNoAnswerKey|RunCallOrder|LiveCalibrationReplay|StabilityFeedsCalibration)$')
 # The largest share of the -timeout, in percent, one package may take in
