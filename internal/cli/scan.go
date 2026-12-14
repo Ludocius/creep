@@ -43,8 +43,10 @@ type session struct {
 	red    *redact.Redactor
 	repo   *os.Root
 	stats  *runStats
-	cmd    string  // "creep scan" or "creep resume", the prefix of its notices
-	gate   runGate // the mode and the gate that judges the run (#28)
+	// stopProgress ends the in-flight progress ticker (#605).
+	stopProgress func()
+	cmd          string  // "creep scan" or "creep resume", the prefix of its notices
+	gate         runGate // the mode and the gate that judges the run (#28)
 	// changed is the --changed list, nil for a full scan, and incremental
 	// the scope the walk applied it with (#26).
 	changed     *changedList
@@ -103,6 +105,7 @@ func openSession(ctx context.Context, e env, in scanInputs, cmd string, open fun
 		gate: in.gate, changed: in.changed, baseline: in.baseline, installed: in.recipes, cmd: cmd}
 	s.stats.maxTokens = r.Config.Budget.MaxTokens
 	s.stats.progress = newPhaseProgress(e.stderr, cmd, e.deps.now)
+	s.stopProgress = s.stats.watchProgress(ctx)
 	if err := open(s); err != nil {
 		s.close()
 		return nil, err
@@ -238,6 +241,9 @@ func modelOptions(m config.Model, key models.Key, send models.SendFunc) models.O
 }
 
 func (s *session) close() {
+	if s.stopProgress != nil {
+		s.stopProgress()
+	}
 	if s.repo != nil {
 		_ = s.repo.Close()
 	}

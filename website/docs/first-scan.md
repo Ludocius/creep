@@ -47,7 +47,7 @@ The first scan calibrates your model before it reads any of your code. Calibrati
 
 What `creep scan` prints on stderr:
 
-- While it runs, on a terminal only: the phase it is in (`walk`, `calibrate`, `discover`, `plan`, `read`, `scanners`, `verify`, `report`) and, at most once a second, how many requests the phase has sent and, while reading, how many hypotheses were planned. These lines hold counts only, never a file name, and are not printed when stderr is piped or redirected, so CI logs and `--format json` or `sarif` output are unchanged.
+- While it runs, on a terminal only: the phase it is in (`walk`, `calibrate`, `discover`, `plan`, `read`, `scanners`, `verify`, `report`) and, at most once a second, how many requests the phase has sent, how many are still in flight and, while reading, how many hypotheses were planned. A line also comes every second or so while a slow model request is still out, so a long model call does not look like a hung run. These lines hold counts only, never a file name, and are not printed when stderr is piped or redirected, so CI logs and `--format json` or `sarif` output are unchanged.
 - `gate:` the rule that decides the exit code (`probable:critical` by default, see [Exit codes](exit-codes.md)).
 - `calibration:` the tier your model got (S, M or L) and when it was calibrated.
 - `findings:` how many are `verified`, `probable`, `discarded` and `not evaluated`, then one line per finding that counts: its ID (`sink-2`), status, class and `file:line`.
