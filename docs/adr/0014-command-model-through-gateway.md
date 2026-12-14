@@ -4,7 +4,7 @@
 - **Date:** 2026-11-16
 - **Deciders:** @Ludocius
 - **Qualified by:** [ADR 0015](0015-model-presets.md). "Reading is bounded" (Consequences) holds only for a CLI with no tool that reads: an empty working directory does not stop a CLI that can still run read-only commands or read tools (codex, gemini) from reading files under HOME. Presets declare this as `host_reads`, and creep warns when it is `unbounded`.
-- **Amended by:** the Windows shim argument amendment below (Accepted, #418/#421); the usage envelope amendment below (Accepted, #561)
+- **Amended by:** the Windows shim argument amendment below (Accepted, #418/#421); the usage envelope amendment below (Accepted, #561); the live usage check amendment below (Accepted, #643)
 - **Changes:** the command model contract (architecture §4), the config schema (`model.run`, `model.env`, `model.timeout_seconds`, `model.max_output_bytes`), the CLI contract (`--model-run`, `creep doctor`), the `egress.log` line (command endpoints and three result outcomes), and which package may start a process
 
 ## Context
@@ -80,3 +80,11 @@ Consequences said only that a Windows `.cmd` or `.bat` shim is run through `cmd.
 **Pricing.** `gateway.Pricing` replaces the `command` boolean of `CallTokens`, `ReservedTokens` and `SendTokens`: `PriceHTTP`, `PriceCommandBound` (#488) and `PriceCommandReported`, which reserves the bound and is counted at what it settles to, its bytes at the ratio plus the reply cap and `CommandOverheadTokens`. The CLI takes it from operator config (`cli.modelPricing`), estimate from each call (`gateway.CallPricing`: a command call whose adapter reads usage), and a test keeps the two equal (`cli/modelpricing_test.go:TestModelPricing`). ADR 0011's #561 note gives the plan.
 
 **Consequences.** The `claude-code` and `gemini` presets have new args, so their command endpoints change: consent is asked again and earlier recordings and calibrations miss, as on any argument change. Their verified pins (#229) no longer match, so both are `verified: false`, and gemini drops `verified_env` (allowed only on a verified preset), until the live preset check (#454) and the manual check pass with the new args; scans warn until then. That live check also re-verifies the shape of both envelopes (one object, the text field, the error markers): `creep doctor` sends its probes through the envelope parser, so a changed shape fails it. It does not catch a renamed or retyped usage field: that reports no usage and falls back silently to the #488 bound, the charge before #561 (follow-up #643). Live recording (`live-record.yml`, the claude-code reader fixtures of ADR 0038) is paused until #643 re-verifies the preset, since an unverified preset cannot answer a recording (`gatewaytest.ErrLivePreset`). The `egress.log` line contract is unchanged (`tokens`, `estimated`).
+
+## Amendment (#643, 2026-12-14): the live check reads the usage
+
+- **Status:** Accepted (maintainer, under the user's standing approval, 2026-12-14; recorded by Claude Code in #643)
+
+**Context.** The #561 envelopes were built from the published formats; no live CLI was run. A renamed or missing usage field reports no usage, and the gateway charges the #488 bound with `"estimated": true` on the result line, which fails closed (overcharge) but went unseen: the weekly live preset check (#454) passed on exit 0 and the tool canary alone.
+
+**Decision.** For a preset that names an `output` envelope, the live check (`presets-live.sh doctor reported`) and the manual canary check in CONTRIBUTING.md (a policy file, hence this amendment) also read the doctor run's `egress.log`: every call to the command endpoint must have one `response` result line with `tokens`, and no result line may be `"estimated":true`. The manual check also compares the tokens with the usage the CLI itself reports. The script matches the gateway's compact `encoding/json` bytes, which `gateway/exec_usage_test.go:checkRawResultLine` pins; `tools/presetslive/usage_test.go:TestPresetsLiveReportedUsage` tests the script. A preset without an envelope keeps `doctor pass`, since its calls are always estimated.

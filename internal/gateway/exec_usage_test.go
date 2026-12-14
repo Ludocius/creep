@@ -82,6 +82,7 @@ func TestExecChargesCommandTokens(t *testing.T) {
 			if est, _ := lines[1]["estimated"].(bool); est != tt.wantEstimated {
 				t.Errorf("result line estimated = %v, want %v", lines[1]["estimated"], tt.wantEstimated)
 			}
+			checkRawResultLine(t, dir, tt.wantTokens != nil, tt.wantEstimated)
 			if tokens, _, endpoint := b.counters(c.Endpoint()); tokens != tt.wantCharged || endpoint != tt.wantCharged {
 				t.Errorf("budget charged %d (endpoint %d), want %d", tokens, endpoint, tt.wantCharged)
 			}
@@ -197,4 +198,28 @@ func loggedUsage(line map[string]any) *Usage {
 	in, _ := m["input"].(float64)
 	out, _ := m["output"].(float64)
 	return &Usage{InputTokens: int(in), OutputTokens: int(out)}
+}
+
+// checkRawResultLine ties the live preset check (.github/scripts/
+// presets-live.sh check_usage, #643) to the bytes the gateway writes: it
+// searches the raw result line for `"outcome":"response","tokens":{` and
+// `"estimated":true`, so a reordered or renamed field must fail here too.
+func checkRawResultLine(t *testing.T, dir string, tokens, estimated bool) {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(dir, egressLogName)) //nolint:gosec // G304: the test's own run directory
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result string
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.Contains(line, `"type":"result"`) {
+			result = line
+		}
+	}
+	if got := strings.Contains(result, `"outcome":"response","tokens":{`); got != tokens {
+		t.Errorf("raw result line %q: response with tokens %v, want %v", result, got, tokens)
+	}
+	if got := strings.Contains(result, `"estimated":true`); got != estimated {
+		t.Errorf("raw result line %q: estimated %v, want %v", result, got, estimated)
+	}
 }

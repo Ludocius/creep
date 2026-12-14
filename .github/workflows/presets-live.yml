@@ -7,7 +7,9 @@ name: Presets live
 # from its lockfile in .github/presets-live/, then runs creep doctor through the
 # preset with a policy written under the runner's temp directory, outside
 # the checkout (.github/scripts/presets-live.sh). claude-code and gemini
-# (with GEMINI_CLI_HOME) must exit 0; codex must pass the tool canary, and
+# (with GEMINI_CLI_HOME) must exit 0, and since their presets name an
+# output envelope, egress.log must show the usage each CLI reported on every
+# call, never an estimate (#643); codex must pass the tool canary, and
 # its tools-on control from CONTRIBUTING.md, run as a throwaway user, must
 # fail on the canary. Node is pinned to an exact release.
 #
@@ -58,7 +60,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           CREEP_BIN: ${{ runner.temp }}/creep
           MODEL_CONFIG: "{preset: claude-code, env: [ANTHROPIC_API_KEY]}"
-        run: bash .github/scripts/presets-live.sh doctor pass ANTHROPIC_API_KEY
+        run: bash .github/scripts/presets-live.sh doctor reported ANTHROPIC_API_KEY
 
   gemini:
     if: github.repository == 'Ludocius/creep' && github.ref == 'refs/heads/main'
@@ -96,7 +98,7 @@ jobs:
           GEMINI_MODEL: gemini-3.5-flash-lite
           CREEP_BIN: ${{ runner.temp }}/creep
           MODEL_CONFIG: "{preset: gemini, env: [GEMINI_API_KEY, GEMINI_CLI_HOME, GEMINI_MODEL]}"
-        run: bash .github/scripts/presets-live.sh doctor pass GEMINI_API_KEY
+        run: bash .github/scripts/presets-live.sh doctor reported GEMINI_API_KEY
 
   codex:
     if: github.repository == 'Ludocius/creep' && github.ref == 'refs/heads/main'

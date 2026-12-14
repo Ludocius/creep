@@ -29,12 +29,47 @@ const (
 // last 8), public and secret8 (its first FAKE_PUBLIC characters, the
 // provider's public prefix, or the 8 after them), b64 and b64mid
 // (base64 of it, at two alignments), short (7 characters of it, which may
-// print). It also logs its HOME and the names in its environment.
+// print). It also logs its HOME and the names in its environment. Like
+// creep, each run writes .creep/runs/<run>/egress.log in its working
+// directory: empty without consent, and with consent the calls FAKE_USAGE
+// names (fake_egress): reported (every call's usage read), estimated (one
+// charged the bound), stray (an estimated result with no request), early
+// (that one first, then well over a pipe buffer of reported ones), other
+// (calls to another endpoint only), noresult (a call with no result),
+// prefix (one whose id prefixes another's), twice (two results for one
+// call), failed (no usage), twologs (a second run directory) or none (no
+// log).
 const fakeCreep = `#!/usr/bin/env bash
 { echo "argv=$*"; echo "pwd=$PWD"; echo "policy=$CREEP_POLICY"; ls -A; cat "$CREEP_POLICY"; } >>"$FAKE_LOG"
 { echo "home=$HOME"; echo "env=$(compgen -e | tr '\n' ' ')"; } >>"$FAKE_LOG"
 ep="` + endpoint + `"
+call() { # ID ENDPOINT RESULT: a request line and, unless RESULT is empty, its result line
+  printf '{"v":1,"type":"request","id":"%s","time":"t","endpoint":"%s","model":"m","purpose":"canary","bytes":9}\n' "$1" "$2"
+  [ -z "$3" ] || printf '{"v":1,"type":"result","id":"%s","time":"t","outcome":%s}\n' "$1" "$3"
+}
+fake_egress() {
+  local ok='"response","tokens":{"input":120,"output":8}' est='"response","tokens":{"input":12409,"output":40},"estimated":true'
+  [ "${FAKE_USAGE:-}" != none ] || return 0
+  mkdir .creep/runs/second
+  case "${FAKE_USAGE:-reported}" in
+  reported) call AAAA "$ep" "$ok"; call BBBB "$ep" "$ok" ;;
+  estimated) call AAAA "$ep" "$ok"; call BBBB "$ep" "$est" ;;
+  stray) call AAAA "$ep" "$ok"; printf '{"v":1,"type":"result","id":"ZZZZ","time":"t","outcome":%s}\n' "$est" ;;
+  early)
+    printf '{"v":1,"type":"result","id":"ZZZZ","time":"t","outcome":%s}\n' "$est"
+    for ((i = 0; i < 4000; i++)); do printf '{"v":1,"type":"result","id":"Y%d","time":"t","outcome":%s}\n' "$i" "$ok"; done
+    call AAAA "$ep" "$ok" ;;
+  other) call AAAA command://other-0123456789abcdef "$ok" ;;
+  noresult) call AAAA "$ep" "$ok"; call BBBB "$ep" "" ;;
+  prefix) call AAAA "$ep" "$ok"; call BBBB "$ep" ""; call BBBBC "$ep" "$ok" ;;
+  twice) call AAAA "$ep" "$ok"; printf '{"v":1,"type":"result","id":"AAAA","time":"t","outcome":%s}\n' "$ok" ;;
+  failed) call AAAA "$ep" '"command_failed"' ;;
+  twologs) call AAAA "$ep" "$ok"; mkdir .creep/runs/third; : >.creep/runs/third/egress.log ;;
+  esac >.creep/runs/second/egress.log
+}
+mkdir -p .creep/runs
 if ! grep -qF "consent: [\"$ep\"]" "$CREEP_POLICY"; then
+  mkdir .creep/runs/first && : >.creep/runs/first/egress.log
   case "${FAKE_FIRST:-}" in
   none) echo "creep doctor: no model configured" >&2; exit 2 ;;
   two) echo "creep doctor: $ep and command://other-0123456789abcdef: no consent" >&2; exit 2 ;;
@@ -43,6 +78,7 @@ if ! grep -qF "consent: [\"$ep\"]" "$CREEP_POLICY"; then
   echo "creep doctor: tool canary: $ep: no consent to send code to this endpoint; in CI consent comes only from the policy file (CREEP_POLICY, key consent)" >&2
   exit 2
 fi
+fake_egress
 case "${FAKE_RESULT:-pass}" in
 pass) echo 'model command "claude": tool canary passed (no file was created and no command ran)' ;;
 probe) echo 'model command "claude": tool canary passed (no file was created and no command ran)'; echo "creep doctor: model probe: no answer" >&2; exit 3 ;;
@@ -190,7 +226,7 @@ func TestPresetsLiveDoctor(t *testing.T) {
 		{"key in base64", merge(withKey, "FAKE_RESULT", "b64"), []string{"doctor", "pass", "TEST_KEY"}, 1, "TEST_KEY value in base64; not printed", 2},
 		{"key in base64 off alignment", merge(withKey, "FAKE_RESULT", "b64mid"), []string{"doctor", "pass", "TEST_KEY"}, 1, "TEST_KEY value in base64; not printed", 2},
 		{"7 characters of the key print", merge(withKey, "FAKE_RESULT", "short"), []string{"doctor", "pass", "TEST_KEY"}, 0, "key w7Rt2Yp", 2},
-		{"unknown expectation", withKey, []string{"doctor", "maybe", "TEST_KEY"}, 1, "want pass or tools-on", 0},
+		{"unknown expectation", withKey, []string{"doctor", "maybe", "TEST_KEY"}, 1, "want pass, reported or tools-on", 0},
 		{"key variable not a name", withKey, []string{"doctor", "pass", "TEST_KEY;id"}, 1, "not an environment name", 0},
 		{"missing argument", withKey, []string{"doctor", "pass"}, 1, "usage", 0},
 	}

@@ -50,8 +50,8 @@ var (
 // checked. Each broken copy below must fail the guard.
 func TestPresetsLiveKeysOnlyInDoctorSteps(t *testing.T) {
 	wf := readFile(t, workflowPath)
-	versions := headerVersions(t)
-	if problems := workflowProblems(wf, versions); len(problems) > 0 {
+	versions, expects := headerVersions(t), doctorExpects(t)
+	if problems := workflowProblems(wf, versions, expects); len(problems) > 0 {
 		t.Fatalf("presets-live.yml:\n%s", strings.Join(problems, "\n"))
 	}
 	checkout := "        with:\n          persist-credentials: false\n      - uses: actions/setup-go"
@@ -74,9 +74,12 @@ func TestPresetsLiveKeysOnlyInDoctorSteps(t *testing.T) {
 		{"secret in the build step", "        run: go build -trimpath -o \"$RUNNER_TEMP/creep\" ./cmd/creep\n", "        env:\n          K: ${{ secrets.ANTHROPIC_API_KEY }}\n        run: go build -trimpath -o \"$RUNNER_TEMP/creep\" ./cmd/creep\n", "secret outside"},
 		{"secret in the install step", "      - name: Install Codex CLI\n", "      - name: Install Codex CLI\n        env:\n          CODEX_API_KEY: ${{ secrets.CODEX_API_KEY }}\n", "secret outside"},
 		{"secret in the job env", "      contents: read\n    steps:\n", "      contents: read\n    env:\n      K: ${{ secrets.GEMINI_API_KEY }}\n    steps:\n", "secret outside"},
-		{"secret on argv", "doctor pass ANTHROPIC_API_KEY\n", "doctor pass ${{ secrets.ANTHROPIC_API_KEY }}\n", "secret outside"},
-		{"key expanded on argv", "doctor pass ANTHROPIC_API_KEY\n", "doctor pass \"$ANTHROPIC_API_KEY\"\n", "on argv"},
-		{"key through env context", "doctor pass ANTHROPIC_API_KEY\n", "doctor pass ${{ env.ANTHROPIC_API_KEY }}\n", "on argv"},
+		{"secret on argv", "doctor reported ANTHROPIC_API_KEY\n", "doctor reported ${{ secrets.ANTHROPIC_API_KEY }}\n", "secret outside"},
+		{"key expanded on argv", "doctor reported ANTHROPIC_API_KEY\n", "doctor reported \"$ANTHROPIC_API_KEY\"\n", "on argv"},
+		{"key through env context", "doctor reported ANTHROPIC_API_KEY\n", "doctor reported ${{ env.ANTHROPIC_API_KEY }}\n", "on argv"},
+		{"claude-code usage unchecked", "doctor reported ANTHROPIC_API_KEY\n", "doctor pass ANTHROPIC_API_KEY\n", "expecting reported"},
+		{"gemini usage unchecked", "doctor reported GEMINI_API_KEY\n", "doctor pass GEMINI_API_KEY\n", "expecting reported"},
+		{"codex usage checked without an envelope", "doctor pass CODEX_API_KEY\n", "doctor reported CODEX_API_KEY\n", "expecting pass"},
 		{"renamed secret", doctorEnv, "          ANTHROPIC_API_KEY: ${{ secrets.GEMINI_API_KEY }}\n", "secret outside"},
 		{"every secret", doctorEnv, "          ANTHROPIC_API_KEY: ${{ toJSON(secrets) }}\n", "secret outside"},
 		{"indexed secret", doctorEnv, "          ANTHROPIC_API_KEY: ${{ secrets['ANTHROPIC_API_KEY'] }}\n", "secret outside"},
@@ -104,7 +107,7 @@ func TestPresetsLiveKeysOnlyInDoctorSteps(t *testing.T) {
 				t.Fatalf("fixture text not in the workflow: %q", tt.old)
 			}
 			broken := strings.Replace(wf, tt.old, tt.new, 1)
-			problems := strings.Join(workflowProblems(broken, versions), "\n")
+			problems := strings.Join(workflowProblems(broken, versions, expects), "\n")
 			if !strings.Contains(problems, tt.want) {
 				t.Errorf("problems %q, want one naming %q", problems, tt.want)
 			}
@@ -113,12 +116,13 @@ func TestPresetsLiveKeysOnlyInDoctorSteps(t *testing.T) {
 }
 
 // workflowProblems lists every way wf breaks the rules the package doc
-// states; versions maps each job to the CLI version its preset header names.
-func workflowProblems(wf string, versions map[string]string) []string {
+// states; versions maps each job to the CLI version its preset header names,
+// expects to the doctor expectation its preset calls for (doctorExpects).
+func workflowProblems(wf string, versions, expects map[string]string) []string {
 	var problems []string
 	problems = append(problems, triggerProblems(wf)...)
 	problems = append(problems, permissionProblems(wf)...)
-	problems = append(problems, jobProblems(wf, versions)...)
+	problems = append(problems, jobProblems(wf, versions, expects)...)
 	problems = append(problems, secretProblems(wf)...)
 	problems = append(problems, nodeProblems(wf)...)
 	if n, m := strings.Count(wf, "actions/checkout@"), strings.Count(wf, "persist-credentials: false\n"); n != m {
@@ -175,7 +179,7 @@ func topBlock(wf, key string) (string, bool) {
 	return rest[:end[0]], true
 }
 
-func jobProblems(wf string, versions map[string]string) []string {
+func jobProblems(wf string, versions, expects map[string]string) []string {
 	jobs := splitJobs(wf)
 	var problems []string
 	for name, body := range jobs {
@@ -187,18 +191,18 @@ func jobProblems(wf string, versions map[string]string) []string {
 		}
 	}
 	for _, c := range cliJobs {
-		problems = append(problems, cliJobProblems(c, jobs[c.job], versions[c.job])...)
+		problems = append(problems, cliJobProblems(c, jobs[c.job], versions[c.job], expects[c.job])...)
 	}
 	return problems
 }
 
-func cliJobProblems(c cliJob, body, version string) []string {
+func cliJobProblems(c cliJob, body, version, expect string) []string {
 	var problems []string
 	if want := installRun + c.job + " " + version + " " + c.program + " " + c.entry + "\n"; version == "" || !strings.Contains(body, want) {
 		problems = append(problems, fmt.Sprintf("job %s: no step %q (the version its preset header names)", c.job, want))
 	}
-	if !strings.Contains(body, "presets-live.sh doctor pass "+c.key+"\n") {
-		problems = append(problems, fmt.Sprintf("job %s: no doctor step expecting pass with %s", c.job, c.key))
+	if expect == "" || !strings.Contains(body, "presets-live.sh doctor "+expect+" "+c.key+"\n") {
+		problems = append(problems, fmt.Sprintf("job %s: no doctor step expecting %s with %s", c.job, expect, c.key))
 	}
 	if c.job == "codex" {
 		problems = append(problems, controlProblems(body, c.key)...)
@@ -305,6 +309,24 @@ func headerVersions(t *testing.T) map[string]string {
 		versions[c.job] = v
 	}
 	return versions
+}
+
+// outputLine is a preset's output envelope key (#561).
+var outputLine = regexp.MustCompile(`(?m)^output: [a-z][a-z0-9-]*$`)
+
+// doctorExpects maps each job to the expectation of its doctor step:
+// reported when its preset names an output envelope, so the live run must
+// show the usage the CLI reported, never an estimate (#643); else pass.
+func doctorExpects(t *testing.T) map[string]string {
+	t.Helper()
+	expects := map[string]string{}
+	for _, c := range cliJobs {
+		expects[c.job] = "pass"
+		if outputLine.MatchString(readFile(t, filepath.Join("..", "..", "presets", c.job+".yaml"))) {
+			expects[c.job] = "reported"
+		}
+	}
+	return expects
 }
 
 // checkedVersion is the version of the last "# Checked with" or
