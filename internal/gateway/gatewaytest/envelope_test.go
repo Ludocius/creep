@@ -122,10 +122,25 @@ func TestEnvelopeReplyHygiene(t *testing.T) {
 		{"envelope not an object", presets.OutputClaudeJSON, `"text"`, false},
 		{"duplicate key", presets.OutputGeminiJSON, `{"response":"a","response":"b"}`, false},
 		{"unknown envelope", "codex-json", claude, false},
+		{"claude refused count kept null", presets.OutputClaudeJSON, strings.Replace(claude, `"output_tokens":45`, `"output_tokens":null`, 1), true},
+		{"claude count as a string", presets.OutputClaudeJSON, strings.Replace(claude, `"output_tokens":45`, `"output_tokens":"45"`, 1), false},
+		{"claude count with a fraction", presets.OutputClaudeJSON, strings.Replace(claude, `"output_tokens":45`, `"output_tokens":45.5`, 1), false},
+		{"gemini negative count", presets.OutputGeminiJSON, strings.Replace(gemini, `"tool":0`, `"tool":-1`, 1), false},
+		{"gemini count past 2^31-1", presets.OutputGeminiJSON, strings.Replace(gemini, `"tool":0`, `"tool":4294967296`, 1), false},
+		{"claude type as free text", presets.OutputClaudeJSON, strings.Replace(claude, `"type":"result"`, `"type":"see session 0000"`, 1), false},
+		{"claude subtype too long", presets.OutputClaudeJSON, strings.Replace(claude, `"subtype":"success"`, `"subtype":"`+strings.Repeat("s", 33)+`"`, 1), false},
+		{"claude is_error as a string", presets.OutputClaudeJSON, strings.Replace(claude, `"is_error":false`, `"is_error":"false"`, 1), false},
+		{"claude usage as a string", presets.OutputClaudeJSON, claude[:strings.Index(claude, `"usage":`)] + `"usage":"x"}`, false},
+		{"claude usage as a sentence", presets.OutputClaudeJSON, claude[:strings.Index(claude, `"usage":`)] + `"usage":"session abc"}`, false},
+		{"gemini error as a string", presets.OutputGeminiJSON, `{"error":"quota exceeded for project 1234",` + gemini[1:], false},
+		{"claude model name with a path", presets.OutputClaudeJSON, strings.Replace(claude, `"claude-sonnet-5-5"`, `"opt/session/0000"`, 1), false},
+		{"gemini model name with a space", presets.OutputGeminiJSON, strings.Replace(gemini, `"gemini-2.5-pro"`, `"gemini 2.5 pro"`, 1), false},
+		{"gemini model name too long", presets.OutputGeminiJSON, strings.Replace(gemini, `"gemini-2.5-pro"`, `"`+strings.Repeat("g", 65)+`"`, 1), false},
 		{"bare text", "", fakeAnswer, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			if err := CheckEnvelopeReplyHygiene(tt.envelope, []byte(tt.body)); (err == nil) != tt.ok {
+			err := CheckEnvelopeReplyHygiene(tt.envelope, []byte(tt.body))
+			if (err == nil) != tt.ok {
 				t.Fatalf("err %v, want ok %v", err, tt.ok)
 			}
 		})

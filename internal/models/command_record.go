@@ -18,7 +18,7 @@ var ErrEnvelopeRecord = errors.New("envelope cannot be recorded")
 var jsonNull = json.RawMessage("null")
 
 // RecordedEnvelope is a CLI's stdout reduced to what a replay fixture
-// stores (ADR 0014 #644 amendment): only the fields envelope's parser
+// stores (ADR 0038 #644 amendment): only the fields envelope's parser
 // reads, the text and the token counts. It is an allowlist, so the session
 // identifiers, cost, timings and anything a later CLI adds (session_id,
 // uuid, total_cost_usd, duration_ms, costUSD, totalLatencyMs…) never reach

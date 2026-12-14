@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
+	"regexp"
 
 	"github.com/Ludocius/creep/internal/gateway"
 	"github.com/Ludocius/creep/internal/presets"
@@ -95,7 +97,7 @@ func CheckEnvelopeReplyHygiene(envelope string, body []byte) error {
 	if err := json.Unmarshal(body, &v); err != nil {
 		return fmt.Errorf("reply envelope: %w", err)
 	}
-	if err := checkShape(v, want, envelope); err != nil {
+	if err := checkShape(v, want, envelope, ""); err != nil {
 		return err
 	}
 	// The reduction marshals sorted maps, so anything else (a duplicate
@@ -114,31 +116,89 @@ func CheckEnvelopeReplyHygiene(envelope string, body []byte) error {
 	return nil
 }
 
-// checkShape refuses a field of v that s does not list, an array, and an
-// object where s wants a scalar; null stands anywhere (a value the parser
-// refuses, kept refused).
-func checkShape(v any, s shape, path string) error {
+// checkShape refuses a field of v that s does not list, an array, and a
+// value of the wrong kind: an object where s wants a scalar, a scalar
+// other than null where s wants an object (null is a value the parser
+// refuses, kept refused), and a leaf leafOK refuses.
+func checkShape(v any, s shape, path, key string) error {
 	switch t := v.(type) {
 	case map[string]any:
 		if s == nil {
 			return fmt.Errorf("reply envelope: %s must not be an object", path)
 		}
-		for k, child := range t {
-			sub, ok := s[k]
-			if !ok {
-				sub, ok = s["*"]
-			}
-			if !ok {
-				return fmt.Errorf("reply envelope: %s holds %q, which its parser does not read", path, k)
-			}
-			if err := checkShape(child, sub, path+"."+k); err != nil {
-				return err
-			}
-		}
+		return checkFields(t, s, path)
 	case []any:
 		return fmt.Errorf("reply envelope: %s must not be an array", path)
 	}
+	if s != nil && v != nil {
+		return fmt.Errorf("reply envelope: %s must be an object or null", path)
+	}
+	if s == nil && !leafOK(key, v) {
+		return fmt.Errorf("reply envelope: %s holds a value its reduction would not write", path)
+	}
 	return nil
+}
+
+// checkFields checks each field of obj against s; a key that only "*"
+// matches must look like a model name.
+func checkFields(obj map[string]any, s shape, path string) error {
+	for k, child := range obj {
+		sub, err := fieldShape(s, path, k)
+		if err != nil {
+			return err
+		}
+		if err := checkShape(child, sub, path+"."+k, k); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// fieldShape is the shape s gives key k.
+func fieldShape(s shape, path, k string) (shape, error) {
+	if sub, ok := s[k]; ok {
+		return sub, nil
+	}
+	sub, ok := s["*"]
+	if !ok {
+		return nil, fmt.Errorf("reply envelope: %s holds %q, which its parser does not read", path, k)
+	}
+	if !modelName.MatchString(k) {
+		return nil, fmt.Errorf("reply envelope: %s holds %q, which is not a model name", path, k)
+	}
+	return sub, nil
+}
+
+var (
+	// resultKind is claude's type or subtype: a short snake_case word
+	// (result, success, error_max_turns), never free text.
+	resultKind = regexp.MustCompile(`^[a-z_]{1,32}$`)
+	// modelName is a key of modelUsage or stats.models: letters, digits,
+	// dots, dashes, underscores and brackets (claude-sonnet-5-5,
+	// gemini-2.5-pro), no path, URL, address or space.
+	modelName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._\[\]-]{0,63}$`)
+)
+
+// leafOK reports whether v is what the reduction writes under key: a
+// result kind, a boolean is_error, a string text, or else a token count,
+// a non-negative integer of at most 2^31-1, or null.
+func leafOK(key string, v any) bool {
+	switch key {
+	case "type", "subtype":
+		k, ok := v.(string)
+		return ok && resultKind.MatchString(k)
+	case "is_error":
+		_, ok := v.(bool)
+		return ok
+	case "result", "response":
+		_, ok := v.(string)
+		return ok
+	}
+	if v == nil {
+		return true
+	}
+	n, ok := v.(float64)
+	return ok && n >= 0 && n <= math.MaxInt32 && n == math.Trunc(n)
 }
 
 // sessionField is the first session field of a JSON body at any depth, or
