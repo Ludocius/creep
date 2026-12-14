@@ -38,6 +38,7 @@ const (
 	plBlock                    // a term after a "{" that opens a block or hash
 	plSubscript                // a term after a "{" that opens a subscript
 	plColon                    // a term or an attribute after ":"
+	plStatement                // a term at a statement start, after ";" or at the top
 )
 
 // Body kinds, by what follows the closing delimiter.
@@ -87,7 +88,9 @@ type perlScanner struct {
 	unique         plSet[plState]
 }
 
-func newPerlScanner() *perlScanner { return &perlScanner{states: []plState{{}}} }
+func newPerlScanner() *perlScanner {
+	return &perlScanner{states: []plState{{after: plStatement}}}
+}
 
 // next reports whether every reading starts line in code, outside any
 // string, regex, quote-like body, heredoc or POD, then moves past it.
@@ -117,7 +120,9 @@ func (p *perlScanner) next(line string) bool {
 }
 
 // lineStart reads the start of line: a heredoc body or POD line is not
-// lexed; a line opening with "=word" may start POD.
+// lexed; a line opening with "=word" may start POD. "=cut" starts POD
+// too where no POD is open: perl 5.38 only looks for "=cut" on the lines
+// after the one that opened it (#614).
 func lineStart(st plState, line string, lex, skip []plState) ([]plState, []plState) {
 	switch {
 	case st.inDoc:
@@ -127,8 +132,11 @@ func lineStart(st plState, line string, lex, skip []plState) ([]plState, []plSta
 		return lex, append(skip, st)
 	case st.mode != plBody && len(line) > 1 && line[0] == '=' && isAlpha(line[1]): // perl skips POD between tokens
 		pod := st
-		pod.pod = !podCut(line)
+		pod.pod = true
 		skip = append(skip, pod)
+		if st.mode == plCode && st.after == plStatement {
+			return lex, skip // where a statement starts, perl always reads POD
+		}
 	}
 	return append(lex, st), skip
 }
