@@ -75,10 +75,31 @@ func TestTripwireCIExpressionInjection(t *testing.T) {
 		{"two blanks", `run: echo "${{  github.event.issue.title }}"`, true},
 		{"other case", `run: echo "${{ github.event.issue.Title }}"`, true},
 		{"index syntax", `run: echo "${{ github.event['issue']['title'] }}"`, true},
-		// A wrapped context stays a residual (#585).
-		{"join", `run: echo "${{ join(github.event.commits.*.message) }}"`, false},
+		// #621: a context anywhere in the expression, up to its "}}".
+		{"join", `run: echo "${{ join(github.event.commits.*.message) }}"`, true},
+		{"format", `run: echo "${{ format('{0}', github.event.issue.title) }}"`, true},
+		{"operator fallback", `run: echo "${{ github.event_name == 'issues' && github.event.issue.title || github.event.pull_request.title }}"`, true},
+		{"parenthesis", `run: echo "${{ (github.event.issue.title) }}"`, true},
+		{"second context", `run: git checkout "${{ github.ref || github.head_ref }}"`, true},
+		{"negation", `run: echo ${{ !github.head_ref }}`, true},
+		{"multi-line expression", "run: echo \"${{ github.sha ||\n  github.head_ref }}\"", true},
+		{"after the close", `run: echo ${{ github.sha }} github.head_ref`, false},
+		{"property named like a context", `run: echo ${{ steps.x.outputs.github.head_ref }}`, false},
+		{"dashed name", `run: echo ${{ my-github.head_ref }}`, false},
+		// #621: an expression on an if: key keeps the #585 rule: only the
+		// context right after "${{" hits.
 		{"condition", `if: contains(github.event.issue.title, 'bug')`, false},
 		{"wrapped condition", `if: ${{ startsWith(github.event.comment.body, '/retest') }}`, false},
+		{"step condition", `      - if: ${{ github.event_name == 'issues' && github.event.issue.title }}`, false},
+		{"tabbed condition", "\t-\tif:\t${{ format('{0}', github.head_ref) }}", false},
+		{"condition second expression", `if: ${{ true }} && ${{ x || github.head_ref }}`, false},
+		{"condition first context", `if: ${{ github.head_ref == 'main' }}`, true},
+		{"condition nested first context", `if: ${{ x ${{ github.head_ref }}`, true},
+		{"if in a quoted string", `run: echo "if: ${{ x || github.head_ref }}"`, true},
+		{"if in a script", `- run: 'if: ${{ format(''{0}'', github.event.issue.title) }}'`, true},
+		{"if without blank", `- if:${{ x || github.head_ref }}`, true},
+		{"longer key", `ifx: ${{ x || github.head_ref }}`, true},
+		{"if as a value", `name: if: ${{ x || github.head_ref }}`, true},
 		{"input", `run: echo ${{ inputs.model }}`, false},
 		{"github-script payload", `const title = context.payload.issue.title;`, false},
 		{"gitlab variable", `script: echo "$CI_MERGE_REQUEST_TITLE"`, false},
@@ -120,6 +141,32 @@ func TestTripwireCIMultiLineRun(t *testing.T) {
 	want := []hit{{11, SinkShell}, {14, SinkShell}}
 	if cut || !sameHits(hits, want) {
 		t.Errorf("hits %+v cut %v, want %+v", hits, cut, want)
+	}
+}
+
+// #621: an if: key is read on the line of "${{" only, so an expression
+// that opens on it keeps the #585 rule across lines, while a block scalar
+// under it is not seen as a condition: a known false positive (R33).
+func TestTripwireCIConditionLines(t *testing.T) {
+	rows, err := loadTripwire()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name, workflow string
+		want           []hit
+	}{
+		{"expression across lines", "    if: ${{ x ||\n      github.head_ref }}\n    run: make", nil},
+		{"condition then script", "    if: ${{ x || github.head_ref }}\n    run: echo ${{ x || github.head_ref }}", []hit{{2, SinkShell}}},
+		{"block scalar", "    if: |\n      ${{ x || github.head_ref }}", []hit{{2, SinkShell}}},
+		{"folded block scalar", "    if: >-\n      ${{ format('{0}', github.event.issue.title) }}", []hit{{2, SinkShell}}},
+		{"flow mapping", "  - { if: ${{ x || github.head_ref }}, run: make }", []hit{{1, SinkShell}}},
+	}
+	for _, tt := range tests {
+		hits, cut := tripwire(rows, []byte(tt.workflow))
+		if cut || !sameHits(hits, tt.want) {
+			t.Errorf("%s: hits %+v cut %v, want %+v", tt.name, hits, cut, tt.want)
+		}
 	}
 }
 

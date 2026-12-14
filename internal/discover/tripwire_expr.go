@@ -76,22 +76,12 @@ func isExprNameByte(c byte) bool {
 	return c == '_' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9'
 }
 
-// exprLines appends the hits of the path rows at each "${{": its blank
-// run is skipped once for all of them.
+// exprLines appends the hits of the path rows at each name exprScan
+// offers (#621), on the line of the "${{" before it.
 func exprLines(rows []signature, text []byte, hits []hit) []hit {
-	start := func(at int) (int, int) {
-		j := skipSpace(text, at+len(exprOpen))
-		if j >= len(text) || !isExprNameByte(lowerASCII(text[j])) {
-			return -1, at
-		}
-		return j, at
-	}
-	next := func(from int) int {
-		if i := bytes.Index(text[from:], []byte(exprOpen)); i >= 0 {
-			return from + i
-		}
-		return -1
-	}
+	s := newExprScan(text, rows)
+	next := func(int) int { return s.next() }
+	start := func(at int) (int, int) { return at, s.open }
 	return anchorLines(rows, text, next, start, sharedWalk(rows, text), hits)
 }
 
@@ -185,10 +175,11 @@ func upperASCII(b byte) byte {
 // an offset, or -1): start gives where the rows read from at an
 // occurrence (or -1 to skip it) and the offset whose line a hit takes,
 // never before the occurrence's own blank run, and each row reads at most its own path,
-// its brackets and their blank runs. None of those bytes starts an
-// anchor, so what one occurrence reads ends where the next can begin and
-// the work is linear in the file size times the number of rows, whatever
-// the file holds. Like signature.lines, a row stops one hit past the cap
+// its brackets and their blank runs. Those bytes start no other anchor
+// but the names of that path in index syntax (#621), so a byte is read
+// by at most as many occurrences as a path has names and the work is
+// linear in the file size times the number of rows, whatever the file
+// holds. Like signature.lines, a row stops one hit past the cap
 // and hits a line once.
 func anchorLines(rows []signature, text []byte, next func(int) int, start func(int) (int, int), match func(k, j int) bool, hits []hit) []hit {
 	if len(rows) == 0 {
@@ -219,12 +210,6 @@ func anchorLines(rows []signature, text []byte, next func(int) int, start func(i
 		}
 	}
 	return hits
-}
-
-// exprAt reports whether the row's path follows text[j], the byte after
-// "${{", past any blanks.
-func (r signature) exprAt(text []byte, j int) bool {
-	return r.pathAt(text, skipSpace(text, j))
 }
 
 // callAt reports whether the row's call opens at text[p], its "(": the
