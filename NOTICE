@@ -32,3 +32,11 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+This repository includes test data from BIP 39 (https://github.com/bitcoin/bips):
+  internal/redact/testdata/bip39/english.txt, the BIP 39 English word list,
+  unmodified from commit ce1862ac6bcffa1dd20aad858380e51e66e949ea:
+  https://raw.githubusercontent.com/bitcoin/bips/ce1862ac6bcffa1dd20aad858380e51e66e949ea/bip-0039/english.txt
+  SHA-256 2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda
+  It is licensed under the MIT License (internal/redact/testdata/bip39/NOTICE
+  holds its text), is used only by tests and is not shipped in the binary.
