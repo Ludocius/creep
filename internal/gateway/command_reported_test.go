@@ -105,19 +105,26 @@ func TestExecChargesReportedUsageOrTheBound(t *testing.T) {
 }
 
 // Acceptance (#561): every bill of the recorded claude-code sample is a
-// plausible count for its call, so the floor never throws an honest bill
-// back to the bound; the pinned spare is the smallest margin above it.
+// plausible count for its call, input and output side, so the floors never
+// throw an honest bill back to the bound; the pinned spares are the
+// smallest margins above them.
 func TestRecordedBillsArePlausible(t *testing.T) {
 	rows := readBillSamples(t, filepath.Join("testdata", "command_usage", "claude-code.csv"))
-	spare := math.MaxInt
+	spare, outSpare := math.MaxInt, math.MaxInt
 	for _, r := range rows {
 		u := Usage{InputTokens: r[2], OutputTokens: r[3]}
 		if !plausibleCommandUsage(u, r[0]) {
 			t.Fatalf("recorded bill %+v for %d bytes sent is refused", u, r[0])
 		}
+		// The parser's output floor (models.envelopeUsage): the reply text,
+		// which was all of stdout in text mode, at the ratio.
+		if r[3] < EstimateTokens(r[1]) {
+			t.Fatalf("recorded output %d for %d bytes of reply is below the output floor", r[3], r[1])
+		}
 		spare = min(spare, r[2]-EstimateTokens(r[0]))
+		outSpare = min(outSpare, r[3]-EstimateTokens(r[1]))
 	}
-	if spare != 5397 {
-		t.Errorf("smallest input margin above the floor = %d, want 5397 (command_reported.go states it)", spare)
+	if spare != 5397 || outSpare != 11 {
+		t.Errorf("smallest margins above the floors: input %d, output %d; want 5397 and 11 (ADR 0014 #561 amendment)", spare, outSpare)
 	}
 }

@@ -94,8 +94,10 @@ func TestPresetsRunTheCanary(t *testing.T) {
 		program, preset, fix  string
 		readsHost, unverified bool
 	}{
-		{"claude", "claude-code", `it already has --tools "" and --strict-mcp-config`, false, false},
-		{"gemini", "gemini", "it already has --approval-mode default", true, false},
+		// claude-code and gemini are unverified since #561 switched them to
+		// JSON output, until the live re-check (#643) pins them again.
+		{"claude", "claude-code", `it already has --tools "" and --strict-mcp-config`, false, true},
+		{"gemini", "gemini", "it already has --approval-mode default", true, true},
 		{"codex", "codex", "it already has --sandbox read-only", true, true},
 		{"ollama", "ollama", "ollama run has no tools", false, true},
 	}
@@ -225,8 +227,17 @@ func TestProjectFileCannotSelectPreset(t *testing.T) {
 // Regression (v0.4 release pentest P3): gemini was verified only with an
 // isolated GEMINI_CLI_HOME, so a run whose model.env does not pass one is
 // warned that the preset is not verified for it; the host-read warning
-// stays either way.
+// stays either way. #561 reset gemini's verified state until the live
+// re-check (#643), so the check runs on gemini as #338 verified it
+// (verified, verified_env GEMINI_CLI_HOME); the embedded preset, now
+// unverified, warns so whatever model.env passes.
 func TestGeminiVerifiedOnlyWithItsHome(t *testing.T) {
+	embedded, err := presets.Lookup("gemini")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checked, yes := embedded, true
+	checked.Verified, checked.VerifiedEnv = &yes, []string{"GEMINI_CLI_HOME"}
 	tests := []struct {
 		name       string
 		env        []string
@@ -246,12 +257,17 @@ func TestGeminiVerifiedOnlyWithItsHome(t *testing.T) {
 				}
 				return ""
 			}
-			warnPresetEnv(&w, config.Model{Preset: "gemini", Env: tt.env}, getenv)
+			warnPresetFor(&w, checked, tt.env, getenv)
 			if got := strings.Contains(w.String(), "is not verified for this run") && strings.Contains(w.String(), "GEMINI_CLI_HOME"); got != tt.unverified {
 				t.Errorf("unverified warning = %v, want %v: %s", got, tt.unverified, w.String())
 			}
 			if !strings.Contains(w.String(), "can read files outside its empty working directory") || strings.Count(w.String(), "\n") != 1 {
 				t.Errorf("want one warning line with the host-read warning: %s", w.String())
+			}
+			var now strings.Builder
+			warnPresetEnv(&now, config.Model{Preset: "gemini", Env: tt.env}, getenv)
+			if embedded.IsVerified() == strings.Contains(now.String(), "is not verified against the real CLI") {
+				t.Errorf("embedded gemini (verified %v) warns: %s", embedded.IsVerified(), now.String())
 			}
 		})
 	}
