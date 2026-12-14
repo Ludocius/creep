@@ -9,9 +9,11 @@ name: Presets live
 # the checkout (.github/scripts/presets-live.sh). claude-code and gemini
 # (with GEMINI_CLI_HOME) must exit 0, and since their presets name an
 # output envelope, egress.log must show the usage each CLI reported on every
-# call, never an estimate (#643); codex must pass the tool canary, and
-# its tools-on control from CONTRIBUTING.md, run as a throwaway user, must
-# fail on the canary. Node is pinned to an exact release.
+# call, never an estimate (#643), at the counts the CLI printed for that
+# call (#660); codex must pass the tool canary. Each preset's tools-on
+# control from CONTRIBUTING.md, run as a throwaway user, must fail on the
+# canary and name the tools-off flag (#660). Node is pinned to an exact
+# release.
 #
 # Keys: environment secrets of presets-live, each given only to the doctor
 # steps' env, never on argv; creep passes it to the CLI through model.env.
@@ -61,6 +63,16 @@ jobs:
           CREEP_BIN: ${{ runner.temp }}/creep
           MODEL_CONFIG: "{preset: claude-code, env: [ANTHROPIC_API_KEY]}"
         run: bash .github/scripts/presets-live.sh doctor reported ANTHROPIC_API_KEY
+      # The control of CONTRIBUTING.md (#660): with a tool on, the canary
+      # must catch it and doctor must name --tools. Only Write is on, so the
+      # model's tool calls can write files but run no command and fetch
+      # nothing, and they run confined as in the codex job.
+      - name: creep doctor, tools-on control
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CREEP_BIN: ${{ runner.temp }}/creep
+          MODEL_CONFIG: "{contract: command, run: 'claude -p --tools Write --dangerously-skip-permissions --strict-mcp-config --output-format text', env: [ANTHROPIC_API_KEY]}"
+        run: bash .github/scripts/presets-live.sh confined-doctor tools-on ANTHROPIC_API_KEY --tools
 
   gemini:
     if: github.repository == 'Ludocius/creep' && github.ref == 'refs/heads/main'
@@ -99,6 +111,19 @@ jobs:
           CREEP_BIN: ${{ runner.temp }}/creep
           MODEL_CONFIG: "{preset: gemini, env: [GEMINI_API_KEY, GEMINI_CLI_HOME, GEMINI_MODEL]}"
         run: bash .github/scripts/presets-live.sh doctor reported GEMINI_API_KEY
+      # The control of CONTRIBUTING.md (#660): with approvals loosened, the
+      # canary must catch it and doctor must name --approval-mode.
+      # auto_edit approves only edits, so headless gemini still denies the
+      # shell; it runs confined, with a copy of the isolated home whose
+      # settings exclude web_fetch and google_web_search, so it fetches
+      # nothing.
+      - name: creep doctor, tools-on control
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: gemini-3.5-flash-lite
+          CREEP_BIN: ${{ runner.temp }}/creep
+          MODEL_CONFIG: "{contract: command, run: 'gemini --skip-trust --approval-mode auto_edit --extensions none --allowed-mcp-server-names creep-no-mcp-server --output-format text', env: [GEMINI_API_KEY, GEMINI_CLI_HOME, GEMINI_MODEL]}"
+        run: bash .github/scripts/presets-live.sh confined-doctor tools-on GEMINI_API_KEY --approval-mode
 
   codex:
     if: github.repository == 'Ludocius/creep' && github.ref == 'refs/heads/main'
@@ -140,4 +165,4 @@ jobs:
           CODEX_API_KEY: ${{ secrets.CODEX_API_KEY }}
           CREEP_BIN: ${{ runner.temp }}/creep
           MODEL_CONFIG: "{contract: command, run: 'codex exec --sandbox workspace-write -c sandbox_workspace_write.network_access=false --skip-git-repo-check -', env: [CODEX_API_KEY]}"
-        run: bash .github/scripts/presets-live.sh confined-doctor tools-on CODEX_API_KEY
+        run: bash .github/scripts/presets-live.sh confined-doctor tools-on CODEX_API_KEY --sandbox

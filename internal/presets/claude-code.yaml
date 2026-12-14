@@ -21,7 +21,10 @@
 # also 49386058809): tool canary passed, doctor exit 0, and the usage of
 # every call in egress.log was read, none estimated. The CONTRIBUTING.md
 # manual check was not run: neither the tools-on control nor the comparison
-# of the tokens with the CLI's own usage (#660).
+# of the tokens with the CLI's own usage (#660). Since #660 the live check
+# runs both (tools-on: claude -p --tools Write, confined, exit 3 naming
+# --tools; tokens: egress.log against the CLI's envelope, call by call);
+# its first run on main records the outcome here.
 version: 1
 name: claude-code
 description: Claude Code in print mode with every built-in tool and MCP server off.
