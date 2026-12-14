@@ -49,17 +49,10 @@ func TestChunkScanIsBounded(t *testing.T) {
 }
 
 // BenchmarkFileEveryKeyword measures the worst case documented on
-// MaxFileBytes: a file at the cap that wakes every rule, padded with word
-// runs, once in short lines and once in the alternating long lines of #102.
+// MaxFileBytes on the inputs of worstCaseFiles, which wake every rule and
+// open every detector gate (TestWorstCaseOpensEveryGate).
 func BenchmarkFileEveryKeyword(b *testing.B) {
-	head := keywordLines(b)
-	shapes := map[string]string{
-		"short lines": head + wordLines(MaxFileBytes-len(head), 100),
-		"long lines":  head + wordLines(MaxFileBytes-len(head), 1000, 21379),
-		// Both passes of withoutFormat (#70): twice the short-line case.
-		"short lines, format char": withFormatChar(head + wordLines(MaxFileBytes-len(head), 100)),
-	}
-	for name, text := range shapes {
+	for name, text := range worstCaseFiles(b) {
 		b.Run(name, func(b *testing.B) {
 			r := newRedactor(b)
 			b.SetBytes(int64(len(text)))

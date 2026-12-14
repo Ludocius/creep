@@ -218,6 +218,11 @@ type detectorSet struct {
 	done     <-chan struct{}
 }
 
+// patternDetectorLists are the pattern detectors gated chooses from;
+// TestWorstCaseOpensEveryGate reads the same lists, so a new list is
+// covered by the documented worst case too (#609).
+var patternDetectorLists = [][]patternDetector{credentialDetectors, piiDetectors}
+
 // gated returns the detectors that apply to text. File gates on the whole
 // file, so a keyword or context in one chunk wakes a detector for every chunk.
 func (r *Redactor) gated(text string) detectorSet {
@@ -229,7 +234,7 @@ func (r *Redactor) gated(text string) detectorSet {
 		}
 	}
 	set.encoded = r.encodedRules(text)
-	for _, list := range [][]patternDetector{credentialDetectors, piiDetectors} {
+	for _, list := range patternDetectorLists {
 		for _, d := range list {
 			if d.applies(text) {
 				set.patterns = append(set.patterns, d)
