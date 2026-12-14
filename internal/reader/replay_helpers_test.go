@@ -71,7 +71,7 @@ func runVariant(store *state.Store, mode state.Mode, tier Tier, c appCase, varia
 // each hypothesis by its ID.
 func sliceVariant(tier Tier, c appCase, variant string) ([]Slice, map[HypothesisID]appHypothesis, error) {
 	targets, byID := c.targets(variant)
-	rep, err := variantSlicer(tier, filepath.Join(appsDir, c.app, variant)).Build(targets)
+	rep, err := variantSlicer(tier, filepath.Join(c.root, c.app, variant)).Build(targets)
 	if err != nil {
 		return nil, nil, err
 	}

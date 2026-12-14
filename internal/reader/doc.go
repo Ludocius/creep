@@ -138,8 +138,13 @@
 // public test secret, so a real run, which uses the user's own secret,
 // never serves them. A
 // missing, torn, edited, foreign or stale recording fails the test
-// (replay_fail_test.go). After changing a prompt, the schema, slicing or an
-// app, dispatch live-record.yml and re-record M and L (ADR 0038 amendment):
+// (replay_fail_test.go). testdata/slicing holds reader-only cases, code
+// shapes testdata/apps lacks and nothing builds or runs, as the Kotlin
+// Spring handler and multi-line RestTemplate.exchange call of #480 (#505):
+// they are recorded live at M and L only, under their own headers in
+// testdata/slicing/replay, by TestSlicingReplay. After changing a prompt,
+// the schema, slicing or an app, dispatch live-record.yml and re-record M
+// and L (ADR 0038 amendment), with -run TestSlicingReplay as well:
 //
 //	CREEP_LIVE_PRESET=claude-code CREEP_LIVE_MODEL=<model> \
 //	CREEP_LIVE_COMMAND_ENV=ANTHROPIC_MODEL ANTHROPIC_MODEL=<model> \

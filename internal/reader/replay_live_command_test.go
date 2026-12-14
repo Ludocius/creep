@@ -20,7 +20,7 @@ const replayCommandEndpoint = "command://replay-0000000000000000"
 // commandNote is the header note of a tier recorded from a model CLI (#385).
 const commandNote = "Recorded live on the maintainer's machine from the logged-in model CLI of the embedded %s preset, " +
 	"through the gateway (EgressLog.Exec: consent, egress.log, redaction, an empty private working directory), " +
-	"after the tool canary passed; base_model names the model the CLI was told to use. The reply is the CLI's stdout byte for byte. " +
+	"after the tool canary passed; base_model names the model the CLI was told to use. The reply is the CLI's stdout, reduced to the fields its parser reads when the preset prints a JSON envelope (ADR 0038 amendment, #644). " +
 	"The tier is the one creep's calibration gave this model through the same preset (ADR 0038 amendment, #385). " +
 	"Outcomes are what the model answered, not expected.json. Live replies vary between runs: the committed run is the reviewed one."
 
