@@ -63,10 +63,12 @@ func runTesterDigest(t *testing.T, gomod, tester string, env map[string]string) 
 // images all carry version <go.mod toolchain>[-variant] is a republish of the
 // same Go and passes with a warning and status=republished; another Go, a
 // near version, no version, a platform manifest, a malformed answer or a
-// digest the registry does not hold fails. A rate limit, 5xx, reset or
-// timeout is retried twice with backoff, and when the registry still does not
-// answer the run passes with status=unavailable; not found, unauthorized or
-// DNS errors fail at once. A failed run records no status.
+// digest the registry does not hold fails. A rate limit, 5xx, reset, DNS or
+// connect timeout, or call timeout is retried twice with backoff, and when the
+// tag lookup still gets no answer the run passes with status=unavailable,
+// while a moved tag whose pin lookup gets none fails (#598 T1); not
+// found, unauthorized or an unknown host (no such host) fail at once. A
+// failed run records no status.
 func TestTesterDigestRepublish(t *testing.T) {
 	const (
 		digest  = "sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb"
@@ -109,7 +111,10 @@ func TestTesterDigestRepublish(t *testing.T) {
 		{"503 throughout", ok, "", "", 9, "unexpected status from HEAD request to https://registry-1.docker.io/v2/library/golang/manifests/1.27.5: 503 Service Unavailable", "", 0, strings.Repeat(tagCall, 3), "15\n45\n", "unavailable", "after 3 attempts"},
 		{"timed out throughout", ok, "", "", 9, "", "124", 0, strings.Repeat(tagCall, 3), "15\n45\n", "unavailable", "after 3 attempts"},
 		{"connection reset once", ok, "", "", 1, "read tcp: connection reset by peer", "", 0, tagCall + tagCall, "15\n", "ok", "is the tag's index digest"},
-		{"rate limited on the pin", current, "", rateLimit, 0, "", "", 0, tagCall + strings.Repeat(pinCall, 3), "15\n45\n", "unavailable", "golang@" + digest + " after 3 attempts"},
+		{"moved tag, pin rate limited", current, "", rateLimit, 0, "", "", 1, tagCall + strings.Repeat(pinCall, 3), "15\n45\n", "", "golang:1.27.5 moved to " + moved + ", and Docker Hub did not answer for the pinned " + digest + " after 3 attempts, so the pin could not be verified"},
+		{"dns lookup timeout throughout", ok, "", "", 9, "dial tcp: lookup registry-1.docker.io on 127.0.0.53:53: read udp 127.0.0.1:41000->127.0.0.53:53: i/o timeout", "", 0, strings.Repeat(tagCall, 3), "15\n45\n", "unavailable", "after 3 attempts"},
+		{"connect timeout throughout", ok, "", "", 9, "dial tcp 44.208.254.194:443: i/o timeout", "", 0, strings.Repeat(tagCall, 3), "15\n45\n", "unavailable", "after 3 attempts"},
+		{"unknown host", ok, "", "", 9, "dial tcp: lookup registry-1.docker.io: no such host", "", 1, tagCall, "", "", "cannot resolve golang:1.27.5"},
 		{"tag not found", ok, "", "", 9, "golang:1.27.5: not found", "", 1, tagCall, "", "", "cannot resolve golang:1.27.5"},
 		{"unauthorized", ok, "", "", 9, "unexpected status: 401 Unauthorized", "", 1, tagCall, "", "", "cannot resolve golang:1.27.5"},
 		{"5xx-like number in a not found", ok, "", "", 9, "golang:1.27.500: not found", "", 1, tagCall, "", "", "cannot resolve golang:1.27.5"},

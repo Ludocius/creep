@@ -17,7 +17,9 @@
 #   republished  the tag moved to a new digest for the same Go version (a
 #                base-image refresh); the pin still runs that Go
 #   unavailable  Docker Hub kept answering 429, 5xx or timing out after
-#                bounded retries, so nothing was checked this week
+#                bounded retries on the tag lookup, so nothing was checked
+#                this week; once the tag is seen to move, a pin that cannot
+#                be verified fails instead
 set -euo pipefail
 
 fail() {
@@ -43,16 +45,19 @@ errfile="$(mktemp)"
 trap 'rm -f "$errfile"' EXIT
 
 # transient tells a registry that may answer later (rate limit, server
-# error, timeout) from one that answered no: only the first is retried and
-# noted; not found, unauthorized or a missing docker fail closed.
+# error, a DNS or connect timeout, both "i/o timeout") from one that
+# answered no: only the first is retried and noted; not found,
+# unauthorized, an unknown host (no such host) or a missing docker fail
+# closed.
 transient() {
   [ "$1" = 124 ] && return 0
   grep -qiE 'toomanyrequests|too many requests|: 429 |: 5[0-9]{2} |internal server error|bad gateway|service unavailable|gateway time-?out|i/o timeout|tls handshake timeout|connection reset by peer' "$errfile"
 }
 
-# inspect sets answer to the registry's answer for image $1 in format $2.
-# Three attempts, 15 s then 45 s apart, each bounded to 30 s, keep two
-# lookups inside the job's timeout.
+# inspect sets answer to the registry's answer for image $1 in format $2,
+# or returns 1 when the registry still fails transiently after three
+# attempts, 15 s then 45 s apart, each bounded to 30 s (two lookups fit the
+# job's timeout). Any other error fails.
 inspect() {
   local attempt code
   for attempt in 1 2 3; do
@@ -63,7 +68,7 @@ inspect() {
     transient "$code" || fail "cannot resolve $1 in the registry"
     [ "$attempt" = 3 ] || sleep $((15 * 3 ** (attempt - 1)))
   done
-  note unavailable "Docker Hub did not answer for $1 after 3 attempts (rate limit, 5xx or timeout); the tester digest was not checked"
+  return 1
 }
 
 # one_line sets line to the only non-empty line of answer; one descriptor
@@ -101,7 +106,9 @@ pinned="${BASH_REMATCH[3]}"
 
 # The top-level descriptor of a multi-arch tag is its index; a platform
 # manifest would pin one architecture, so it fails too.
-inspect "golang:$version" '{{.Manifest.MediaType}} {{.Manifest.Digest}}'
+# Only this first lookup may end as unavailable: nothing is known yet.
+inspect "golang:$version" '{{.Manifest.MediaType}} {{.Manifest.Digest}}' ||
+  note unavailable "Docker Hub did not answer for golang:$version after 3 attempts (rate limit, 5xx or timeout); the tester digest was not checked"
 one_line "golang:$version"
 read -r media resolved rest <<< "$line" || true
 is_index "$media" || fail "golang:$version resolved to media type '$media', want a multi-arch index"
@@ -116,8 +123,11 @@ fi
 # republish of the same Go (each Linux image's version annotation is
 # <version> or <version>-<variant>) from a pin left at another Go, which is
 # the drift this check exists for. Entries without the annotation
-# (attestations, Windows) are skipped; at least one must carry it.
-inspect "golang@$pinned" '{{.Manifest.MediaType}}{{range .Manifest.Manifests}} {{index .Annotations "org.opencontainers.image.version"}}{{end}}'
+# (attestations, Windows) are skipped; at least one must carry it. A moved
+# tag never ends as a note unless the pin is verified, so a registry that
+# stops answering here fails (#598, tester T1).
+inspect "golang@$pinned" '{{.Manifest.MediaType}}{{range .Manifest.Manifests}} {{index .Annotations "org.opencontainers.image.version"}}{{end}}' ||
+  fail "golang:$version moved to $resolved, and Docker Hub did not answer for the pinned $pinned after 3 attempts, so the pin could not be verified; update it (ADR 0041)"
 one_line "golang@$pinned"
 read -r media named <<< "$line" || true
 is_index "$media" || fail "$tester pins $pinned, which is not a multi-arch index in the registry"
