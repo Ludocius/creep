@@ -16,10 +16,12 @@ import (
 // verified: true adds the pin; a later change to program or args fails
 // TestVerifiedPresetsArePinned until it sets verified: false again (#229).
 //
-// #561 changed the args of claude-code and gemini (--output-format json),
-// so both are unverified until the live re-check (#454) and their pins
-// come back with it.
-var verifiedPins = map[string]string{}
+// Both pins cover the --output-format json args of #561, re-checked live
+// on 2026-12-14 (#643).
+var verifiedPins = map[string]string{
+	"claude-code": "0ac300f54aed9b1441d87fe212b056a468c87d0c3e828023d32fe30e83370ec4",
+	"gemini":      "17d45c4ea41de57b2606fe4bb2b44505271c8d1fec2a45f12e09f7bf708f8b14",
+}
 
 // commandDigest hashes the program and its arguments, each length-prefixed
 // so moving text between arguments ("a b" vs "a", "b") changes the digest,
@@ -75,9 +77,8 @@ func TestVerifiedPinCatchesEdits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	yes, no := true, false
-	base.Verified = &yes // as checked by hand (#7); #561 reset it until the re-check
 	pins := map[string]string{"claude-code": commandDigest(base)}
+	yes, no := true, false
 	edit := func(f func(*Preset)) Preset {
 		p := base
 		p.Args = slices.Clone(base.Args)
@@ -123,11 +124,6 @@ func TestVerifiedPinCoversVerifiedEnv(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if base.IsVerified() && !slices.Equal(base.VerifiedEnv, []string{"GEMINI_CLI_HOME"}) {
-		t.Errorf("gemini verified_env = %q, want [GEMINI_CLI_HOME]", base.VerifiedEnv)
-	}
-	yes := true
-	base.Verified, base.VerifiedEnv = &yes, []string{"GEMINI_CLI_HOME"} // as checked in #338
 	pins := map[string]string{"gemini": commandDigest(base)}
 	tests := []struct {
 		name string
@@ -145,6 +141,9 @@ func TestVerifiedPinCoversVerifiedEnv(t *testing.T) {
 		if (tt.want == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), tt.want)) {
 			t.Errorf("%s: err = %v, want %q", tt.name, err, tt.want)
 		}
+	}
+	if !slices.Equal(base.VerifiedEnv, []string{"GEMINI_CLI_HOME"}) {
+		t.Errorf("gemini verified_env = %q, want [GEMINI_CLI_HOME]", base.VerifiedEnv)
 	}
 }
 

@@ -31,10 +31,9 @@ func TestEmbeddedPresets(t *testing.T) {
 		if wantNone := name == "claude-code" || name == "ollama"; wantNone != (p.HostReads == HostReadsNone) {
 			t.Errorf("%s: host_reads = %q", name, p.HostReads)
 		}
-		// claude-code (#7) and gemini (#338) were checked by hand against the
-		// real CLI with --output-format text; #561 switched both to json, so
-		// none is verified until the live re-check (#454) restores them.
-		if p.IsVerified() {
+		// Only claude-code and gemini were checked against the real CLI, with
+		// --output-format json since #561 (#643; earlier #7, #338, #418).
+		if p.IsVerified() != (name == "claude-code" || name == "gemini") {
 			t.Errorf("%s: verified = %v", name, p.IsVerified())
 		}
 	}
@@ -110,9 +109,7 @@ var verifiedDemo = strings.Replace(valid, "verified: false", "verified: true", 1
 
 // Regression (v0.4 release pentest P3): a preset whose manual check set an
 // environment variable counts as verified only for a run whose model.env
-// passes it with a value; gemini's check set GEMINI_CLI_HOME. The verified
-// state of #338 and #7 is set here, since #561 reset both presets until
-// the live re-check.
+// passes it with a value; gemini's check set GEMINI_CLI_HOME.
 func TestVerifiedFor(t *testing.T) {
 	home := func(name string) string {
 		if name == "GEMINI_CLI_HOME" {
@@ -134,16 +131,11 @@ func TestVerifiedFor(t *testing.T) {
 		{"claude-code needs no variable", "claude-code", nil, unset, true},
 		{"codex is not verified", "codex", []string{"GEMINI_CLI_HOME"}, home, false},
 	}
-	yes := true
-	checked := map[string][]string{"claude-code": nil, "gemini": {"GEMINI_CLI_HOME"}}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			p, err := Lookup(tt.preset)
 			if err != nil {
 				t.Fatal(err)
-			}
-			if env, ok := checked[tt.preset]; ok {
-				p.Verified, p.VerifiedEnv = &yes, env
 			}
 			if got := p.VerifiedFor(tt.env, tt.getenv); got != tt.want {
 				t.Fatalf("VerifiedFor = %v, want %v", got, tt.want)
