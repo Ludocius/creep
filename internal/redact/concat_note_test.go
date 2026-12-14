@@ -1,0 +1,208 @@
+package redact
+
+import (
+	"math/rand/v2"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// noteHead and noteTail are report.estimatedTokensNote's first two
+// literals (#608).
+const (
+	noteHead = "Token counts are as the model reported them, except where marked estimated: "
+	noteTail = "a model CLI reports none, so creep charges budget.max_tokens one token per byte sent and received "
+)
+
+// joinedForms join {a} and {b} under a generic word in each form whose
+// joined literals the generic detectors spare: on one line, continued on
+// the next line, a compound assignment, a subscript, a comparison and a
+// lookup compared.
+var joinedForms = []struct{ name, text string }{
+	{"one line", `const estimatedTokensNote = "{a}" + "{b}"`},
+	{"continued", "const estimatedTokensNote = \"{a}\" +\n\t\"{b}\""},
+	{"continued before", "token = \"{a}\"\n\t+ \"{b}\""},
+	{"compound", "$token .= '{a}' . '{b}';"},
+	{"subscript", `cfg["token"] = "{a}" + "{b}"`},
+	{"compared", `token != "{a}" + "{b}"`},
+	{"lookup", `os.environ["API_TOKEN"] == "{a}" + "{b}"`},
+}
+
+// Regression (#608): a note of prose, a function word that proseWord
+// refuses (except) and a dotted config name (budget.max_tokens), joined
+// to another literal under a generic word, stays readable in every
+// form; a token beside it, a lone literal and a password word stay
+// masked. Tokens are built at run time.
+func TestRedactJoinedNote(t *testing.T) {
+	t.Parallel()
+	rng := rand.New(rand.NewPCG(608, 1))
+	v := fakeToken(rng, alnum, 23) + "7"
+	word := fakeToken(rng, "abcdefghijklmnopqrstuvwxyz", 12)
+	tests := []struct {
+		name, a, b string
+		masked     []string // the literals that must not be sent
+	}{
+		{"issue note", noteHead, noteTail, nil},
+		{"function words", "Work through the list, ", "except the last one, though.", nil},
+		{"config name at the end", "Raise the cap with ", "the setting budget.max_tokens.", nil},
+		{"credential config name", "Set it in ", "(server.auth_token) first", nil},
+		{"token after the note", noteHead, noteTail + v, []string{v}},
+		{"token after a function word", "except ", v, []string{v}},
+		{"token beside a config name", "see budget.max_tokens ", "per " + v, []string{v}},
+		{"token as a config name's word", "see " + word + ".max_tokens ", "now", []string{word}},
+		{"config name with a digit", "see budget.max_tokens2 ", "to set it", []string{"budget.max_tokens2"}},
+		{"short name of an uncommon word", "see budgt.max ", "to set it", []string{"budgt.max"}},
+	}
+	for _, f := range joinedForms {
+		for _, tc := range tests {
+			t.Run(f.name+"/"+tc.name, func(t *testing.T) {
+				t.Parallel()
+				text := strings.NewReplacer("{a}", tc.a, "{b}", tc.b).Replace(f.text)
+				got, err := newRedactor(t).File([]byte(text))
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, s := range tc.masked {
+					if strings.Contains(got, s) {
+						t.Errorf("File(%q) = %q, want %q masked", text, got, s)
+					}
+				}
+				if tc.masked == nil && markerRe.MatchString(got) {
+					t.Errorf("File(%q) = %q, want it unchanged", text, got)
+				}
+			})
+		}
+	}
+}
+
+// The note's class is joined literals only: a literal nothing joins and
+// a literal under a password word keep main's verdict (#608).
+func TestRedactNoteOutsideItsClass(t *testing.T) {
+	t.Parallel()
+	tests := []struct{ name, text string }{
+		{"lone conversion call", `token = str("Set budget.max_tokens to raise the cap")`},
+		{"lone heredoc line", "$token = <<<EOT\nSet budget.max_tokens to raise it except here\nEOT;"},
+		{"password word", "password = \"" + noteHead + "\" +\n\t\"" + noteTail + "\""},
+		{"blank joins nothing", "token = \"\" +\n\t\"Set budget.max_tokens to raise it\""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := newRedactor(t).File([]byte(tc.text))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !markerRe.MatchString(got) {
+				t.Errorf("File(%q) = %q, want it masked as on main", tc.text, got)
+			}
+		})
+	}
+}
+
+// joinedProse edge cases: what the note words add and what they must not.
+func TestJoinedProse(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		literal string
+		want    bool
+	}{
+		{noteHead, true},
+		{noteTail, true},
+		{"Enter to continue", true}, // proseOrURL's
+		{"api.example.com/v1", true},
+		{"EXCEPT where noted", true},
+		{"Except where noted", true},
+		{"ExCept where noted", false}, // no case prose writes
+		{"see budget.max_tokens", true},
+		{"see `budget.max_tokens`", false}, // backticks are no prose punctuation
+		{"see database.host", true},
+		{"see model.api_key", false}, // "key" is no common word: an uncommon one under 16 bytes
+		{"see server.auth_token", true},
+		{"budget.max_tokens", false},          // one field: no prose
+		{"except", false},                     // one word
+		{"see Budget.max_tokens", false},      // a capital in a name
+		{"see budget.max_tokens2", false},     // a digit
+		{"see budget_max_tokens", false},      // no dot
+		{"see dead.beef", false},              // hex letters only
+		{"see budgt.max", false},              // uncommon under 16 bytes
+		{"see budgt.qwrtx_tokens", false},     // two uncommon
+		{"see zzkq.max_tokens_value", false},  // uncommon and not a word
+		{"see bodegamento.max_tokens", false}, // uncommon of 10 bytes or more
+		{"except kQxZpLmWbTrQ", false},        // a token after a function word
+		{"see budget.max_tokens kQxZpLmWbTrQ", false},
+		{"", false},
+	}
+	for _, tc := range tests {
+		if got := joinedProse(tc.literal); got != tc.want {
+			t.Errorf("joinedProse(%q) = %v, want %v", tc.literal, got, tc.want)
+		}
+	}
+}
+
+// noteWraps put a random token {v} beside a function word or a config
+// name, or in a config name, and main's twin of each: the same sentence
+// with a common word in place of the note word, or with the token as a
+// word of prose, which proseOrURL judges. undotted marks a wrap a
+// lowercase token with "." can pass: "bafxje.cli" + ".max_tokens" is a config
+// name of one uncommon word (5 of 620,000 random dotted tokens,
+// limits.go).
+var noteWraps = []struct {
+	note, twin string
+	undotted   bool
+}{
+	{"except {v}", "value {v}", false},
+	{"Token {v} though", "Token {v} value", false},
+	{"see budget.max_tokens {v}", "see value {v}", false},
+	{"see {v}", "see {v}", false},
+	{"see budget.{v}", "see {v}", false},
+	{"see {v}.max_tokens", "see {v}", true},
+}
+
+// A function word or a config name beside a random token spares it no
+// more than a common word does on main (proseOrURL), and a random token
+// of 10 bytes or more is never taken for a config name or one of its
+// words (#608): of every alphabet of TestProseOrURLSparesNoRandomToken,
+// lowercase letters and lowercase letters with "." and "_", and each
+// length from 10 to 40 bytes. It draws noteDraws() tokens of each shape.
+func TestJoinedProseSparesNoRandomToken(t *testing.T) {
+	t.Parallel()
+	alphabets := append(slices.Clone(tokenAlphabets),
+		struct{ name, alphabet string }{"base64", alnum + "+/"},
+		struct{ name, alphabet string }{"lowercase", "abcdefghijklmnopqrstuvwxyz"},
+		struct{ name, alphabet string }{"dotted", "abcdefghijklmnopqrstuvwxyz._"})
+	seed := uint64(0)
+	for _, a := range alphabets {
+		for n := 10; n <= 40; n++ {
+			seed++
+			rng := rand.New(rand.NewPCG(608, seed))
+			t.Run(a.name+"/"+strconv.Itoa(n), func(t *testing.T) {
+				t.Parallel()
+				for range noteDraws() {
+					v := fakeToken(rng, a.alphabet, n)
+					for _, w := range noteWraps {
+						if w.undotted && a.name == "dotted" {
+							continue
+						}
+						s, twin := strings.ReplaceAll(w.note, "{v}", v), strings.ReplaceAll(w.twin, "{v}", v)
+						if joinedProse(s) && !proseOrURL(twin) {
+							t.Fatalf("joinedProse(%q) = true, want false: proseOrURL(%q) = false", s, twin)
+						}
+					}
+				}
+			})
+		}
+	}
+}
+
+// noteDraws is how many tokens of each shape
+// TestJoinedProseSparesNoRandomToken draws: 5,000, and 100 under -race,
+// which runs the regexp engine about 20 times slower, so the package
+// stays within its 10-minute timeout (#607). At 20,000 the test took 200
+// seconds over 7 alphabets and found nothing more (#608).
+func noteDraws() int {
+	if raceEnabled {
+		return raceTokenDraws / 100
+	}
+	return tokenDraws() / 40
+}

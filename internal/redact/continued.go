@@ -59,7 +59,8 @@ var (
 
 // continuedDetectors judge a heredoc's first line whole, as a lone
 // literal, and each literal of a continued concatenation, with the rule of
-// the key word, as assignDetectors do (genericLone under a generic word).
+// the key word, as assignDetectors do (genericLone and joinedProse under a
+// generic word).
 var continuedDetectors = []patternDetector{
 	{
 		label: passwordLabel, re: regexp.MustCompile(boundedKey(anyValueWords) + heredocValue),
@@ -75,6 +76,7 @@ var continuedDetectors = []patternDetector{
 	},
 	{
 		label: genericLabel, re: regexp.MustCompile(boundedKey(shapedValueWords) + continuedValue),
-		valid: genericSingle, alone: loneShape, when: continuedGate, skip: harmlessAssignName, concat: true,
+		valid: genericSingle, spare: joinedProse, alone: loneShape, when: continuedGate, skip: harmlessAssignName,
+		concat: true,
 	},
 }

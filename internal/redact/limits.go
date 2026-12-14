@@ -28,7 +28,17 @@ package redact
 //     more at least, lowercase words of up to three letters, numbers of up
 //     to five digits and versions (v1). A token cut into such words in one
 //     of these literals (a passphrase of common words, "/v1/" + "ab/cd/ef")
-//     is sent too.
+//     is sent too. Such a joined literal is also sent as a note (#608):
+//     prose whose other words are English function words the common words
+//     miss (except, though) or dotted names of lowercase words with no
+//     digit (budget.max_tokens), each word common or a credential word, but
+//     for one word-like word under 10 letters in a name of 16 bytes or
+//     more, as in a code name (#578). So a random lowercase token with
+//     dots put before such a name ("bafxje.cli" + ".max_tokens") is sent:
+//     5 of 620,000 were. A note in a literal nothing joins keeps its
+//     verdict (str("Set budget.max_tokens …") stays masked), and so does
+//     the first literal of a compound assignment continued on the next
+//     line, which the assignment detectors read alone.
 //   - Assignment forms (#556): after a credential key, the literals of a
 //     T-SQL or Visual Basic declaration with a size or "As"
 //     (DECLARE @token NVARCHAR(100) = '...'), a compound assignment (+=,
