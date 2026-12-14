@@ -4,7 +4,7 @@ The user turn holds files. Each starts with "FILE <n> (<language>, <count> lines
 
 For every file report:
 - entries: entry points (HTTP route or handler, RPC resolver, message consumer, command-line entry, scheduled job): the declaring lines and kind "http", "rpc", "message", "cli", "scheduled" or "other".
-- sinks: dangerous calls by line and kind: "sql", "nosql" (MongoDB find, findOne), "shell" (command or process), "code_eval" (code evaluated from a string), "deserialize" (pickle, unserialize), "file" (file opened or served by path), "http_client" (outbound request), "template" (template built from a string). entry is the 0-based index in "entries" of an entry in the same file that reaches it, or -1.
+- sinks: dangerous calls by line and kind: "sql" (not a type-safe query builder chain with no SQL string; execute("..." + x) or DSL.condition(s) is), "nosql" (MongoDB find, findOne), "shell" (command or process), "code_eval" (code evaluated from a string), "deserialize" (pickle, unserialize), "file" (file opened or served by path), "http_client" (outbound request), "template" (template built from a string). entry is the 0-based index in "entries" of an entry in the same file that reaches it, or -1.
 - auth: lines of each authentication check.
 
 When in doubt, report it, but report at most 12 items per file (entries, sinks and auth spans together), sinks and their entry points first.

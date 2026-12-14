@@ -91,7 +91,8 @@ func sectionHolding(secs []promptSection, s string) int {
 // the tripwire or the model says, and jOOQ calls that pass no SQL string
 // (".execute()" or ".fetch()" after a type-safe chain) are no tripwire
 // hit; raw-SQL calls stay candidates (line 17's "fetch(" with an argument
-// still reads as the JavaScript fetch row: a known tripwire overlap).
+// still reads as the JavaScript fetch row: a known tripwire overlap; since
+// #665 its interpolated string is also an sql tripwire hit).
 func TestJVMNoiseReplay(t *testing.T) {
 	store, mode := fixtureStoreIn(t, jvmNoiseFixture)
 	send := storeSend(store, mode, func(prompt string) ([]byte, error) {
@@ -116,7 +117,7 @@ func TestJVMNoiseReplay(t *testing.T) {
 	}
 	want := []string{
 		"0:12 http_client tripwire", "0:16 http_client tripwire", "0:19 http_client model",
-		"1:17 sql model", "1:17 http_client tripwire", "1:19 sql tripwire+model",
+		"1:17 sql tripwire+model", "1:17 http_client tripwire", "1:19 sql tripwire+model",
 	}
 	if got := sinkLines(res); !slices.Equal(got, want) {
 		t.Errorf("sinks\n%v\nwant\n%v", got, want)

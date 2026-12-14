@@ -37,8 +37,9 @@ var (
 // promptBudget is the most tokens each tier's system prompt plus the
 // output schema may take, counted as bytes (an upper bound on tokens, as
 // in models). Raising one is a reviewed change; prompts_test.go holds it.
+// S rose from 2900 to 3000 for the query-builder note (#508).
 var promptBudget = map[Tier]int{
-	TierS: 2900,
+	TierS: 3000,
 	TierM: 3800,
 	TierL: 4700,
 }

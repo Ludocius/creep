@@ -27,6 +27,7 @@ type signature struct {
 	token   []byte   // searched bytes: the row without a call's final "("
 	call    bool     // the row ends in "(" after an identifier byte: blanks may come before it
 	args    bool     // the row ends in "(+": a call that closes with no argument does not match (#481)
+	plain   bool     // the row ends in "(?": the first argument must be a plain-SQL string (#665, plainArg)
 	bounded bool     // starts with an identifier byte, so must not follow one
 	path    [][]byte // an expression row's lowercase names after "${{" (#585); token is then "${{"
 	fn      []byte   // an expression row's lowercase function name (#622); token is then "("
@@ -87,6 +88,10 @@ func parseSignature(line string) (signature, error) {
 	}
 	if base, ok := strings.CutSuffix(token, "(+"); ok && base != "" && isIdentByte(base[len(base)-1]) {
 		s.token, s.call, s.args = []byte(base), true, true
+		return s, nil
+	}
+	if base, ok := strings.CutSuffix(token, "(?"); ok && base != "" && isIdentByte(base[len(base)-1]) {
+		s.token, s.call, s.plain = []byte(base), true, true
 		return s, nil
 	}
 	if n := len(token); token[n-1] == '(' && isIdentByte(token[n-2]) {
@@ -208,6 +213,9 @@ func (r signature) allowed(text []byte, at int) bool {
 	j := skipBlanks(text, at+len(r.token))
 	if j >= len(text) || text[j] != '(' {
 		return false
+	}
+	if r.plain {
+		return plainArg(text, j+1)
 	}
 	if !r.args {
 		return true
