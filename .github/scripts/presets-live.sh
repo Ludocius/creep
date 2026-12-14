@@ -163,7 +163,9 @@ check_usage() {
   logs="$(find "$work/check/.creep/runs" -mindepth 2 -maxdepth 2 -name egress.log -type f 2>/dev/null || true)"
   [ "$(printf '%s' "$logs" | grep -c .)" = 1 ] || die "want one egress.log from the consented doctor run"
   log="$logs"
-  if grep -F '"type":"result"' "$log" | grep -qF '"estimated":true'; then
+  # One grep: in a pipe, grep -q exits at its first match and the writer's
+  # SIGPIPE fails the pipe under pipefail, so a match would read as none.
+  if grep -qE '"type":"result".*"estimated":true' "$log"; then
     die "egress.log: a call was charged an estimate: the usage in the CLI's output was not read"
   fi
   ids="$(grep -F '"type":"request"' "$log" | grep -F "\"endpoint\":\"$1\"," |

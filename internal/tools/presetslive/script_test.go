@@ -33,7 +33,8 @@ const (
 // creep, each run writes .creep/runs/<run>/egress.log in its working
 // directory: empty without consent, and with consent the calls FAKE_USAGE
 // names (fake_egress): reported (every call's usage read), estimated (one
-// charged the bound), stray (an estimated result with no request), other
+// charged the bound), stray (an estimated result with no request), early
+// (that one first, then well over a pipe buffer of reported ones), other
 // (calls to another endpoint only), noresult (a call with no result),
 // prefix (one whose id prefixes another's), twice (two results for one
 // call), failed (no usage), twologs (a second run directory) or none (no
@@ -54,6 +55,10 @@ fake_egress() {
   reported) call AAAA "$ep" "$ok"; call BBBB "$ep" "$ok" ;;
   estimated) call AAAA "$ep" "$ok"; call BBBB "$ep" "$est" ;;
   stray) call AAAA "$ep" "$ok"; printf '{"v":1,"type":"result","id":"ZZZZ","time":"t","outcome":%s}\n' "$est" ;;
+  early)
+    printf '{"v":1,"type":"result","id":"ZZZZ","time":"t","outcome":%s}\n' "$est"
+    for ((i = 0; i < 4000; i++)); do printf '{"v":1,"type":"result","id":"Y%d","time":"t","outcome":%s}\n' "$i" "$ok"; done
+    call AAAA "$ep" "$ok" ;;
   other) call AAAA command://other-0123456789abcdef "$ok" ;;
   noresult) call AAAA "$ep" "$ok"; call BBBB "$ep" "" ;;
   prefix) call AAAA "$ep" "$ok"; call BBBB "$ep" ""; call BBBBC "$ep" "$ok" ;;

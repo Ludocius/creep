@@ -20,6 +20,9 @@ func TestPresetsLiveReportedUsage(t *testing.T) {
 		{"every call reported", "reported", "reported", 0, "egress.log: 2 calls to " + endpoint + ", each with the usage the CLI reported"},
 		{"one call estimated", "reported", "estimated", 1, "charged an estimate: the usage in the CLI's output was not read"},
 		{"estimated result without its request", "reported", "stray", 1, "charged an estimate"},
+		// A grep piped into grep -q would stop at the first line and fail
+		// the pipe on SIGPIPE under pipefail, reading the match as none.
+		{"estimated first in a long log", "reported", "early", 1, "charged an estimate"},
 		{"calls to another endpoint only", "reported", "other", 1, "egress.log holds no call to " + endpoint},
 		{"a call without a result", "reported", "noresult", 1, `want one result line for "id":"BBBB"`},
 		{"result of a longer id", "reported", "prefix", 1, `want one result line for "id":"BBBB"`},
