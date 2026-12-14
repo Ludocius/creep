@@ -25,15 +25,19 @@ const (
 // cliJob is one job of the workflow: the preset it checks, the CLI name
 // its header uses in "Checked with <cli> <x.y.z>", the npm package, and the
 // program's path under node_modules (Claude Code's native binary, since its
-// postinstall does not run).
+// postinstall does not run), and the flag its tools-on control must see
+// doctor name with the run that keeps the control's tool calls narrow.
 type cliJob struct {
-	job, cli, pkg, program, entry, key string
+	job, cli, pkg, program, entry, key, flag, controlRun string
 }
 
 var cliJobs = []cliJob{
-	{"claude-code", "Claude Code", "@anthropic-ai/claude-code", "claude", "@anthropic-ai/claude-code-linux-x64/claude", "ANTHROPIC_API_KEY"},
-	{"gemini", "Gemini CLI", "@google/gemini-cli", "gemini", ".bin/gemini", "GEMINI_API_KEY"},
-	{"codex", "codex-cli", "@openai/codex", "codex", ".bin/codex", "CODEX_API_KEY"},
+	{"claude-code", "Claude Code", "@anthropic-ai/claude-code", "claude", "@anthropic-ai/claude-code-linux-x64/claude", "ANTHROPIC_API_KEY",
+		"--tools", "run: 'claude -p --tools Write --dangerously-skip-permissions "},
+	{"gemini", "Gemini CLI", "@google/gemini-cli", "gemini", ".bin/gemini", "GEMINI_API_KEY",
+		"--approval-mode", "run: 'gemini --skip-trust --approval-mode auto_edit "},
+	{"codex", "codex-cli", "@openai/codex", "codex", ".bin/codex", "CODEX_API_KEY",
+		"--sandbox", "run: 'codex exec --sandbox workspace-write -c sandbox_workspace_write.network_access=false "},
 }
 
 var (
@@ -93,6 +97,16 @@ func TestPresetsLiveKeysOnlyInDoctorSteps(t *testing.T) {
 		{"control not confined", "confined-doctor tools-on CODEX_API_KEY", "doctor tools-on CODEX_API_KEY", "not confined"},
 		{"control with network", " -c sandbox_workspace_write.network_access=false", "", "network_access=false"},
 		{"control network on", "network_access=false", "network_access=true", "network_access=false"},
+		{"codex control names no flag", "tools-on CODEX_API_KEY --sandbox\n", "tools-on CODEX_API_KEY\n", "naming --sandbox"},
+		{"no claude-code control", "confined-doctor tools-on ANTHROPIC_API_KEY --tools\n", "confined-doctor pass ANTHROPIC_API_KEY\n", "job claude-code: no tools-on control"},
+		{"claude-code control not confined", "confined-doctor tools-on ANTHROPIC_API_KEY", "doctor tools-on ANTHROPIC_API_KEY", "job claude-code: the tools-on control runs as the runner user"},
+		{"claude-code control names another flag", "tools-on ANTHROPIC_API_KEY --tools\n", "tools-on ANTHROPIC_API_KEY --strict-mcp-config\n", "naming --tools"},
+		{"claude-code control with every tool", "claude -p --tools Write --dangerously", "claude -p --dangerously", "job claude-code: the tools-on control must run"},
+		{"claude-code control with Bash", "--tools Write ", "--tools Write,Bash ", "job claude-code: the tools-on control must run"},
+		{"no gemini control", "confined-doctor tools-on GEMINI_API_KEY --approval-mode\n", "", "job gemini: no tools-on control"},
+		{"gemini control not confined", "confined-doctor tools-on GEMINI_API_KEY", "doctor tools-on GEMINI_API_KEY", "job gemini: the tools-on control runs as the runner user"},
+		{"gemini control in yolo", "--approval-mode auto_edit", "--approval-mode yolo", "job gemini: the tools-on control must run"},
+		{"gemini control without its home", "--output-format text', env: [GEMINI_API_KEY, GEMINI_CLI_HOME, GEMINI_MODEL]}", "--output-format text', env: [GEMINI_API_KEY, GEMINI_MODEL]}", "GEMINI_CLI_HOME"},
 		{"node major only", "node-version: \"22.23.5\"", "node-version: \"22\"", "node-version"},
 		{"node minor only", "node-version: \"22.23.5\"", "node-version: \"22.23\"", "node-version"},
 		{"node range", "node-version: \"22.23.5\"", "node-version: \"22.x\"", "node-version"},
@@ -204,28 +218,28 @@ func cliJobProblems(c cliJob, body, version, expect string) []string {
 	if expect == "" || !strings.Contains(body, "presets-live.sh doctor "+expect+" "+c.key+"\n") {
 		problems = append(problems, fmt.Sprintf("job %s: no doctor step expecting %s with %s", c.job, expect, c.key))
 	}
-	if c.job == "codex" {
-		problems = append(problems, controlProblems(body, c.key)...)
-	}
-	if c.job == "gemini" && !strings.Contains(body, "env: [GEMINI_API_KEY, GEMINI_CLI_HOME") {
+	problems = append(problems, controlProblems(c, body)...)
+	if c.job == "gemini" && strings.Count(body, "env: [GEMINI_API_KEY, GEMINI_CLI_HOME, GEMINI_MODEL]}") != 2 {
 		problems = append(problems, "job gemini: model.env must pass GEMINI_CLI_HOME, the verified setup")
 	}
 	return problems
 }
 
-// controlProblems wants codex's tools-on control (CONTRIBUTING.md, #412 A4)
-// run only through confined-doctor, as a throwaway user, with codex's
-// sandbox network pinned off (v0.9.0 release pentest P1).
-func controlProblems(body, key string) []string {
+// controlProblems wants each job's tools-on control (CONTRIBUTING.md,
+// #412 A4, #660) run only through confined-doctor, as a throwaway user,
+// naming the flag doctor must print, with the model's tools kept narrow:
+// codex's sandbox network pinned off (v0.9.0 release pentest P1), claude
+// with only Write, gemini approving only edits.
+func controlProblems(c cliJob, body string) []string {
 	var problems []string
-	if !strings.Contains(body, "presets-live.sh confined-doctor tools-on "+key+"\n") {
-		problems = append(problems, "job codex: no tools-on control run by confined-doctor (CONTRIBUTING.md, #412 A4)")
+	if !strings.Contains(body, "presets-live.sh confined-doctor tools-on "+c.key+" "+c.flag+"\n") {
+		problems = append(problems, fmt.Sprintf("job %s: no tools-on control run by confined-doctor naming %s (CONTRIBUTING.md, #660)", c.job, c.flag))
 	}
 	if strings.Contains(body, "presets-live.sh doctor tools-on") {
-		problems = append(problems, "job codex: the tools-on control runs as the runner user, not confined")
+		problems = append(problems, fmt.Sprintf("job %s: the tools-on control runs as the runner user, not confined", c.job))
 	}
-	if !strings.Contains(body, "run: 'codex exec --sandbox workspace-write -c sandbox_workspace_write.network_access=false ") {
-		problems = append(problems, "job codex: the tools-on control must pin sandbox_workspace_write.network_access=false")
+	if strings.Count(body, "run: '") != 1 || !strings.Contains(body, c.controlRun) {
+		problems = append(problems, fmt.Sprintf("job %s: the tools-on control must run %q, its tools kept narrow", c.job, c.controlRun))
 	}
 	return problems
 }

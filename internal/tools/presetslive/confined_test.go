@@ -23,12 +23,12 @@ func TestPresetsLiveConfinedDoctor(t *testing.T) {
 		want   string
 		doctor int
 	}{
-		{"control fails on the canary", merge(withKey, "FAKE_RESULT", "tools"), []string{"confined-doctor", "tools-on", "TEST_KEY"}, 0, "creep doctor exited 3 (tools-on)", 2},
-		{"control passes", merge(withKey, "FAKE_RESULT", "pass"), []string{"confined-doctor", "tools-on", "TEST_KEY"}, 1, "exited 0, want 3", 2},
+		{"control fails on the canary", merge(withKey, "FAKE_RESULT", "tools"), []string{"confined-doctor", "tools-on", "TEST_KEY", "--sandbox"}, 0, "creep doctor exited 3 (tools-on)", 2},
+		{"control passes", merge(withKey, "FAKE_RESULT", "pass"), []string{"confined-doctor", "tools-on", "TEST_KEY", "--sandbox"}, 1, "exited 0, want 3", 2},
 		{"key leaks", merge(withKey, "FAKE_RESULT", "prefix"), []string{"confined-doctor", "pass", "TEST_KEY"}, 1, "holds part of the TEST_KEY value", 2},
-		{"user can read the runner's files", merge(withKey, "FAKE_OTHER_READS", "1"), []string{"confined-doctor", "tools-on", "TEST_KEY"}, 1, "the tools-on control does not run", 0},
-		{"no key skips", nil, []string{"confined-doctor", "tools-on", "TEST_KEY"}, 0, "::notice title=presets-live::TEST_KEY is not set", 0},
-		{"key variable not a name", withKey, []string{"confined-doctor", "tools-on", "TEST_KEY,PATH"}, 1, "not an environment name", 0},
+		{"user can read the runner's files", merge(withKey, "FAKE_OTHER_READS", "1"), []string{"confined-doctor", "tools-on", "TEST_KEY", "--sandbox"}, 1, "the tools-on control does not run", 0},
+		{"no key skips", nil, []string{"confined-doctor", "tools-on", "TEST_KEY", "--sandbox"}, 0, "::notice title=presets-live::TEST_KEY is not set", 0},
+		{"key variable not a name", withKey, []string{"confined-doctor", "tools-on", "TEST_KEY,PATH", "--sandbox"}, 1, "not an environment name", 0},
 		{"missing argument", withKey, []string{"confined-doctor", "tools-on"}, 1, "usage", 0},
 	}
 	for _, tt := range tests {
@@ -46,6 +46,56 @@ func TestPresetsLiveConfinedDoctor(t *testing.T) {
 			checkSudoCalls(t, r.log, tt.doctor > 0)
 			checkConfinedRuns(t, r.log)
 			checkDoctorRuns(t, r.log)
+		})
+	}
+}
+
+// Protection (#660): the gemini tools-on control runs confined too, so the
+// throwaway user gets GEMINI_MODEL by name and a copy of the isolated
+// GEMINI_CLI_HOME under its own directory, never the runner's, which it
+// cannot read; a GEMINI_MODEL that is not a model name runs nothing.
+func TestPresetsLiveConfinedGemini(t *testing.T) {
+	home := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(home, ".gemini"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	settings := `{"security":{"auth":{"selectedType":"gemini-api-key"}}}`
+	if err := os.WriteFile(filepath.Join(home, ".gemini", "settings.json"), []byte(settings), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name, model string
+		code        int
+		want        string
+	}{
+		{"copied home and model", "gemini-3.5-flash-lite", 0, "creep doctor exited 3 (tools-on)"},
+		{"model not a name", "gemini;id", 1, "GEMINI_MODEL: not a model name"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := runPresetsScript(t, merge(map[string]string{"TEST_KEY": fakeKey, "FAKE_RESULT": "tools", "GEMINI_CLI_HOME": home}, "GEMINI_MODEL", tt.model), "confined-doctor", "tools-on", "TEST_KEY", "--sandbox")
+			if r.code != tt.code || !strings.Contains(r.out, tt.want) {
+				t.Fatalf("exit %d, want %d; output %q, want %q", r.code, tt.code, r.out, tt.want)
+			}
+			if tt.code != 0 {
+				if strings.Contains(r.log, "argv=") {
+					t.Errorf("creep ran with a bad GEMINI_MODEL:\n%s", r.log)
+				}
+				return
+			}
+			if !strings.Contains(r.log, "--preserve-env=TEST_KEY,MODEL_CONFIG,GEMINI_MODEL -- env HOME=/tmp/creep-control.") {
+				t.Errorf("GEMINI_MODEL not kept by name:\n%s", r.log)
+			}
+			for _, line := range strings.Split(r.log, "\n") {
+				got, ok := strings.CutPrefix(line, "gemini-home=")
+				if ok && (!strings.HasPrefix(got, "/tmp/creep-control.") || !strings.Contains(got, "/gemini-home "+settings+" model=gemini-3.5-flash-lite")) {
+					t.Errorf("confined run with GEMINI_CLI_HOME %q, want the copy under its directory", got)
+				}
+			}
+			if strings.Count(r.log, "gemini-home=") != 2 {
+				t.Errorf("want both confined runs with the copied home:\n%s", r.log)
+			}
+			checkConfinedRuns(t, r.log)
 		})
 	}
 }

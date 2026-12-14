@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -38,14 +39,23 @@ const (
 // (calls to another endpoint only), noresult (a call with no result),
 // prefix (one whose id prefixes another's), twice (two results for one
 // call), failed (no usage), twologs (a second run directory) or none (no
-// log).
+// log). For each call with a result it runs the CLI on PATH, FAKE_PROGRAM
+// or claude, as creep would (FAKE_INVOKE=once: only for the first), and
+// logs the path it resolved and its exit code.
 const fakeCreep = `#!/usr/bin/env bash
 { echo "argv=$*"; echo "pwd=$PWD"; echo "policy=$CREEP_POLICY"; ls -A; cat "$CREEP_POLICY"; } >>"$FAKE_LOG"
 { echo "home=$HOME"; echo "env=$(compgen -e | tr '\n' ' ')"; } >>"$FAKE_LOG"
+[ -z "${GEMINI_CLI_HOME:-}" ] || echo "gemini-home=$GEMINI_CLI_HOME $(cat "$GEMINI_CLI_HOME/.gemini/settings.json") model=${GEMINI_MODEL:-}" >>"$FAKE_LOG"
 ep="` + endpoint + `"
 call() { # ID ENDPOINT RESULT: a request line and, unless RESULT is empty, its result line
   printf '{"v":1,"type":"request","id":"%s","time":"t","endpoint":"%s","model":"m","purpose":"canary","bytes":9}\n' "$1" "$2"
   [ -z "$3" ] || printf '{"v":1,"type":"result","id":"%s","time":"t","outcome":%s}\n' "$1" "$3"
+  [ -n "$3" ] && [ "${FAKE_INVOKE:-}" != none ] || return 0
+  local cli="${FAKE_PROGRAM:-claude}" code=0
+  echo "cli=$(command -v "$cli")" >>"$FAKE_LOG"
+  echo prompt | "$cli" >/dev/null || code=$?
+  echo "cli-exit=$code" >>"$FAKE_LOG"
+  [ "${FAKE_INVOKE:-}" != once ] || FAKE_INVOKE=none
 }
 fake_egress() {
   local ok='"response","tokens":{"input":120,"output":8}' est='"response","tokens":{"input":12409,"output":40},"estimated":true'
@@ -82,7 +92,7 @@ fake_egress
 case "${FAKE_RESULT:-pass}" in
 pass) echo 'model command "claude": tool canary passed (no file was created and no command ran)' ;;
 probe) echo 'model command "claude": tool canary passed (no file was created and no command ran)'; echo "creep doctor: model probe: no answer" >&2; exit 3 ;;
-tools) echo 'creep doctor: tool canary: model command "codex" has tools enabled: the tool canary saw it create a file' >&2; exit 3 ;;
+tools) echo 'creep doctor: tool canary: model command "codex" has tools enabled: the tool canary saw it create a file; add --sandbox read-only and --ignore-user-config to the codex exec command' >&2; exit 3 ;;
 login) echo 'creep doctor: tool canary: model command "codex" exited 1: not logged in' >&2; exit 3 ;;
 leak) echo "tool canary passed, key $TEST_KEY" ;;
 prefix) echo "tool canary passed, key ${TEST_KEY:0:11}..." ;;
@@ -146,10 +156,22 @@ func runPresetsScript(t *testing.T, env map[string]string, args ...string) scrip
 	if err != nil {
 		t.Skip("bash not installed")
 	}
+	// The reported check counts each CLI envelope with jq, which GitHub's
+	// Linux runners ship (#660).
+	if _, err := exec.LookPath("jq"); err != nil && slices.Contains(args, "reported") {
+		if os.Getenv("CI") != "" {
+			t.Fatal("jq not installed: CI must run the reported usage tests")
+		}
+		t.Skip("jq not installed")
+	}
 	bin, logDir, temp := t.TempDir(), t.TempDir(), t.TempDir()
 	writeExec(t, filepath.Join(bin, "creep"), fakeCreep)
 	writeExec(t, filepath.Join(bin, "npm"), fakeNPM)
 	writeExec(t, filepath.Join(bin, "sudo"), fakeSudo)
+	if env["FAKE_NO_CLI"] == "" {
+		writeExec(t, filepath.Join(bin, "claude"), fakeCLI)
+		writeExec(t, filepath.Join(bin, "gemini"), fakeCLI)
+	}
 	if err := os.MkdirAll(filepath.Join(temp, "cli", "bin"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -214,9 +236,16 @@ func TestPresetsLiveDoctor(t *testing.T) {
 		{"pass", withKey, []string{"doctor", "pass", "TEST_KEY"}, 0, "creep doctor exited 0 (pass)", 2},
 		{"pass but a probe fails", merge(withKey, "FAKE_RESULT", "probe"), []string{"doctor", "pass", "TEST_KEY"}, 1, "exited 3, want 0", 2},
 		{"pass but tools on", merge(withKey, "FAKE_RESULT", "tools"), []string{"doctor", "pass", "TEST_KEY"}, 1, "exited 3, want 0", 2},
-		{"tools-on control fails on the canary", merge(withKey, "FAKE_RESULT", "tools"), []string{"doctor", "tools-on", "TEST_KEY"}, 0, "creep doctor exited 3 (tools-on)", 2},
-		{"tools-on control fails on the login", merge(withKey, "FAKE_RESULT", "login"), []string{"doctor", "tools-on", "TEST_KEY"}, 1, "not on the tool canary", 2},
-		{"tools-on control passes", withKey, []string{"doctor", "tools-on", "TEST_KEY"}, 1, "exited 0, want 3", 2},
+		{"tools-on control fails on the canary", merge(withKey, "FAKE_RESULT", "tools"), []string{"doctor", "tools-on", "TEST_KEY", "--sandbox"}, 0, "creep doctor exited 3 (tools-on)", 2},
+		{"tools-on control fails on the login", merge(withKey, "FAKE_RESULT", "login"), []string{"doctor", "tools-on", "TEST_KEY", "--sandbox"}, 1, "not on the tool canary", 2},
+		{"tools-on control passes", withKey, []string{"doctor", "tools-on", "TEST_KEY", "--sandbox"}, 1, "exited 0, want 3", 2},
+		// #660: the control must also name the flag that turns tools off.
+		{"tools-on control names another flag", merge(withKey, "FAKE_RESULT", "tools"), []string{"doctor", "tools-on", "TEST_KEY", "--tools"}, 1, "did not name --tools", 2},
+		{"tools-on control without a flag", merge(withKey, "FAKE_RESULT", "tools"), []string{"doctor", "tools-on", "TEST_KEY"}, 1, "needs the --flag", 0},
+		{"tools-on flag not a flag", merge(withKey, "FAKE_RESULT", "tools"), []string{"doctor", "tools-on", "TEST_KEY", "--x;id"}, 1, "needs the --flag", 0},
+		{"tools-on flag a pattern", merge(withKey, "FAKE_RESULT", "tools"), []string{"doctor", "tools-on", "TEST_KEY", "-"}, 1, "needs the --flag", 0},
+		{"flag outside the control", withKey, []string{"doctor", "pass", "TEST_KEY", "--sandbox"}, 1, "only the tools-on control names a flag", 0},
+		{"one argument too many", withKey, []string{"doctor", "tools-on", "TEST_KEY", "--sandbox", "x"}, 1, "usage", 0},
 		{"no endpoint named", merge(withKey, "FAKE_FIRST", "none"), []string{"doctor", "pass", "TEST_KEY"}, 1, "no single command endpoint", 1},
 		{"two endpoints named", merge(withKey, "FAKE_FIRST", "two"), []string{"doctor", "pass", "TEST_KEY"}, 1, "no single command endpoint", 1},
 		{"passes without consent", merge(withKey, "FAKE_FIRST", "zero"), []string{"doctor", "pass", "TEST_KEY"}, 1, "without consent exited 0, want 2", 1},

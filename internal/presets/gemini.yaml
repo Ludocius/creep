@@ -41,7 +41,10 @@
 # passed, doctor exit 0, and the usage of every call in egress.log was
 # read, none estimated. The CONTRIBUTING.md manual check was not run:
 # neither the tools-on control nor the comparison of the tokens with the
-# CLI's own usage (#660).
+# CLI's own usage (#660). Since #660 the live check runs both (tools-on:
+# --approval-mode auto_edit, confined, exit 3 naming --approval-mode;
+# tokens: egress.log against the CLI's envelope, call by call); its first
+# run on main records the outcome here.
 version: 1
 name: gemini
 description: Gemini CLI in headless mode with approvals pinned to default, no extensions and no MCP servers.

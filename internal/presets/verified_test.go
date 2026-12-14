@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -60,14 +61,65 @@ func checkVerifiedPin(p Preset, pins map[string]string) error {
 // resetting verified, so the warning for unverified flags cannot be skipped
 // by an edit that reviewers miss.
 func TestVerifiedPresetsArePinned(t *testing.T) {
-	for _, name := range Names() {
-		p, err := Lookup(name)
+	for _, err := range pinProblems(Names(), Lookup, verifiedPins) {
+		t.Error(err)
+	}
+}
+
+// pinProblems checks every preset in names and every pinned one. A pinned
+// preset that does not parse is missing from Names (it returns nil when any
+// embedded file fails), so it is looked up by its pin too, and a failed
+// lookup is a problem, never a preset skipped (#659 T1).
+func pinProblems(names []string, lookup func(string) (Preset, error), pins map[string]string) []error {
+	names = slices.Clone(names)
+	for name := range pins {
+		if !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	var problems []error
+	for _, name := range names {
+		p, err := lookup(name)
 		if err != nil {
-			t.Fatal(err)
+			problems = append(problems, fmt.Errorf("preset %q: %w", name, err))
+			continue
 		}
-		if err := checkVerifiedPin(p, verifiedPins); err != nil {
-			t.Error(err)
+		if err := checkVerifiedPin(p, pins); err != nil {
+			problems = append(problems, err)
 		}
+	}
+	return problems
+}
+
+// Protection (#659 T1): a pinned preset that fails to parse, or is gone,
+// fails the pin check instead of dropping out of it.
+func TestPinProblemsNeedEveryPinnedPreset(t *testing.T) {
+	good, err := Lookup("claude-code")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pins := map[string]string{good.Name: commandDigest(good)}
+	parses := func(string) (Preset, error) { return good, nil }
+	broken := func(string) (Preset, error) { return Preset{}, errors.New("parse claude-code.yaml: bad key") }
+	tests := []struct {
+		name   string
+		names  []string
+		lookup func(string) (Preset, error)
+		want   string
+	}{
+		{"pinned and parses", []string{good.Name}, parses, ""},
+		{"pinned, does not parse, so Names is empty", nil, broken, "bad key"},
+		{"pinned, listed and does not parse", []string{good.Name}, broken, "bad key"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			problems := pinProblems(tt.names, tt.lookup, pins)
+			got := fmt.Sprint(problems)
+			if (tt.want == "") != (len(problems) == 0) || !strings.Contains(got, tt.want) {
+				t.Errorf("problems %s, want %q", got, tt.want)
+			}
+		})
 	}
 }
 
