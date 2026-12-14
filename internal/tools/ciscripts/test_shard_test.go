@@ -157,6 +157,15 @@ var splitPackages = map[string]string{
 	redactPackage: "../../redact", calibratePackage: "../../calibrate",
 }
 
+// unlistedTests are top-level names no split package has yet: a new test,
+// one that extends a listed name, and a fuzz target and example. Each must
+// run exactly once; outside internal/cli, whose parts are name ranges, the
+// last part (the one without -run) must be the one that runs it (#646).
+var unlistedTests = []string{
+	"TestZzzAddedLater", "TestContextProbeRefusalsAddedLater", "TestRedactSplitPrivateKeyAddedLater",
+	"TestRealBuildIsOfflineAddedLater", "FuzzAddedLater", "ExampleAddedLater",
+}
+
 // TestTestShardCoversEverything (#512, #607): shards 1 and 2 together run
 // every package of go list ./... and every test of the split packages
 // (internal/cli, internal/sandbox, internal/redact, internal/calibrate)
@@ -175,6 +184,8 @@ func TestTestShardCoversEverything(t *testing.T) {
 		if !slices.Contains(pkgs, pkg) || len(tests[pkg]) < 50 {
 			t.Fatalf("go list ./... has no %s or it has only %d tests", pkg, len(tests[pkg]))
 		}
+		// Names no part lists, as a test added later has (#646).
+		tests[pkg] = append(tests[pkg], unlistedTests...)
 	}
 	for _, shards := range [][]string{{"1", "2"}, {"all"}} {
 		ranPkg, ranTest, procs := map[string]int{}, map[string]int{}, map[string]int{}
@@ -209,7 +220,8 @@ func TestTestShardCoversEverything(t *testing.T) {
 }
 
 // countCall adds one go test call of shard to the counts: every package it
-// runs, every split-package test its -run and -skip select (at least one),
+// runs, every split-package test its -run and -skip select (at least one
+// real test, so a made-up name never keeps an emptied part looking used),
 // and its process.
 func countCall(t *testing.T, shard string, c goCall, tests map[string][]string, ranPkg, ranTest, procs map[string]int) {
 	t.Helper()
@@ -228,9 +240,14 @@ func countCall(t *testing.T, shard string, c goCall, tests map[string][]string, 
 		}
 		matched := 0
 		for _, name := range tests[p] {
-			if c.runsTop(name) {
-				ranTest[p+" "+name]++
+			if !c.runsTop(name) {
+				continue
+			}
+			ranTest[p+" "+name]++
+			if !slices.Contains(unlistedTests, name) {
 				matched++
+			} else if c.run != "" && p != cliPackage {
+				t.Errorf("shard %s: %s part -run %q takes %s, which no part lists; only the last part may", shard, p, c.run, name)
 			}
 		}
 		// A renamed test would leave its part empty and its time in the

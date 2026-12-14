@@ -48,8 +48,9 @@ func TestCacheKeyedOnClientSettings(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			e := newCacheEnv(t)
-			e.run(t, e.options(t, calibrated))
+			e.warm(t)
 			opts := e.options(t, calibrated.Add(time.Hour))
 			opts.Model = modelWithOptions(t, e, tt.edit)
 			if got, calls := e.run(t, opts); got.Cached || calls == 0 {
@@ -95,8 +96,9 @@ func TestOldCacheKeysNeverRead(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			e := newCacheEnv(t)
-			first, _ := e.run(t, e.options(t, calibrated))
+			first := e.warm(t)
 			newPath := e.cacheFile(t)
 			old := legacyKey(t, e.keyFields(t))
 			if old == strings.TrimSuffix(filepath.Base(newPath), ".json") {
@@ -141,7 +143,7 @@ func TestV05CacheNotServed(t *testing.T) {
 	t.Parallel()
 	for _, atNewKey := range []bool{false, true} {
 		e := newCacheEnv(t)
-		first, _ := e.run(t, e.options(t, calibrated))
+		first := e.warm(t)
 		newPath := e.cacheFile(t)
 		if err := os.Remove(newPath); err != nil {
 			t.Fatal(err)

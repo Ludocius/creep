@@ -97,11 +97,9 @@ func TestCacheExpiry(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			e := newCacheEnv(t)
-			first, calls := e.run(t, e.options(t, calibrated))
-			if first.Cached || calls == 0 || !first.At.Equal(calibrated) {
-				t.Fatalf("first run: cached=%v calls=%d at=%v; want a fresh run at %v", first.Cached, calls, first.At, calibrated)
-			}
+			first := e.warm(t)
 			got, calls := e.run(t, e.options(t, tt.now))
 			if got.Cached != tt.reused || (calls == 0) != tt.reused {
 				t.Fatalf("cached=%v with %d calls; want reused=%v", got.Cached, calls, tt.reused)
@@ -137,8 +135,9 @@ func TestCacheKeyedOnModelAndSeed(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			e := newCacheEnv(t)
-			e.run(t, e.options(t, calibrated))
+			e.warm(t)
 			opts := e.options(t, calibrated.Add(time.Hour))
 			tt.change(t, e, &opts)
 			got, calls := e.run(t, opts)
@@ -234,8 +233,9 @@ func TestUntrustedCacheRecalibrates(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			e := newCacheEnv(t)
-			e.run(t, e.options(t, calibrated))
+			e.warm(t)
 			path := e.cacheFile(t)
 			tt.damage(t, e, path)
 			later := calibrated.Add(time.Hour)
