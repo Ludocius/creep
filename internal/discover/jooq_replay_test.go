@@ -14,8 +14,9 @@ import (
 // jooqFixture holds one discovery batch of a Java jOOQ repository per
 // model behavior (#508). SYNTHESIZED: "note" answers as the prompt's
 // query-builder note asks, "noisy" also proposes sql on the type-safe
-// chains, as the model did before the note. Each pins what the union
-// makes of the answer, not a model's judgement.
+// chains, as the model did before the note, and "omits" applies the note
+// too broadly and names only the concatenated execute (#665). Each pins
+// what the union makes of the answer, not a model's judgement.
 // Regenerate: go test ./internal/discover -run TestJOOQBuilderReplay -update
 const jooqFixture = "testdata/replay/jooq"
 
@@ -88,7 +89,8 @@ func jooqModel(lines ...int) func(secs []promptSection) any {
 // Condition parsed from a variable (DSL.condition, no string literal).
 // The note only lets the model omit the kind: creep never drops a model
 // proposal on a builder line (ADR 0017 union-only, no lexical filter), so
-// a model that ignores the note keeps its sinks there.
+// a model that ignores the note keeps its sinks there. Both raw-SQL lines
+// are tripwire hits (#665), so a model that omits them cannot lose them.
 func TestJOOQBuilderReplay(t *testing.T) {
 	at := func(line int, origin string) string { return "0:" + strconv.Itoa(line) + " sql " + origin }
 	cases := []struct {
@@ -99,14 +101,19 @@ func TestJOOQBuilderReplay(t *testing.T) {
 		{
 			name:  "note",
 			model: jooqModel(jooqConcat, jooqCondition),
-			want:  []string{at(jooqConcat, "tripwire+model"), at(jooqCondition, "model")},
+			want:  []string{at(jooqConcat, "tripwire+model"), at(jooqCondition, "tripwire+model")},
+		},
+		{
+			name:  "omits",
+			model: jooqModel(jooqConcat),
+			want:  []string{at(jooqConcat, "tripwire+model"), at(jooqCondition, "tripwire")},
 		},
 		{
 			name:  "noisy",
 			model: jooqModel(jooqFind, jooqRename, jooqConcat, jooqCondition),
 			want: []string{
 				at(jooqFind, "model"), at(jooqRename, "model"),
-				at(jooqConcat, "tripwire+model"), at(jooqCondition, "model"),
+				at(jooqConcat, "tripwire+model"), at(jooqCondition, "tripwire+model"),
 			},
 		},
 	}

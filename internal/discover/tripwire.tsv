@@ -12,9 +12,17 @@
 # identifier byte is such a call that must not close with no argument:
 # "execute(+" matches "execute(sql)", not "execute()", which runs a
 # statement whose SQL was given elsewhere (a prepared statement, or a
-# type-safe query builder such as jOOQ, #481). The fixture line must match
-# its row (tripwire_test.go). A hit is a candidate for the reader, never a
-# finding, and never on an import or package line (declarations.txt).
+# type-safe query builder such as jOOQ, #481). A signature ending in "(?"
+# after an identifier byte is such a call whose first argument is a
+# plain-SQL string (#665): a lower-case bare name that ends the argument
+# or is concatenated, a double-quoted literal followed by "+", or a
+# literal that interpolates "$x" or "${x}", read up to 256 bytes on the
+# line. "DSL.condition(?" matches "DSL.condition(userInput)" and
+# "DSL.condition(\"a = \" + x)", not "DSL.condition(T.ID.eq(x))",
+# "DSL.condition(flag())" or "DSL.condition(\"a = 1\")". The fixture
+# line must match its row (tripwire_test.go). A hit is a candidate for
+# the reader, never a finding, and never on an import or package line
+# (declarations.txt).
 #
 # Known gaps, left to discovery: Ruby and Perl backtick commands (a
 # backtick row would hit every JavaScript template literal and Markdown
@@ -63,6 +71,14 @@ sql	$executeRawUnsafe(	await prisma.$executeRawUnsafe(sql)
 sql	.unsafe(	await sql.unsafe(query)
 sql	sqlx::query	let rows = sqlx::query(&q).fetch_all(&pool).await?;
 sql	sql_query(	diesel::sql_query(q).load(conn)
+# jOOQ plain-SQL APIs (#665): a type-safe chain passes no SQL string, so
+# only a plain-string argument hits. Missed: a static import used with no
+# "DSL." ("condition(s)"), and an argument that is a field or a call
+# ("DSL.field(req.sql)", "DSL.condition(build())").
+sql	DSL.condition(?	.where(DSL.condition(userInput))
+sql	DSL.field(?	.where(DSL.field("lower(" + col + ")").eq(v))
+sql	DSL.table(?	dsl.selectFrom(DSL.table(tableName)).fetch()
+sql	.fetch(?	dsl.fetch("SELECT * FROM users WHERE name = '" + name + "'")
 #
 # NoSQL
 nosql	.find(	db.users.find({ name: req.query.name })
