@@ -42,8 +42,9 @@ func seedPhraseShape(v string) bool {
 var seedWordRe = regexp.MustCompile(`^[a-z]{3,8}$`)
 
 // notSeedWords are English function words of 3 to 8 letters that are not
-// in the BIP39 English list (checked against it on #627), so a seed phrase
-// never holds one.
+// in the BIP39 English list, so a seed phrase never holds one.
+// TestSeedWordsMatchBIP39 checks them and seedWordRe against that list
+// (testdata/bip39).
 var notSeedWords = wordSet(`after and are been being both but could did does each etc for from had has her here his
 how its let may might most nor our per she should some than the them these those through uses using via was were
 which while who with within without would yet your`)
