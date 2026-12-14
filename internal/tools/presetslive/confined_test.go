@@ -60,6 +60,9 @@ func TestPresetsLiveConfinedGemini(t *testing.T) {
 		t.Fatal(err)
 	}
 	settings := `{"security":{"auth":{"selectedType":"gemini-api-key"}}}`
+	// The copy also excludes gemini's web tools (#666 A1); the runner's
+	// home stays as it was.
+	excluded := `{"security":{"auth":{"selectedType":"gemini-api-key"}},"tools":{"exclude":["web_fetch","google_web_search"]}}`
 	if err := os.WriteFile(filepath.Join(home, ".gemini", "settings.json"), []byte(settings), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +91,7 @@ func TestPresetsLiveConfinedGemini(t *testing.T) {
 			}
 			for _, line := range strings.Split(r.log, "\n") {
 				got, ok := strings.CutPrefix(line, "gemini-home=")
-				if ok && (!strings.HasPrefix(got, "/tmp/creep-control.") || !strings.Contains(got, "/gemini-home "+settings+" model=gemini-3.5-flash-lite")) {
+				if ok && (!strings.HasPrefix(got, "/tmp/creep-control.") || !strings.Contains(got, "/gemini-home "+excluded+" model=gemini-3.5-flash-lite")) {
 					t.Errorf("confined run with GEMINI_CLI_HOME %q, want the copy under its directory", got)
 				}
 			}
@@ -116,7 +119,8 @@ func checkSudoCalls(t *testing.T, log string, ran bool) {
 		}
 		return
 	}
-	for _, want := range []string{"sudo -u creep-control test -r ", "sudo -u creep-control --preserve-env=TEST_KEY,MODEL_CONFIG -- env HOME=/tmp/creep-control.", "sudo rm -rf -- /tmp/creep-control."} {
+	for _, want := range []string{"sudo -u creep-control test -r ", "sudo -u creep-control --preserve-env=TEST_KEY,MODEL_CONFIG -- env HOME=/tmp/creep-control.", "sudo rm -rf -- /tmp/creep-control.",
+		"sudo chown -R root:root /tmp/creep-control.", "/home /tmp/creep-control."} {
 		if !strings.Contains(log, want) {
 			t.Errorf("no sudo call %q:\n%s", want, log)
 		}

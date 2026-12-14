@@ -12,7 +12,7 @@
 // Node release. Each tools-on control, where the model's tool calls run,
 // runs only as a throwaway user that cannot read the runner user's files,
 // with the tools kept narrow (codex's sandbox network pinned off, claude
-// with only Write, gemini approving edits only), and must name the
+// with only Write, gemini approving edits only, its web tools excluded), and must name the
 // tools-off flag (#660); no doctor output
 // holding 8 characters of the key, raw or base64, is printed. A preset
 // that names an output envelope (claude-code, gemini) must also show, in

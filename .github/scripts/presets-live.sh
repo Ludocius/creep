@@ -292,18 +292,38 @@ lock_out_control_user() {
   done
 }
 
-# control_dir sets dir to a new directory outside the runner's home, owned
-# by $control_user, with copies of creep, this script and the installed
-# CLI, an empty home and an empty temp directory.
+# control_dir sets dir to a new directory outside the runner's home with
+# copies of creep, this script and the installed CLI, owned by root and
+# only readable and executable by others, so the model's tool calls cannot
+# swap them; $control_user owns only its empty home, its empty temp
+# directory and, for gemini, the copy of GEMINI_CLI_HOME (#666 A2).
 control_dir() {
+  local own=() d
   dir="$(mktemp -d /tmp/creep-control.XXXXXX)"
   mkdir "$dir/home" "$dir/tmp"
   cp "$CREEP_BIN" "$dir/creep"
   cp "${BASH_SOURCE[0]}" "$dir/presets-live.sh"
   [ -d "$RUNNER_TEMP/cli/bin" ] || die "no CLI installed under $RUNNER_TEMP/cli"
   cp -a "$RUNNER_TEMP/cli" "$dir/cli"
-  [ -z "${GEMINI_CLI_HOME:-}" ] || cp -a "$GEMINI_CLI_HOME" "$dir/gemini-home" || die "cannot copy GEMINI_CLI_HOME"
-  sudo chown -R "$control_user:" "$dir" || die "cannot give $dir to $control_user"
+  [ -z "${GEMINI_CLI_HOME:-}" ] || gemini_home_copy
+  chmod -R a+rX,go-w "$dir"
+  for d in home tmp gemini-home; do
+    [ ! -d "$dir/$d" ] || own+=("$dir/$d")
+  done
+  sudo chown -R root:root "$dir" || die "cannot give $dir to root"
+  sudo chown -R "$control_user:" "${own[@]}" || die "cannot give its home to $control_user"
+  sudo chmod 700 "${own[@]}" || die "cannot close its home to others"
+}
+
+# gemini_home_copy copies GEMINI_CLI_HOME to $dir/gemini-home and excludes
+# gemini's web tools in the copy's settings, so the auto_edit control can
+# write files but fetch nothing (#666 A1).
+gemini_home_copy() {
+  local settings="$dir/gemini-home/.gemini/settings.json"
+  cp -a "$GEMINI_CLI_HOME" "$dir/gemini-home" || die "cannot copy GEMINI_CLI_HOME"
+  [ -f "$settings" ] || die "GEMINI_CLI_HOME holds no .gemini/settings.json"
+  jq -c '.tools.exclude = ["web_fetch", "google_web_search"]' "$settings" >"$settings.new" &&
+    mv -- "$settings.new" "$settings" || die "cannot exclude gemini's web tools in the copied settings"
 }
 
 # confined_doctor EXPECT KEY_VAR [FLAG] runs doctor as the throwaway system

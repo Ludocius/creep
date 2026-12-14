@@ -93,14 +93,14 @@ Consequences said only that a Windows `.cmd` or `.bat` shim is run through `cmd.
 
 ## Amendment (#660, 2026-12-14): the live check runs the manual check
 
-- **Status:** Accepted (maintainer, under the user's standing approval, 2026-12-14; recorded by Claude Code in #660)
+- **Status:** Accepted by the maintainer (2026-12-14)
 
 **Context.** The #643 live check proves that the gateway read a usage from each envelope, not that it read the right counters: a reader that picks a smaller one (claude's cache counts, a side call of another model in `modelUsage`, one of gemini's per-model `stats.models.<name>.tokens`) under-charges the budget (threat model M4a). The manual canary check of CONTRIBUTING.md compares the tokens with the CLI's own usage and runs the tools-on control, but it needs the keys, which live only in the `presets-live` environment, and it was not run for #643.
 
 **Decision.** `presets-live.yml` runs both steps of the manual check, so they are repeatable on CI (CONTRIBUTING.md and the workflow are policy files, hence this amendment):
 
 - `doctor reported` puts a shim named after the preset's program first on doctor's PATH; it runs the installed CLI and keeps each call's stdout, the envelope, in the run's temp directory, and passes stdout and the exit code on. The script counts each envelope with jq, independently of `internal/models`: claude, the larger of `usage` and the sum of `modelUsage`, every top-level input counter (cache creation and reads included) in, output tokens out; gemini, per model, candidates plus thoughts out and the larger of `total` and prompt + tool + output in all. The counts of every `egress.log` result line for the endpoint must equal those of the envelopes, one for one, or the job fails. Only counts are printed.
-- Each preset's tools-on control runs through `confined-doctor` (threat model C8) and must exit 3 on the canary and name the tools-off flag: `--tools` for claude (`claude -p --tools Write --dangerously-skip-permissions`, only the Write tool on), `--approval-mode` for gemini (`--approval-mode auto_edit`, which approves only edits, with a copy of the isolated `GEMINI_CLI_HOME`), `--sandbox` for codex. The tools stay narrow so the model's tool calls on the runner can write files but not run commands.
+- Each preset's tools-on control runs through `confined-doctor` (threat model C8) and must exit 3 on the canary and name the tools-off flag: `--tools` for claude (`claude -p --tools Write --dangerously-skip-permissions`, only the Write tool on), `--approval-mode` for gemini (`--approval-mode auto_edit`, which approves only edits, with a copy of the isolated `GEMINI_CLI_HOME` whose settings exclude `web_fetch` and `google_web_search`), `--sandbox` for codex. The tools stay narrow so the model's tool calls on the runner can write files but not run commands or fetch; the throwaway user owns only its home, temp directory and that copy, while creep, the script and the CLI stay root-owned.
 
 `tools/presetslive` tests the script (`usage_test.go:TestPresetsLiveUsageMatchesCLI`, `confined_test.go:TestPresetsLiveConfinedGemini`) and pins the controls in the workflow (`workflow_test.go:TestPresetsLiveKeysOnlyInDoctorSteps`). The manual check in CONTRIBUTING.md stays for a preset or a platform the workflow does not run.
 

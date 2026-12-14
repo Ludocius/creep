@@ -45,6 +45,7 @@ const (
 const fakeCreep = `#!/usr/bin/env bash
 { echo "argv=$*"; echo "pwd=$PWD"; echo "policy=$CREEP_POLICY"; ls -A; cat "$CREEP_POLICY"; } >>"$FAKE_LOG"
 { echo "home=$HOME"; echo "env=$(compgen -e | tr '\n' ' ')"; } >>"$FAKE_LOG"
+[[ "$HOME" != /tmp/creep-control.* ]] || echo "modes=$(stat -c %a "$0" "$(dirname "$0")/presets-live.sh" "$(dirname "$0")/cli" "$HOME" | tr '\n' ' ')" >>"$FAKE_LOG"
 [ -z "${GEMINI_CLI_HOME:-}" ] || echo "gemini-home=$GEMINI_CLI_HOME $(cat "$GEMINI_CLI_HOME/.gemini/settings.json") model=${GEMINI_MODEL:-}" >>"$FAKE_LOG"
 ep="` + endpoint + `"
 call() { # ID ENDPOINT RESULT: a request line and, unless RESULT is empty, its result line
@@ -109,11 +110,12 @@ esac
 // test" answers whether USER can read the path (FAKE_OTHER_READS), "-u USER
 // --preserve-env=LIST -- CMD" runs CMD with only LIST, PATH (sudo's
 // secure_path) and the fakes' FAKE_* variables, and anything else runs
-// only when it is rm, so the confined directory goes away.
+// only when it is rm or chmod, so the confined directory goes away and its
+// modes are real.
 const fakeSudo = `#!/usr/bin/env bash
 echo "sudo $*" >>"$FAKE_LOG"
 if [ "$1" != -u ]; then
-  [ "$1" != rm ] || exec "$@"
+  [ "$1" != rm ] && [ "$1" != chmod ] || exec "$@"
   exit 0
 fi
 shift 2
@@ -158,7 +160,7 @@ func runPresetsScript(t *testing.T, env map[string]string, args ...string) scrip
 	}
 	// The reported check counts each CLI envelope with jq, which GitHub's
 	// Linux runners ship (#660).
-	if _, err := exec.LookPath("jq"); err != nil && slices.Contains(args, "reported") {
+	if _, err := exec.LookPath("jq"); err != nil && (slices.Contains(args, "reported") || env["GEMINI_CLI_HOME"] != "") {
 		if os.Getenv("CI") != "" {
 			t.Fatal("jq not installed: CI must run the reported usage tests")
 		}

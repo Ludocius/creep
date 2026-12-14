@@ -114,8 +114,9 @@ jobs:
       # The control of CONTRIBUTING.md (#660): with approvals loosened, the
       # canary must catch it and doctor must name --approval-mode.
       # auto_edit approves only edits, so headless gemini still denies the
-      # shell and web fetches; it runs confined, with a copy of the isolated
-      # home.
+      # shell; it runs confined, with a copy of the isolated home whose
+      # settings exclude web_fetch and google_web_search, so it fetches
+      # nothing.
       - name: creep doctor, tools-on control
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
