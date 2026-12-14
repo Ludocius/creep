@@ -86,6 +86,9 @@ func codeLikeToken(rng *rand.Rand) string {
 // 10 to 40 bytes (the generic rule's shape starts at 10), nor of random
 // UUIDs or groups of hex, reads as a code name, so codeLike spares no
 // random token of these shapes (#578; main spared up to 2,962 of 200,000).
+// Under -race, which runs it about 20 times slower, each shape draws
+// raceTokenDraws tokens, so the package stays within its CI timeout
+// (#607); the test job without -race draws all 200,000.
 func TestCodeLikeSparesRandomTokens(t *testing.T) {
 	t.Parallel()
 	type shape struct {
@@ -112,11 +115,23 @@ func TestCodeLikeSparesRandomTokens(t *testing.T) {
 		rng := rand.New(rand.NewPCG(578, seed))
 		t.Run(s.name, func(t *testing.T) {
 			t.Parallel()
-			for i := 0; i < 200_000; i++ {
+			for range tokenDraws() {
 				if v := s.token(rng); codeLike(v) {
 					t.Fatalf("codeLike(%q) = true, want false for a random token", v)
 				}
 			}
 		})
 	}
+}
+
+// raceTokenDraws is how many tokens of each shape
+// TestCodeLikeSparesRandomTokens draws under -race.
+const raceTokenDraws = 10_000
+
+// tokenDraws is how many tokens of each shape it draws.
+func tokenDraws() int {
+	if raceEnabled {
+		return raceTokenDraws
+	}
+	return 200_000
 }

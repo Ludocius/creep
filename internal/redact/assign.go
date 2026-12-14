@@ -60,11 +60,6 @@ func assignForm(words string) string {
 		`|===?[ \t]*` + prefixedValue + `)`
 }
 
-// assignGate opens the assignment form detectors.
-var assignGate = regexp.MustCompile(`(?i)(?:[.&~+]=|\|\||\?\?|\?:|&&|\bor|[=:][ \t]*(?:u8|[@$bfrulne]{1,2})|` +
-	`(?:str|string|bytes?|bytearray|unicode|text|from|secret[a-z]*|secure[a-z]*|some|ok|\[\]byte)[ \t]*\(|` +
-	`\)[ \t]*=|\bas[ \t]+[A-Za-z_][A-Za-z0-9_.]*[ \t]*=)[ \t(]*` + gatePrefix + "[\"'`]")
-
 // genericSingle is genericShape for a literal these detectors read alone
 // or joined: a literal that reads as prose or a URL is kept, as in a
 // concatenation (#547), since no vendored rule judged these forms before.
@@ -83,14 +78,17 @@ func harmlessAssignName(prefix string) bool {
 
 // assignDetectors judge each literal of a value in an assignment form
 // (#556) with the rule of its key word: anything but a placeholder under a
-// password or secret word, genericSingle under the generic words.
+// password or secret word, genericSingle under the generic words. They
+// have no gate: a gate for these forms opens on most code and cost more
+// over a whole file than the detectors over its chunks, and it could not
+// be stopped (#607).
 var assignDetectors = []patternDetector{
 	{
 		label: passwordLabel, re: regexp.MustCompile(assignForm(anyValueWords)),
-		valid: notPlaceholder, when: assignGate, skip: harmlessAssignName, concat: true,
+		valid: notPlaceholder, skip: harmlessAssignName, concat: true,
 	},
 	{
 		label: genericLabel, re: regexp.MustCompile(assignForm(shapedValueWords)),
-		valid: genericSingle, when: assignGate, skip: harmlessAssignName, concat: true,
+		valid: genericSingle, skip: harmlessAssignName, concat: true,
 	},
 }

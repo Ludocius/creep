@@ -46,9 +46,14 @@ var continuedValue = `(?:` + plainAssignOps + `|` + compoundOps + `|` + boundedT
 	`(?:` + concatOp + `[ \t]{0,8}(?:[\\_][ \t]{0,8})?\r?\n[ \t]*|(?:[\\_][ \t]{0,8})?\r?\n[ \t]*` + concatOp + `[ \t]*|[\\_][ \t]{0,8}\r?\n[ \t]*)` +
 	`(?:\([ \t]*){0,3}` + quotedLiteral + concatTail + `*)`
 
+// The gates open only where a value can start on the next line, so a bit
+// shift (x << 2) or a line ending in "+" before code does not run these
+// detectors over the file: their bounded repeats cost more than the
+// single-line detectors (#607).
 var (
-	heredocGate   = regexp.MustCompile(`<<`)
-	continuedGate = regexp.MustCompile(`(?:` + concatOp + `|[\\_])[ \t]*\r?\n|\n[ \t]*` + concatOp + `[ \t]*` + gatePrefix + "[\"'`]")
+	heredocGate   = regexp.MustCompile(`=[ \t]*<<[<~-]?[ \t]*["']?[A-Za-z_]`)
+	continuedGate = regexp.MustCompile(`["'` + "`" + `][ \t]*(?:` + concatOp + `[ \t]*)?(?:[\\_][ \t]*)?\r?\n[ \t]*(?:` + concatOp +
+		`[ \t]*)?[ \t(]*` + gatePrefix + "[\"'`]|[=:][ \t]*[\\\\_][ \t]*\r?\n")
 )
 
 // continuedDetectors judge a heredoc's first line whole, and each literal
