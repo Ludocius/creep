@@ -5,18 +5,22 @@ import "strings"
 // bodyStep reads a delimited body as perl's scan_str does: a backslash
 // escapes the next byte unless it is the delimiter, and bracketing
 // delimiters nest. A heredoc in a body perl may run code from (an
-// interpolated "@{[ <<EOF ]}" or an s///e replacement) takes its body
-// from the lines below, which the scanner does not follow: it reports
-// false (#613 A1).
+// interpolated "@{[ <<EOF ]}" or "${\<<EOF}", or an s///e replacement)
+// takes its body from the lines below, which the scanner does not
+// follow: any "<<" in such a body, escaped or not, reports false (#613
+// A1, T6).
 func bodyStep(t plThread, line string) (plThread, bool) {
 	st := t.st
 	for i := t.pos; i < len(line); i++ {
 		c := line[i]
 		switch {
-		case c == '\\' && st.close != '\\':
-			i++
-		case st.interp && c == '<' && heredocAhead(line, i):
+		case st.interp && strings.HasPrefix(line[i:], "<<"):
 			return t, false
+		case c == '\\' && st.close != '\\':
+			if st.interp && strings.HasPrefix(line[i+1:], "<<") {
+				return t, false
+			}
+			i++
 		case st.open != 0 && c == st.open:
 			st.depth++
 		case c == st.close && st.depth > 0:
@@ -28,26 +32,9 @@ func bodyStep(t plThread, line string) (plThread, bool) {
 	return plThread{st, len(line)}, true
 }
 
-// heredocAhead reports "<<" at line[i] followed by what may start a
-// heredoc terminator: a word, a quote, "~", "\" or a blank.
-func heredocAhead(line string, i int) bool {
-	if !strings.HasPrefix(line[i:], "<<") || i+2 >= len(line) {
-		return false
-	}
-	c := line[i+2]
-	return isPerlIdentStart(c) || isPerlBlank(c) || strings.IndexByte("\"'~\\", c) >= 0
-}
-
-// holdsHeredoc reports any heredoc start in line.
-func holdsHeredoc(line string) bool {
-	for i := strings.Index(line, "<<"); i >= 0; i = strings.Index(line, "<<") {
-		if heredocAhead(line, i) {
-			return true
-		}
-		line = line[i+1:]
-	}
-	return false
-}
+// holdsHeredoc reports any "<<" in a heredoc body line, which may start
+// a heredoc in its interpolated code.
+func holdsHeredoc(line string) bool { return strings.Contains(line, "<<") }
 
 // bodyEnd closes a body at line[i]: s, tr and y read a second body, with
 // its own delimiter after bracketing ones; then modifiers follow.

@@ -15,6 +15,8 @@ func TestPerlScannerNeverHidesSink(t *testing.T) {
 	tests := []struct{ name, file string }{
 		{"heredoc in interpolated block", "use File::Temp qw(tempfile);\nmy $x = \"@{[ <<EOF ]}\";\n'\nEOF\n" + list},
 		{"heredoc in scalar reference", "my $x = \"${\\ <<EOF}\";\n'\nEOF\n" + list},
+		{"escaped heredoc in interpolated block", "my $x = \"@{[ \\<<EOF ]}\";\n'\nEOF\n" + list},
+		{"escaped heredoc in scalar reference", "my $x = \"${\\<<EOF}\";\n'\nEOF\n" + list},
 		{"heredoc in qq quotes", "my $x = qq'@{[ <<EOF ]}';\n'\nEOF\n" + list},
 		{"heredoc in qq", "my $x = qq{${\\ <<EOF}};\n'\nEOF\n" + list},
 		{"heredoc in backticks", "my $x = `echo @{[ <<EOF ]}`;\n'\nEOF\n" + list},
