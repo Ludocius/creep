@@ -23,6 +23,13 @@ const reportJob = "report"
 const reportIf = "always() && github.event_name == 'schedule' && " +
 	"(contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))"
 
+// weeklyReportIf adds to reportIf the two tester-digest notes (#598): a
+// republished tag of the same Go, or a registry that kept failing, passes
+// that job and still reaches the tracking issue.
+const weeklyReportIf = "always() && github.event_name == 'schedule' && " +
+	"(contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || " +
+	"needs.tester-digest.outputs.status == 'republished' || needs.tester-digest.outputs.status == 'unavailable')"
+
 // reportList is the issue lookup: only open issues the workflow itself
 // opened, so an issue anyone else titles the same never takes the comment.
 const reportList = `gh issue list --app github-actions --state open`
@@ -39,6 +46,8 @@ var reportEnv = map[string]string{ //nolint:gosec // G101: workflow expressions,
 	"SECRETS":       "${{ needs.secrets.result }}",
 	"FUZZ":          "${{ needs.fuzz.result }}",
 	"TESTER_DIGEST": "${{ needs.tester-digest.result }}",
+	// A fixed word the report maps to a fixed sentence, never echoed (#598).
+	"TESTER_DIGEST_STATUS": "${{ needs.tester-digest.outputs.status }}",
 }
 
 // reportForbidden are commands that would read a run's logs or artifacts,
@@ -76,13 +85,13 @@ func weeklyReportProblems(data []byte) []string {
 	}
 	problems = append(problems, otherJobProblems("weekly", w.Jobs)...)
 	problems = append(problems, reportNeedsProblems(job.Needs, w.Jobs)...)
-	if job.If != reportIf || job.ContinueOnError != nil {
-		problems = append(problems, fmt.Sprintf("report job if %v, want exactly %q and no continue-on-error", job.If, reportIf))
+	if job.If != weeklyReportIf || job.ContinueOnError != nil {
+		problems = append(problems, fmt.Sprintf("report job if %v, want exactly %q and no continue-on-error", job.If, weeklyReportIf))
 	}
 	if len(job.Permissions) != 1 || job.Permissions["issues"] != "write" {
 		problems = append(problems, fmt.Sprintf("report job permissions %v, want exactly issues: write", job.Permissions))
 	}
-	wants := []string{reportList, `[ "$t" = "$TITLE" ]`, `gh issue comment "$number"`, `gh issue create --title "$TITLE"`, "$RUN_URL", "this issue is public", "SECURITY.md"}
+	wants := []string{reportList, `[ "$t" = "$TITLE" ]`, `gh issue comment "$number"`, `gh issue create --title "$TITLE"`, "$RUN_URL", "this issue is public", "SECURITY.md", `case "$TESTER_DIGEST_STATUS" in`}
 	return append(problems, reportStepProblems(job.Steps, reportEnv, wants)...)
 }
 
@@ -177,7 +186,7 @@ func TestWeeklyReportOpensOneIssueWithoutLogs(t *testing.T) {
 	}
 	const (
 		needs = "    needs: [vuln, secrets, fuzz, tester-digest]\n"
-		cond  = "    if: " + reportIf + "\n"
+		cond  = "    if: " + weeklyReportIf + "\n"
 		perms = "    timeout-minutes: 5\n    permissions:\n      issues: write\n"
 		step  = "      - name: Open or update the tracking issue\n"
 		fuzz  = "          FUZZ: ${{ needs.fuzz.result }}\n"
@@ -188,6 +197,10 @@ func TestWeeklyReportOpensOneIssueWithoutLogs(t *testing.T) {
 		{"a job not needed", needs, "    needs: [vuln, secrets]\n", "want every other job"},
 		{"tester-digest not needed", needs, "    needs: [vuln, secrets, fuzz]\n", "want every other job"},
 		{"tester-digest result dropped", "          TESTER_DIGEST: ${{ needs.tester-digest.result }}\n", "", "env"},
+		{"tester-digest status dropped", "          TESTER_DIGEST_STATUS: ${{ needs.tester-digest.outputs.status }}\n", "", "env"},
+		{"tester-digest notes ignored", cond, "    if: " + reportIf + "\n", "want exactly"},
+		{"any tester-digest status reported", cond, strings.Replace(cond, "== 'unavailable'", "!= ''", 1), "want exactly"},
+		{"status echoed unchecked", `case "$TESTER_DIGEST_STATUS" in`, `note="$TESTER_DIGEST_STATUS"; case "" in`, `lacks "case`},
 		{"one job needed", needs, "    needs: fuzz\n", "want every other job"},
 		{"new job not needed", "\n  report:\n", "\n  extra:\n    runs-on: ubuntu-latest\n    permissions:\n      contents: read\n    steps:\n      - run: true\n\n  report:\n", "want every other job"},
 		{"runs on success", cond, "    if: always()\n", "want exactly"},
@@ -281,15 +294,22 @@ echo ---- >> "$FAKE_LOG"
 // an issue someone else opened with that title, or a near title, never
 // takes the comment; it puts only the run link, the job results and fixed
 // text in the body, and fails the job (so the run shows it) when gh cannot
-// list the issues, without creating a duplicate.
+// list the issues, without creating a duplicate. A tester-digest status
+// (#598) adds one fixed sentence only for the two known words; any other
+// value, such as text smuggled into the output, adds nothing.
 func TestWeeklyReportScript(t *testing.T) {
 	script := reportScript(t, weeklyWorkflow)
 	const (
-		title = "Weekly checks failed on main"
-		body  = "The scheduled Weekly run failed: https://github.com/o/r/actions/runs/7\n" +
-			"Job results: vuln success, secrets failure, fuzz skipped, tester-digest failure.\n" +
-			"Triage from the run. Do not paste logs, findings or crasher inputs here: this issue is public. " +
+		title  = "Weekly checks failed on main"
+		head   = "The scheduled Weekly run needs attention: https://github.com/o/r/actions/runs/7\n"
+		result = "Job results: vuln success, secrets failure, fuzz skipped, tester-digest success."
+		tail   = "\nTriage from the run. Do not paste logs, findings or crasher inputs here: this issue is public. " +
 			"A secrets or fuzz failure may be a vulnerability; report it privately (SECURITY.md).\n"
+		body        = head + result + tail
+		republished = head + result + "\nNote: the golang tag the tester pins was republished for the same Go version; " +
+			"update the pin in .claude/agents/tester.md (ADR 0041)." + tail
+		unavailable = head + result + "\nNote: Docker Hub kept failing (rate limit, 5xx or timeout), " +
+			"so the tester digest was not checked this run." + tail
 		bot     = "|app/github-actions\n"
 		comment = "issue\ncomment\n12\n--body\n" + body + "----\n"
 		create  = "issue\ncreate\n--title\n" + title + "\n--body\n" + body + "----\n"
@@ -297,16 +317,21 @@ func TestWeeklyReportScript(t *testing.T) {
 	cases := []struct {
 		name      string
 		issues    string
+		status    string
 		listFails bool
 		wantCode  int
 		wantLog   string
 	}{
-		{"own open issue gets a comment", "12|" + title + bot, false, 0, comment},
-		{"no open issue creates one", "", false, 0, create},
-		{"someone else's issue is not reused", "5|" + title + "|mallory\n", false, 0, create},
-		{"near title is not reused", "9|" + title + " (old)" + bot + "8|Re: " + title + bot, false, 0, create},
-		{"exact title after near and foreign ones", "9|" + title + " (old)" + bot + "5|" + title + "|mallory\n12|" + title + bot, false, 0, comment},
-		{"list fails", "12|" + title + bot, true, 1, ""},
+		{"own open issue gets a comment", "12|" + title + bot, "", false, 0, comment},
+		{"no open issue creates one", "", "", false, 0, create},
+		{"someone else's issue is not reused", "5|" + title + "|mallory\n", "", false, 0, create},
+		{"near title is not reused", "9|" + title + " (old)" + bot + "8|Re: " + title + bot, "", false, 0, create},
+		{"exact title after near and foreign ones", "9|" + title + " (old)" + bot + "5|" + title + "|mallory\n12|" + title + bot, "", false, 0, comment},
+		{"list fails", "12|" + title + bot, "", true, 1, ""},
+		{"republished note", "12|" + title + bot, "republished", false, 0, "issue\ncomment\n12\n--body\n" + republished + "----\n"},
+		{"unavailable note", "", "unavailable", false, 0, "issue\ncreate\n--title\n" + title + "\n--body\n" + unavailable + "----\n"},
+		{"ok adds no note", "12|" + title + bot, "ok", false, 0, comment},
+		{"unknown status adds no note", "12|" + title + bot, "republished\nsee http://x", false, 0, comment},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -315,7 +340,8 @@ func TestWeeklyReportScript(t *testing.T) {
 			env := map[string]string{
 				"FAKE_LOG": log, "FAKE_ISSUES": tc.issues,
 				"RUN_URL": "https://github.com/o/r/actions/runs/7", "TITLE": title,
-				"VULN": "success", "SECRETS": "failure", "FUZZ": "skipped", "TESTER_DIGEST": "failure",
+				"VULN": "success", "SECRETS": "failure", "FUZZ": "skipped", "TESTER_DIGEST": "success",
+				"TESTER_DIGEST_STATUS": tc.status,
 			}
 			if tc.listFails {
 				env["FAKE_LIST_FAILS"] = "1"

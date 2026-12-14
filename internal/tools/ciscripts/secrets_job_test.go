@@ -27,6 +27,7 @@ var scanEnv = map[string]string{
 var gitleaksCommand = regexp.MustCompile(`gitleaks"?\s+(git|detect|dir|directory|protect|stdin)\b`)
 
 type ciStep struct {
+	ID              string            `yaml:"id"`
 	Name            string            `yaml:"name"`
 	Uses            string            `yaml:"uses"`
 	Run             string            `yaml:"run"`
@@ -41,6 +42,7 @@ type ciJob struct {
 	If              any               `yaml:"if"`
 	ContinueOnError any               `yaml:"continue-on-error"`
 	Permissions     map[string]string `yaml:"permissions"`
+	Outputs         map[string]string `yaml:"outputs"`
 	Steps           []ciStep          `yaml:"steps"`
 }
 

@@ -37,9 +37,11 @@
 // flags, each shard runs one sandbox part, and a stale package list, a
 // failed go list or a failed go test call fails the shard.
 // .github/scripts/tester-digest.sh, weekly.yml's tester-digest job (#582),
-// is tested with a fake docker: it passes only when the registry's index
-// digest for golang:<go.mod toolchain> is the one tester.md pins, and fails
-// closed on an unreachable registry or a malformed answer. The package has
+// is tested with a fake docker and sleep: it passes when the registry's
+// index digest for golang:<go.mod toolchain> is the one tester.md pins,
+// notes a republish of the same Go or a registry that keeps answering 429,
+// 5xx or timing out after bounded retries (#598), and fails on a pin at
+// another Go, a not-found answer or a malformed one. The package has
 // no product code and the layers table (internal/tools/*) keeps it out of
 // the binary.
 package ciscripts

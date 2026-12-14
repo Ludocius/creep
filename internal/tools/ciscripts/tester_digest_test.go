@@ -14,12 +14,17 @@ const (
 	testerDigestScript = "../../../.github/scripts/tester-digest.sh"
 	testerDigestRun    = "bash .github/scripts/tester-digest.sh"
 	testerDigestJob    = "tester-digest"
+	// testerDigestStep is the id of the run step, whose status output (#598)
+	// is the job's only output, read by the report job.
+	testerDigestStep   = "digest"
+	testerDigestOutput = "${{ steps.digest.outputs.status }}"
 )
 
 // testerDigestProblems lists every way weekly.yml's tester-digest job (#582)
 // strays from a read-only registry check that cannot pass without running:
 // exactly contents: read, no if or continue-on-error, a checkout without
-// stored credentials, and one plain run of tester-digest.sh.
+// stored credentials, one plain run of tester-digest.sh, and only that
+// run's status as output (#598).
 func testerDigestProblems(data []byte) []string {
 	var w struct {
 		Jobs map[string]ciJob `yaml:"jobs"`
@@ -38,6 +43,9 @@ func testerDigestProblems(data []byte) []string {
 	if len(job.Permissions) != 1 || job.Permissions["contents"] != "read" {
 		problems = append(problems, fmt.Sprintf("tester-digest job permissions %v, want exactly contents: read", job.Permissions))
 	}
+	if len(job.Outputs) != 1 || job.Outputs["status"] != testerDigestOutput {
+		problems = append(problems, fmt.Sprintf("tester-digest job outputs %v, want exactly status: %s", job.Outputs, testerDigestOutput))
+	}
 	var runs []string
 	for _, s := range job.Steps {
 		if s.If != nil || s.ContinueOnError != nil {
@@ -51,11 +59,11 @@ func testerDigestProblems(data []byte) []string {
 		case s.Uses != "":
 			problems = append(problems, "tester-digest job uses "+s.Uses+", want only checkout")
 		default:
-			runs = append(runs, strings.TrimSpace(s.Run))
+			runs = append(runs, s.ID+": "+strings.TrimSpace(s.Run))
 		}
 	}
-	if len(runs) != 1 || runs[0] != testerDigestRun {
-		problems = append(problems, fmt.Sprintf("tester-digest job runs %q, want exactly [%q]", runs, testerDigestRun))
+	if want := testerDigestStep + ": " + testerDigestRun; len(runs) != 1 || runs[0] != want {
+		problems = append(problems, fmt.Sprintf("tester-digest job runs %q, want exactly [%q]", runs, want))
 	}
 	return problems
 }
@@ -74,11 +82,17 @@ func TestWeeklyTesterDigestJob(t *testing.T) {
 		t.Fatalf("weekly.yml:\n%s", strings.Join(problems, "\n"))
 	}
 	const (
-		head  = "  tester-digest:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    permissions:\n      contents: read\n"
+		head  = "  tester-digest:\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n    permissions:\n      contents: read\n"
 		creds = "          persist-credentials: false\n      - name: Compare the tester digest with the registry\n"
 		run   = "        run: " + testerDigestRun + "\n"
+		out   = "      status: " + testerDigestOutput + "\n"
+		id    = "        id: " + testerDigestStep + "\n"
 	)
 	cases := []struct{ name, old, new, want string }{
+		{"output dropped", out, "", "want exactly status"},
+		{"extra output", out, out + "      log: ${{ steps.digest.outputs.log }}\n", "want exactly status"},
+		{"output from elsewhere", out, "      status: ${{ github.event.head_commit.message }}\n", "want exactly status"},
+		{"step id renamed", id, "        id: other\n", "want exactly"},
 		{"write token", head, strings.Replace(head, "contents: read", "contents: write", 1), "exactly contents: read"},
 		{"extra scope", head, head + "      packages: read\n", "exactly contents: read"},
 		{"job skipped", head, strings.Replace(head, "    runs-on:", "    if: false\n    runs-on:", 1), "if or continue-on-error"},
@@ -104,19 +118,12 @@ func TestWeeklyTesterDigestJob(t *testing.T) {
 	}
 }
 
-// fakeDocker plays the registry: it logs its arguments to $FAKE_LOG, fails
-// when FAKE_DOCKER_FAILS is set, and otherwise prints $FAKE_ANSWER.
-const fakeDocker = `#!/bin/bash
-printf '%s\n' "$@" >> "$FAKE_LOG"
-[ -z "$FAKE_DOCKER_FAILS" ] || { echo "dial tcp: lookup registry-1.docker.io: no such host" >&2; exit 1; }
-printf '%s\n' "$FAKE_ANSWER"
-`
-
 // Protection (#582): the script passes only when tester.md pins exactly one
 // golang image, at go.mod's toolchain, by the digest the registry gives as
-// that tag's multi-arch index digest. A moved tag, a platform manifest, an
-// unreachable registry, an empty or malformed answer, or a malformed local
-// pin all fail; a local problem fails before the registry is asked.
+// that tag's multi-arch index digest. A platform manifest, an unreachable
+// registry, an empty or malformed answer, or a malformed local pin all fail
+// and record no status; a local problem fails before the registry is
+// asked. A moved tag is TestTesterDigestRepublish's.
 func TestTesterDigestScript(t *testing.T) {
 	const (
 		digest  = "sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb"
@@ -137,7 +144,6 @@ func TestTesterDigestScript(t *testing.T) {
 		{"docker list matches", gomod, run, list + digest, false, 0, inspect, "is the tag's index digest"},
 		{"same pin twice", gomod, run + "or " + run, index + digest, false, 0, inspect, "is the tag's index digest"},
 		{"crlf files", strings.ReplaceAll(gomod, "\n", "\r\n"), strings.ReplaceAll(run, "\n", "\r\n"), index + digest, false, 0, inspect, "is the tag's index digest"},
-		{"tag moved", gomod, run, index + other, false, 1, inspect, "update the pin"},
 		{"platform manifest", gomod, run, "application/vnd.oci.image.manifest.v1+json " + digest, false, 1, inspect, "want a multi-arch index"},
 		{"registry unreachable", gomod, run, "", true, 1, inspect, "cannot resolve golang:1.27.5"},
 		{"empty answer", gomod, run, "", false, 1, inspect, "resolved to 0 non-empty lines"},
@@ -165,21 +171,24 @@ func TestTesterDigestScript(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			repo := t.TempDir()
-			writeRepoFile(t, repo, "go.mod", tc.gomod)
-			writeRepoFile(t, repo, ".claude/agents/tester.md", tc.tester)
-			bin := fakes(t, map[string]string{"docker": fakeDocker})
-			log := filepath.Join(t.TempDir(), "docker.log")
-			env := map[string]string{"FAKE_LOG": log, "FAKE_ANSWER": tc.answer}
+			env := map[string]string{"FAKE_ANSWER": tc.answer}
 			if tc.dockerFails {
-				env["FAKE_DOCKER_FAILS"] = "1"
+				env["FAKE_FAILS"] = "9"
+				env["FAKE_ERR"] = "dial tcp: lookup registry-1.docker.io: no such host"
 			}
-			r := runBash(t, testerDigestScript, repo, bin, env)
+			r := runTesterDigest(t, tc.gomod, tc.tester, env)
 			if r.code != tc.wantCode || !strings.Contains(r.out, tc.wantOut) {
 				t.Fatalf("exit %d, want %d with %q; output:\n%s", r.code, tc.wantCode, tc.wantOut, r.out)
 			}
-			if got := readIfExists(t, log); got != tc.wantLog {
-				t.Fatalf("docker calls:\n%s\nwant:\n%s", got, tc.wantLog)
+			if r.calls != tc.wantLog {
+				t.Fatalf("docker calls:\n%s\nwant:\n%s", r.calls, tc.wantLog)
+			}
+			wantStatus := ""
+			if tc.wantCode == 0 {
+				wantStatus = "status=ok\n"
+			}
+			if r.status != wantStatus || r.sleeps != "" {
+				t.Fatalf("status %q, want %q; sleeps %q, want none", r.status, wantStatus, r.sleeps)
 			}
 		})
 	}
