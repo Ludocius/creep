@@ -13,23 +13,32 @@ import (
 // the finding, bounded like line, and only with a sink line.
 func TestSourceLineCheck(t *testing.T) {
 	tests := []struct {
-		name string
-		line int
-		src  int
-		ok   bool
+		name   string
+		status Status
+		reason string
+		line   int
+		src    int
+		ok     bool
 	}{
-		{"absent", 12, 0, true},
-		{"before the sink", 12, 4, true},
-		{"the sink's own line (file-level route)", 12, 12, true},
-		{"after the sink (a handler below its sink)", 12, 30, true},
-		{"absent on a whole-file finding", 0, 0, true},
-		{"negative", 12, -1, false},
-		{"most negative", 12, -1 << 31, false},
-		{"on a whole-file finding", 0, 4, false},
+		{"absent", StatusProbable, "", 12, 0, true},
+		{"before the sink", StatusProbable, "", 12, 4, true},
+		{"the sink's own line (file-level route)", StatusProbable, "", 12, 12, true},
+		{"after the sink (a handler below its sink)", StatusProbable, "", 12, 30, true},
+		{"verified", StatusVerified, "", 12, 4, true},
+		{"discarded", StatusDiscarded, "", 12, 4, true},
+		{"inconclusive", StatusNotEvaluated, ReasonInconclusive, 12, 4, true},
+		{"absent on a whole-file finding", StatusProbable, "", 0, 0, true},
+		{"absent on an unanswered finding", StatusNotEvaluated, "budget", 12, 0, true},
+		{"negative", StatusProbable, "", 12, -1, false},
+		{"most negative", StatusProbable, "", 12, -1 << 31, false},
+		{"on a whole-file finding", StatusProbable, "", 0, 4, false},
+		{"not evaluated for budget", StatusNotEvaluated, "budget", 12, 4, false},
+		{"invalid output", StatusNotEvaluated, ReasonInvalidOutput, 12, 4, false},
+		{"not evaluated without a reason", StatusNotEvaluated, "", 12, 4, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			f := Finding{ID: "f1", Class: "sqli", Status: StatusProbable, Path: "app/db.py", Line: tt.line, SourceLine: tt.src}
+			f := Finding{ID: "f1", Class: "sqli", Status: tt.status, Reason: tt.reason, Path: "app/db.py", Line: tt.line, SourceLine: tt.src}
 			_, err := New(Input{Findings: []Finding{f}})
 			if tt.ok != (err == nil) {
 				t.Fatalf("New = %v, want ok %v", err, tt.ok)
@@ -72,10 +81,20 @@ func TestReadJSONRefusesPlantedSourceLine(t *testing.T) {
 			}
 		})
 	}
-	// A whole-file finding with a source line is refused too.
-	whole := strings.Replace(text, `"line": 12,`, `"line": 0,`, 1)
-	if _, err := ReadJSON(strings.NewReader(whole)); !errors.Is(err, ErrInvalid) {
-		t.Fatalf("ReadJSON(source line on line 0) = %v, want ErrInvalid", err)
+	// A source line on a whole-file finding, or on one the reader never
+	// answered, is refused too: no slice was read there.
+	for name, in := range map[string]string{
+		"whole-file finding": strings.Replace(text, `"line": 12,`, `"line": 0,`, 1),
+		"not evaluated":      strings.Replace(text, `"status": "verified"`, `"status": "not_evaluated"`, 1),
+		"budget":             strings.Replace(text, `"status": "verified"`, `"status": "not_evaluated", "reason": "budget"`, 1),
+		"invalid output":     strings.Replace(text, `"status": "verified"`, `"status": "not_evaluated", "reason": "invalid_output"`, 1),
+	} {
+		if in == text {
+			t.Fatalf("%s: test input was not changed", name)
+		}
+		if _, err := ReadJSON(strings.NewReader(in)); !errors.Is(err, ErrInvalid) {
+			t.Errorf("ReadJSON(source line on %s) = %v, want ErrInvalid", name, err)
+		}
 	}
 }
 

@@ -94,7 +94,7 @@ func printWhy(w io.Writer, f report.Finding) {
 	if f.Status == report.StatusNotEvaluated {
 		fmt.Fprintf(w, "  cause:      %s\n", whyCause(f.Reason))
 	}
-	if !readerAnswered(f) {
+	if !f.ReaderAnswered() {
 		fmt.Fprintln(w, "  evidence:   none; the reader gave no answer for this sink")
 		return
 	}
@@ -112,12 +112,6 @@ func printWhy(w io.Writer, f report.Finding) {
 	if label := f.Stability.Text(); label != "" {
 		fmt.Fprintf(w, "  stability:  %s\n", label)
 	}
-}
-
-// readerAnswered reports whether the reader gave a valid answer: a decided
-// finding, or a not-evaluated one it answered inconclusive.
-func readerAnswered(f report.Finding) bool {
-	return f.Status != report.StatusNotEvaluated || f.Reason == report.ReasonInconclusive
 }
 
 // readerVerdict is the reader verdict behind a status, as the model's JSON

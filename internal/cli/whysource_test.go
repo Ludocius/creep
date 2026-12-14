@@ -109,12 +109,16 @@ func TestWhyPlantedSourceLine(t *testing.T) {
 		{"overflow", strings.Repeat("9", 400), exitcode.ConfigError, "invalid report input"},
 		{"negative", `-3`, exitcode.ConfigError, "invalid report input"},
 		{"whole-file finding", `2,"line":0`, exitcode.ConfigError, "invalid report input"},
+		{"finding the reader did not answer", `2,"status":"not_evaluated","reason":"budget"`, exitcode.ConfigError, "invalid report input"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			content := strings.Replace(planted, "SRC", tt.src, 1)
-			if tt.name == "whole-file finding" {
+			switch tt.name {
+			case "whole-file finding":
 				content = strings.Replace(strings.Replace(planted, `"line":3,`, "", 1), "SRC", tt.src, 1)
+			case "finding the reader did not answer":
+				content = strings.Replace(strings.Replace(planted, `"status":"probable",`, "", 1), "SRC", tt.src, 1)
 			}
 			isolateUserConfig(t)
 			t.Chdir(t.TempDir())

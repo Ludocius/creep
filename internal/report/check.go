@@ -55,17 +55,28 @@ func checkFinding(f Finding, seen map[string]bool) error {
 	return nil
 }
 
-// checkSourceLine refuses a negative source line, and one on a finding
-// with no sink line: a slice runs from a source line to a sink line, and a
-// whole-file finding (line 0) was never sliced (#526).
+// checkSourceLine refuses a negative source line, one on a finding with
+// no sink line (a slice runs from a source line to a sink line, and a
+// whole-file finding, line 0, was never sliced) and one on a finding the
+// reader never answered, which had no slice read (#526).
 func checkSourceLine(f Finding) error {
 	switch {
 	case f.SourceLine < 0:
 		return fmt.Errorf("%w: finding %s: source line %d", ErrInvalid, f.ID, f.SourceLine)
 	case f.SourceLine > 0 && f.Line == 0:
 		return fmt.Errorf("%w: finding %s: source line %d without a sink line", ErrInvalid, f.ID, f.SourceLine)
+	case f.SourceLine > 0 && !f.ReaderAnswered():
+		return fmt.Errorf("%w: finding %s: source line %d on a finding the reader did not answer", ErrInvalid, f.ID, f.SourceLine)
 	}
 	return nil
+}
+
+// ReaderAnswered reports whether the reader gave a valid answer: a decided
+// finding, or a not-evaluated one it answered inconclusive. `creep why`,
+// the scan that records a source line and the check above share it, so
+// they cannot disagree on a report.
+func (f Finding) ReaderAnswered() bool {
+	return f.Status != StatusNotEvaluated || f.Reason == ReasonInconclusive
 }
 
 // ValidPath reports whether p can name a finding's file: relative to the

@@ -171,7 +171,7 @@ func targetsFor(plan planner.Plan, rs repoScan, findings []report.Finding) ([]re
 // slice started from, never the line's text.
 func recordSources(targets []reader.Target, sinkOf map[reader.HypothesisID]int, findings []report.Finding) {
 	for _, t := range targets {
-		if f := &findings[sinkOf[t.Hypothesis]]; readerAnswered(*f) {
+		if f := &findings[sinkOf[t.Hypothesis]]; f.ReaderAnswered() {
 			f.SourceLine = t.SourceLine
 		}
 	}
