@@ -20,9 +20,10 @@ import (
 // spare, when set, keeps a literal valid accepts when the concatenation
 // holds two literals or more that are not blank: a part of prose or a URL
 // (#547). A blank literal ("" + "<value>") joins nothing. alone, when
-// set, keeps a literal valid accepts when no other literal joins it, unless
-// alone accepts it too (#612). part, when set, splits a quoted value into the parts it returns: valid judges each,
-// and only the parts it accepts are masked.
+// set, keeps a literal valid accepts when no other literal joins it,
+// unless alone accepts it too (#612). part, when set, splits a quoted
+// value into the parts it returns: valid judges each, and only the parts
+// it accepts are masked.
 type patternDetector struct {
 	label  string
 	re     *regexp.Regexp

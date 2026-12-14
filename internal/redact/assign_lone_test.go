@@ -22,14 +22,19 @@ var loneForms = []struct{ name, text string }{
 	{"continued", "token =\n    + \"{v}\""},
 }
 
-// Regression (#612): a lone literal in an assignment form is judged as the
-// vendored generic rule judges it after a plain "=": one with no run of 10
-// bytes or more between blanks and interpolations is code (the issue's
-// rows), and a token is masked in every form, even with characters the
-// rule's value class leaves out. {v} in a literal is the secret.
+// Regression (#612): a lone literal in an assignment form with no run of
+// 10 bytes or more between blanks and interpolations is sent, as the
+// vendored generic rule sends it after a plain "=", only when one of its
+// runs holds code punctuation (the issue's rows). Short runs and nothing
+// else stay masked as before #612 (auditor A1 on #625), and a token is
+// masked in every form, even with characters the rule's value classes
+// leave out. Values are built at run time.
 func TestRedactLoneLiteralVerdict(t *testing.T) {
 	t.Parallel()
-	v := fakeToken(rand.New(rand.NewPCG(612, 1)), alnum, 23) + "7"
+	rng := rand.New(rand.NewPCG(612, 1))
+	v := fakeToken(rng, alnum, 23) + "7"
+	short := func() string { return fakeToken(rng, lowerAlnum, 8) + "1" }
+	phrase := seedPhrase(rng)
 	tests := []struct {
 		name, literal string
 		masked        bool
@@ -37,8 +42,17 @@ func TestRedactLoneLiteralVerdict(t *testing.T) {
 		{"issue interpolation", "tenant:{tenant_id}:settings", false},
 		{"issue prose", "Hello, world!", false},
 		{"issue sql", "SELECT * FROM tokens WHERE id = ?", false},
-		{"nine byte runs", "abcdefghi abcdefghi", false},
-		{"dollar interpolations", "${a}abcdefghi${b}abcdefghi", false},
+		{"short runs with code punctuation", "a1b2c3d; f5g6h7i", false},
+		// Auditor A1 on #625: short runs and nothing else, masked on main.
+		{"seed phrase", phrase, true},
+		{"bearer short token", "Bearer " + short(), true},
+		{"dollar interpolations", "${A}" + short() + "${B}" + short(), true},
+		{"nine byte runs", short() + " " + short(), true},
+		{"short runs beyond ascii", "contraseña " + short(), true},
+		// Documented residual (limits.go): code punctuation in a run sends
+		// a literal of short runs, as after a plain "=".
+		{"residual bearer with colon", "Bearer " + short()[:4] + ":" + short()[:4], false},
+		{"residual seed phrase with bang", phrase + "!", false},
 		{"token", v, true},
 		{"token with plus and slash", "+" + v[:12] + "/" + v[12:], true},
 		{"token with colon and bang", v[:8] + ":" + v[8:16] + "!" + v[16:], true},
@@ -56,6 +70,47 @@ func TestRedactLoneLiteralVerdict(t *testing.T) {
 			if got := !strings.Contains(out, tc.literal); got != tc.masked {
 				t.Errorf("%s/%s: File(%q) = %q, masked %v, want %v", tc.name, f.name, text, out, got, tc.masked)
 			}
+		}
+	}
+}
+
+// seedPhrase is 12 short words chosen at random.
+func seedPhrase(rng *rand.Rand) string {
+	words := strings.Fields("abandon ability absorb acid actor adapt bamboo banner cactus canal dairy " +
+		"dash eager echo fabric fancy gadget galaxy habit hammer icon idle jacket jaguar")
+	out := make([]string, 12)
+	for i := range out {
+		out[i] = words[rng.IntN(len(words))]
+	}
+	return strings.Join(out, " ")
+}
+
+// loneShape keeps the verdict of a literal of short runs unless a run holds
+// code punctuation, an ASCII character outside the generic rule's value
+// classes.
+func TestLoneShape(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		v    string
+		want bool
+	}{
+		{"", true},
+		{"abcdefghij", true},
+		{"ab:cdefghij", true},
+		{"abc def ghi", true},
+		{"ab+c d/ef g=h i-j k.l m_n", true},
+		{"señor año", true},
+		{"abc def!", false},
+		{"Hello, world!", false},
+		{"tenant:{tenant_id}:settings", false},
+		{"SELECT * FROM t", false},
+		{"a(b) c", false},
+		{"{a}:{b}", false},
+		{"${a}${b}", true},
+	}
+	for _, tc := range tests {
+		if got := loneShape(tc.v); got != tc.want {
+			t.Errorf("loneShape(%q) = %v, want %v", tc.v, got, tc.want)
 		}
 	}
 }

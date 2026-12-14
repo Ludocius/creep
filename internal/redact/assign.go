@@ -67,27 +67,65 @@ func genericSingle(v string) bool {
 	return genericShape(v) && !proseOrURL(v)
 }
 
-// genericLone is genericSingle for a literal that nothing joins: it must
-// also hold a token run, as the vendored generic rule's value must after a
-// plain "=" (#612).
+// genericLone is genericSingle for a literal that nothing joins, which
+// must also have loneShape (#612).
 func genericLone(v string) bool {
-	return genericSingle(v) && tokenRun(v)
+	return genericSingle(v) && loneShape(v)
+}
+
+// loneShape keeps genericSingle's verdict for a literal that nothing joins
+// unless the vendored generic rule sends the same literal after a plain
+// "=" as code: it has no tokenRun, and one of its runs holds code
+// punctuation (codePunct). A literal of short runs and nothing else (a
+// seed phrase, "Bearer abc123def") stays masked, as before #612.
+func loneShape(v string) bool {
+	return tokenRun(v) || !codePunct(v)
 }
 
 // tokenRun reports a run of 10 bytes or more with no blank and no
 // interpolation in a literal. The vendored generic rule masks a single
 // literal after a plain "=" only when its value holds such a run of word
-// characters, ".", "=" and "-", so a lone "Hello, world!" or
-// f"tenant:{tenant_id}:settings" is code there. Any other character in
-// the run (+, /, :, !) still makes it a token: a random key may hold one,
-// and the rule's narrower class would send it (limits.go).
+// characters, ".", "=" and "-", or "+" and "/" after a leading letter or
+// digit. Any other character in the run (a leading "+", ":", "!") still
+// makes it a token: a random key may hold one, and the rule's narrower
+// classes would send it (limits.go).
 func tokenRun(v string) bool {
-	for _, f := range strings.Fields(interpolationRe.ReplaceAllString(v, " ")) {
+	for _, f := range literalRuns(v) {
 		if len(f) >= 10 {
 			return true
 		}
 	}
 	return false
+}
+
+// codePunct reports a literal one of whose runs holds an ASCII character
+// outside both value classes of the vendored generic rule (word
+// characters, ".", "=", "-", "+" and "/"): ":" in
+// f"tenant:{tenant_id}:settings", "," and "!" in "Hello, world!", "*"
+// and "?" in SQL. A character beyond ASCII is not one, so a phrase in
+// another script stays masked.
+func codePunct(v string) bool {
+	for _, f := range literalRuns(v) {
+		if strings.IndexFunc(f, outsideValueClasses) >= 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// literalRuns splits a literal at its blanks and interpolations.
+func literalRuns(v string) []string {
+	return strings.Fields(interpolationRe.ReplaceAllString(v, " "))
+}
+
+// outsideValueClasses reports an ASCII character that is neither a word
+// character nor ".", "=", "-", "+" or "/".
+func outsideValueClasses(r rune) bool {
+	switch {
+	case r >= 0x80, r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		return false
+	}
+	return !strings.ContainsRune("_.=-+/", r)
 }
 
 // harmlessAssignName judges the name a match starts with: a subscript's
@@ -113,6 +151,6 @@ var assignDetectors = []patternDetector{
 	},
 	{
 		label: genericLabel, re: regexp.MustCompile(assignForm(shapedValueWords)),
-		valid: genericSingle, alone: tokenRun, skip: harmlessAssignName, concat: true,
+		valid: genericSingle, alone: loneShape, skip: harmlessAssignName, concat: true,
 	},
 }

@@ -75,6 +75,6 @@ var continuedDetectors = []patternDetector{
 	},
 	{
 		label: genericLabel, re: regexp.MustCompile(boundedKey(shapedValueWords) + continuedValue),
-		valid: genericSingle, alone: tokenRun, when: continuedGate, skip: harmlessAssignName, concat: true,
+		valid: genericSingle, alone: loneShape, when: continuedGate, skip: harmlessAssignName, concat: true,
 	},
 }
