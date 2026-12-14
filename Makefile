@@ -2,7 +2,8 @@
 
 PKG     ?= ./...
 # Per-package test timeout, set so a slow package fails with a clear message.
-# Each package should finish in under half of it, -race included (#203).
+# test-shard.sh fails a go test process whose package takes over 60 % of it,
+# -race included (#203, #607).
 TEST_TIMEOUT ?= 10m
 # Extra go test flags; CI passes -count=1 so no test result comes from its
 # restored build cache (#495).

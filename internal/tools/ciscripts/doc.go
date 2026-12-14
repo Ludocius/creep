@@ -31,11 +31,12 @@
 // gitleaks. They skip on Windows, where the scripts do not run; CI runs them
 // on Linux. .github/scripts/test-shard.sh, which splits make check's go
 // test run into the two shards each OS's required test jobs run (#512), is
-// tested against the real go list ./... and the internal/cli and
-// internal/sandbox tests it splits by name: the shards together run every
-// package and every one of those tests exactly once, with make check's
-// flags, each shard runs one sandbox part, and a stale package list, a
-// failed go list or a failed go test call fails the shard.
+// tested against the real go list ./... and the internal/cli,
+// internal/sandbox, internal/redact and internal/calibrate tests it splits
+// by name: the shards together run every package and every one of those
+// tests exactly once, with make check's flags, each shard runs one sandbox
+// part, and a stale package list, a failed go list, a failed go test call or
+// a package time over 60 % of the -timeout (#607) fails the shard.
 // .github/scripts/tester-digest.sh, weekly.yml's tester-digest job (#582),
 // is tested with a fake docker and sleep: it passes when the registry's
 // index digest for golang:<go.mod toolchain> is the one tester.md pins,
