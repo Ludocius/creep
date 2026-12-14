@@ -23,7 +23,7 @@ body:
     id: impact
     attributes:
       label: Impact
-      description: "As CONTRIBUTING.md item 2 says: a dependency or a public-contract change needs an ADR (docs/adr/0000-template.md) before code; privacy, gateway, sandbox or planner changes need the security-sensitive label and the threat-model checklist; results changes need the affects-results label and a bench before and after."
+      description: "As CONTRIBUTING.md item 2 says: a dependency, a public-contract change, a change to the layers, contracts or invariants of docs/architecture.md, or a change to a policy file, the policy guard or .claude/ needs an ADR (docs/adr/0000-template.md) before code; privacy, gateway, sandbox or planner changes need the security-sensitive label and the threat-model checklist; results changes need the affects-results label and a bench before and after."
       options:
         - label: Adds a dependency
         - label: Changes a public contract (CLI flags, exit codes, JSON/SARIF, config keys)

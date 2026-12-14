@@ -47,6 +47,6 @@ No authenticated read: it would need a Docker Hub secret in a job that holds non
 
 ## Amendment: the auditor's ADR rule follows CONTRIBUTING.md item 2 (#650)
 
-- **Status:** Accepted (maintainer, under the user's standing approval, 2026-12-14; recorded by Claude Code in #650)
+- **Status:** Accepted (maintainer, under the user's standing approval, 2026-12-14; recorded by Claude Code in [#650](https://github.com/Ludocius/creep/issues/650#issuecomment-7711242948))
 
-#628 widened when an ADR is needed (CONTRIBUTING.md item 2, AGENTS.md Workflow), but `auditor.md` step 3 still named only a new dependency or a public contract change, so the auditor would not ask for an ADR on a layer, contract or invariant change, or on a change to a policy file, the policy guard or `.claude/`. Step 3 now names all four cases and points to CONTRIBUTING.md item 2. No other agent definition states the rule.
+#628 widened when an ADR is needed (CONTRIBUTING.md item 2, AGENTS.md Workflow), but `auditor.md` step 3 still named only a new dependency or a public contract change, so the auditor would not ask for an ADR on a layer, contract or invariant change, or on a change to a policy file, the policy guard or `.claude/`. Step 3 now names all four cases and points to CONTRIBUTING.md item 2. No other agent definition states the rule. The same wording now also holds in AGENTS.md Workflow, the pull request template and the feature-request issue template, which named fewer cases.
