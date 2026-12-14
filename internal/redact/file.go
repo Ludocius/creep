@@ -12,13 +12,14 @@ import (
 // the cap crafted to wake every rule and open every detector gate
 // (TestWorstCaseOpensEveryGate), in short or in alternating long lines, with
 // or without a format character outside a leading run, which makes every
-// detector run twice (format.go). BenchmarkFileEveryKeyword measured it
-// twice on an i7-10510U that other jobs kept at 51 to 98% CPU (#609), so
-// the figures are upper bounds: at best 3.1 minutes for short lines, 9.2
-// for long lines, 8.8 and 8.3 for each with a format character, and at
-// worst 17.7 minutes (long lines with one, at 97% load). Those runs predate
-// the seed-or-scheme gate (#627) and the encoded-separator pass in the
-// input, so plan for 20 minutes; #647 re-measures on an idle machine. Line
+// detector run twice (format.go), with an encoded separator in every chunk
+// so the encoded pass runs on each (TestWorstCaseEncodedPassInEveryChunk).
+// BenchmarkFileEveryKeyword at -benchtime=1x on a quiet GitHub-hosted
+// ubuntu-latest runner (AMD EPYC 7763, 4 vCPUs; #647, redact-bench.yml)
+// took 1.8 minutes for short lines, 2.4 for long lines, 3.6 and 4.8 for
+// each with a format character, so plan for 10 minutes on a comparable
+// idle CPU. A slower or busy machine takes longer: before the encoded pass
+// ran in every chunk, an i7-10510U at 51 to 98% load took up to 17.7 (#609). Line
 // lengths cannot raise the bytes scanned much: the chunks scan about 1.2
 // times the bytes of the short-line shape at most, about 1.3 times the
 // file (TestChunkScanIsBounded), and the whole-file key scan is linear
