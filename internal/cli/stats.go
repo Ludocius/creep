@@ -34,6 +34,7 @@ type runStats struct {
 	phases    []phaseTime
 	requests  int // model requests the pipeline made
 	sent      int // requests that reached the transport (the gateway)
+	inFlight  int // requests at the transport that have not returned (#605)
 	cached    int // requests served from the run-state cache
 	failed    int // requests that ended in an error or a reply other than 200
 	usage     gateway.Usage
@@ -86,9 +87,7 @@ func (st *runStats) enter(name string) {
 	if st == nil {
 		return
 	}
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	st.progress.enter(name, st.sent)
+	st.emit(func() string { return st.progress.enter(name, st.sent) })
 }
 
 // planRead gives the read phase's progress the hypotheses it asks about.
@@ -121,6 +120,7 @@ func (st *runStats) countSent(send models.SendFunc) models.SendFunc {
 		if mark, ok := ctx.Value(sentMark{}).(*bool); ok {
 			*mark = true
 		}
+		st.begin()
 		r, err := send(ctx, c)
 		st.addSent(c, r, err)
 		return r, err
@@ -146,11 +146,24 @@ func (st *runStats) addRequest(c gateway.Call, r *gateway.Reply, err error, sent
 	}
 }
 
-func (st *runStats) addSent(c gateway.Call, r *gateway.Reply, err error) {
+// begin counts a request the transport is about to send as in flight.
+func (st *runStats) begin() {
 	st.mu.Lock()
 	defer st.mu.Unlock()
+	st.inFlight++
+}
+
+// addSent counts a returned request and prints the phase's counts.
+func (st *runStats) addSent(c gateway.Call, r *gateway.Reply, err error) {
+	st.emit(func() string {
+		st.inFlight = max(st.inFlight-1, 0)
+		st.recordSentLocked(c, r, err)
+		return st.progress.sent(st.sent, st.inFlight)
+	})
+}
+
+func (st *runStats) recordSentLocked(c gateway.Call, r *gateway.Reply, err error) {
 	st.sent++
-	st.progress.sent(st.sent)
 	if isCalibration(c) {
 		st.cal.Sent++
 	}
