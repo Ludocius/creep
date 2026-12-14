@@ -40,7 +40,19 @@ package redact
 //     Secure..., Some, Ok, from), a heredoc and a concatenation continued
 //     on the next line are judged as a concatenation is. Under a generic
 //     word, a literal of these forms that reads as prose or a URL is sent
-//     even alone, since no rule judged these forms before. Still sent: a
+//     even alone, since no rule judged these forms before. A lone one is
+//     also sent when no run of 10 bytes or more lies between its blanks
+//     and interpolations and one of its runs holds an ASCII character
+//     outside the generic rule's value classes (word characters, ".", "="
+//     and "-", or "+" and "/" after a leading letter or digit), as that
+//     rule sends it after a plain "=" (#612: f"tenant:{tenant_id}:settings",
+//     String::from("Hello, world!"), a heredoc's SQL first line). So a
+//     secret of short runs with such a character is sent there ("Bearer
+//     abc:def", a seed phrase ending in "!"); one of short runs and nothing
+//     else stays masked (auditor A1 on #625). One with a longer run is
+//     masked even where that rule sends it after a plain "=" ("+ab/cd...",
+//     "ab:cd!..."): a random key may hold those characters, so these forms
+//     cannot take the rule's verdict whole. Still sent: a
 //     declaration with neither a size nor "As" (DECLARE @token sysname =
 //     '...'), a call not in that list, whose argument is a name far more
 //     often (getenv("API_TOKEN")), a fallback after nested parentheses,
