@@ -195,24 +195,91 @@ var escapedShapes = map[string]string{
 	"more quotes":  `{&#x22;token&#x22;: &amp;quot;x&amp;quot;, \u{22}api_key\u{22}:'Ab3x9Ab3x9', \042token\042: \U00000022`,
 }
 
-// The escaped forms stay linear: each doubling of the text, 16, 32 and
-// 64 KiB, takes about twice as long. The slack keeps noisy runners green.
+// The escaped forms stay linear, checked two ways (#654). Work is counted:
+// each escaped detector hands its part reader each literal once, so it
+// reads no more bytes than the text holds, while one that rereads the rest
+// of the text per match reads hundreds of times more. Time is compared:
+// one 64 KiB call takes about as long as 16 calls on 4 KiB, the same bytes,
+// while a quadratic path takes up to 16 times as long. Each side keeps its
+// fastest of several rounds, run in turn, so load on the runner, which only
+// adds time, hardly moves the ratio. A 2x step with a 5x bound, one short
+// call against one long call, flaked on windows-latest.
 func TestEscapedFormsAreLinear(t *testing.T) {
 	skipUnderRace(t)
 	if testing.Short() {
 		t.Skip("slow")
 	}
-	const maxRatio = 5
+	const maxRatio, rounds, small = 4, 5, 4 << 10
+	const calls = MaxInputBytes / small
 	r := newRedactor(t)
-	for name, unit := range escapedShapes {
-		prev := time.Duration(0)
-		for _, size := range []int{16 << 10, 32 << 10, MaxInputBytes} {
-			d := minRedactTime(t, r, strings.Repeat(unit, size/len(unit)))
-			t.Logf("%s: %d KiB in %s", name, size>>10, d)
-			if ratio := float64(d) / float64(max(prev, time.Millisecond)); prev > 0 && ratio > maxRatio {
-				t.Errorf("%s: %d KiB took %s after %s: ratio %.1f over %d", name, size>>10, d, prev, ratio, maxRatio)
-			}
-			prev = d
+	for name := range escapedPartShapes {
+		if _, ok := escapedShapes[name]; !ok {
+			t.Fatalf("escapedPartShapes names %q, which escapedShapes lacks", name)
 		}
 	}
+	for name, unit := range escapedShapes {
+		smallText := strings.Repeat(unit, small/len(unit))
+		largeText := strings.Repeat(smallText, calls)
+		read := escapedPartBytes(largeText)
+		if escapedPartShapes[name] && read == 0 {
+			t.Errorf("%s: no escaped detector handed a part reader any bytes: the work count checks nothing", name)
+		}
+		if read > len(largeText) {
+			t.Errorf("%s: an escaped detector read %d bytes of parts from %d bytes of text: not linear",
+				name, read, len(largeText))
+		}
+		smallTime, largeTime := time.Duration(1<<63-1), time.Duration(1<<63-1)
+		for range rounds {
+			smallTime = min(smallTime, timeRedact(t, r, smallText, calls))
+			largeTime = min(largeTime, timeRedact(t, r, largeText, 1))
+		}
+		ratio := float64(largeTime) / float64(max(smallTime, time.Millisecond))
+		t.Logf("%s: parts read %d of %d bytes; one call on them in %s, %d on %d bytes in %s: ratio %.2f",
+			name, read, len(largeText), largeTime, calls, len(smallText), smallTime, ratio)
+		if ratio > maxRatio {
+			t.Errorf("%s: one call on %d bytes took %s, %d calls on %d bytes %s: ratio %.1f over %d",
+				name, len(largeText), largeTime, calls, len(smallText), smallTime, ratio, maxRatio)
+		}
+	}
+}
+
+// escapedPartShapes are the escapedShapes whose literals reach a part
+// reader, so their work count must be above zero; the others are pairs and
+// quote encodings that the part-less detectors read.
+var escapedPartShapes = map[string]bool{
+	"escaped tails": true, "open escapes": true, "quote forms": true, "listed parts": true,
+}
+
+// escapedPartBytes returns the most bytes one escaped detector hands its
+// part reader in a scan of text. It counts only the detectors that have a
+// part reader; the others rest on RE2's linear matching, scan's forward-only
+// steps and the timing check. The detectors are copies, so the counting
+// reader never replaces the real one.
+func escapedPartBytes(text string) int {
+	most := 0
+	for _, d := range escapedDetectors {
+		if d.part == nil {
+			continue
+		}
+		read, split := 0, d.part
+		d.part = func(content string) [][2]int {
+			read += len(content)
+			return split(content)
+		}
+		d.scan(text)
+		most = max(most, read)
+	}
+	return most
+}
+
+// timeRedact times calls Redact calls on text.
+func timeRedact(t *testing.T, r *Redactor, text string, calls int) time.Duration {
+	t.Helper()
+	start := time.Now()
+	for range calls {
+		if _, err := r.Redact(text); err != nil {
+			t.Fatalf("Redact of %d bytes: %v", len(text), err)
+		}
+	}
+	return time.Since(start)
 }

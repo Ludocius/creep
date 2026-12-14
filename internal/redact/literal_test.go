@@ -176,35 +176,34 @@ var literalShapes = map[string]string{
 	"continued lines":  `token = "ab" +` + "\n" + ` $token = <<<EOT` + "\n" + `Ab3x9Ab3x9 " + `,
 }
 
-// The literal forms stay linear: four times the text takes about four times
-// as long, not sixteen. The slack keeps slow or noisy runners green.
+// The literal forms stay linear: one 64 KiB call takes about as long as 16
+// calls on 4 KiB, the same bytes, while a quadratic path takes up to 16
+// times as long. The literal readers have no part hook to count work
+// through, so time alone is compared, as in TestEscapedFormsAreLinear: each
+// side keeps its fastest of several interleaved rounds, so load on the
+// runner, which only adds time, hardly moves the ratio (#658).
 func TestLiteralFormsAreLinear(t *testing.T) {
 	skipUnderRace(t)
 	if testing.Short() {
 		t.Skip("slow")
 	}
-	const maxRatio = 10
+	const maxRatio, rounds, small = 4, 5, 4 << 10
+	const calls = MaxInputBytes / small
 	r := newRedactor(t)
 	for name, unit := range literalShapes {
-		small := minRedactTime(t, r, strings.Repeat(unit, (16<<10)/len(unit)))
-		large := minRedactTime(t, r, strings.Repeat(unit, MaxInputBytes/len(unit)))
-		t.Logf("%s: 16 KiB in %s, 64 KiB in %s", name, small, large)
-		if ratio := float64(large) / float64(max(small, time.Millisecond)); ratio > maxRatio {
-			t.Errorf("%s: 16 KiB took %s, 64 KiB took %s: ratio %.1f over %d", name, small, large, ratio, maxRatio)
+		smallText := strings.Repeat(unit, small/len(unit))
+		largeText := strings.Repeat(smallText, calls)
+		smallTime, largeTime := time.Duration(1<<63-1), time.Duration(1<<63-1)
+		for range rounds {
+			smallTime = min(smallTime, timeRedact(t, r, smallText, calls))
+			largeTime = min(largeTime, timeRedact(t, r, largeText, 1))
+		}
+		ratio := float64(largeTime) / float64(max(smallTime, time.Millisecond))
+		t.Logf("%s: one call on %d bytes in %s, %d on %d bytes in %s: ratio %.2f",
+			name, len(largeText), largeTime, calls, len(smallText), smallTime, ratio)
+		if ratio > maxRatio {
+			t.Errorf("%s: one call on %d bytes took %s, %d calls on %d bytes %s: ratio %.1f over %d",
+				name, len(largeText), largeTime, calls, len(smallText), smallTime, ratio, maxRatio)
 		}
 	}
-}
-
-// minRedactTime is the fastest of a few Redact calls (see minFileTime).
-func minRedactTime(t *testing.T, r *Redactor, text string) time.Duration {
-	t.Helper()
-	best := time.Duration(1<<63 - 1)
-	for range 3 {
-		start := time.Now()
-		if _, err := r.Redact(text); err != nil {
-			t.Fatalf("Redact of %d bytes: %v", len(text), err)
-		}
-		best = min(best, time.Since(start))
-	}
-	return best
 }
