@@ -23,8 +23,9 @@ concurrency:
 jobs:
   worst-case:
     runs-on: ubuntu-latest
-    # Four shapes at -benchtime=1x; the slowest took 17.7 minutes on a
-    # loaded laptop (#609), so 150 leaves room for a slower runner.
+    # Four shapes at -benchtime=1x: 12.6 minutes for all four on this
+    # runner (#647), up to 17.7 for one shape on a loaded laptop (#609);
+    # go test stops at 120 and the job at 150, room for a slower runner.
     timeout-minutes: 150
     permissions:
       contents: read
