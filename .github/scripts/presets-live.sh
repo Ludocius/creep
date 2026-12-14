@@ -17,7 +17,9 @@
 #     only through the environment variable KEY_VAR, which MODEL_CONFIG
 #     declares in model.env. The key is read here only to test that it is
 #     set: an empty KEY_VAR skips the check with a notice. EXPECT is pass
-#     (exit 0 and the tool canary passed) or tools-on (exit 3 and the tool
+#     (exit 0 and the tool canary passed), reported (pass, and egress.log
+#     shows the CLI's own usage on every call to the endpoint: for a preset
+#     that names an output envelope, #643) or tools-on (exit 3 and the tool
 #     canary saw tools: the control run of CONTRIBUTING.md).
 #
 #   presets-live.sh confined-doctor EXPECT KEY_VAR
@@ -116,7 +118,7 @@ show() {
 # empty, after a notice that the check is skipped.
 doctor_args() {
   expect="$1" key_var="$2"
-  case "$expect" in pass | tools-on) ;; *) die "expect $expect: want pass or tools-on" ;; esac
+  case "$expect" in pass | reported | tools-on) ;; *) die "expect $expect: want pass, reported or tools-on" ;; esac
   [[ "$key_var" =~ ^[A-Z][A-Z0-9_]*$ ]] || die "key variable $key_var: not an environment name"
   : "${CREEP_BIN:?}" "${MODEL_CONFIG:?}" "${RUNNER_TEMP:?}"
   if [ -z "${!key_var:-}" ]; then
@@ -138,12 +140,42 @@ doctor() {
   endpoints="$(grep -oE 'command://[a-z0-9-]{1,32}-[0-9a-f]{16}' "$work/first.txt" | sort -u || true)"
   [ "$(printf '%s' "$endpoints" | grep -c .)" = 1 ] || die "doctor without consent named no single command endpoint"
   echo "consent to $endpoints"
+  # A fresh empty directory, so the only egress.log under it is the
+  # consented run's.
+  rm -rf -- "$work/check" && mkdir "$work/check"
   write_policy "\"$endpoints\""
   code=0
   run_doctor "$work/policy.yaml" "$work/doctor.txt" || code=$?
   show "$work/doctor.txt"
   echo "creep doctor exited $code ($expect)"
   check_result "$code" "$work/doctor.txt"
+  [ "$expect" != reported ] || check_usage "$endpoints"
+}
+
+# check_usage ENDPOINT fails unless the consented run's one egress.log has a
+# call to ENDPOINT and every such call's result line holds the usage the
+# CLI reported: a result line marked "estimated" means the gateway could not
+# read it from the preset's output envelope and charged the #488 bound, so
+# a renamed or missing usage field passes no longer unseen (#643). The
+# gateway writes each line with encoding/json, compact and in field order.
+check_usage() {
+  local logs log ids id result n=0
+  logs="$(find "$work/check/.creep/runs" -mindepth 2 -maxdepth 2 -name egress.log -type f 2>/dev/null || true)"
+  [ "$(printf '%s' "$logs" | grep -c .)" = 1 ] || die "want one egress.log from the consented doctor run"
+  log="$logs"
+  if grep -F '"type":"result"' "$log" | grep -qF '"estimated":true'; then
+    die "egress.log: a call was charged an estimate: the usage in the CLI's output was not read"
+  fi
+  ids="$(grep -F '"type":"request"' "$log" | grep -F "\"endpoint\":\"$1\"," |
+    grep -oE '"id":"[0-9A-Za-z-]{1,64}"' || true)"
+  [ -n "$ids" ] || die "egress.log holds no call to $1"
+  while IFS= read -r id; do
+    result="$(grep -F '"type":"result"' "$log" | grep -F "$id," || true)"
+    [ "$(printf '%s' "$result" | grep -c .)" = 1 ] || die "egress.log: want one result line for $id"
+    [[ "$result" == *'"outcome":"response"'* && "$result" == *'"tokens":{'* ]] || die "egress.log: $id has no reported usage"
+    n=$((n + 1))
+  done <<<"$ids"
+  echo "egress.log: $n calls to $1, each with the usage the CLI reported"
 }
 
 # lock_out_control_user makes sure $control_user exists and can read
@@ -198,7 +230,7 @@ confined_doctor() {
 }
 
 check_result() { # CODE OUT
-  if [ "$expect" = pass ]; then
+  if [ "$expect" != tools-on ]; then
     [ "$1" = 0 ] || die "creep doctor exited $1, want 0"
     grep -q 'tool canary passed' "$2" || die "creep doctor did not report the tool canary"
     return 0

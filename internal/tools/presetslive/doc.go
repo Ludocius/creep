@@ -12,7 +12,10 @@
 // Node release. The codex tools-on control, where the model's tool calls
 // run, runs only as a throwaway user that cannot read the runner user's
 // files, with codex's sandbox network pinned off, and no doctor output
-// holding 8 characters of the key, raw or base64, is printed. The
+// holding 8 characters of the key, raw or base64, is printed. A preset
+// that names an output envelope (claude-code, gemini) must also show, in
+// the doctor run's egress.log, the usage its CLI reported on every call,
+// never an estimate (#643). The
 // script tests run it under bash with a fake creep on PATH in t.TempDir(),
 // so they need no key, network or CLI; they skip on Windows, where the
 // workflow does not run, and CI runs them on Linux. The package has no
