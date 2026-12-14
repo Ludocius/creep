@@ -238,6 +238,10 @@ func BenchmarkTripwire(b *testing.B) {
 		"long expressions":    fill("run: echo ${{ format('{0} {1}', github.event.issue.number, github.sha) || github.event_name == 'x' && steps.a.outputs.b }}\n"),
 		"unclosed expression": append([]byte("${{ "), fill("github.event.issue.number || ")...),
 		"conditions":          fill("  - if: ${{ github.event_name == 'x' && github.event.issue.number }}\n"),
+		// #634: '…' strings are skipped, "}}" and names in them included.
+		"strings":         fill(`run: echo ${{ format('{{"title":"{0}"}} it''s github.x', github.event.issue.number) }}` + "\n"),
+		"quote flood":     append([]byte("${{ "), fill("'")...),
+		"unclosed string": append([]byte("${{ '"), fill("github.event.issue.number }} ")...),
 	}
 	for name, text := range shapes {
 		b.Run(name, func(b *testing.B) {

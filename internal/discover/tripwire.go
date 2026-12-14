@@ -119,7 +119,9 @@ func parseSignature(line string) (signature, error) {
 // numbers. #621 tries path rows at every name of an expression up to its
 // "}}" (exprScan), not only the first: the earlier shapes keep their
 // time, but calls and long expressions, whose inner names are now walked,
-// cost up to about a quarter more (ADR 0017 amendment #621).
+// cost up to about a quarter more (ADR 0017 amendment #621). #634 skips
+// '…' strings in an expression and finds its "}}" while reading it, so
+// each of its bytes is read once (ADR 0017 amendment #634).
 func tripwire(rows []signature, text []byte) (hits []hit, cut bool) {
 	var exprs, calls []signature
 	for _, r := range rows {
