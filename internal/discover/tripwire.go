@@ -29,6 +29,8 @@ type signature struct {
 	args    bool     // the row ends in "(+": a call that closes with no argument does not match (#481)
 	bounded bool     // starts with an identifier byte, so must not follow one
 	path    [][]byte // an expression row's lowercase names after "${{" (#585); token is then "${{"
+	fn      []byte   // an expression row's lowercase function name (#622); token is then "("
+	closed  bool     // the expression row's call closes after its path: ")" must follow
 	fixture string
 }
 
@@ -81,12 +83,7 @@ func parseSignature(line string) (signature, error) {
 	}
 	s := signature{kind: kind, token: []byte(token), bounded: isIdentByte(token[0]), fixture: cols[2]}
 	if rest, ok := strings.CutPrefix(token, exprOpen); ok {
-		path, err := parseExprPath(rest)
-		if err != nil {
-			return signature{}, err
-		}
-		s.token, s.path = []byte(exprOpen), path
-		return s, nil
+		return parseExprRow(s, rest)
 	}
 	if base, ok := strings.CutSuffix(token, "(+"); ok && base != "" && isIdentByte(base[len(base)-1]) {
 		s.token, s.call, s.args = []byte(base), true, true
@@ -112,16 +109,28 @@ func parseSignature(line string) (signature, error) {
 // search for "${{" instead (exprLines); with them a file of Actions
 // expressions in any case, spacing or index syntax took the same time as
 // the 46 exact rows they replaced, measured side by side under one load.
+// #622 lets them skip blanks around "." and in "[ ]" and folds the six
+// exact toJSON rows into three call rows (327 rows, 26 expression rows),
+// which share one search for "(" (callLines; the whitespace before it is
+// read back once, #624). Measured side by side with main, expression
+// shapes took the same time and call shapes up to about 25% more, while
+// bare "(" lines and non-ASCII whitespace paths cost more but stay linear
+// and far below the slowest shape; ADR 0017 amendment #622 has the
+// numbers.
 func tripwire(rows []signature, text []byte) (hits []hit, cut bool) {
-	var exprs []signature
+	var exprs, calls []signature
 	for _, r := range rows {
-		if r.path != nil {
+		switch {
+		case r.fn != nil:
+			calls = append(calls, r)
+		case r.path != nil:
 			exprs = append(exprs, r)
-			continue
+		default:
+			hits = r.lines(text, hits)
 		}
-		hits = r.lines(text, hits)
 	}
 	hits = exprLines(exprs, text, hits)
+	hits = callLines(calls, text, hits)
 	slices.SortFunc(hits, func(a, b hit) int {
 		return cmp.Or(cmp.Compare(a.line, b.line), cmp.Compare(a.kind, b.kind))
 	})
@@ -179,6 +188,9 @@ func (r signature) next(text []byte, from int) int {
 func (r signature) allowed(text []byte, at int) bool {
 	if r.bounded && at > 0 && isIdentByte(text[at-1]) {
 		return false
+	}
+	if r.fn != nil {
+		return r.callAt(text, at)
 	}
 	if r.path != nil {
 		return r.exprAt(text, at+len(r.token))
