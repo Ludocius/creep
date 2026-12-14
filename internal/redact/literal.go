@@ -22,14 +22,25 @@ const (
 // escapes nothing there, and "" is a quote.
 const verbatimBody = `(?:[^"\r\n]|"")*`
 
-// quotedLiteral is a quoted literal with an optional b, f, r or u prefix,
-// or a C# verbatim one.
-const quotedLiteral = `(?:@"` + verbatimBody + `"|[bfru]{0,2}(?:"` + dqBody + `"|'` + sqBody + `'|` + "`" + btBody + "`))"
+// literalPrefix is the prefix a literal may carry: Python's b, f, r and u
+// in either case, C++'s u8, L and U, C#'s interpolated $, T-SQL's N and
+// PostgreSQL's E (#556). verbatimOpen opens a C# verbatim literal,
+// interpolated or not (@"…", $@"…", @$"…").
+const (
+	literalPrefix = `(?:u8|[bfruBFRULNE$]{0,2})`
+	verbatimOpen  = `(?:\$@|@\$?)"`
+)
+
+// quotedLiteral is a quoted literal with an optional literalPrefix, or a
+// C# verbatim one.
+const quotedLiteral = `(?:` + verbatimOpen + verbatimBody + `"|` + literalPrefix + `(?:"` + dqBody + `"|'` + sqBody + `'|` + "`" + btBody + "`))"
 
 // concatOp joins two literals: "+" in most languages, "." in PHP and Perl,
-// "&" in Visual Basic, "||" in SQL (#549). "||" is also a logical or,
-// whose literal after it is a fallback value and is judged the same way.
-const concatOp = `(?:\+|\.|&|\|\|)`
+// "&" in Visual Basic, "||" in SQL (#549), ".." in Lua, "~" in D, "<>" in
+// Elixir and "++" in Haskell (#556). "||", "&&", "??", "?:" and "or" are
+// also logical operators, whose literal after them is a fallback value and
+// is judged the same way.
+const concatOp = `(?:\+\+?|\.\.?|&&?|\|\||~|<>|\?\?|\?:|or\b)`
 
 // concatTail is one more literal of a concatenation.
 const concatTail = `(?:[ \t]*` + concatOp + `[ \t]*` + quotedLiteral + `)`
@@ -45,7 +56,7 @@ const openParens = `(?:\([ \t]*){0,3}`
 const quotedValue = openParens + "(" + quotedLiteral + concatTail + "*)"
 
 // literalSource finds a literal and captures its content.
-const literalSource = `@"(` + verbatimBody + `)"|[bfru]{0,2}(?:"(` + dqBody + `)"|'(` + sqBody + `)'|` + "`(" + btBody + ")`)"
+const literalSource = verbatimOpen + `(` + verbatimBody + `)"|` + literalPrefix + `(?:"(` + dqBody + `)"|'(` + sqBody + `)'|` + "`(" + btBody + ")`)"
 
 // literalRe finds each literal of a quotedValue and captures its content.
 var literalRe = regexp.MustCompile(literalSource)
@@ -58,7 +69,7 @@ var literalRe = regexp.MustCompile(literalSource)
 // "C:\" + "<value>" hides nothing in Visual Basic, nor "a\"b" + "<value>"
 // in C. Neither reading masks less than reading every literal raw did
 // before #548.
-const rawLiteral = "`[^`\\r\\n]*`|[bfruBFRU]{0,2}\"[^\"\\r\\n]*\"|[bfruBFRU]{0,2}'[^'\\r\\n]*'"
+const rawLiteral = "`[^`\\r\\n]*`|" + literalPrefix + "\"[^\"\\r\\n]*\"|" + literalPrefix + "'[^'\\r\\n]*'"
 
 var (
 	// rawConcatRe reads a concatenation at the start of the text with raw
@@ -68,7 +79,7 @@ var (
 		rawLiteral + `|` + quotedLiteral + `))*`)
 	// rawLiteralRe finds each literal of such a reading and captures its
 	// content.
-	rawLiteralRe = regexp.MustCompile("`([^`\\r\\n]*)`|[bfruBFRU]{0,2}\"([^\"\\r\\n]*)\"|[bfruBFRU]{0,2}'([^'\\r\\n]*)'|" +
+	rawLiteralRe = regexp.MustCompile("`([^`\\r\\n]*)`|" + literalPrefix + "\"([^\"\\r\\n]*)\"|" + literalPrefix + "'([^'\\r\\n]*)'|" +
 		literalSource)
 	// rawMarkRe finds a backslash before a quote, where the readings differ.
 	rawMarkRe = regexp.MustCompile("\\\\[\"'`]")

@@ -123,7 +123,8 @@ func assertMasked(t *testing.T, name, text, v string, keep []string) {
 // Near misses of the new forms stay readable: short or word values, a
 // placeholder, a literal that is not the assigned value (a call's argument,
 // a method on a literal, a later parameter's default), a harmless name, an
-// annotation with no literal and the logical "&&".
+// annotation with no literal and a short value after "&&", which #556
+// reads as a fallback.
 func TestRedactLiteralFormsKeeps(t *testing.T) {
 	t.Parallel()
 	v := fakeToken(rand.New(rand.NewPCG(548, 2)), alnum, 31) + "7"
@@ -136,7 +137,7 @@ func TestRedactLiteralFormsKeeps(t *testing.T) {
 		`token = 'ab' . 'cd'` + "\n",
 		`token = "ab" & "cd"` + "\n",
 		`token = 'ab' || 'cd'` + "\n",
-		`token = "ab" && "abcdefghijklm9"` + "\n",
+		`token = ready && "on"` + "\n",
 		`token: str = "short"` + "\n",
 		`token: Optional[str] = None` + "\n",
 		`var token string = "hello world, not a key"` + "\n",
@@ -168,6 +169,11 @@ var literalShapes = map[string]string{
 	"escaped literals": `api_key = "a\"b" + 'c\'d' + "e\\" + ` + "`f\\`g` + ",
 	"raw literals":     "token := `C:\\` + `Ab3x9Ab3x9` + r\"C:\\\" + @\"D:\\\" + \"E:\\\" + 'F:\\' + ",
 	"typed values":     `token: Optional[str] = ("ab" . "Ab3x9Ab3x9" & 'x' || `,
+	// The #556 forms: leads, prefixes, operators, mixed readings, heredocs
+	// and continued lines.
+	"assignment forms": `$token .= os.getenv("X") || str(u8"ab" .. "Ab3x9Ab3x9" ~ $@"C:` + bs + `" ++ N'x' <> `,
+	"mixed readings":   `token = "a` + bs + `"b" + "C:` + bs + `" + "Ab3x9` + bs + `" + `,
+	"continued lines":  `token = "ab" +` + "\n" + ` $token = <<<EOT` + "\n" + `Ab3x9Ab3x9 " + `,
 }
 
 // The literal forms stay linear: four times the text takes about four times

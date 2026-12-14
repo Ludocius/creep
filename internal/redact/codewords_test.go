@@ -55,6 +55,12 @@ func TestCommonWordsFile(t *testing.T) {
 	if testing.Short() {
 		t.Skip("-short: not comparing with the standard library sources")
 	}
+	if raceEnabled {
+		// Reading the standard library under -race costs minutes and finds no
+		// race: redact starts no goroutine. The test job without -race
+		// compares on every PR (#607).
+		t.Skip("-race: not comparing with the standard library sources")
+	}
 	src := pinnedStdlib(t)
 	built, err := buildCommonWords(src)
 	if err != nil {

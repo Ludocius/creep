@@ -126,7 +126,7 @@
 // a secret written in a shape no rule knows, mostly on purpose by whoever
 // wrote the code; covering it would mask large amounts of ordinary code or
 // cost a pass per shape. limits.go lists them in full: concatenated tokens,
-// escapes and raw literals (code names and passphrases of words in a list
+// assignment forms, escapes and raw literals (code names and passphrases of words in a list
 // or under their own name included), escaped JSON in a literal, short
 // values, AWS ordering, format characters at a token's edge and other
 // invisible or look-alike characters, a value split from its key or
