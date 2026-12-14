@@ -80,6 +80,7 @@ type plThread struct {
 type perlScanner struct {
 	states  []plState
 	unknown bool
+	started bool // past the first line
 	steps   int
 	// Buffers reused from line to line.
 	lexBuf, endBuf []plState
@@ -97,6 +98,10 @@ func newPerlScanner() *perlScanner {
 func (p *perlScanner) next(line string) bool {
 	if p.unknown {
 		return false
+	}
+	if !p.started { // perl drops a UTF-8 BOM before the first line (#630 A1)
+		p.started = true
+		line = strings.TrimPrefix(line, utf8BOM)
 	}
 	code := true
 	lex, ends := p.lexBuf[:0], p.endBuf[:0]

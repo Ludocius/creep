@@ -124,8 +124,8 @@ func perlCommand(ctx context.Context, perl string, args ...string) *exec.Cmd {
 const perlEOFProbe = "=cut\n'\"`/!|,#:?=}])>\nEOF\nEOT\nA\nB\n\x02\n"
 
 // askPerl compiles snippet and the marker line with perl -c, warnings
-// off, from stdin. perl -c runs BEGIN blocks, so only a case
-// perlCaseSafe accepts is compiled. A text verdict counts only when
+// off, from stdin. perl -c runs BEGIN blocks and attribute handlers, so
+// only a case perlCaseSafe accepts is compiled. A text verdict counts only when
 // perlEOFProbe after the marker changes perl's answer.
 func askPerl(ctx context.Context, perl, snippet string) (perlVerdict, error) {
 	if err := perlCaseSafe(snippet); err != nil {
@@ -166,12 +166,15 @@ func perlCheck(ctx context.Context, perl, input string) (string, error) {
 	return stderr.String(), nil
 }
 
-// perlCompileTime are the words that make perl -c run code: a BEGIN,
-// UNITCHECK or CHECK block, or a use, no or require at compile time.
-var perlCompileTime = regexp.MustCompile(`\b(BEGIN|UNITCHECK|CHECK|INIT|END|use|no|require|do|eval)\b`)
+// perlCompileTime are the words a case may not hold, as perl -c can run
+// code through them: BEGIN, UNITCHECK, CHECK, INIT and END blocks; use,
+// no, require, do and eval; and a *_ATTRIBUTES sub, which perl calls
+// when it compiles an attribute (MODIFY_CODE_ATTRIBUTES, also in package
+// UNIVERSAL, #630 A2). The generator writes none of them.
+var perlCompileTime = regexp.MustCompile(`\b(BEGIN|UNITCHECK|CHECK|INIT|END|use|no|require|do|eval|\w*_ATTRIBUTES)\b`)
 
-// perlCaseSafe refuses a case perl -c could run code for, or one that
-// holds the marker byte itself.
+// perlCaseSafe refuses a case holding a perlCompileTime word or the
+// marker byte itself.
 func perlCaseSafe(snippet string) error {
 	if w := perlCompileTime.FindString(snippet); w != "" {
 		return fmt.Errorf("case holds %q, which perl -c may run", w)

@@ -45,9 +45,10 @@ func TestJudgePerl(t *testing.T) {
 	}
 }
 
-// TestPerlCaseSafe: perl -c runs BEGIN, UNITCHECK and CHECK blocks and
-// use, no and require at compile time, so no case holding one reaches
-// perl; nor does one holding the marker byte.
+// TestPerlCaseSafe: perl -c runs BEGIN, UNITCHECK and CHECK blocks, use,
+// no and require, and *_ATTRIBUTES subs at compile time, so no case
+// holding one of the refused words reaches perl; nor does one holding
+// the marker byte.
 func TestPerlCaseSafe(t *testing.T) {
 	tests := []struct {
 		name, snippet string
@@ -65,6 +66,9 @@ func TestPerlCaseSafe(t *testing.T) {
 		{"string eval", "eval 'x';", false},
 		{"on a later line", "1;\nBEGIN { 1 }", false},
 		{"marker byte", "1;\x01", false},
+		{"attribute handler", "sub MODIFY_CODE_ATTRIBUTES { system 'x' } sub f :lvalue { 1 }", false},
+		{"attribute handler in UNIVERSAL", "package UNIVERSAL; sub FETCH_SCALAR_ATTRIBUTES { 1 }", false},
+		{"word ending in ATTRIBUTES", "my $x = 'MY_ATTRIBUTES';", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -95,7 +99,7 @@ func TestPerlGen(t *testing.T) {
 		"'", `"`, "`", "q", "qq", "qw", "qx", "qr", "m", "s{", "tr", "y", "=~ /",
 		"<<EOF", `<<"EOF"`, "<<'EOF'", `<<\EOF`, "<<~EOF", "<<`EOF`", ", <<",
 		"<*.c>", "<STDIN>", "=pod", "=cut", "sub f (", ":lvalue", ":prototype(",
-		"$'", "$main'v", "-s", "$h{s}", "=> 1", "/ 2", `"@{[ <<EOF ]}"`, "\n",
+		"$'", "$main'v", "-s", "$h{s}", "=> 1", "/ 2", `"@{[ <<EOF ]}"`, "\n", utf8BOM + "=pod;\n",
 	}
 	for _, want := range constructs {
 		if !strings.Contains(all, want) {

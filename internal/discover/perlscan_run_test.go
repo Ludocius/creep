@@ -39,6 +39,8 @@ func TestPerlScannerNeverHidesSink(t *testing.T) {
 		{"cut outside pod opens pod", "1;\n=cut\n'\n=cut\n" + list},
 		{"substitution before colons", "$v =~ s::#:; my @x = ('\nimport a, '.tempfile.'\n');\n"},
 		{"transliteration before colons", "$v =~ y::#:; my @x = ('\nimport a, '.tempfile.'\n');\n"},
+		// #630 A1: perl drops a UTF-8 BOM, so "=pod;" opens POD.
+		{"pod after a byte order mark", utf8BOM + "=pod;\n=cut\nmy @x = ('\n=cut\nimport a, '.tempfile.'\n');\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

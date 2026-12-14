@@ -25,6 +25,12 @@ func (g *perlGen) oneIn(n int) bool { return g.r.IntN(n) == 0 }
 // after a heredoc or POD the next statement starts a new line.
 func (g *perlGen) snippet() string {
 	var b strings.Builder
+	if g.oneIn(8) { // perl drops a UTF-8 BOM before the first line (#630 A1)
+		b.WriteString(utf8BOM)
+		if g.oneIn(2) { // so POD may open on line 1, the #630 A1 shape
+			b.WriteString(g.pick("=pod;", "=cut", "=head1 x") + "\n" + g.pick("", "'\n") + "=cut\n")
+		}
+	}
 	n := 1 + g.r.IntN(3)
 	for i := range n {
 		s, endsLine := g.statement()
