@@ -198,7 +198,10 @@ capture_envelopes() {
 # the sum over "modelUsage" (side calls of other models included), each
 # input the sum of every input counter (cache creation and cache reads
 # included: any top-level key ending in input_tokens or InputTokens, so a
-# new counter shows as a mismatch), output the output tokens. gemini-json:
+# new counter shows as a mismatch), output the output tokens. A modelUsage
+# cacheCreationEphemeral5m/1hInputTokens only breaks cacheCreationInputTokens
+# down by cache lifetime (Claude Code 2.1.327's SDK schema), so it is not
+# added again: counting it charged the cache writes twice (#660). gemini-json:
 # per model of stats.models, output is candidates plus thoughts, and all
 # of it is the larger of total and prompt + tool + output; input is the
 # rest.
@@ -210,7 +213,8 @@ envelope_counts() {
     def n: if type == "number" and . >= 0 and . == floor then . else error("not a count") end;
     def sumk(re): [to_entries[] | select(.key | test(re)) | .value | n] | add // 0;
     (.usage | if type == "object" then . else error("no usage") end) as $u
-    | ([.modelUsage // {} | .[]] | map({i: sumk("(^i|I)nputTokens$"), o: (.outputTokens | n)})) as $m
+    | ([.modelUsage // {} | .[]] | map({i: (with_entries(select(.key | startswith("cacheCreationEphemeral") | not))
+        | sumk("(^i|I)nputTokens$")), o: (.outputTokens | n)})) as $m
     | [([$u | sumk("(^|_)input_tokens$"), ($m | map(.i) | add // 0)] | max),
        ([($u.output_tokens | n), ($m | map(.o) | add // 0)] | max)] | "\(.[0]) \(.[1])"' ;;
   gemini-json) program='
@@ -322,8 +326,10 @@ gemini_home_copy() {
   local settings="$dir/gemini-home/.gemini/settings.json"
   cp -a "$GEMINI_CLI_HOME" "$dir/gemini-home" || die "cannot copy GEMINI_CLI_HOME"
   [ -f "$settings" ] || die "GEMINI_CLI_HOME holds no .gemini/settings.json"
-  jq -c '.tools.exclude = ["web_fetch", "google_web_search"]' "$settings" >"$settings.new" &&
-    mv -- "$settings.new" "$settings" || die "cannot exclude gemini's web tools in the copied settings"
+  if ! jq -c '.tools.exclude = ["web_fetch", "google_web_search"]' "$settings" >"$settings.new" ||
+    ! mv -- "$settings.new" "$settings"; then
+    die "cannot exclude gemini's web tools in the copied settings"
+  fi
 }
 
 # confined_doctor EXPECT KEY_VAR [FLAG] runs doctor as the throwaway system
@@ -332,7 +338,8 @@ gemini_home_copy() {
 # the runner's: not the checkout, RUNNER_TEMP or the runner's processes,
 # only copies of creep and the CLI. sudo resets the environment and keeps
 # only KEY_VAR and MODEL_CONFIG by name, and GEMINI_MODEL when set, so the
-# key is never on argv; HOME and RUNNER_TEMP are empty directories, and a
+# key is never on argv; HOME and RUNNER_TEMP are empty directories, the XDG
+# base directories lie under that HOME, and a
 # GEMINI_CLI_HOME is the copy under the directory. The network stays open:
 # the model endpoint needs it.
 confined_doctor() {
@@ -346,8 +353,13 @@ confined_doctor() {
   fi
   control_dir
   [ -z "${GEMINI_CLI_HOME:-}" ] || home=(GEMINI_CLI_HOME="$dir/gemini-home")
-  sudo -u "$control_user" --preserve-env="$keep" -- env HOME="$dir/home" "${home[@]}" PATH="$dir/cli/bin:$PATH" \
-    RUNNER_TEMP="$dir/tmp" CREEP_BIN="$dir/creep" bash "$dir/presets-live.sh" doctor "$expect" "$key_var" ${flag:+"$flag"} || code=$?
+  # GitHub's runners keep XDG_CONFIG_HOME=/home/runner/.config through
+  # sudo, and creep keeps its state secret under os.UserConfigDir, so each
+  # XDG base directory is set under the empty home too (#660).
+  sudo -u "$control_user" --preserve-env="$keep" -- env HOME="$dir/home" XDG_CONFIG_HOME="$dir/home/.config" \
+    XDG_CACHE_HOME="$dir/home/.cache" XDG_DATA_HOME="$dir/home/.local/share" XDG_STATE_HOME="$dir/home/.local/state" \
+    "${home[@]}" PATH="$dir/cli/bin:$PATH" RUNNER_TEMP="$dir/tmp" CREEP_BIN="$dir/creep" \
+    bash "$dir/presets-live.sh" doctor "$expect" "$key_var" ${flag:+"$flag"} || code=$?
   sudo rm -rf -- "$dir"
   return "$code"
 }

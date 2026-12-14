@@ -10,6 +10,17 @@ import (
 
 const okText = `{\"vulnerable\":true,\"class\":\"sqli\"}`
 
+// The usage and modelUsage of a Claude Code 2.1.327 result (#660), its
+// fields as the CLI writes them: 10+50+30 main-loop input and 6 output
+// tokens in usage; in modelUsage the main model's 10+30+50 input (cache
+// writes broken down by lifetime) and 6 output, 2 of them thinking, and a
+// side model's 20+10 input and 4 output. The bill is 120 in, 10 out.
+const (
+	cc327Usage      = `{"input_tokens":10,"cache_creation_input_tokens":50,"cache_read_input_tokens":30,"output_tokens":6,"server_tool_use":{"web_search_requests":0,"web_fetch_requests":0},"service_tier":"standard","cache_creation":{"ephemeral_1h_input_tokens":0,"ephemeral_5m_input_tokens":50}}`
+	cc327ModelUsage = `{"claude-sonnet-5-5":{"inputTokens":10,"outputTokens":6,"thinkingTokens":2,"cacheReadInputTokens":30,"cacheCreationInputTokens":50,"cacheCreationEphemeral5mInputTokens":50,"cacheCreationEphemeral1hInputTokens":0,"webSearchRequests":0,"costUSD":0.0004,"contextWindow":200000,"maxOutputTokens":32000},` +
+		`"claude-haiku-5-5":{"inputTokens":20,"outputTokens":4,"cacheReadInputTokens":0,"cacheCreationInputTokens":10,"cacheCreationEphemeral5mInputTokens":0,"cacheCreationEphemeral1hInputTokens":10,"webSearchRequests":0,"costUSD":0.0001,"contextWindow":200000,"maxOutputTokens":32000}}`
+)
+
 // claudeEnv is a success result with text and usage fields spliced in.
 func claudeEnv(text, usage string) string {
 	return `{"type":"result","subtype":"success","is_error":false,"result":"` + text + `","usage":` + usage + `}`
@@ -71,6 +82,11 @@ func TestCommandEnvelopeHostile(t *testing.T) {
 		{"output covers the text", EnvelopeClaudeJSON, claudeEnv(big, `{"input_tokens":9000,"output_tokens":200}`), nil, false, &gateway.Usage{InputTokens: 9000, OutputTokens: 200}},
 		{"cache counts add to input", EnvelopeClaudeJSON, claudeEnv(okText, `{"input_tokens":3,"cache_creation_input_tokens":1404,"cache_read_input_tokens":5050,"output_tokens":45}`), nil, false, &gateway.Usage{InputTokens: 6457, OutputTokens: 45}},
 		{"modelUsage larger wins", EnvelopeClaudeJSON, `{"type":"result","subtype":"success","is_error":false,"result":"` + okText + `","usage":` + goodUsage + `,"modelUsage":{"a":{"inputTokens":9000,"outputTokens":40,"cacheReadInputTokens":0,"cacheCreationInputTokens":0},"b":{"inputTokens":700,"outputTokens":30,"cacheReadInputTokens":0,"cacheCreationInputTokens":0}}}`, nil, false, &gateway.Usage{InputTokens: 9700, OutputTokens: 70}},
+		// Claude Code 2.1.327's result (#660): usage covers the main loop only;
+		// modelUsage covers every model, and its thinkingTokens and
+		// cacheCreationEphemeral*InputTokens are already inside outputTokens
+		// and cacheCreationInputTokens, so they are not added again.
+		{"Claude Code 2.1.327 result with a side model", EnvelopeClaudeJSON, `{"type":"result","subtype":"success","is_error":false,"result":"` + okText + `","usage":` + cc327Usage + `,"modelUsage":` + cc327ModelUsage + `}`, nil, false, &gateway.Usage{InputTokens: 120, OutputTokens: 10}},
 		{"modelUsage smaller ignored", EnvelopeClaudeJSON, `{"type":"result","subtype":"success","is_error":false,"result":"` + okText + `","usage":` + goodUsage + `,"modelUsage":{"a":{"inputTokens":1,"outputTokens":1}}}`, nil, false, &gateway.Usage{InputTokens: 9000, OutputTokens: 40}},
 		{"modelUsage malformed", EnvelopeClaudeJSON, `{"type":"result","subtype":"success","is_error":false,"result":"` + okText + `","usage":` + goodUsage + `,"modelUsage":{"a":{"inputTokens":-1,"outputTokens":1}}}`, nil, false, nil},
 		{"modelUsage not an object", EnvelopeClaudeJSON, `{"type":"result","subtype":"success","is_error":false,"result":"` + okText + `","usage":` + goodUsage + `,"modelUsage":[]}`, nil, false, nil},

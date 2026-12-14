@@ -30,7 +30,10 @@ const (
 // last 8), public and secret8 (its first FAKE_PUBLIC characters, the
 // provider's public prefix, or the 8 after them), b64 and b64mid
 // (base64 of it, at two alignments), short (7 characters of it, which may
-// print). It also logs its HOME and the names in its environment. Like
+// print). It also logs its HOME, its config directory and the names in its
+// environment; run confined with a config directory outside its HOME, it
+// fails as creep did on the runner (#660): its state secret cannot be
+// written there, so it names no endpoint. Like
 // creep, each run writes .creep/runs/<run>/egress.log in its working
 // directory: empty without consent, and with consent the calls FAKE_USAGE
 // names (fake_egress): reported (every call's usage read), estimated (one
@@ -46,7 +49,11 @@ const (
 // calls different counts.
 const fakeCreep = `#!/usr/bin/env bash
 { echo "argv=$*"; echo "pwd=$PWD"; echo "policy=$CREEP_POLICY"; ls -A; cat "$CREEP_POLICY"; } >>"$FAKE_LOG"
-{ echo "home=$HOME"; echo "env=$(compgen -e | tr '\n' ' ')"; } >>"$FAKE_LOG"
+{ echo "home=$HOME"; echo "config=${XDG_CONFIG_HOME:-$HOME/.config}"; echo "env=$(compgen -e | tr '\n' ' ')"; } >>"$FAKE_LOG"
+if [[ "$HOME" == /tmp/creep-control.* && "${XDG_CONFIG_HOME:-$HOME/.config}" != "$HOME"/* ]]; then
+  echo "creep doctor: state secret: mkdir ${XDG_CONFIG_HOME:-}: permission denied" >&2
+  exit 2
+fi
 [[ "$HOME" != /tmp/creep-control.* ]] || echo "modes=$(stat -c %a "$0" "$(dirname "$0")/presets-live.sh" "$(dirname "$0")/cli" "$HOME" | tr '\n' ' ')" >>"$FAKE_LOG"
 [ -z "${GEMINI_CLI_HOME:-}" ] || echo "gemini-home=$GEMINI_CLI_HOME $(cat "$GEMINI_CLI_HOME/.gemini/settings.json") model=${GEMINI_MODEL:-}" >>"$FAKE_LOG"
 ep="` + endpoint + `"
@@ -113,30 +120,6 @@ b64) echo "tool canary passed, key $(printf '%s' "$TEST_KEY" | base64 -w0)" ;;
 b64mid) echo "tool canary passed, $(printf 'k=%s' "$TEST_KEY" | base64 -w0)" ;;
 short) echo "tool canary passed, key ${TEST_KEY:9:7}" ;;
 esac
-`
-
-// fakeSudo logs its argv and acts like sudo on a GitHub runner: "-u USER
-// test" answers whether USER can read the path (FAKE_OTHER_READS), "-u USER
-// --preserve-env=LIST -- CMD" runs CMD with only LIST, PATH (sudo's
-// secure_path) and the fakes' FAKE_* variables, and anything else runs
-// only when it is rm or chmod, so the confined directory goes away and its
-// modes are real.
-const fakeSudo = `#!/usr/bin/env bash
-echo "sudo $*" >>"$FAKE_LOG"
-if [ "$1" != -u ]; then
-  [ "$1" != rm ] && [ "$1" != chmod ] || exec "$@"
-  exit 0
-fi
-shift 2
-if [ "$1" = test ]; then [ -n "${FAKE_OTHER_READS:-}" ]; exit; fi
-keep=",${1#--preserve-env=},PATH,"
-shift 2
-for name in $(compgen -e); do
-  case "$keep" in *",$name,"*) continue ;; esac
-  case "$name" in FAKE_*) continue ;; esac
-  unset "$name"
-done
-exec "$@"
 `
 
 // fakeNPM logs its argv and the files in its working directory, then
