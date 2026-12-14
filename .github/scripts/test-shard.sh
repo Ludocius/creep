@@ -18,7 +18,7 @@
 #     removes every creep resource on its engine; "all" runs the two parts
 #     one after the other for the same reason.
 #   - internal/redact (REDACT_PARTS) and internal/calibrate
-#     (CALIBRATE_PARTS), both in shard 1: CPU-heavy under -race. As one
+#     (CALIBRATE_PARTS): CPU-heavy under -race. As one
 #     process each they took 237-353 s (redact) and 236-363 s (calibrate) of
 #     the 600 s -timeout on ubuntu-latest (six main runs, 2026-12-14), up to
 #     the share below (#607). Each part is its own process with its own
@@ -33,6 +33,11 @@
 #     (redact, then in three parts) and 85-224 s (calibrate), at most 37 %
 #     of the -timeout. #608 (PR #631) makes redact about 45 % slower under
 #     -race (302 s to 444 s alone in docker), so redact has a fourth part.
+#     A shard's CPUs are saturated, so more parts in one shard stop helping:
+#     on a slow runner (run 49241442995) shard 1 with every part of both
+#     took 6.7 min and calibrate's last part 343 s (57 %). Shard 1 runs all
+#     redact parts and calibrate's two single-goroutine chains (parts 1-2);
+#     shard 2 runs the other calibrate parts beside the internal/cli parts.
 # Every other package runs in shard 1 when SHARD1 lists it and in shard 2
 # otherwise. Each set is built as the complement of the others, so shards 1
 # and 2 together run every package of go list ./... and every test of a split
@@ -55,8 +60,7 @@ shard="${1-}"
 [ "$#" -gt 0 ] && shift
 
 # Packages that are CPU-heavy under -race; shard 1 also runs the static
-# checks, so it gets them and the internal/redact and internal/calibrate
-# parts, and shard 2 the internal/cli parts.
+# checks, so it gets them, and shard 2 the internal/cli parts.
 SHARD1=(internal/reader internal/gateway)
 # Name patterns of the split packages' parts; the last part takes the rest.
 CLI_PARTS=('^Test[A-D]' '^Test[E-P]' '^Test(R|Scan[A-E])')
@@ -70,12 +74,12 @@ CALIBRATE_PARTS=('^TestContextProbeRefusals$' '^TestCacheKeyedOnModelEnvValues$'
 # The largest share of the -timeout, in percent, one package may take in
 # one go test process (#607).
 TIME_SHARE=60
-# The sandbox parts each shard runs, numbered from 1, and whether it runs
-# the internal/redact, internal/calibrate and internal/cli parts.
+# The parts each shard runs, numbered from 1; the other split packages'
+# lists are words, so an empty one needs no empty array.
 case "$shard" in
-  all) sandbox_parts=(1 2) run_redact=1 run_calibrate=1 run_cli=1 ;;
-  1) sandbox_parts=(1) run_redact=1 run_calibrate=1 run_cli=0 ;;
-  2) sandbox_parts=(2) run_redact=0 run_calibrate=0 run_cli=1 ;;
+  all) sandbox_parts=(1 2) redact_parts='1 2 3 4' calibrate_parts='1 2 3 4 5' cli_parts='1 2 3 4' ;;
+  1) sandbox_parts=(1) redact_parts='1 2 3 4' calibrate_parts='1 2' cli_parts='' ;;
+  2) sandbox_parts=(2) redact_parts='' calibrate_parts='3 4 5' cli_parts='1 2 3 4' ;;
   *)
     echo "usage: test-shard.sh all|1|2 [go test flags...]; unknown shard \"$shard\"" >&2
     exit 2
@@ -192,13 +196,13 @@ pids=()
 # Each parts entry is "<log name> <package> <part> <parts>", in print order.
 parts=()
 
-# run_parts starts every part of split package $2, logged as $1<part>, as a
-# go test process of its own; its name patterns are $3...
+# run_parts starts parts $3 (words) of split package $2, logged as
+# $1<part>, each as a go test process of its own; its name patterns are $4...
 run_parts() {
-  local name="$1" pkg="$2" i n
-  shift 2
+  local name="$1" pkg="$2" want="$3" i n
+  shift 3
   n=$(($# + 1))
-  for ((i = 1; i <= n; i++)); do
+  for i in $want; do
     part_flags "$i" "$@"
     go test ${gotest[@]+"${gotest[@]}"} "${flags[@]}" "$pkg" >"$logs/$name$i" 2>&1 &
     pids+=("$!")
@@ -225,15 +229,9 @@ if [ "${#pkgs[@]}" -gt 0 ]; then
   go test "$@" "${pkgs[@]}" >"$logs/pkgs" 2>&1 &
   pids+=("$!")
 fi
-if [ "$run_redact" = 1 ]; then
-  run_parts redact "$redact" "${REDACT_PARTS[@]}"
-fi
-if [ "$run_calibrate" = 1 ]; then
-  run_parts calibrate "$calibrate" "${CALIBRATE_PARTS[@]}"
-fi
-if [ "$run_cli" = 1 ]; then
-  run_parts cli "$cli" "${CLI_PARTS[@]}"
-fi
+run_parts redact "$redact" "$redact_parts" "${REDACT_PARTS[@]}"
+run_parts calibrate "$calibrate" "$calibrate_parts" "${CALIBRATE_PARTS[@]}"
+run_parts cli "$cli" "$cli_parts" "${CLI_PARTS[@]}"
 
 # Every run is waited for and printed, and any failure fails the shard.
 rc=0
