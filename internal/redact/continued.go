@@ -53,7 +53,7 @@ var continuedValue = `(?:` + plainAssignOps + `|` + compoundOps + `|` + boundedT
 var (
 	heredocGate   = regexp.MustCompile(`=[ \t]*<<[<~-]?[ \t]*["']?[A-Za-z_]`)
 	continuedGate = regexp.MustCompile(`["'` + "`" + `][ \t]*(?:` + concatOp + `[ \t]*)?(?:[\\_][ \t]*)?\r?\n[ \t]*(?:` + concatOp +
-		`[ \t]*)?[ \t(]*` + gatePrefix + "[\"'`]|[=:][ \t]*[\\\\_][ \t]*\r?\n|" +
+		`[ \t]*)?[ \t(]*` + gatePrefix + "[\"'`]|[=:(][ \t]*[\\\\_][ \t]*\r?\n|" +
 		`[=:(][ \t]*\r?\n[ \t]*` + concatOp + `[ \t(]*` + gatePrefix + "[\"'`]")
 )
 

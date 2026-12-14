@@ -124,6 +124,8 @@ var assignmentForms = []struct{ name, text string }{
 	{"continued leading operator", "token =\n    + \"{v}\""},
 	{"continued leading operator in parentheses", "token = (\n    + \"{v}\")"},
 	{"continued leading operator password", "password =\n    . '{v}';"},
+	// Tester T6 on #604: a backslash continuation right after "(".
+	{"continued backslash in parentheses", "token = ( " + bs + "\n    \"{v}\")"},
 }
 
 // Regression (auditor A1 on #604): a literal before "&&", "??", "?:" or
