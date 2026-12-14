@@ -31,8 +31,10 @@ func TestEmbeddedPresets(t *testing.T) {
 		if wantNone := name == "claude-code" || name == "ollama"; wantNone != (p.HostReads == HostReadsNone) {
 			t.Errorf("%s: host_reads = %q", name, p.HostReads)
 		}
-		// Only claude-code (#7) and gemini (#338) were checked by hand against the real CLI.
-		if p.IsVerified() != (name == "claude-code" || name == "gemini") {
+		// claude-code (#7) and gemini (#338) were checked by hand against the
+		// real CLI with --output-format text; #561 switched both to json, so
+		// none is verified until the live re-check (#454) restores them.
+		if p.IsVerified() {
 			t.Errorf("%s: verified = %v", name, p.IsVerified())
 		}
 	}
@@ -41,8 +43,8 @@ func TestEmbeddedPresets(t *testing.T) {
 // The command lines the docs and the canary's fix messages promise.
 func TestCommandLines(t *testing.T) {
 	tests := []struct{ preset, model, want string }{
-		{"claude-code", "", `claude -p --tools "" --strict-mcp-config --output-format text`},
-		{"gemini", "", "gemini --skip-trust --approval-mode default --extensions none --allowed-mcp-server-names creep-no-mcp-server --output-format text"},
+		{"claude-code", "", `claude -p --tools "" --strict-mcp-config --output-format json`},
+		{"gemini", "", "gemini --skip-trust --approval-mode default --extensions none --allowed-mcp-server-names creep-no-mcp-server --output-format json"},
 		{"codex", "", "codex exec --sandbox read-only --ignore-user-config -c features.shell_tool=false -c features.view_image=false -c features.apps=false -c features.plugins=false -c features.image_generation=false -c features.browser_use=false -c features.computer_use=false -c features.in_app_browser=false -c web_search=disabled -c \"project_root_markers=[]\" --skip-git-repo-check --ephemeral --color never -"},
 		{"ollama", "qwen3:8b", "ollama run qwen3:8b --format json"},
 		{"ollama", "library/llama3.1:8b-q4_K_M", "ollama run library/llama3.1:8b-q4_K_M --format json"},
@@ -108,7 +110,9 @@ var verifiedDemo = strings.Replace(valid, "verified: false", "verified: true", 1
 
 // Regression (v0.4 release pentest P3): a preset whose manual check set an
 // environment variable counts as verified only for a run whose model.env
-// passes it with a value; gemini's check set GEMINI_CLI_HOME.
+// passes it with a value; gemini's check set GEMINI_CLI_HOME. The verified
+// state of #338 and #7 is set here, since #561 reset both presets until
+// the live re-check.
 func TestVerifiedFor(t *testing.T) {
 	home := func(name string) string {
 		if name == "GEMINI_CLI_HOME" {
@@ -130,11 +134,16 @@ func TestVerifiedFor(t *testing.T) {
 		{"claude-code needs no variable", "claude-code", nil, unset, true},
 		{"codex is not verified", "codex", []string{"GEMINI_CLI_HOME"}, home, false},
 	}
+	yes := true
+	checked := map[string][]string{"claude-code": nil, "gemini": {"GEMINI_CLI_HOME"}}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			p, err := Lookup(tt.preset)
 			if err != nil {
 				t.Fatal(err)
+			}
+			if env, ok := checked[tt.preset]; ok {
+				p.Verified, p.VerifiedEnv = &yes, env
 			}
 			if got := p.VerifiedFor(tt.env, tt.getenv); got != tt.want {
 				t.Fatalf("VerifiedFor = %v, want %v", got, tt.want)
@@ -186,6 +195,13 @@ func TestSchemaRejects(t *testing.T) {
 		{"verified_env on an unverified preset", "demo.yaml", valid + "verified_env: [DEMO_HOME]\n", "only with verified: true"},
 		{"verified_env not a name", "demo.yaml", verifiedDemo + "verified_env: [\"DEMO HOME\"]\n", "not an environment variable name"},
 		{"verified_env too long", "demo.yaml", verifiedDemo + "verified_env: [A, B, C, D, E]\n", "more than 4"},
+		{"claude envelope", "demo.yaml", strings.Replace(valid, "[-p, --no-tools]", "[-p, --no-tools, --output-format, json]", 1) + "output: claude-json\n", ""},
+		{"gemini envelope", "demo.yaml", strings.Replace(valid, "[-p, --no-tools]", "[-p, --no-tools, --output-format, json]", 1) + "output: gemini-json\n", ""},
+		{"envelope without the JSON flag", "demo.yaml", valid + "output: claude-json\n", "must hold"},
+		{"envelope with the text flag", "demo.yaml", strings.Replace(valid, "[-p, --no-tools]", "[-p, --no-tools, --output-format, text]", 1) + "output: gemini-json\n", "must hold"},
+		{"JSON flag without an envelope", "demo.yaml", strings.Replace(valid, "[-p, --no-tools]", "[-p, --no-tools, --output-format, json]", 1), "name the envelope"},
+		{"unknown envelope", "demo.yaml", strings.Replace(valid, "[-p, --no-tools]", "[-p, --no-tools, --output-format, json]", 1) + "output: codex-json\n", "want claude-json"},
+		{"envelope case variant", "demo.yaml", strings.Replace(valid, "[-p, --no-tools]", "[-p, --no-tools, --output-format, json]", 1) + "output: Claude-JSON\n", "want claude-json"},
 	}
 	for _, tt := range tests {
 		_, err := parse(tt.file, []byte(tt.yaml))

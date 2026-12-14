@@ -291,8 +291,7 @@ func (s *session) planAndRead(ctx context.Context, tier calibrate.Tier, rs repoS
 		return scanResult{}, err
 	}
 	done := s.stats.start(phasePlan)
-	command := s.cfg.Model.Contract == "command"
-	st, err := choosePlanStep(rs, tier, s.cfg.Budget.MaxTokens, left, s.opts.stability, len(s.recipes) > 0, command)
+	st, err := choosePlanStep(rs, tier, s.cfg.Budget.MaxTokens, left, s.opts.stability, len(s.recipes) > 0, modelPricing(s.cfg.Model))
 	if err != nil {
 		done()
 		return scanResult{}, err
@@ -343,13 +342,15 @@ func rejectedScan(findings []report.Finding, gaps []report.NotEvaluated) scanRes
 // every request byte as a token and the reply cap, then replaces that with
 // the tokens the provider reports (#520). Reserving bytes here planned
 // about a quarter of the sinks the budget pays for, and fewer at tier L
-// than at M. A command model (command true) is planned at the gateway's
-// own charge, a token per byte plus gateway.CommandOverheadTokens (#488),
-// which is also what it reserves. The gateway stays the hard cap: when
+// than at M. A model CLI is planned at the gateway's own rule for its
+// pricing (modelPricing): with no usage on stdout, its charge, a token per
+// byte plus gateway.CommandOverheadTokens (#488), which is also what it
+// reserves; with a usage envelope, what it settles to, the bytes at the
+// ratio plus that overhead (#561). The gateway stays the hard cap: when
 // real spend runs ahead of this, it refuses the next call and the reader
 // lists the rest as budget, the same reason and exit as a plan that
 // skipped them.
-func planBudget(maxTokens int, tier reader.Tier, samples int, command bool) planner.Budget {
+func planBudget(maxTokens int, tier reader.Tier, samples int, pricing gateway.Pricing) planner.Budget {
 	call, err := reader.CallTokens(tier)
 	if err != nil {
 		return planner.Budget{} // zero StepTokens: Build refuses it (fails closed)
@@ -358,6 +359,6 @@ func planBudget(maxTokens int, tier reader.Tier, samples int, command bool) plan
 	if maxTokens > 0 {
 		tokens = uint32(min(uint64(maxTokens), math.MaxUint32)) //nolint:gosec // G115: clamped to the uint32 range
 	}
-	step := gateway.CallTokens(command, call, replyTokens) * min(max(samples, 1), maxStability)
+	step := gateway.CallTokens(pricing, call, replyTokens) * min(max(samples, 1), maxStability)
 	return planner.Budget{Tokens: tokens, StepTokens: uint32(step)} //nolint:gosec // G115: tens of thousands, times at most maxStability
 }

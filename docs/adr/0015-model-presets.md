@@ -83,3 +83,7 @@ The developer re-ran the #272 check on Windows 11 with codex-cli 0.172.0 and the
 - **Tools-on control now fails.** With 0.172.0 the CONTRIBUTING.md control (`codex exec --sandbox workspace-write --skip-git-repo-check -`) created a file and ran a command, and `creep doctor` with it exits 3 ("has tools enabled"), while the preset prints `tool canary passed` and exits 0. The Windows gap from #272 and #333 is closed.
 - **Linux control not run.** A container would need the operator's login copied into it, or a new device-code login the operator must approve, and no `CODEX_API_KEY` was available, so the Linux control was not run.
 - **Outcome.** `host_reads` stays `unbounded` and `verified` stays `false`; the preset header and `host_reads_detail` name codex-cli 0.172.0. The args gain only the three overrides above, and the canary fix hint, pinned args and command-line tests follow them. Whether codex may become verified with `host_reads: unbounded`, as `gemini` is, is a maintainer decision now that the control fails on Windows.
+
+## Amendment (#561, 2026-12-14)
+
+The schema gains an optional key, `output`: the envelope a CLI prints on stdout with its usage, `claude-json` or `gemini-json` ([ADR 0014](0014-command-model-through-gateway.md) #561 amendment). A preset that names one must hold `--output-format json` in its args, and one whose args hold that run must name one (`presets/presets_test.go:TestSchemaRejects`). `claude-code` and `gemini` switch to JSON output, so both are `verified: false` until the live and manual checks pass again.

@@ -15,6 +15,7 @@ import (
 	"github.com/Ludocius/creep/internal/config"
 	"github.com/Ludocius/creep/internal/discover"
 	"github.com/Ludocius/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/gateway"
 	"github.com/Ludocius/creep/internal/reader"
 )
 
@@ -35,10 +36,10 @@ func highRiskScan(n int) repoScan {
 // plannedChosen plans sinks high-risk sinks at tier as planAndRead does,
 // against what left says at the default budget.max_tokens, and returns the
 // hypotheses planned and the step chosen.
-func plannedChosen(t *testing.T, tier calibrate.Tier, left budgetLeft, samples int, hinted, command bool, sinks int) (int, planStep) {
+func plannedChosen(t *testing.T, tier calibrate.Tier, left budgetLeft, samples int, hinted bool, pricing gateway.Pricing, sinks int) (int, planStep) {
 	t.Helper()
 	rs := highRiskScan(sinks)
-	st, err := choosePlanStep(rs, tier, config.Defaults().Budget.MaxTokens, left, samples, hinted, command)
+	st, err := choosePlanStep(rs, tier, config.Defaults().Budget.MaxTokens, left, samples, hinted, pricing)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +63,8 @@ func plannedChosen(t *testing.T, tier calibrate.Tier, left budgetLeft, samples i
 // with three samples); it now reads those sinks with tier M's prompt and
 // slice and plans what M's step cost pays for, past M's cap when it can.
 // A command model is billed the CLI's overhead per call (#488), so its
-// tokens bind first and tier L reads at tier M's cost from one sample.
+// tokens bind first and tier L reads at tier M's cost from one sample,
+// whether its CLI reports usage (#561) or is charged the bound.
 func TestTierSinkCountsPerSampleCount(t *testing.T) {
 	d := config.Defaults().Budget
 	fresh := budgetLeft{tokens: d.MaxTokens, calls: d.MaxCalls}
@@ -72,29 +74,32 @@ func TestTierSinkCountsPerSampleCount(t *testing.T) {
 		name    string
 		left    budgetLeft
 		samples int
-		command bool
+		pricing gateway.Pricing
 		want    [3]int      // tiers S, M, L
 		read    reader.Tier // tier L's reader tier
 	}{
-		{"HTTP fresh, one sample", fresh, 1, false, [3]int{32, 256, 500}, reader.TierL},
-		{"HTTP fresh, two samples", fresh, 2, false, [3]int{32, 250, 250}, reader.TierL},
-		{"HTTP fresh, three samples", fresh, 3, false, [3]int{32, 166, 166}, reader.TierL},
-		{"HTTP fresh, five samples", fresh, 5, false, [3]int{32, 100, 100}, reader.TierL},
-		{"HTTP fresh, past the maximum counts five", fresh, 9, false, [3]int{32, 100, 100}, reader.TierL},
-		{"HTTP spent, one sample: M's cap hides it", spent, 1, false, [3]int{32, 256, 290}, reader.TierL},
-		{"HTTP spent, two samples", spent, 2, false, [3]int{32, 200, 200}, reader.TierM},
-		{"HTTP spent, three samples", spent, 3, false, [3]int{32, 133, 133}, reader.TierM},
-		{"HTTP spent, five samples", spent, 5, false, [3]int{32, 80, 80}, reader.TierM},
-		{"HTTP costly discovery, three samples", costly, 3, false, [3]int{32, 156, 156}, reader.TierM},
-		{"HTTP costly discovery, five samples", costly, 5, false, [3]int{32, 94, 94}, reader.TierM},
-		{"command fresh, one sample", fresh, 1, true, [3]int{32, 102, 102}, reader.TierM},
-		{"command fresh, three samples", fresh, 3, true, [3]int{32, 34, 34}, reader.TierM},
-		{"command fresh, five samples", fresh, 5, true, [3]int{23, 20, 20}, reader.TierM},
+		{"HTTP fresh, one sample", fresh, 1, gateway.PriceHTTP, [3]int{32, 256, 500}, reader.TierL},
+		{"HTTP fresh, two samples", fresh, 2, gateway.PriceHTTP, [3]int{32, 250, 250}, reader.TierL},
+		{"HTTP fresh, three samples", fresh, 3, gateway.PriceHTTP, [3]int{32, 166, 166}, reader.TierL},
+		{"HTTP fresh, five samples", fresh, 5, gateway.PriceHTTP, [3]int{32, 100, 100}, reader.TierL},
+		{"HTTP fresh, past the maximum counts five", fresh, 9, gateway.PriceHTTP, [3]int{32, 100, 100}, reader.TierL},
+		{"HTTP spent, one sample: M's cap hides it", spent, 1, gateway.PriceHTTP, [3]int{32, 256, 290}, reader.TierL},
+		{"HTTP spent, two samples", spent, 2, gateway.PriceHTTP, [3]int{32, 200, 200}, reader.TierM},
+		{"HTTP spent, three samples", spent, 3, gateway.PriceHTTP, [3]int{32, 133, 133}, reader.TierM},
+		{"HTTP spent, five samples", spent, 5, gateway.PriceHTTP, [3]int{32, 80, 80}, reader.TierM},
+		{"HTTP costly discovery, three samples", costly, 3, gateway.PriceHTTP, [3]int{32, 156, 156}, reader.TierM},
+		{"HTTP costly discovery, five samples", costly, 5, gateway.PriceHTTP, [3]int{32, 94, 94}, reader.TierM},
+		{"command fresh, one sample", fresh, 1, gateway.PriceCommandBound, [3]int{32, 102, 102}, reader.TierM},
+		{"command fresh, three samples", fresh, 3, gateway.PriceCommandBound, [3]int{32, 34, 34}, reader.TierM},
+		{"command fresh, five samples", fresh, 5, gateway.PriceCommandBound, [3]int{23, 20, 20}, reader.TierM},
+		{"reported fresh, one sample", fresh, 1, gateway.PriceCommandReported, [3]int{32, 136, 136}, reader.TierM},
+		{"reported fresh, three samples", fresh, 3, gateway.PriceCommandReported, [3]int{32, 45, 45}, reader.TierM},
+		{"reported fresh, five samples", fresh, 5, gateway.PriceCommandReported, [3]int{28, 27, 27}, reader.TierM},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			for i, tier := range []calibrate.Tier{calibrate.TierS, calibrate.TierM, calibrate.TierL} {
-				got, st := plannedChosen(t, tier, tt.left, tt.samples, false, tt.command, 2000)
+				got, st := plannedChosen(t, tier, tt.left, tt.samples, false, tt.pricing, 2000)
 				if got != tt.want[i] {
 					t.Errorf("tier %s plans %d sinks, want %d", tier, got, tt.want[i])
 				}
@@ -125,11 +130,11 @@ func TestChoosePlanStepKeepsDepthWhenItFits(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, st := plannedChosen(t, tt.tier, spent, 3, false, false, tt.sinks)
+			_, st := plannedChosen(t, tt.tier, spent, 3, false, gateway.PriceHTTP, tt.sinks)
 			if st.rtier != tt.want {
 				t.Errorf("reads at tier %s, want %s", st.rtier, tt.want)
 			}
-			if _, own, _ := planReadTiers(tt.tier); st.depth.StepTokens != planBudget(1, own, 3, false).StepTokens {
+			if _, own, _ := planReadTiers(tt.tier); st.depth.StepTokens != planBudget(1, own, 3, gateway.PriceHTTP).StepTokens {
 				t.Errorf("depth step %d is not the tier's own", st.depth.StepTokens)
 			}
 		})
@@ -143,14 +148,15 @@ func TestChoosePlanStepKeepsDepthWhenItFits(t *testing.T) {
 func TestTierLPlansAtLeastM(t *testing.T) {
 	rng := rand.New(rand.NewPCG(545, 1)) //nolint:gosec // G404: a fixed seed keeps the property test reproducible
 	for i := range 300 {
-		hinted, command := rng.IntN(2) == 0, rng.IntN(2) == 0
+		pricings := []gateway.Pricing{gateway.PriceHTTP, gateway.PriceCommandBound, gateway.PriceCommandReported}
+		hinted, pricing := rng.IntN(2) == 0, pricings[rng.IntN(3)]
 		left := budgetLeft{tokens: rng.IntN(2_500_000), calls: rng.IntN(600)}
 		samples := 1 + rng.IntN(maxStability)
 		sinks := rng.IntN(1100)
-		l, st := plannedChosen(t, calibrate.TierL, left, samples, hinted, command, sinks)
-		m, _ := plannedChosen(t, calibrate.TierM, left, samples, hinted, command, sinks)
+		l, st := plannedChosen(t, calibrate.TierL, left, samples, hinted, pricing, sinks)
+		m, _ := plannedChosen(t, calibrate.TierM, left, samples, hinted, pricing, sinks)
 		if l < m {
-			t.Fatalf("case %d (left %+v, %d samples, hinted %v, command %v): tier L plans %d sinks, tier M %d", i, left, samples, hinted, command, l, m)
+			t.Fatalf("case %d (left %+v, %d samples, hinted %v, pricing %d): tier L plans %d sinks, tier M %d", i, left, samples, hinted, pricing, l, m)
 		}
 		if l*int(st.budget.StepTokens) > left.tokens || l*samples > left.calls {
 			t.Fatalf("case %d (left %+v, %d samples): %d sinks at %d tokens pass what is left", i, left, samples, l, st.budget.StepTokens)

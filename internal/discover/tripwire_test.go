@@ -203,7 +203,8 @@ func TestParseTripwireRejects(t *testing.T) {
 // per-row cap; expressions are near-misses of every CI row (#563), also
 // in other case, with blanks, in index syntax and as bare "${{" (#585),
 // with blanks around "." and in "[ ]", as calls and as bare "(" (#622),
-// with blanks before "(" and non-ASCII whitespace (#624).
+// with blanks before "(" and non-ASCII whitespace (#624), and as long
+// expressions with no hit, one left open to the end and conditions (#621).
 func BenchmarkTripwire(b *testing.B) {
 	rows, err := loadTripwire()
 	if err != nil {
@@ -233,6 +234,14 @@ func BenchmarkTripwire(b *testing.B) {
 		"blank calls":  fill("run: echo '${{ toJSON \t (github.sha) }}'\n"),
 		"blank parens": fill("x  ("),
 		"wide blanks":  fill("${{\u00a0github\u3000.\u00a0event\u2003.\u00a0number }}\n"),
+		// #621: every name in an expression is tried, up to "}}" or the end.
+		"long expressions":    fill("run: echo ${{ format('{0} {1}', github.event.issue.number, github.sha) || github.event_name == 'x' && steps.a.outputs.b }}\n"),
+		"unclosed expression": append([]byte("${{ "), fill("github.event.issue.number || ")...),
+		"conditions":          fill("  - if: ${{ github.event_name == 'x' && github.event.issue.number }}\n"),
+		// #634: '…' strings are skipped, "}}" and names in them included.
+		"strings":         fill(`run: echo ${{ format('{{"title":"{0}"}} it''s github.x', github.event.issue.number) }}` + "\n"),
+		"quote flood":     append([]byte("${{ "), fill("'")...),
+		"unclosed string": append([]byte("${{ '"), fill("github.event.issue.number }} ")...),
 	}
 	for name, text := range shapes {
 		b.Run(name, func(b *testing.B) {

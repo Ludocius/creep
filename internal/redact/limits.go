@@ -28,7 +28,22 @@ package redact
 //     more at least, lowercase words of up to three letters, numbers of up
 //     to five digits and versions (v1). A token cut into such words in one
 //     of these literals (a passphrase of common words, "/v1/" + "ab/cd/ef")
-//     is sent too.
+//     is sent too. Such a joined literal is also sent as a note (#608):
+//     prose whose other words are English function words the common words
+//     miss (except, though) or dotted names of lowercase words with no
+//     digit (budget.max_tokens), each word common or a credential word, but
+//     for one word-like word under 10 letters in a name of 16 bytes or
+//     more, as in a code name (#578). So a random token of lowercase
+//     letters with "." or "_" at the start of such a name in a note
+//     (token = "see bafxje.cli.max_tokens" + "now") is sent: up to about 1
+//     in 22,000 (1 to 28 of 620,000 per shape over two seeds;
+//     TestConfigNameSparesFewDottedTokens). No other random token shape
+//     is newly sent, but a word-like secret under 10 letters beside a
+//     note word is, as it is beside a common word. A note in a literal
+//     nothing joins keeps its verdict (str("Set budget.max_tokens …")
+//     stays masked), and so does the first literal of a compound
+//     assignment continued on the next line, which the assignment
+//     detectors read alone.
 //   - Assignment forms (#556): after a credential key, the literals of a
 //     T-SQL or Visual Basic declaration with a size or "As"
 //     (DECLARE @token NVARCHAR(100) = '...'), a compound assignment (+=,
@@ -47,16 +62,30 @@ package redact
 //     and "-", or "+" and "/" after a leading letter or digit), as that
 //     rule sends it after a plain "=" (#612: f"tenant:{tenant_id}:settings",
 //     String::from("Hello, world!"), a heredoc's SQL first line). So a
-//     secret of short runs with such a character is sent there ("Bearer
-//     abc:def", a seed phrase ending in "!"); one of short runs and nothing
-//     else stays masked (auditor A1 on #625). One with a longer run is
-//     masked even where that rule sends it after a plain "=" ("+ab/cd...",
-//     "ab:cd!..."): a random key may hold those characters, so these forms
-//     cannot take the rule's verdict whole. Still sent: a
-//     declaration with neither a size nor "As" (DECLARE @token sysname =
-//     '...'), a call not in that list, whose argument is a name far more
-//     often (getenv("API_TOKEN")), a fallback after nested parentheses,
-//     over 128 bytes or after more than six calls, subscripts or methods
+//     secret of short runs with such a character is sent there, as after
+//     a plain "=" (a seed phrase ending in "!", a password such as
+//     P@ss#123); one of short runs and nothing else stays masked (auditor
+//     A1 on #625). Two shapes are masked whatever their runs, after a
+//     plain "=", ":" or "=>" too and joined or not (#627): a seed phrase,
+//     12 words or more of 3 to 8 lowercase letters with none of the English
+//     function words the BIP39 list leaves out, and a credential after
+//     "Bearer" or "Basic" with a digit or punctuation that is no
+//     placeholder ({x}, $X, <x>, %s, API_TOKEN, :x, realm=, a backslash).
+//     Still sent: a seed phrase in capitals, with punctuation, split
+//     across literals or lines, or in an unquoted value (.env, YAML); a
+//     credential of letters, "_", "-" and "." alone (Bearer abcdefghi),
+//     split from its scheme ("Bearer " + "<value>") or unquoted; and a short
+//     password with "@", "#" or "!" (T1 on #625): that shape is also
+//     code's (Net::HTTP2, MyApp@1.2, item#3 under a key word), and most
+//     files hold "@" or "#", so no gate would keep its pass cheap. A lone
+//     literal with a longer run is masked even where that rule sends it
+//     after a plain "=" ("+ab/cd...", "ab:cd!..."): a random key may hold
+//     those characters, so these forms cannot take the rule's verdict
+//     whole. Still sent: a declaration with neither a size nor "As"
+//     (DECLARE @token sysname = '...'), a call not in that list, whose
+//     argument is a name far more often (getenv("API_TOKEN")), a
+//     fallback after nested parentheses, over 128 bytes or after more
+//     than six calls, subscripts or methods
 //     (a.b("x").c("y").d("z").e("w") || "..."), a heredoc's lines after its
 //     first, a continued concatenation's lines after its second, with more
 //     than three literals or one over 128 characters on its first line, or

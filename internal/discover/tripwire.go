@@ -116,7 +116,12 @@ func parseSignature(line string) (signature, error) {
 // shapes took the same time and call shapes up to about 25% more, while
 // bare "(" lines and non-ASCII whitespace paths cost more but stay linear
 // and far below the slowest shape; ADR 0017 amendment #622 has the
-// numbers.
+// numbers. #621 tries path rows at every name of an expression up to its
+// "}}" (exprScan), not only the first: the earlier shapes keep their
+// time, but calls and long expressions, whose inner names are now walked,
+// cost up to about a quarter more (ADR 0017 amendment #621). #634 skips
+// '…' strings in an expression and finds its "}}" while reading it, so
+// each of its bytes is read once (ADR 0017 amendment #634).
 func tripwire(rows []signature, text []byte) (hits []hit, cut bool) {
 	var exprs, calls []signature
 	for _, r := range rows {
@@ -164,7 +169,12 @@ func (r signature) lines(text []byte, hits []hit) []hit {
 }
 
 // matches reports whether the signature occurs in l at an allowed place.
-func (r signature) matches(l []byte) bool { return r.next(l, 0) >= 0 }
+func (r signature) matches(l []byte) bool {
+	if r.path != nil && r.fn == nil {
+		return len(exprLines([]signature{r}, l, nil)) > 0
+	}
+	return r.next(l, 0) >= 0
+}
 
 // next returns the offset of the first allowed occurrence at or after
 // from, or -1. A rejected occurrence resumes one byte later; the blank
@@ -191,9 +201,6 @@ func (r signature) allowed(text []byte, at int) bool {
 	}
 	if r.fn != nil {
 		return r.callAt(text, at)
-	}
-	if r.path != nil {
-		return r.exprAt(text, at+len(r.token))
 	}
 	if !r.call {
 		return true

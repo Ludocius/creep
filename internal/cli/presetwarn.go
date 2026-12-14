@@ -30,11 +30,16 @@ func warnPresetEnv(w io.Writer, m config.Model, getenv func(string) string) {
 	if err != nil {
 		return
 	}
+	warnPresetFor(w, p, m.Env, getenv)
+}
+
+// warnPresetFor is warnPresetEnv for a preset already looked up.
+func warnPresetFor(w io.Writer, p presets.Preset, env []string, getenv func(string) string) {
 	var parts []string
 	switch {
 	case !p.IsVerified():
 		parts = append(parts, "is not verified against the real CLI by a maintainer (the tool canary still runs; see CONTRIBUTING.md, Model presets)")
-	case !p.VerifiedFor(m.Env, getenv):
+	case !p.VerifiedFor(env, getenv):
 		parts = append(parts, "is not verified for this run: the maintainer's check set "+strings.Join(p.VerifiedEnv, ", ")+
 			" (an isolated home), which model.env does not pass with a value (the tool canary still runs; ADR 0015)")
 	}

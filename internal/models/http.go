@@ -68,7 +68,11 @@ type Options struct {
 	Structured      Structured // what the endpoint supports
 	MaxOutputTokens int        // request's max_tokens and per-call reservation; 1 to 2^20
 	Retries         int        // retries after an invalid reply; 0 to MaxRetries
-	Send            SendFunc
+	// Envelope is how a command CLI wraps its reply on stdout
+	// (EnvelopeText, EnvelopeClaudeJSON or EnvelopeGeminiJSON); only the
+	// command contract takes one.
+	Envelope string
+	Send     SendFunc
 }
 
 // HTTP is a configured client for one model endpoint. It is safe for
@@ -85,9 +89,19 @@ type HTTP struct {
 	send       SendFunc
 }
 
+// usageReader is what each call's gateway.Call.Usage gets: the wire's
+// parser, or nil for a command CLI with no envelope, which the gateway
+// then charges and estimate prices at the #488 bound.
+func (h *HTTP) usageReader() func([]byte) (gateway.Usage, bool) {
+	if w, ok := h.wire.(commandWire); ok && !w.reportsUsage() {
+		return nil
+	}
+	return h.wire.usage
+}
+
 // NewHTTP validates opts and returns a client for them.
 func NewHTTP(opts Options) (*HTTP, error) {
-	w, err := wireFor(opts.Contract, opts.Structured)
+	w, err := wireFor(opts.Contract, opts.Structured, opts.Envelope)
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +147,10 @@ func (h *HTTP) Settings() Settings {
 	return Settings{Structured: h.structured, MaxOutputTokens: h.maxOutput, Retries: h.retries}
 }
 
-func wireFor(contract string, s Structured) (wire, error) {
+func wireFor(contract string, s Structured, envelope string) (wire, error) {
+	if !validEnvelope(envelope) || (envelope != EnvelopeText && contract != "command") {
+		return nil, fmt.Errorf("%w: envelope must be empty, %s or %s, and only with contract command", ErrOptions, EnvelopeClaudeJSON, EnvelopeGeminiJSON)
+	}
 	var w wire
 	switch contract {
 	case "openai":
@@ -141,7 +158,7 @@ func wireFor(contract string, s Structured) (wire, error) {
 	case "anthropic":
 		w = anthropic{}
 	case "command":
-		w = commandWire{}
+		w = commandWire{envelope: envelope}
 	default:
 		return nil, fmt.Errorf("%w: contract must be openai, anthropic or command", ErrOptions)
 	}

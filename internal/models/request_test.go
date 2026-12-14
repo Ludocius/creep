@@ -88,7 +88,7 @@ func TestHeaders(t *testing.T) {
 		{"anthropic", Key{}, map[string]string{"Content-Type": "application/json", "Anthropic-Version": anthropicVersion}},
 	}
 	for _, tt := range tests {
-		w, err := wireFor(tt.contract, StructuredPrompt)
+		w, err := wireFor(tt.contract, StructuredPrompt, EnvelopeText)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -229,7 +229,7 @@ func TestUsageRejectsImpossibleCounts(t *testing.T) {
 		{"anthropic", `{"usage":null}`, false},
 	}
 	for _, tt := range tests {
-		w, _ := wireFor(tt.contract, StructuredPrompt)
+		w, _ := wireFor(tt.contract, StructuredPrompt, EnvelopeText)
 		u, ok := w.usage([]byte(tt.body))
 		if ok != tt.ok || (ok && u != (gateway.Usage{InputTokens: 3, OutputTokens: 4})) {
 			t.Errorf("%s %s: usage %+v, %v; want ok=%v", tt.contract, tt.body, u, ok, tt.ok)

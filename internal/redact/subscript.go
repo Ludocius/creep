@@ -54,7 +54,8 @@ var subscriptDetectors = []patternDetector{
 	},
 	{
 		label: genericLabel, re: regexp.MustCompile(subscriptKey(shapedValueWords) + quotedValue),
-		valid: genericShape, when: subscriptGate, skip: harmlessKey, concat: true, spare: proseOrURL,
+		valid: orSeedOrScheme(genericShape), when: subscriptGate, skip: harmlessKey, concat: true,
+		spare: unlessSeedOrScheme(joinedProse),
 	},
 	{
 		label: genericLabel,

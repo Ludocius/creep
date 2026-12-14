@@ -70,6 +70,8 @@ func codeStep(t plThread, line string, globs []int32, out []plThread) ([]plThrea
 		st.after = plWord
 	case ':':
 		st.after = plColon
+	case ';':
+		st.after = plStatement
 	default:
 		st.after = plTerm
 	}
@@ -94,8 +96,15 @@ func numberEnd(line string, i int) int {
 	return i
 }
 
-// wordStep reads a bareword, once per way perl may end it.
+// wordStep reads a bareword, once per way perl may end it. A quote-like
+// operator before "::" is the operator with a ":" delimiter, never a
+// package name, even as a hash key (toke.c's anydelim words, #614).
 func wordStep(st plState, line string, i int, out []plThread) ([]plThread, bool) {
+	if w := plainWordEnd(line, i); strings.HasPrefix(line[w:], "::") {
+		if _, op := perlQuoteOp(line[i:w]); op {
+			return classifyWord(st, line, i, w, out)
+		}
+	}
 	end, alts := perlIdent(line, i, nil)
 	var ok bool
 	for _, e := range append(alts, end) {
@@ -104,6 +113,15 @@ func wordStep(st plState, line string, i int, out []plThread) ([]plThread, bool)
 		}
 	}
 	return out, true
+}
+
+// plainWordEnd is the end of the word bytes from line[i], before any "::"
+// or "'".
+func plainWordEnd(line string, i int) int {
+	for i < len(line) && isPerlWordByte(line[i]) {
+		i++
+	}
+	return i
 }
 
 // classifyWord reads the bareword line[i:end]: a quote-like operator, a

@@ -10,6 +10,7 @@ import (
 	"github.com/Ludocius/creep/internal/config"
 	"github.com/Ludocius/creep/internal/discover"
 	"github.com/Ludocius/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/gateway"
 	"github.com/Ludocius/creep/internal/planner"
 )
 
@@ -23,7 +24,7 @@ func plannedLeft(t *testing.T, tier calibrate.Tier, left budgetLeft, samples int
 	}
 	in := highRiskSinks(sinks)
 	in.Tier = ptier
-	in.Budget = leftBudget(hintedBudget(planBudget(config.Defaults().Budget.MaxTokens, rtier, samples, false), hinted, samples, false), left, samples)
+	in.Budget = leftBudget(hintedBudget(planBudget(config.Defaults().Budget.MaxTokens, rtier, samples, gateway.PriceHTTP), hinted, samples, gateway.PriceHTTP), left, samples)
 	p, err := planner.Build(in)
 	if err != nil {
 		t.Fatal(err)
@@ -116,7 +117,7 @@ func TestNothingLeftEndsIncompleteForBudget(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		plan, err := planSinks(rs, planner.TierL, leftBudget(planBudget(2_000_000, rtier, 1, false), left, 1), findings, nil)
+		plan, err := planSinks(rs, planner.TierL, leftBudget(planBudget(2_000_000, rtier, 1, gateway.PriceHTTP), left, 1), findings, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -62,6 +62,40 @@ type Preset struct {
 	// verified for a run only when model.env passes each of them with a
 	// value (VerifiedFor); optional, and only with verified: true.
 	VerifiedEnv []string `yaml:"verified_env"`
+	// Output names the envelope the CLI wraps its reply in on stdout, which
+	// carries the usage the gateway charges (#561): OutputClaudeJSON or
+	// OutputGeminiJSON, each with [--output-format, json] in Args. Empty is
+	// the bare text, charged the #488 bound.
+	Output string `yaml:"output"`
+}
+
+// Values of Preset.Output, the names models.Options.Envelope takes.
+const (
+	OutputClaudeJSON = "claude-json"
+	OutputGeminiJSON = "gemini-json"
+)
+
+// jsonOutputRun is the argument run that makes a CLI print an envelope.
+var jsonOutputRun = []string{"--output-format", "json"}
+
+// checkOutput keeps the envelope creep reads and the CLI's flag together:
+// a known envelope needs the JSON flag, and the JSON flag without one
+// would hand the strict decoder an envelope it does not unwrap.
+func (p Preset) checkOutput() error {
+	jsonFlag := containsRun(p.Args, jsonOutputRun)
+	switch p.Output {
+	case "":
+		if jsonFlag {
+			return fmt.Errorf("output: args print JSON (%q); name the envelope (%s or %s)", jsonOutputRun, OutputClaudeJSON, OutputGeminiJSON)
+		}
+		return nil
+	case OutputClaudeJSON, OutputGeminiJSON:
+		if !jsonFlag {
+			return fmt.Errorf("output %q: args must hold %q", p.Output, jsonOutputRun)
+		}
+		return nil
+	}
+	return fmt.Errorf("output %q: want %s, %s or none", p.Output, OutputClaudeJSON, OutputGeminiJSON)
 }
 
 // IsVerified reports whether a maintainer checked the preset with the real CLI.
@@ -150,6 +184,9 @@ func (p Preset) validate() error {
 		return err
 	}
 	if err := p.checkVerifiedEnv(); err != nil {
+		return err
+	}
+	if err := p.checkOutput(); err != nil {
 		return err
 	}
 	return p.checkToolsOff()

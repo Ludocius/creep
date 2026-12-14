@@ -85,8 +85,45 @@ func TestExprRowMatches(t *testing.T) {
 		{"unclosed index", "${{ github.event.issue.title", "${{ github.event['issue['title'] }}", false},
 		{"open property missing", "${{ github.event.head_commit.author.", "${{ github.event.head_commit.author }}", false},
 		{"non-ASCII letter", "${{ github.event.check_suite.head_branch", "${{ github.event.checK_suite.head_branch }}", false},
-		{"function wrap", "${{ github.event.issue.title", "${{ format('{0}', github.event.issue.title) }}", false},
 		{"bare condition", "${{ github.event.issue.title", "if: github.event.issue.title == 'x'", false},
+		// #621: a context anywhere in the expression, not after ".".
+		{"function wrap", "${{ github.event.issue.title", "${{ format('{0}', github.event.issue.title) }}", true},
+		{"after operator", "${{ github.head_ref", "${{ github.ref||github.head_ref }}", true},
+		{"after parenthesis", "${{ github.head_ref", "${{ (github.head_ref) }}", true},
+		{"after comma no blank", "${{ github.head_ref", "${{ format('{0}',GitHub.Head_Ref) }}", true},
+		{"after index", "${{ github.head_ref", "${{ x[0] || github.head_ref }}", true},
+		{"wide space before", "${{ github.head_ref", "${{ x || github.head_ref }}", true},
+		{"unclosed at end", "${{ github.head_ref", "${{ x || github.head_ref", true},
+		{"nested open", "${{ github.head_ref", "${{ x ${{ y || github.head_ref }}", true},
+		{"second line", "${{ github.head_ref", "${{ x\n|| github.head_ref }}", true},
+		{"split close", "${{ github.head_ref", "${{ x } } || github.head_ref", true},
+		{"property", "${{ github.head_ref", "${{ x.github.head_ref }}", false},
+		{"property blanks", "${{ github.head_ref", "${{ x . github.head_ref }}", false},
+		{"property wide blanks", "${{ github.head_ref", "${{ x .　github.head_ref }}", false},
+		{"longer name before", "${{ github.head_ref", "${{ xgithub.head_ref }}", false},
+		{"dashed name before", "${{ github.head_ref", "${{ x-github.head_ref }}", false},
+		{"after close", "${{ github.head_ref", "${{ x }} github.head_ref", false},
+		{"between expressions", "${{ github.head_ref", "${{ x }} github.head_ref ${{ y }}", false},
+		{"no open", "${{ github.head_ref", "x || github.head_ref }}", false},
+		// #634: '…' strings are read as the runner's template reader does.
+		{"close inside a string", "${{ github.event.issue.title", "${{ format('}}', github.event.issue.title) }}", true},
+		{"json payload", "${{ github.event.issue.title", `${{ format('{{"title":"{0}"}}', github.event.issue.title) }}`, true},
+		{"escaped quote", "${{ github.head_ref", "${{ format('it''s {0}', github.head_ref) }}", true},
+		{"close between escaped quotes", "${{ github.head_ref", "${{ format('''}}''', github.head_ref) }}", true},
+		{"after a string", "${{ github.head_ref", "${{ 'x'||github.head_ref }}", true},
+		{"open inside a string", "${{ github.head_ref", "${{ format('${{ github.head_ref }}') }}", true},
+		{"unclosed quote then expression", "${{ github.head_ref", "${{ 'x }}\nrun: echo ${{ github.head_ref }}", true},
+		{"apostrophe in a comment", "${{ github.head_ref", "# ${{ don't }}\nrun: echo ${{ github.head_ref }}", true},
+		{"quote outside expressions", "${{ github.head_ref", "it's ${{ github.head_ref }} 'x", true},
+		{"context inside a string", "${{ github.event.issue.title", "${{ format('github.event.issue.title {0}', github.sha) }}", false},
+		{"context after escaped quote", "${{ github.head_ref", "${{ format('it''s github.head_ref') }}", false},
+		{"unclosed quote", "${{ github.head_ref", "${{ format('{0}, github.head_ref) }}", false},
+		{"double quotes are no string", "${{ github.head_ref", `${{ format("}}", github.head_ref) }}`, false},
+		// Residuals (ADR 0017 #634): a "${{" inside a string restarts the
+		// expression, so a later quote reads as opening a string, and a
+		// "${{ }}" inside one ends it; the runner pastes the title in both.
+		{"open inside a string then context", "${{ github.event.issue.title", "${{ format('${{ {0}', github.event.issue.title) }}", false},
+		{"expression inside a string", "${{ github.event.issue.title", "${{ format('${{}}', github.event.issue.title) }}", false},
 		// Call near misses: another function, argument or spelling.
 		{"call longer name", "${{ tojson(github)", "${{ xtoJSON(github) }}", false},
 		{"call nbsp in name", "${{ tojson(github)", "${{ to\u00a0JSON(github) }}", false},
@@ -217,6 +254,29 @@ func TestExprRowsHostileLines(t *testing.T) {
 		{"near miss flood", strings.Repeat("${{ GitHub.Event.Issue.Titl ", mib/28), nil},
 		{"index flood", strings.Repeat("${{ github['event']['issue'", mib/27), nil},
 		{"hit after flood", strings.Repeat("${{ github.sha }}\n", 1000) + "${{ GITHUB.HEAD_REF }}", []hit{{1001, SinkShell}}},
+		// #621: an expression runs to the next "}}" or the end, read once.
+		{"long unclosed expression", "${{ " + strings.Repeat("github.sha || ", mib/14), nil},
+		{"hit after long unclosed expression", "${{ " + strings.Repeat("github.sha ||\n", mib/14) + "github.head_ref", []hit{{1, SinkShell}}},
+		{"unclosed at end", "${{ x ||" + strings.Repeat(" \n", mib/2) + " github.head_ref", []hit{{1, SinkShell}}},
+		{"close flood", strings.Repeat("}}", mib/2), nil},
+		{"close flood after open", "${{" + strings.Repeat("}}github.head_ref ", mib/18), nil},
+		{"empty expression flood", strings.Repeat("${{}}", mib/5), nil},
+		{"nested open flood", strings.Repeat("${{ ", mib/4) + "github.head_ref", []hit{{1, SinkShell}}},
+		{"name flood", "${{ " + strings.Repeat("github ", mib/7), nil},
+		{"index name flood", "${{ " + strings.Repeat("github['github'", mib/16), nil},
+		{"property flood", "${{ x" + strings.Repeat(" . github", mib/9), nil},
+		{"condition flood", strings.Repeat("if: ${{ x || github.head_ref }}\n", mib/32), nil},
+		{"condition open flood", "if: " + strings.Repeat("${{ x || github.head_ref ", mib/25), nil},
+		{"condition blank prefix", strings.Repeat(" ", mib) + "- if: ${{ x || github.head_ref }}", nil},
+		{"hit after conditions", strings.Repeat("if: ${{ x || github.head_ref }}\n", 1000) + "${{ x || github.head_ref }}", []hit{{1001, SinkShell}}},
+		// #634: a string is read once, to its quote, a "${{" or the end.
+		{"quote flood", "${{ " + strings.Repeat("'", mib+1) + "github.head_ref }}", nil},
+		{"escaped quote flood", "${{ " + strings.Repeat("''", mib/2) + "github.head_ref }}", []hit{{1, SinkShell}}},
+		{"escaped quote flood in a string", "${{ 'x" + strings.Repeat("''", mib/2) + "' || github.head_ref }}", []hit{{1, SinkShell}}},
+		{"megabyte unclosed quote", "${{ '" + strings.Repeat("github.head_ref }} ", mib/19), nil},
+		{"close flood in a string", "${{ '" + strings.Repeat("}}", mib/2) + "' || github.head_ref }}", []hit{{1, SinkShell}}},
+		{"quoted open flood", strings.Repeat("${{ '", mib/5), nil},
+		{"hit after unclosed quote", "${{ '" + strings.Repeat("x }}\n", mib/5) + "${{ github.head_ref }}", []hit{{mib/5 + 1, SinkShell}}},
 	}
 	for _, tt := range tests {
 		hits, cut := tripwire(rows, []byte(tt.text))
@@ -313,37 +373,4 @@ func walkLines(rows []signature) []string {
 		}
 	}
 	return lines
-}
-
-// #624 A2: skipSpace and backSpace skip the same whitespace, ASCII and
-// the UTF-8 forms of .NET's other whitespace, and stop at anything else,
-// a cut or invalid form included.
-func TestSkipSpace(t *testing.T) {
-	tests := []struct {
-		name, text string
-		want       int // bytes of leading whitespace
-	}{
-		{"none", "x", 0},
-		{"empty", "", 0},
-		{"ascii", " \t\n\r\v\fx", 6},
-		{"nbsp", "\u00a0x", 2},
-		{"next line", "\u0085x", 2},
-		{"em space", "\u2003x", 3},
-		{"ideographic", "\u3000\u3000x", 6},
-		{"mixed", " \u2028\u2029\u202f\u205f\u1680\u200a x", 20},
-		{"cut wide space", "\xe2\x80", 0},
-		{"zero width space", "\u200bx", 0},
-		{"other non-ASCII", "\u00e9x", 0},
-		{"byte order mark", "\ufeffx", 0},
-	}
-	for _, tt := range tests {
-		text := []byte(tt.text)
-		if got := skipSpace(text, 0); got != tt.want {
-			t.Errorf("%s: skipSpace = %d, want %d", tt.name, got, tt.want)
-		}
-		run := append([]byte("y"), text[:tt.want]...)
-		if got := backSpace(run, len(run)); got != 1 {
-			t.Errorf("%s: backSpace = %d, want 1", tt.name, got)
-		}
-	}
 }

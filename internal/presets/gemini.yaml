@@ -15,7 +15,9 @@
 #   --allowed-mcp-server-names creep-no-mcp-server
 #                            allows only an MCP server name nobody defines, so
 #                            no MCP server from ~/.gemini/settings.json starts.
-#   --output-format text     the bare reply; json wraps it in an envelope.
+#   --output-format json     one object on stdout: the reply in "response",
+#                            the bill per model in "stats.models", which
+#                            the gateway charges (output: gemini-json, #561).
 # host_reads: unbounded. Built-in read tools (read_file, glob, grep) stay in
 # the empty workspace and google_web_search sends its query to Google, the
 # provider; but tools, policies and include directories set in
@@ -32,12 +34,15 @@
 # Checked with Gemini CLI 0.70.0 on 2026-11-24 (#338), with an AI Studio key
 # and an empty GEMINI_CLI_HOME (the CONTRIBUTING.md canary check). Not
 # re-checked in #418: no GEMINI_API_KEY was available there.
+# #561 changed --output-format text to json: verified is false until the
+# live preset check (#454) and the manual check pass again with these args,
+# with GEMINI_CLI_HOME set as before (verified_env returns with the pin).
 version: 1
 name: gemini
 description: Gemini CLI in headless mode with approvals pinned to default, no extensions and no MCP servers.
 docs: https://geminicli.com/docs/cli/cli-reference/
 program: gemini
-args: [--skip-trust, --approval-mode, default, --extensions, none, --allowed-mcp-server-names, creep-no-mcp-server, --output-format, text]
+args: [--skip-trust, --approval-mode, default, --extensions, none, --allowed-mcp-server-names, creep-no-mcp-server, --output-format, json]
 tools_off:
   - [--approval-mode, default]
   - [--extensions, none]
@@ -45,7 +50,7 @@ tools_off:
 no_tools: false
 host_reads: unbounded
 host_reads_detail: tools, policies and include directories from ~/.gemini/settings.json still apply unless GEMINI_CLI_HOME names an isolated home, which creep does not check
-verified: true
-# The check ran with GEMINI_CLI_HOME naming an isolated home (#338): without
-# it in model.env, a scan warns that the preset is not verified for the run.
-verified_env: [GEMINI_CLI_HOME]
+verified: false
+# The #338 check ran with GEMINI_CLI_HOME naming an isolated home; the
+# re-check restores verified_env: [GEMINI_CLI_HOME] with verified: true.
+output: gemini-json

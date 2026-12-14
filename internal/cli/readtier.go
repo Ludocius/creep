@@ -5,6 +5,7 @@ import (
 	"math"
 
 	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/gateway"
 	"github.com/Ludocius/creep/internal/planner"
 	"github.com/Ludocius/creep/internal/reader"
 )
@@ -31,13 +32,13 @@ type planStep struct {
 // sinks as M. The choice comes from tier enums and the planner's counts,
 // so the planner still gets only IDs, enums, booleans and bounded numbers
 // (invariant 3), and every sample asks the same request (ADR 0024).
-func choosePlanStep(rs repoScan, tier calibrate.Tier, maxTokens int, left budgetLeft, samples int, hinted, command bool) (planStep, error) {
+func choosePlanStep(rs repoScan, tier calibrate.Tier, maxTokens int, left budgetLeft, samples int, hinted bool, pricing gateway.Pricing) (planStep, error) {
 	ptier, rtier, err := planReadTiers(tier)
 	if err != nil {
 		return planStep{}, err
 	}
 	at := func(r reader.Tier) planner.Budget {
-		return leftBudget(hintedBudget(planBudget(maxTokens, r, samples, command), hinted, samples, command), left, samples)
+		return leftBudget(hintedBudget(planBudget(maxTokens, r, samples, pricing), hinted, samples, pricing), left, samples)
 	}
 	st := planStep{ptier: ptier, rtier: rtier, budget: at(rtier)}
 	st.depth = st.budget
@@ -87,7 +88,7 @@ func (est *estimateRun) depthFit(rs repoScan, t tierEstimate, st planStep) budge
 	b.Tokens = math.MaxUint32
 	steps := plannedCount(rs, st.ptier, b)
 	samples := min(max(est.opts.stability, 1), maxStability)
-	headroom := max(t.prePlan.headroom, readerHeadroom(t.tier, est.command()))
+	headroom := max(t.prePlan.headroom, readerHeadroom(t.tier, est.pricing()))
 	calls := t.prePlan.live() + steps*samples
 	return budgetFit{calls: calls, tokens: t.prePlan.settled + steps*int(st.depth.StepTokens) + headroom, seconds: calls * callSeconds}
 }

@@ -86,35 +86,48 @@ func TestCommandTokensEdges(t *testing.T) {
 	}
 }
 
-// Acceptance (#488): the cost the planner and estimate count a call at is
-// the gateway's own rule, so they cannot drift: a command call's CallTokens
-// is exactly what commandUsage charges and fits in what ReservedTokens
-// reserves when the reply stays within its cap; an HTTP call keeps the
-// ratio and its byte reservation.
+// Acceptance (#488, #561): the cost the planner and estimate count a call
+// at is the gateway's own rule, so they cannot drift: a bound-priced
+// command call's CallTokens is exactly what commandUsage charges and fits
+// in what ReservedTokens reserves when the reply stays within its cap; a
+// reported-usage command call reserves the same bound but is counted at
+// the ratio plus the CLI's overhead; an HTTP call keeps the ratio and its
+// byte reservation.
 func TestCallTokensMatchTheCharge(t *testing.T) {
+	const o = CommandOverheadTokens
 	tests := []struct {
 		name         string
-		command      bool
+		pricing      Pricing
 		sent, reply  int
 		want         int
 		wantReserved int // for ReserveTokens = sent + reply
+		wantSend     int // SendTokens(sent)
 	}{
-		{"command", true, 900, 1024, 900 + 1024 + CommandOverheadTokens, 900 + 1024 + CommandOverheadTokens},
-		{"command, nothing sent", true, 0, 0, CommandOverheadTokens, CommandOverheadTokens},
-		{"command, huge", true, math.MaxInt32, math.MaxInt32, math.MaxInt32, math.MaxInt32},
-		{"http", false, 900, 1024, 200 + 1024, 900 + 1024},
-		{"http, negative reply", false, 45, -5, 10, 40},
+		{"command", PriceCommandBound, 900, 1024, 900 + 1024 + o, 900 + 1024 + o, 900},
+		{"command, nothing sent", PriceCommandBound, 0, 0, o, o, 0},
+		{"command, huge", PriceCommandBound, math.MaxInt32, math.MaxInt32, math.MaxInt32, math.MaxInt32, math.MaxInt32},
+		{"reported", PriceCommandReported, 900, 1024, 200 + 1024 + o, 900 + 1024 + o, 200},
+		{"reported, nothing sent", PriceCommandReported, 0, 0, o, o, 0},
+		{"reported, huge", PriceCommandReported, math.MaxInt32, math.MaxInt32, math.MaxInt32, math.MaxInt32, 477_218_589},
+		{"http", PriceHTTP, 900, 1024, 200 + 1024, 900 + 1024, 200},
+		{"http, negative reply", PriceHTTP, 45, -5, 10, 40, 10},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := CallTokens(tt.command, tt.sent, tt.reply); got != tt.want {
+			if got := CallTokens(tt.pricing, tt.sent, tt.reply); got != tt.want {
 				t.Errorf("CallTokens = %d, want %d", got, tt.want)
 			}
-			reserved := ReservedTokens(tt.command, cappedSum(tt.sent, tt.reply))
+			reserved := ReservedTokens(tt.pricing, cappedSum(tt.sent, tt.reply))
 			if reserved != tt.wantReserved {
 				t.Errorf("ReservedTokens = %d, want %d", reserved, tt.wantReserved)
 			}
-			if !tt.command || tt.sent < 0 || tt.reply < 0 || tt.sent == math.MaxInt32 {
+			if got := SendTokens(tt.pricing, tt.sent); got != tt.wantSend {
+				t.Errorf("SendTokens = %d, want %d", got, tt.wantSend)
+			}
+			if tt.want > reserved {
+				t.Errorf("counted %d past the reservation %d: the plan would admit less than it counts", tt.want, reserved)
+			}
+			if tt.pricing != PriceCommandBound || tt.sent == math.MaxInt32 {
 				return
 			}
 			u, _ := commandUsage(Call{Payload: make([]byte, tt.sent)}, make([]byte, tt.reply), nil)
@@ -125,6 +138,30 @@ func TestCallTokensMatchTheCharge(t *testing.T) {
 	}
 	if !IsCommandEndpoint("command://claude-0123") || IsCommandEndpoint("https://api.example") {
 		t.Error("IsCommandEndpoint misreads an endpoint")
+	}
+}
+
+// CallPricing reads the pricing from the call alone: the endpoint's scheme
+// and whether the adapter reads usage from stdout.
+func TestCallPricing(t *testing.T) {
+	reads := func([]byte) (Usage, bool) { return Usage{}, false }
+	tests := []struct {
+		name string
+		call Call
+		want Pricing
+	}{
+		{"http", Call{Endpoint: "https://api.example/v1", Usage: reads}, PriceHTTP},
+		{"http without usage", Call{Endpoint: "https://api.example/v1"}, PriceHTTP},
+		{"command, text", Call{Endpoint: "command://claude-0123"}, PriceCommandBound},
+		{"command, envelope", Call{Endpoint: "command://claude-0123", Usage: reads}, PriceCommandReported},
+	}
+	for _, tt := range tests {
+		if got := CallPricing(tt.call); got != tt.want {
+			t.Errorf("%s: CallPricing = %d, want %d", tt.name, got, tt.want)
+		}
+	}
+	if PriceHTTP.Command() || !PriceCommandBound.Command() || !PriceCommandReported.Command() {
+		t.Error("Pricing.Command misreads a pricing")
 	}
 }
 
