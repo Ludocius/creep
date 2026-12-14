@@ -24,14 +24,14 @@ const commandNote = "Recorded live on the maintainer's machine from the logged-i
 	"The tier is the one creep's calibration gave this model through the same preset (ADR 0038 amendment, #385). " +
 	"Outcomes are what the model answered, not expected.json. Live replies vary between runs: the committed run is the reviewed one."
 
-// commandClient is the reader's client for a command model at endpoint:
-// the schema travels in the prompt, as a scan sends it (no retry, one
-// answer per hypothesis).
-func commandClient(endpoint, name string) clientMaker {
+// commandClient is the reader's client for a command model at endpoint
+// whose replies come in envelope: the schema travels in the prompt, as a
+// scan sends it (no retry, one answer per hypothesis).
+func commandClient(endpoint, name, envelope string) clientMaker {
 	return func(send models.SendFunc) (*models.HTTP, error) {
 		return models.NewHTTP(models.Options{
 			Contract: "command", Endpoint: endpoint, Model: name,
-			Structured: models.StructuredPrompt, MaxOutputTokens: 512, Send: send,
+			Structured: models.StructuredPrompt, MaxOutputTokens: 512, Envelope: envelope, Send: send,
 		})
 	}
 }
@@ -44,7 +44,7 @@ func httpClient(endpoint, name string) clientMaker {
 // replay endpoint.
 func replayClientFor(p gatewaytest.Provenance) clientMaker {
 	if p.Contract == gatewaytest.ContractCommand {
-		return commandClient(replayCommandEndpoint, p.Model)
+		return commandClient(replayCommandEndpoint, p.Model, p.Envelope)
 	}
 	return httpClient(replayEndpoint, p.Model)
 }
@@ -56,8 +56,9 @@ func liveRecorder(t *testing.T, live gatewaytest.LiveSettings) (clientMaker, mod
 	if live.Run == "" {
 		return httpClient(live.Endpoint, live.Model), gatewaytest.Live(t, live), liveNote
 	}
+	live.Reduce = models.RecordedEnvelope
 	cli := gatewaytest.LiveCommand(t, live)
-	newClient := commandClient(cli.Command.Endpoint(), live.Model)
+	newClient := commandClient(cli.Command.Endpoint(), live.Model, live.Envelope)
 	h, err := newClient(cli.Exec)
 	if err != nil {
 		t.Fatal(err)

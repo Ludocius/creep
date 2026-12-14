@@ -62,7 +62,7 @@ func commandFromPreset(s LiveSettings, p presets.Preset) (LiveSettings, bool, er
 	if err != nil {
 		return LiveSettings{}, false, err
 	}
-	s.Preset, s.Run, s.Env = preset, run, envNames(os.Getenv(LiveCommandEnvEnv))
+	s.Preset, s.Run, s.Env, s.Envelope = preset, run, envNames(os.Getenv(LiveCommandEnvEnv)), p.Output
 	return s, true, nil
 }
 
@@ -83,8 +83,9 @@ type LiveCLI struct {
 	// CLI's stdout unchecked: for the tool canary, whose replies are never
 	// recorded (a CLI may name its own working directory in them).
 	Exec func(context.Context, gateway.Call) (*gateway.Reply, error)
-	// Send is Exec for a reply that will be recorded: it refuses one that
-	// CheckCommandReplyHygiene rejects.
+	// Send is Exec for a reply that will be recorded: the preset's
+	// envelope reduced to what its parser reads, refused when
+	// CheckEnvelopeReplyHygiene rejects it (RecordedCommandReply, #644).
 	Send func(context.Context, gateway.Call) (*gateway.Reply, error)
 }
 
@@ -92,7 +93,7 @@ type LiveCLI struct {
 // gateway.EgressLog.Exec: consent for the command's endpoint alone, a
 // bounded budget, egress.log in a temporary run directory, an empty
 // private working directory (a file left there is tool use and fails the
-// call). The reply is the CLI's stdout byte for byte. The caller runs the
+// call). Exec returns the CLI's stdout byte for byte. The caller runs the
 // tool canary (models.Canary) with Exec before any test-app text, then
 // records with Send.
 func LiveCommand(tb testing.TB, s LiveSettings) LiveCLI {
@@ -113,10 +114,7 @@ func LiveCommand(tb testing.TB, s LiveSettings) LiveCLI {
 		if err != nil {
 			return nil, err
 		}
-		if err := CheckCommandReplyHygiene(r.Body); err != nil {
-			return nil, fmt.Errorf("live command reply: %w", err)
-		}
-		return &gateway.Reply{ID: "live", Status: r.Status, Body: r.Body}, nil
+		return RecordedCommandReply(s.Envelope, s.Reduce, r)
 	}
 	return LiveCLI{Command: cmd, Exec: exec, Send: send}
 }
@@ -126,8 +124,9 @@ func LiveCommand(tb testing.TB, s LiveSettings) LiveCLI {
 var homePath = regexp.MustCompile(`(?i)([a-z]:\\{1,2}users\\{1,2}|/users/|/home/)[^\s"\\/]+`)
 
 // CheckCommandReplyHygiene is CheckReplyHygiene for a command model's
-// stdout, which has no envelope: no endpoint, key or home path anywhere,
+// stdout: no endpoint, key, home path or session field (#644) anywhere,
 // and when it is a JSON object, no provider field or response ID either.
+// An envelope is checked further by CheckEnvelopeReplyHygiene.
 // A reply that is not JSON stays recordable: the reader's refusal of it is
 // the model's outcome.
 func CheckCommandReplyHygiene(body []byte) error {
@@ -139,6 +138,9 @@ func CheckCommandReplyHygiene(body []byte) error {
 	}
 	if m := homePath.Find(body); m != nil {
 		return fmt.Errorf("reply holds a home path: %q", m)
+	}
+	if f := sessionField(body); f != "" {
+		return fmt.Errorf("%w: %q", errSessionField, f)
 	}
 	var top map[string]json.RawMessage
 	if json.Unmarshal(body, &top) != nil {

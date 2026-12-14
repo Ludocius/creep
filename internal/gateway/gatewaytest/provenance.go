@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/Ludocius/creep/internal/presets"
 )
 
 // Provenance is the header committed next to a replay fixture (#356): who
@@ -25,6 +27,10 @@ type Provenance struct {
 	// Contract is "command" for a recording of a model CLI's stdout; empty
 	// is the OpenAI-compatible contract.
 	Contract string `json:"contract,omitempty"`
+	// Envelope is the preset output a command recording's replies are in
+	// (claude-json, gemini-json), reduced to what its parser reads; empty
+	// is the CLI's bare text (#644). A replay reads them through it.
+	Envelope string `json:"envelope,omitempty"`
 	// Client names how a cloud model was reached when it has no digest to
 	// pin: the preset and the CLI version (#385).
 	Client   string            `json:"client,omitempty"`
@@ -62,7 +68,7 @@ func LiveProvenance(s LiveSettings, tier, note string, outcomes map[string]strin
 		Note: note, Outcomes: outcomes,
 	}
 	if s.Run != "" {
-		p.Contract = ContractCommand
+		p.Contract, p.Envelope = ContractCommand, s.Envelope
 	}
 	return p
 }
@@ -95,6 +101,8 @@ func (p Provenance) check() error {
 		return errors.New("provenance: recorded must be a YYYY-MM-DD date")
 	case p.Contract != "" && p.Contract != ContractCommand:
 		return fmt.Errorf("provenance: contract %q: want %q or none", p.Contract, ContractCommand)
+	case !validEnvelope(p.Envelope) || (p.Envelope != "" && p.Contract != ContractCommand):
+		return fmt.Errorf("provenance: envelope %q: want %s or %s, and only with contract %q", p.Envelope, presets.OutputClaudeJSON, presets.OutputGeminiJSON, ContractCommand)
 	case p.Synthesized:
 		return nil
 	case p.BaseModel == "" || len(p.Outcomes) == 0:
@@ -230,9 +238,9 @@ func CheckStoreRecording(path string) error {
 }
 
 // CheckCommandStoreRecording is CheckStoreRecording for a recording of a
-// command model's stdout (CheckCommandReplyHygiene).
-func CheckCommandStoreRecording(path string) error {
-	return checkRecording(path, CheckCommandReplyHygiene)
+// command model's stdout through envelope (CheckEnvelopeReplyHygiene).
+func CheckCommandStoreRecording(path, envelope string) error {
+	return checkRecording(path, func(body []byte) error { return CheckEnvelopeReplyHygiene(envelope, body) })
 }
 
 func checkRecording(path string, check func([]byte) error) error {
