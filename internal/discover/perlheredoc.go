@@ -53,6 +53,9 @@ func heredoc(st plState, line string, i int) (plState, int, bool) {
 			return st, 0, false
 		}
 		name, end = line[q+1:q+1+n], q+2+n
+		if strings.IndexByte(name, '\\') >= 0 {
+			return st, -1, true // perl unescapes the name; not followed (#613)
+		}
 	case k < len(line) && line[k] == '\\' && k+1 < len(line) && isPerlIdentStart(line[k+1]):
 		k++
 		fallthrough

@@ -9,9 +9,10 @@ import (
 // stops tracking the file and no later line of it is a declaration.
 const (
 	maxPerlStates    = 16  // readings carried from one line to the next
+	maxPerlFork      = 32  // readings one step may return
 	maxPerlHeredocs  = 16  // heredocs pending at once
 	maxPerlDocBytes  = 256 // bytes of one heredoc terminator
-	perlStepsPerByte = 16  // work on one line, over all its readings
+	perlStepsPerByte = 8   // work on one line, over all its readings
 	perlStepsPerLine = 256
 )
 
@@ -56,6 +57,7 @@ type plState struct {
 	kind        byte  // plBody: plPlain, plRegex, plTrans or plProto
 	parts       uint8 // plBody, plDelim: bodies still to read (s, tr, y)
 	blank       bool  // plDelim: a blank came, so "#" opens a comment
+	interp      bool  // plBody, plDelim: perl may run code in the body (#613 A1)
 	pod, inDoc  bool  // inside POD; inside heredoc bodies
 	depth       int32 // plBody: nesting of open
 	docs        string
@@ -97,6 +99,10 @@ func (p *perlScanner) next(line string) bool {
 	lex, ends := p.lexBuf[:0], p.endBuf[:0]
 	for _, st := range p.states {
 		code = code && st.mode == plCode && !st.pod && !st.inDoc
+		if st.inDoc && holdsHeredoc(line) { // a heredoc nested in a body (#613 A1)
+			p.unknown = true
+			return code
+		}
 		lex, ends = lineStart(st, line, lex, ends)
 	}
 	ends, ok := p.lex(lex, line, ends)
@@ -119,7 +125,7 @@ func lineStart(st plState, line string, lex, skip []plState) ([]plState, []plSta
 	case st.pod:
 		st.pod = !podCut(line)
 		return lex, append(skip, st)
-	case st.mode == plCode && len(line) > 1 && line[0] == '=' && isAlpha(line[1]):
+	case st.mode != plBody && len(line) > 1 && line[0] == '=' && isAlpha(line[1]): // perl skips POD between tokens
 		pod := st
 		pod.pod = !podCut(line)
 		skip = append(skip, pod)
@@ -153,51 +159,96 @@ func podCut(line string) bool {
 }
 
 // lex runs every reading over line and appends where each ends to ends.
-// Readings that reach the same place in the same state merge, and the
-// work is capped at perlStepsPerByte per byte, so a line costs linear
-// time whatever its content.
+// Readings run in order of position, so those that reach the same place
+// in the same state merge while the set of states at one place stays
+// small (#613 A2); the work is capped at perlStepsPerByte per byte, so
+// a line costs linear time whatever its content.
 func (p *perlScanner) lex(starts []plState, line string, ends []plState) ([]plState, bool) {
 	budget := perlStepsPerByte*len(line) + perlStepsPerLine
 	queue, next := p.queue[:0], p.nextBuf
 	for _, st := range starts {
-		queue = append(queue, plThread{st, 0})
+		queue = pushThread(queue, plThread{st, 0})
 	}
 	defer func() { p.queue, p.nextBuf = queue, next }()
 	p.seen.reset()
+	seenPos := 0
 	globs := globEnds(line)
 	for len(queue) > 0 {
-		t := queue[len(queue)-1]
-		queue = queue[:len(queue)-1]
+		var t plThread
+		t, queue = popThread(queue)
 		if t.pos >= len(line) {
 			ends = append(ends, lineEnd(t.st))
 			continue
 		}
-		if len(queue) > 0 && !p.seen.add(t) { // a lone reading merges with none
+		if t.pos != seenPos {
+			p.seen.reset()
+			seenPos = t.pos
+		}
+		if !p.seen.add(t) {
 			continue
 		}
 		var ok bool
-		if next, ok = step(t, line, globs, next[:0]); !ok {
+		if next, ok = step(t, line, globs, next[:0]); !ok || len(next) > maxPerlFork {
 			return nil, false
 		}
-		cost := stepCost(t.pos, next)
+		cost := stepCost(t.pos, len(t.st.docs), next)
 		budget -= cost
 		p.steps += cost
 		if budget < 0 {
 			return nil, false
 		}
-		queue = append(queue, next...)
+		for _, n := range next {
+			queue = pushThread(queue, n)
+		}
 	}
 	return ends, true
 }
 
+// pushThread adds t to the min-heap h ordered by position.
+func pushThread(h []plThread, t plThread) []plThread {
+	h = append(h, t)
+	for i := len(h) - 1; i > 0; {
+		parent := (i - 1) / 2
+		if h[parent].pos <= h[i].pos {
+			break
+		}
+		h[parent], h[i] = h[i], h[parent]
+		i = parent
+	}
+	return h
+}
+
+// popThread removes the reading with the lowest position from h.
+func popThread(h []plThread) (plThread, []plThread) {
+	t, last := h[0], len(h)-1
+	h[0] = h[last]
+	h = h[:last]
+	for i := 0; ; {
+		small, l, r := i, 2*i+1, 2*i+2
+		if l < len(h) && h[l].pos < h[small].pos {
+			small = l
+		}
+		if r < len(h) && h[r].pos < h[small].pos {
+			small = r
+		}
+		if small == i {
+			return t, h
+		}
+		h[i], h[small] = h[small], h[i]
+		i = small
+	}
+}
+
 // stepCost is the work of one step from pos: the bytes it scanned, to
-// the farthest reading it returned, plus one per reading.
-func stepCost(pos int, next []plThread) int {
+// the farthest reading it returned, plus, per reading, one and the
+// heredoc queue it carries, which every merge hashes and compares
+// (#613 A2).
+func stepCost(pos, docs int, next []plThread) int {
 	far := pos
 	for _, n := range next {
 		far = max(far, n.pos)
 	}
-	return far - pos + len(next)
+	return far - pos + len(next)*(1+docs)
 }
 
 // lineEnd applies the newline: a blank before a delimiter, and the
@@ -255,7 +306,8 @@ func (s *plSet[T]) add(v T) bool {
 func step(t plThread, line string, globs []int32, out []plThread) ([]plThread, bool) {
 	switch t.st.mode {
 	case plBody:
-		return append(out, bodyStep(t, line)), true
+		n, ok := bodyStep(t, line)
+		return append(out, n), ok
 	case plDelim:
 		return delimStep(t, line, out)
 	case plSub, plSubNamed:

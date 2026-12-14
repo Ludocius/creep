@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/Ludocius/creep/internal/redact"
 )
 
 // codeLines returns the 1-based lines that the scanner says every
@@ -87,6 +89,30 @@ func TestPerlScannerCarriesState(t *testing.T) {
 		{"format", "format STDOUT =\nimport a;\n.\nimport b;", []int{1}},
 		{"control D", "1;\x04\nimport a;", []int{1}},
 		{"UTF-8 delimiter", "q\xc2\xabx\xc2\xbb;\nimport a;", []int{1}},
+		// #613 A1, T1: a heredoc in a body perl runs code from reads its
+		// body from the lines below; the scanner stops tracking.
+		{"heredoc in interpolated block", "my $x = \"@{[ <<EOF ]}\";\n'\nEOF\nimport a;", []int{1}},
+		{"heredoc in scalar reference", "my $x = \"${\\ <<EOF}\";\n'\nEOF\nimport a;", []int{1}},
+		{"heredoc in qq braces", "my $x = qq{@{[ <<EOF ]}};\n'\nEOF\nimport a;", []int{1}},
+		{"heredoc in qq scalar reference", "my $x = qq{${\\ <<EOF}};\n'\nEOF\nimport a;", []int{1}},
+		{"heredoc in backticks", "my $x = `echo @{[ <<EOF ]}`;\n'\nEOF\nimport a;", []int{1}},
+		{"heredoc in s///e", "$_ = 'a'; s/z/<<EOF/e;\n'\nEOF\nimport a;", []int{1}},
+		{"heredoc in s{}{}e on next line", "s{a}{\n  <<EOF\n}e;\n'\nEOF\nimport a;", []int{1}},
+		{"heredoc in regex code block", "'a' =~ /(?{ <<EOF })/;\n'\nEOF\nimport a;", []int{1}},
+		{"heredoc in heredoc body", "print <<A;\n@{[ <<B ]}\nA\nB\nimport a;", []int{1}},
+		{"no heredoc in single quotes", "my $s = '<<EOF';\nmy $t = q{<<EOF};\nimport a;", []int{1, 2, 3}},
+		{"escaped heredoc name", "print <<\"E\\\"OF\";\nE\\\n\"\nE\"OF\nimport a;", []int{1}},
+		{"heredoc tilde blank quote", "print <<~ \"EOF\";\n  x\n  EOF\nmy @x = ('\nimport a;", []int{1, 4}},
+		// #613 T2: perl takes {word} as a key only across spaces and tabs.
+		{"form feed after key", "my %h; $h{s\f}\n'}}}; my @x = ('\nimport a, '.tempfile.'\n');", []int{1}},
+		{"form feed before key", "my %h; $h{\fs}\n'}}}; my @x = ('\nimport a, '.tempfile.'\n');", []int{1}},
+		{"vertical tab after key", "my %h; $h{s\v}\n'}}}; my @x = ('\nimport a, '.tempfile.'\n');", []int{1}},
+		// #613 T3: "=>" may follow after a comment and a newline; perl
+		// skips POD before a delimiter too.
+		{"fat comma after comment", "my %h = (s # c\n=> 1, '\nimport a, '.tempfile.'\n');", []int{1}},
+		{"fat comma after comment, quote", "my %h = (s # c\n=> 1,\n('==);\nimport a, '.tempfile.'\n'));", []int{1}},
+		{"pod before second body", "s{a}\n=pod\n{\n=cut\n{'}'\nimport a, '.tempfile.'\n');", []int{1}},
+		{"pod before delimiter", "my $s = q\n=pod\n'\n=cut\n'; my @x = ('\nimport a, '.tempfile.'\n');", []int{1}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -121,6 +147,9 @@ func TestPerlScannerKeepsImports(t *testing.T) {
 		{"c includes", "/* main.c */\n#include <stdio.h>\n#include \"a.h\"\n", []uint32{2, 3}},
 		{"js", "// @ts-check\n'use strict';\nimport axios from \"./axios\";\n", []uint32{3}},
 		{"rust", "//! Crate docs.\nuse std::io;\nuse crate::a::B;\n", []uint32{2, 3}},
+		// Noise (#613 A3): perl may read "I/O." as opening a regex that
+		// runs past the package and import lines, so they stay candidates.
+		{"go package doc with a slash", "// Package bufio implements buffered I/O.\npackage bufio\n\nimport \"io\"\n", nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -131,9 +160,15 @@ func TestPerlScannerKeepsImports(t *testing.T) {
 	}
 }
 
-// Hostile inputs cost at most perlStepsPerByte per byte plus
-// perlStepsPerLine per line, and the scanner never claims code after
-// losing track.
+// perlWorkBound is the most work the scanner may do on text: the budget
+// of every line, and one last step past it, which ends the tracking.
+func perlWorkBound(text string) int {
+	lastStep := len(text) + maxPerlFork*(1+maxPerlHeredocs*(maxPerlDocBytes+2))
+	return perlStepsPerByte*len(text) + perlStepsPerLine*(strings.Count(text, "\n")+1) + lastStep
+}
+
+// Hostile inputs cost at most perlWorkBound, and the scanner never
+// claims code after losing track.
 func TestPerlScannerLinear(t *testing.T) {
 	const n = 1 << 16
 	var delims strings.Builder
@@ -157,11 +192,12 @@ func TestPerlScannerLinear(t *testing.T) {
 		{"huge line", strings.Repeat("x", n) + "\nimport a;\n", false, true},
 		{"many lines", strings.Repeat("'\n", n) + "import a;\n", false, true},
 		{"many readings", delims.String() + "\nimport a;\n", true, false},
+		{"many file tests", strings.Repeat("-s ", n) + "\nimport a;\n", true, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			lines, scan := codeLines(tt.text)
-			limit := perlStepsPerByte*len(tt.text) + perlStepsPerLine*(strings.Count(tt.text, "\n")+1)
+			limit := perlWorkBound(tt.text)
 			if scan.steps > limit {
 				t.Errorf("steps = %d, want at most %d", scan.steps, limit)
 			}
@@ -175,13 +211,35 @@ func TestPerlScannerLinear(t *testing.T) {
 	}
 }
 
-// BenchmarkPerlScanner: ordinary code, and a line of ambiguous slashes
-// that forks a reading at each one. Both are linear in the file size.
+// perlWorstInputs returns 1 MiB files: ordinary code, and the shapes that
+// cost the scanner most (#613 A2): a line of ambiguous slashes that
+// forks a reading at each one, the same after 16 long heredoc names,
+// and short forking lines under the most readings carried across lines.
+func perlWorstInputs() map[string]string {
+	fill := func(head, unit string) string {
+		return head + strings.Repeat(unit, (redact.MaxFileBytes-len(head))/len(unit))
+	}
+	var docs, readings strings.Builder
+	docs.WriteString("f(")
+	for c := 'A'; c < 'A'+maxPerlHeredocs; c++ {
+		docs.WriteString("<<'" + strings.Repeat("Z", maxPerlDocBytes-1) + string(c) + "', ")
+	}
+	for c := 'A'; c < 'A'+maxPerlStates/2-1; c++ {
+		readings.WriteString("w q " + string(c) + " ")
+	}
+	return map[string]string{
+		"code":      fill("", "import a.b.C;\nfunc f(a, b int) int { return a / b } // ok\nmy $s = q{x {y} z}; print <<EOF;\nbody\nEOF\n"),
+		"forks":     fill("", "foo / bar / "),
+		"filetests": fill("", "-s "),
+		"heredocs":  fill(docs.String(), "foo / bar / "),
+		"readings":  fill(readings.String()+"\n", "a / b / c;\n"),
+	}
+}
+
+// BenchmarkPerlScanner runs perlWorstInputs; ADR 0017's #594 amendment
+// records the slowest.
 func BenchmarkPerlScanner(b *testing.B) {
-	for name, text := range map[string]string{
-		"code":  strings.Repeat("import a.b.C;\nfunc f(a, b int) int { return a / b } // it's\nmy $s = q{x {y} z}; print <<EOF;\nbody\nEOF\n", 8192),
-		"forks": strings.Repeat("foo / bar / ", 1<<15),
-	} {
+	for name, text := range perlWorstInputs() {
 		b.Run(name, func(b *testing.B) {
 			b.SetBytes(int64(len(text)))
 			for b.Loop() {

@@ -4,23 +4,49 @@ import "strings"
 
 // bodyStep reads a delimited body as perl's scan_str does: a backslash
 // escapes the next byte unless it is the delimiter, and bracketing
-// delimiters nest.
-func bodyStep(t plThread, line string) plThread {
+// delimiters nest. A heredoc in a body perl may run code from (an
+// interpolated "@{[ <<EOF ]}" or an s///e replacement) takes its body
+// from the lines below, which the scanner does not follow: it reports
+// false (#613 A1).
+func bodyStep(t plThread, line string) (plThread, bool) {
 	st := t.st
 	for i := t.pos; i < len(line); i++ {
 		c := line[i]
 		switch {
 		case c == '\\' && st.close != '\\':
 			i++
+		case st.interp && c == '<' && heredocAhead(line, i):
+			return t, false
 		case st.open != 0 && c == st.open:
 			st.depth++
 		case c == st.close && st.depth > 0:
 			st.depth--
 		case c == st.close:
-			return bodyEnd(st, line, i+1)
+			return bodyEnd(st, line, i+1), true
 		}
 	}
-	return plThread{st, len(line)}
+	return plThread{st, len(line)}, true
+}
+
+// heredocAhead reports "<<" at line[i] followed by what may start a
+// heredoc terminator: a word, a quote, "~", "\" or a blank.
+func heredocAhead(line string, i int) bool {
+	if !strings.HasPrefix(line[i:], "<<") || i+2 >= len(line) {
+		return false
+	}
+	c := line[i+2]
+	return isPerlIdentStart(c) || isPerlBlank(c) || strings.IndexByte("\"'~\\", c) >= 0
+}
+
+// holdsHeredoc reports any heredoc start in line.
+func holdsHeredoc(line string) bool {
+	for i := strings.Index(line, "<<"); i >= 0; i = strings.Index(line, "<<") {
+		if heredocAhead(line, i) {
+			return true
+		}
+		line = line[i+1:]
+	}
+	return false
 }
 
 // bodyEnd closes a body at line[i]: s, tr and y read a second body, with
@@ -46,7 +72,7 @@ func bodyEnd(st plState, line string, i int) plThread {
 	case plProto:
 		st.after = plTerm
 	}
-	st.open, st.close, st.kind, st.depth = 0, 0, plPlain, 0
+	st.open, st.close, st.kind, st.depth, st.interp = 0, 0, plPlain, 0, false
 	return plThread{st, i}
 }
 
@@ -67,6 +93,9 @@ func delimStep(t plThread, line string, out []plThread) ([]plThread, bool) {
 			parts, kind := st.parts, st.kind
 			st = openBody(st, c, kind)
 			st.parts = parts
+			if c == '\'' && kind == plPlain {
+				st.interp = false // qq'' and qx'' interpolate nothing
+			}
 			return append(out, plThread{st, i + 1}), true
 		}
 	}

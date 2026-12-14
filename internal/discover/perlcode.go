@@ -41,6 +41,7 @@ func codeStep(t plThread, line string, globs []int32, out []plThread) ([]plThrea
 	case c == 0x04 || c == 0x1a:
 		return out, false // perl stops reading here; the rest is data
 	case c == '\'' || c == '"' || c == '`':
+		st.interp = c != '\''
 		return append(out, plThread{openBody(st, c, plPlain), i + 1}), true
 	case isDigit(c):
 		st.after = plValue
@@ -116,7 +117,7 @@ func classifyWord(st plState, line string, i, end int, out []plThread) ([]plThre
 	}
 	word, core := strings.CutPrefix(line[i:end], "CORE::")
 	if kind, ok := perlQuoteOp(word); ok {
-		return quoteOp(st, prev, core, word, kind, line, end, out), true
+		return quoteOp(st, prev, core, word, kind, line, i, end, out), true
 	}
 	switch word {
 	case "__END__", "__DATA__":
@@ -136,25 +137,42 @@ func classifyWord(st plState, line string, i, end int, out []plThread) ([]plThre
 	return out, true
 }
 
-// quoteOp opens a quote-like operator. A word before "}" in a subscript
-// is a string, as perl's lexer decides; where perl may read the word
-// either way (after a bareword or ":", before "}" in a block, with a
-// CORE:: prefix or at the end of the line), both readings go on.
-func quoteOp(st plState, prev plAfter, core bool, word string, kind byte, line string, end int, out []plThread) []plThread {
-	closes := strings.HasPrefix(line[skipPerlBlanks(line, end):], "}")
-	if prev == plSubscript && closes {
+// quoteOp opens a quote-like operator. A word between "{" and "}" of a
+// subscript, with only spaces and tabs around it on one line, is a
+// string, as perl's lexer decides (toke.c's SPACE_OR_TAB). Wherever
+// perl may read the word either way, both readings go on: after a
+// bareword or ":", before "}" otherwise, with a CORE:: prefix, and
+// before a line end or comment, after which "=>" may still follow
+// (#613 T2, T3).
+func quoteOp(st plState, prev plAfter, core bool, word string, kind byte, line string, i, end int, out []plThread) []plThread {
+	after := skipPerlBlanks(line, end)
+	closes := strings.HasPrefix(line[after:], "}")
+	if prev == plSubscript && closes && spaceOrTab(line[end:after]) && subscriptKey(line, i) {
 		return append(out, plThread{st, end})
 	}
 	op := st
 	op.mode, op.kind, op.blank, op.parts = plDelim, kind, false, 0
+	op.interp = word != "q" && word != "qw" && kind != plTrans
 	if word == "s" || word == "tr" || word == "y" {
 		op.parts = 1
 	}
 	out = append(out, plThread{op, end})
-	if prev == plWord || prev == plColon || core || prev == plBlock && closes || skipPerlBlanks(line, end) == len(line) {
+	if prev == plWord || prev == plColon || core || closes || after == len(line) || line[after] == '#' {
 		out = append(out, plThread{st, end})
 	}
 	return out
+}
+
+func spaceOrTab(s string) bool { return strings.Trim(s, " \t") == "" }
+
+// subscriptKey reports a word at line[i] that only spaces and tabs part
+// from the "{" before it on the same line.
+func subscriptKey(line string, i int) bool {
+	k := i - 1
+	for k >= 0 && (line[k] == ' ' || line[k] == '\t') {
+		k--
+	}
+	return k >= 0 && line[k] == '{'
 }
 
 // fatComma reports "=>" after line[end] on the same line: perl then
@@ -283,7 +301,9 @@ func mixedStep(st plState, line string, i int, out []plThread) []plThread {
 func slashStep(st plState, line string, i int, out []plThread) []plThread {
 	term, op := expects(st.after)
 	if term {
-		out = append(out, plThread{openBody(st, '/', plRegex), i + 1})
+		re := openBody(st, '/', plRegex)
+		re.interp = true
+		out = append(out, plThread{re, i + 1})
 	}
 	if op {
 		j := i + 1

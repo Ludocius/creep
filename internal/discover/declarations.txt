@@ -80,10 +80,11 @@
 # divides or opens a regex, "<<" shifts or opens a heredoc, "{s}" is a
 # key or a substitution) or on its version ("a'b" as a::b), every reading
 # is followed and a line counts only when all start outside. Past a bound
-# (16 readings, 16 pending heredocs, a 256-byte terminator, 16 steps a
+# (16 readings, 16 pending heredocs, a 256-byte terminator, 8 steps a
 # byte) or after a construct it does not track (format, __END__,
-# __DATA__, ^D, ^Z, a non-ASCII delimiter) no later line of the file is
-# a declaration: noise, never a hidden sink. A file whose "#!" line names
+# __DATA__, ^D, ^Z, a non-ASCII delimiter, a heredoc inside a body perl
+# may run code from, as in "@{[ <<EOF ]}" or s/a/<<EOF/e) no later line
+# of the file is a declaration: noise, never a hidden sink. A file whose "#!" line names
 # perl is read as a Perl file whatever its name.
 #
 # Java, Kotlin, Scala, Python, JavaScript, TypeScript, Go, Swift, Dart, Haskell
