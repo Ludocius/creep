@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# Every release archive in DIST must hold NOTICE and LICENSE at its root
-# (#636): the binary embeds the MIT-licensed gitleaks rules, whose notice must
-# travel with each copy. Run by release.yml's dry-run on goreleaser's real
+# Every release archive in DIST must hold NOTICE, THIRD_PARTY_NOTICES and
+# LICENSE at its root: the binary embeds the MIT-licensed gitleaks rules
+# (#636) and links Go code under BSD, MIT and Apache-2.0 licenses (#639),
+# whose notices must travel with each copy. Run by release.yml's dry-run on goreleaser's real
 # output; internal/tools/releasescripts tests it.
 # Usage: archive-files.sh DIST
 set -euo pipefail
 
 dist="${1:?usage: archive-files.sh DIST}"
-required=(NOTICE LICENSE)
+required=(NOTICE THIRD_PARTY_NOTICES LICENSE)
 
 shopt -s nullglob
 archives=("$dist"/*.tar.gz "$dist"/*.zip)

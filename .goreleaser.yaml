@@ -28,14 +28,18 @@ archives:
     format_overrides:
       - goos: windows
         formats: [zip]
-    # NOTICE carries the MIT notice of the embedded gitleaks rules (#636), so
-    # it travels with every binary, including the cask and Scoop installs,
-    # which unpack these archives. internal/tools/releasescripts checks it.
+    # NOTICE carries the MIT notice of the embedded gitleaks rules (#636) and
+    # THIRD_PARTY_NOTICES the licenses of the linked Go code (#639), so they
+    # travel with every binary, including the cask and Scoop installs, which
+    # unpack these archives. internal/tools/releasescripts checks them.
     files:
       - src: LICENSE
         info:
           mtime: "{{ .CommitDate }}"
       - src: NOTICE
+        info:
+          mtime: "{{ .CommitDate }}"
+      - src: THIRD_PARTY_NOTICES
         info:
           mtime: "{{ .CommitDate }}"
       - src: README.md

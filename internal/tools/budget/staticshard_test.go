@@ -13,7 +13,7 @@ import (
 
 // staticChecks are the static checks make check runs besides its go test
 // run. A new one is added here and to STATIC_1 or STATIC_2 in the Makefile.
-var staticChecks = []string{"fmt-check", "lint", "tidy", "vet", "test386", "budget", "map-check"}
+var staticChecks = []string{"fmt-check", "lint", "tidy", "vet", "test386", "budget", "map-check", "notices-check"}
 
 // TestStaticChecksRunOnce (#512): the two CI test shards of each OS split
 // make check's static checks (STATIC_1 and STATIC_2, run by make check-shard
@@ -65,7 +65,7 @@ func TestMakeCheckRunsEveryShard(t *testing.T) {
 	if err != nil {
 		t.Skip("make not installed; CI's test and protections jobs have it")
 	}
-	everything := []string{"gofmt -l", "go mod tidy -diff", "go vet ./...", "GOARCH=386 go test", "go run ./internal/tools/budget", "go run ./internal/tools/pkgmap -check", `shard all"`}
+	everything := []string{"gofmt -l", "go mod tidy -diff", "go vet ./...", "GOARCH=386 go test", "go run ./internal/tools/budget", "go run ./internal/tools/pkgmap -check", "go run ./internal/tools/notices -check", `shard all"`}
 	refused := []string{"check-shard needs SHARD=1 or SHARD=2"}
 	tests := []struct {
 		name     string

@@ -17,7 +17,7 @@ const archiveScript = "../../../.github/scripts/archive-files.sh"
 const noGH = "#!/bin/sh\necho \"gh $*\" >> \"$GH_LOG\"\nexit 1\n"
 
 // rootFiles are the members goreleaser writes into each archive today.
-var rootFiles = []string{"creep", "LICENSE", "NOTICE", "README.md"}
+var rootFiles = []string{"creep", "LICENSE", "NOTICE", "THIRD_PARTY_NOTICES", "README.md"}
 
 func tarGz(t *testing.T, members []string) string {
 	t.Helper()
@@ -75,7 +75,8 @@ func without(drop, repl string) []string {
 }
 
 // Protection (#636, #638 A4): release.yml's dry-run lists every archive
-// goreleaser built and fails unless NOTICE and LICENSE sit at its root, so
+// goreleaser built and fails unless NOTICE, THIRD_PARTY_NOTICES (#639) and
+// LICENSE sit at its root, so
 // an archive that drops either, nests it in a folder, renames it or cannot
 // be read, and a dist/ with no archive, all fail.
 func TestArchiveFilesScript(t *testing.T) {
@@ -89,9 +90,11 @@ func TestArchiveFilesScript(t *testing.T) {
 		empty    bool
 		want     string
 	}{
-		{name: "goreleaser layout", tar: rootFiles, zip: rootFiles, want: "every archive holds NOTICE LICENSE"},
+		{name: "goreleaser layout", tar: rootFiles, zip: rootFiles, want: "every archive holds NOTICE THIRD_PARTY_NOTICES LICENSE"},
 		{name: "tar without NOTICE", tar: without("NOTICE", ""), zip: rootFiles, want: "linux_amd64.tar.gz has no NOTICE"},
 		{name: "zip without LICENSE", tar: rootFiles, zip: without("LICENSE", ""), want: "windows_amd64.zip has no LICENSE"},
+		{name: "zip without THIRD_PARTY_NOTICES", tar: rootFiles, zip: without("THIRD_PARTY_NOTICES", ""), want: "windows_amd64.zip has no THIRD_PARTY_NOTICES"},
+		{name: "THIRD_PARTY_NOTICES renamed", tar: without("THIRD_PARTY_NOTICES", "THIRD_PARTY_NOTICES.txt"), zip: rootFiles, want: "linux_amd64.tar.gz has no THIRD_PARTY_NOTICES"},
 		{name: "NOTICE in a folder", tar: without("NOTICE", "creep_1/NOTICE"), zip: rootFiles, want: "has no NOTICE"},
 		{name: "NOTICE renamed", tar: rootFiles, zip: without("NOTICE", "NOTICE.txt"), want: "has no NOTICE"},
 		{name: "unreadable archive", tar: rootFiles, zip: rootFiles, corrupt: true, want: "cannot list"},
