@@ -93,9 +93,8 @@ func delimStep(t plThread, line string, out []plThread) ([]plThread, bool) {
 			parts, kind := st.parts, st.kind
 			st = openBody(st, c, kind)
 			st.parts = parts
-			if c == '\'' && kind == plPlain {
-				st.interp = false // qq'' and qx'' interpolate nothing
-			}
+			// A ' delimiter keeps interp: qq'' interpolates, and code
+			// blocks in m'', qr'' and s''' still compile (#613 A9).
 			return append(out, plThread{st, i + 1}), true
 		}
 	}

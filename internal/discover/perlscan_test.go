@@ -93,6 +93,7 @@ func TestPerlScannerCarriesState(t *testing.T) {
 		// body from the lines below; the scanner stops tracking.
 		{"heredoc in interpolated block", "my $x = \"@{[ <<EOF ]}\";\n'\nEOF\nimport a;", []int{1}},
 		{"heredoc in scalar reference", "my $x = \"${\\ <<EOF}\";\n'\nEOF\nimport a;", []int{1}},
+		{"heredoc in qq quotes", "my $x = qq'@{[ <<EOF ]}';\n'\nEOF\nimport a;", []int{1}},
 		{"heredoc in qq braces", "my $x = qq{@{[ <<EOF ]}};\n'\nEOF\nimport a;", []int{1}},
 		{"heredoc in qq scalar reference", "my $x = qq{${\\ <<EOF}};\n'\nEOF\nimport a;", []int{1}},
 		{"heredoc in backticks", "my $x = `echo @{[ <<EOF ]}`;\n'\nEOF\nimport a;", []int{1}},
