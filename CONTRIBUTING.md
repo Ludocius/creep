@@ -24,6 +24,7 @@ make check                          # every PR check; the steps are the Makefile
 make budget                         # dependency allowlist, import and layer rules, module/binary caps, file length, workflow pinning
 make test PKG=./internal/redact     # one package
 make map                            # regenerate docs/map.md after adding, removing or renaming a package or changing the first sentence of a doc.go
+make notices                        # regenerate THIRD_PARTY_NOTICES after a dependency or Go toolchain change that moves a linked license
 ```
 
 Every package needs a `doc.go` whose first sentence says why it exists: `make map` copies that sentence into the map and fails without it, and `make check` fails when the committed map is stale.

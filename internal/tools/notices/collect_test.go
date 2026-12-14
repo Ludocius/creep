@@ -78,6 +78,9 @@ func TestNoticesNeverDropAModule(t *testing.T) {
 	writeFile(t, filepath.Join(bare, "a.go"), "package bare\n")
 	dirLicense := filepath.Join(dir, "dirlicense")
 	writeFile(t, filepath.Join(dirLicense, "LICENSE", "MIT.txt"), "mit\n")
+	noticeOnly := filepath.Join(dir, "noticeonly")
+	writeFile(t, filepath.Join(noticeOnly, "NOTICE"), "a notice\n")
+	writeFile(t, filepath.Join(noticeOnly, "PATENTS"), "patents\n")
 	empty := filepath.Join(dir, "empty")
 	writeFile(t, filepath.Join(empty, "LICENSE"), "\n \n")
 	huge := filepath.Join(dir, "huge")
@@ -110,6 +113,7 @@ func TestNoticesNeverDropAModule(t *testing.T) {
 		{"standard package without GOROOT", append(ok, linkedPackage{ImportPath: "fmt", Dir: goroot, Standard: true}), "has no GOROOT"},
 		{"package without a directory", append(ok, modPkg("example.com/nodir", mod, "")), "no directory"},
 		{"license directory", append(ok, modPkg("example.com/dl", dirLicense, dirLicense)), "not a regular file"},
+		{"module with only NOTICE and PATENTS", append(ok, modPkg("example.com/noticeonly", noticeOnly, noticeOnly)), "example.com/noticeonly has no license file"},
 		{"empty license", append(ok, modPkg("example.com/empty", empty, empty)), "empty"},
 		{"oversized license", append(ok, modPkg("example.com/huge", huge, huge)), "larger than"},
 	}

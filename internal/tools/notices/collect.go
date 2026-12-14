@@ -3,7 +3,9 @@ package main
 import (
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -74,12 +76,25 @@ func collect(pkgs []linkedPackage) (noticeFiles, error) {
 			return nil, err
 		}
 	}
-	for name, f := range files {
-		if len(f) == 0 {
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		if !hasLicenseText(files[name]) {
 			return nil, fmt.Errorf("%s has no license file", name)
 		}
 	}
 	return files, nil
+}
+
+// licenseText matches the files that hold a license itself; NOTICE and
+// PATENTS only travel with one, so they alone never cover a component.
+var licenseText = regexp.MustCompile(`^(MIT-)?(LICEN[CS]E|COPYING)`)
+
+func hasLicenseText(files map[string]string) bool {
+	for p := range files {
+		if licenseText.MatchString(strings.ToUpper(path.Base(p))) {
+			return true
+		}
+	}
+	return false
 }
 
 // collectPackage adds to dst the license files of p's directory and those
