@@ -241,7 +241,9 @@ func TestEscapedFormsAreLinear(t *testing.T) {
 }
 
 // escapedPartBytes returns the most bytes one escaped detector hands its
-// part reader in a scan of text. The detectors are copies, so the counting
+// part reader in a scan of text. It counts only the detectors that have a
+// part reader; the others rest on RE2's linear matching, scan's forward-only
+// steps and the timing check. The detectors are copies, so the counting
 // reader never replaces the real one.
 func escapedPartBytes(text string) int {
 	most := 0
