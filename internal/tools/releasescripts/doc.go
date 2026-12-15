@@ -26,6 +26,12 @@
 // product code and the layers table (internal/tools/*) keeps it out of the
 // binary.
 //
+// It also tests .github/scripts/wait-job.sh (#685, ADR 0044), which keeps
+// the order of the release jobs one approval starts together: it passes only
+// on a success of exactly one job by that name in the run, so the release
+// never builds after a failed preflight and the App key is never read before
+// package-verify succeeded.
+//
 // It also holds .goreleaser.yaml to shipping NOTICE and THIRD_PARTY_NOTICES,
 // with the commit's mtime, in every release archive beside LICENSE: the
 // binary embeds the MIT-licensed gitleaks rules (#636) and links Go code
