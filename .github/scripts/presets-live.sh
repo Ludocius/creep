@@ -201,7 +201,9 @@ capture_envelopes() {
 # new counter shows as a mismatch), output the output tokens. A modelUsage
 # cacheCreationEphemeral5m/1hInputTokens only breaks cacheCreationInputTokens
 # down by cache lifetime (Claude Code 2.1.327's SDK schema), so it is not
-# added again: counting it charged the cache writes twice (#660). gemini-json:
+# added again: counting it charged the cache writes twice (#660); each must
+# be a count, and together at most that model's cacheCreationInputTokens, or
+# the envelope is not the shape the check knows. gemini-json:
 # per model of stats.models, output is candidates plus thoughts, and all
 # of it is the larger of total and prompt + tool + output; input is the
 # rest.
@@ -212,8 +214,10 @@ envelope_counts() {
   claude-json) program='
     def n: if type == "number" and . >= 0 and . == floor then . else error("not a count") end;
     def sumk(re): [to_entries[] | select(.key | test(re)) | .value | n] | add // 0;
+    def eph: [to_entries[] | select(.key | startswith("cacheCreationEphemeral")) | .value | n] | add // 0;
+    def inside: if eph > (.cacheCreationInputTokens // 0 | n) then error("cache lifetimes past cache creation") else . end;
     (.usage | if type == "object" then . else error("no usage") end) as $u
-    | ([.modelUsage // {} | .[]] | map({i: (with_entries(select(.key | startswith("cacheCreationEphemeral") | not))
+    | ([.modelUsage // {} | .[]] | map(inside | {i: (with_entries(select(.key | startswith("cacheCreationEphemeral") | not))
         | sumk("(^i|I)nputTokens$")), o: (.outputTokens | n)})) as $m
     | [([$u | sumk("(^|_)input_tokens$"), ($m | map(.i) | add // 0)] | max),
        ([($u.output_tokens | n), ($m | map(.o) | add // 0)] | max)] | "\(.[0]) \(.[1])"' ;;
@@ -336,12 +340,14 @@ gemini_home_copy() {
 # user creep-control (v0.9.0 release pentest P1): a tools-on control lets
 # model-chosen tool calls run, and as that user they find nothing of
 # the runner's: not the checkout, RUNNER_TEMP or the runner's processes,
-# only copies of creep and the CLI. sudo resets the environment and keeps
+# only copies of creep and the CLI. sudo keeps of the step's environment
 # only KEY_VAR and MODEL_CONFIG by name, and GEMINI_MODEL when set, so the
-# key is never on argv; HOME and RUNNER_TEMP are empty directories, the XDG
-# base directories lie under that HOME, and a
-# GEMINI_CLI_HOME is the copy under the directory. The network stays open:
-# the model endpoint needs it.
+# key is never on argv; the runner's sudo also passes the image's own
+# variables, such as XDG_CONFIG_HOME=/home/runner/.config (no secrets), so
+# the script sets HOME, the XDG base directories, PATH and RUNNER_TEMP
+# itself: HOME and RUNNER_TEMP are empty directories, the XDG directories
+# lie under that HOME, and a GEMINI_CLI_HOME is the copy under the
+# directory. The network stays open: the model endpoint needs it.
 confined_doctor() {
   doctor_args "$@" || return 0
   control_user=creep-control
@@ -353,9 +359,9 @@ confined_doctor() {
   fi
   control_dir
   [ -z "${GEMINI_CLI_HOME:-}" ] || home=(GEMINI_CLI_HOME="$dir/gemini-home")
-  # GitHub's runners keep XDG_CONFIG_HOME=/home/runner/.config through
-  # sudo, and creep keeps its state secret under os.UserConfigDir, so each
-  # XDG base directory is set under the empty home too (#660).
+  # The runner's sudo passes the image's XDG_CONFIG_HOME, and creep keeps
+  # its state secret under os.UserConfigDir, so each XDG base directory is
+  # set under the empty home (#660).
   sudo -u "$control_user" --preserve-env="$keep" -- env HOME="$dir/home" XDG_CONFIG_HOME="$dir/home/.config" \
     XDG_CACHE_HOME="$dir/home/.cache" XDG_DATA_HOME="$dir/home/.local/share" XDG_STATE_HOME="$dir/home/.local/state" \
     "${home[@]}" PATH="$dir/cli/bin:$PATH" RUNNER_TEMP="$dir/tmp" CREEP_BIN="$dir/creep" \
