@@ -182,11 +182,12 @@ jobs:
         with:
           cosign-release: v3.1.4
       # goreleaser picks one of the commit's tags by itself, so a final tag on
-      # its rc's commit released the rc again, so v0.10.0 is tagged but was
-      # never published and v0.10 ships as v0.10.1 (#688). It gets the
-      # tag that triggered this run and, for the changelog, the latest
-      # published release (a tag that never published, such as v0.10.0, is
-      # skipped) when it is an ancestor of this commit.
+      # its rc's commit released the rc again. v0.10.0 is tagged but was never
+      # published, and v0.10 ships as v0.10.1 (#688). The step gets the tag
+      # that triggered this run and, for the changelog, the latest published
+      # release (a tag that never published, such as v0.10.0, is skipped)
+      # when it is an ancestor of this commit; otherwise it warns and
+      # goreleaser falls back to the previous git tag.
       - name: Build, sign and upload a draft release
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -198,7 +199,11 @@ jobs:
             [[ "$previous" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::latest release tag $previous is not vX.Y.Z"; exit 1; }
             if git merge-base --is-ancestor "refs/tags/$previous" "$GITHUB_SHA"; then
               export GORELEASER_PREVIOUS_TAG="$previous"
+            else
+              echo "::warning::latest release $previous is not an ancestor; the changelog starts at goreleaser's previous git tag"
             fi
+          else
+            echo "::warning::no published release found (or gh failed); the changelog starts at goreleaser's previous git tag"
           fi
           goreleaser release --clean
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

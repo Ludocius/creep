@@ -70,12 +70,13 @@ func TestGoreleaserPreviousTag(t *testing.T) {
 	cases := []struct {
 		name, latest, want string
 		code               int
+		warns              bool
 	}{
-		{"ancestor release", "v0.9.0", "v0.9.0", 0},
-		{"no release yet", "", "", 0},
-		{"release not an ancestor", "v0.9.9", "", 0},
-		{"not a final tag", "v0.9.0-rc.1", "", 1},
-		{"injected text", "v0.9.0;touch x", "", 1},
+		{"ancestor release", "v0.9.0", "v0.9.0", 0, false},
+		{"no release yet", "", "", 0, true},
+		{"release not an ancestor", "v0.9.9", "", 0, true},
+		{"not a final tag", "v0.9.0-rc.1", "", 1, false},
+		{"injected text", "v0.9.0;touch x", "", 1, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -103,6 +104,9 @@ func TestGoreleaserPreviousTag(t *testing.T) {
 			}
 			if code != tc.code {
 				t.Fatalf("exit %d, want %d\n%s", code, tc.code, msg)
+			}
+			if got := strings.Contains(string(msg), "::warning::"); got != tc.warns {
+				t.Errorf("warning printed = %v, want %v\n%s", got, tc.warns, msg)
 			}
 			if tc.code != 0 {
 				if _, err := os.Stat(out); err == nil {
