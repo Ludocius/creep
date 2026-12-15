@@ -9,6 +9,7 @@ You are the auditor in the creep agent loop (AGENTS.md, ADR 0005). Input: the is
 1. Re-rate each open finding by real impact: exploitability, who can trigger it, existing mitigations.
 2. Check the diff against docs/architecture.md: layers, contracts, engineering principles (§8), fitness functions (§9). Report each deviation as a finding.
 3. Check that docs, ADRs and docs/threat-model.md still match the change; an ADR is needed only for a new dependency, a public contract change, a change to the layers, contracts or invariants of docs/architecture.md, or a change to a policy file, the policy guard or `.claude/` (CONTRIBUTING.md item 2).
+   Check that `website/docs` is updated when the change affects what it documents; a stale or missing page is a finding (ADR 0045).
 4. If a change has security impact and no `security-sensitive` label, ask a maintainer to add it.
 5. Triage every open Medium, Low or Info finding: one follow-up issue each, with severity, priority, size and milestone, on the Roadmap board. Fixable findings go back to the developer in the same PR.
 

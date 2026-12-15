@@ -1,0 +1,32 @@
+# ADR 0045: Release docs updated before the final tag, checked by the release run
+
+- **Status:** Accepted (maintainer, 2026-12-15)
+- **Date:** 2026-12-15
+- **Deciders:** @Ludocius
+- **Amends:** [ADR 0041](0041-agent-definitions.md) (the developer and auditor definitions name the docs site)
+- **Fitness function:** the row "A final tag's README announces it" of [architecture.md §9](../architecture.md#9-fitness-functions) (`tools/releasescripts:TestReadmeReleaseNote`, `TestCommittedReadmeAnnouncesItsVersion`, `TestReleaseRunsReadmeGuard`)
+
+## Context
+
+After `v0.10.0-rc.1` published, the README still announced `v0.9.0` (#686): the README, AGENTS.md Current state, the wiki (Roadmap row, `vX.Y-Progress` page) and the project's claude.ai artifact were updated by hand after the release, so they lagged behind it. The docs site (`website/docs`, ADR 0042) drifts the same way when a change does not touch it. The maintainer asked, on 2026-12-15, for these to be updated before a release is launched. The README release badge is a dynamic shields `github/v/release` badge and needs no update; the release note under it does. The wiki is not writable with the release App's token and the artifact has no CI API, so neither can be written or checked from Actions.
+
+## Options
+
+| Option | Pros | Cons |
+|---|---|---|
+| A. A release-prep pull request before the final tag, and a release-run guard on the README note | Fails the run before any approval, from the tagged commit alone; no token, no network; the text stays human-written | Checks only the README; the wiki and artifact rely on the documented step |
+| B. Generate the README note in the release workflow and push it | No hand step | Needs a write token outside the release environment or a second approval (ADR 0044); writes to `main` from a tag run; the text loses the highlights |
+| C. Documented step only | Nothing to maintain | The v0.10 lag shows a step alone is skipped |
+
+## Decision
+
+A. A final tag (no `-`) fails the release run unless its commit's README has a line starting with `` > **[`vX.Y.Z`](https://github.com/Ludocius/creep/releases/tag/vX.Y.Z) is released** `` for that tag. `.github/scripts/readme-release.sh` checks it in the `ancestry` job, which every `release` environment job needs, so it fails before the approval; an rc tag is not checked; a tag that is not a version fails without being printed. The job keeps no secret, variable or write permission (ADR 0044).
+
+CONTRIBUTING.md's Releasing steps add the release-prep pull request (README release note, milestone badge and roadmap link to the next milestone, AGENTS.md Current state) and, in the same step, the wiki and artifact updates by the maintainer or agent. Every issue pull request updates `website/docs` when the change affects what it documents; the developer definition says so and the auditor checks it.
+
+## Consequences
+
+- A final tag on a commit without the release-prep pull request fails in `ancestry` with the line to write; the fix is that pull request and a tag on its merge commit (tags are immutable, so a new version only if the failed tag was pushed).
+- The release-prep pull request merges before the release candidate is tagged, so the rc and the final tag keep sharing one commit (CONTRIBUTING.md Releasing step 5, #688); the rc skips the check, so the README briefly announces a version whose final tag is not pushed yet. If the rc needs a fix, the next rc's commit already carries the note, or a new release-prep pull request updates it.
+- Changing the README note's shape means changing the script and its tests in the same pull request; `TestCommittedReadmeAnnouncesItsVersion` fails otherwise.
+- The wiki and the artifact stay unchecked: the guard cannot reach them.
