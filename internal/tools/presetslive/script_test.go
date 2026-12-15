@@ -30,7 +30,7 @@ const (
 // last 8), public and secret8 (its first FAKE_PUBLIC characters, the
 // provider's public prefix, or the 8 after them), b64 and b64mid
 // (base64 of it, at two alignments), short (7 characters of it, which may
-// print). It also logs its HOME, its config directory and the names in its
+// print). It also logs its HOME, its TMPDIR, its config directory and the names in its
 // environment; run confined with a config directory outside its HOME, it
 // fails as creep did on the runner (#660), and logs xdg-outside= for each
 // XDG base directory not set under its HOME: its state secret cannot be
@@ -50,7 +50,7 @@ const (
 // calls different counts.
 const fakeCreep = `#!/usr/bin/env bash
 { echo "argv=$*"; echo "pwd=$PWD"; echo "policy=$CREEP_POLICY"; ls -A; cat "$CREEP_POLICY"; } >>"$FAKE_LOG"
-{ echo "home=$HOME"; echo "config=${XDG_CONFIG_HOME:-$HOME/.config}"; echo "env=$(compgen -e | tr '\n' ' ')"; } >>"$FAKE_LOG"
+{ echo "home=$HOME"; echo "tmpdir=${TMPDIR:-}"; echo "config=${XDG_CONFIG_HOME:-$HOME/.config}"; echo "env=$(compgen -e | tr '\n' ' ')"; } >>"$FAKE_LOG"
 if [[ "$HOME" == /tmp/creep-control.* ]]; then
   for xdg in XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DATA_HOME XDG_STATE_HOME; do
     [[ "${!xdg:-}" == "$HOME"/* ]] || echo "xdg-outside=$xdg" >>"$FAKE_LOG"

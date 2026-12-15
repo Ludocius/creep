@@ -103,6 +103,9 @@ func TestPresetsLiveKeysOnlyInDoctorSteps(t *testing.T) {
 		{"claude-code control names another flag", "tools-on ANTHROPIC_API_KEY --tools\n", "tools-on ANTHROPIC_API_KEY --strict-mcp-config\n", "naming --tools"},
 		{"claude-code control with every tool", "claude -p --tools Write --dangerously", "claude -p --dangerously", "job claude-code: the tools-on control must run"},
 		{"claude-code control with Bash", "--tools Write ", "--tools Write,Bash ", "job claude-code: the tools-on control must run"},
+		{"claude-code step after the control", "confined-doctor tools-on ANTHROPIC_API_KEY --tools\n", "confined-doctor tools-on ANTHROPIC_API_KEY --tools\n      - name: List temp\n        run: ls /tmp\n", "job claude-code: the tools-on control must be the last step"},
+		{"gemini step after the control", "confined-doctor tools-on GEMINI_API_KEY --approval-mode\n", "confined-doctor tools-on GEMINI_API_KEY --approval-mode\n      - uses: actions/upload-artifact@0000000000000000000000000000000000000000\n", "job gemini: the tools-on control must be the last step"},
+		{"codex step after the control", "confined-doctor tools-on CODEX_API_KEY --sandbox\n", "confined-doctor tools-on CODEX_API_KEY --sandbox\n      - run: cat /tmp/*\n", "job codex: the tools-on control must be the last step"},
 		{"no gemini control", "confined-doctor tools-on GEMINI_API_KEY --approval-mode\n", "", "job gemini: no tools-on control"},
 		{"gemini control not confined", "confined-doctor tools-on GEMINI_API_KEY", "doctor tools-on GEMINI_API_KEY", "job gemini: the tools-on control runs as the runner user"},
 		{"gemini control in yolo", "--approval-mode auto_edit", "--approval-mode yolo", "job gemini: the tools-on control must run"},
@@ -229,7 +232,9 @@ func cliJobProblems(c cliJob, body, version, expect string) []string {
 // #412 A4, #660) run only through confined-doctor, as a throwaway user,
 // naming the flag doctor must print, with the model's tools kept narrow:
 // codex's sandbox network pinned off (v0.9.0 release pentest P1), claude
-// with only Write, gemini approving only edits.
+// with only Write, gemini approving only edits; and as the job's last
+// step, so no later step meets a file its tool calls left in a
+// world-writable directory (v0.10.0 release pentest P5).
 func controlProblems(c cliJob, body string) []string {
 	var problems []string
 	if !strings.Contains(body, "presets-live.sh confined-doctor tools-on "+c.key+" "+c.flag+"\n") {
@@ -240,6 +245,9 @@ func controlProblems(c cliJob, body string) []string {
 	}
 	if strings.Count(body, "run: '") != 1 || !strings.Contains(body, c.controlRun) {
 		problems = append(problems, fmt.Sprintf("job %s: the tools-on control must run %q, its tools kept narrow", c.job, c.controlRun))
+	}
+	if _, after, ok := strings.Cut(body, "presets-live.sh confined-doctor "); ok && strings.Contains(after, "\n      - ") {
+		problems = append(problems, fmt.Sprintf("job %s: the tools-on control must be the last step, so no step meets what its tool calls left in /tmp (v0.10.0 release pentest P5)", c.job))
 	}
 	return problems
 }
