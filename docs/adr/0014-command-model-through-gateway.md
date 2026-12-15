@@ -104,4 +104,9 @@ Consequences said only that a Windows `.cmd` or `.bat` shim is run through `cmd.
 
 `tools/presetslive` tests the script (`usage_test.go:TestPresetsLiveUsageMatchesCLI`, `confined_test.go:TestPresetsLiveConfinedGemini`) and pins the controls in the workflow (`workflow_test.go:TestPresetsLiveKeysOnlyInDoctorSteps`). The manual check in CONTRIBUTING.md stays for a preset or a platform the workflow does not run.
 
-**Outcome.** Pending the first dispatch on `main` after #660 merges; that run's result is recorded here, in ADR 0015 and in both preset headers.
+**Outcome (2026-12-15).** [Run 49448588795](https://github.com/Ludocius/creep/actions/runs/49448588795) on `main` passed every job. For `claude-code` and `gemini`, `doctor reported` exited 0, and the tokens of all 3 calls in `egress.log` equal the usage each CLI printed. Both tools-on controls exited 3 on the canary: claude naming `--tools ""`, gemini (run as `gemini.js`) naming `--approval-mode`. The first runs, 49420540503 and 49446038084, found three bugs in the check and the canary hint, none in the gateway's charge:
+- the check's jq counted claude's `cacheCreationEphemeral5m/1hInputTokens`, a breakdown of `cacheCreationInputTokens`, a second time (fixed in #667, bounded in #668);
+- the confined control inherited the runner's `XDG_CONFIG_HOME` through `sudo`, so creep could not write its state secret (#667, #668);
+- the canary hint did not know gemini under its resolved launcher name `gemini.js` (#669).
+
+creep's envelope readers were right, so there was no M4a under-charge. The outcome is also recorded in ADR 0015 and both preset headers.
