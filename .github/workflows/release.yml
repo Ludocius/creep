@@ -182,7 +182,8 @@ jobs:
         with:
           cosign-release: v3.1.4
       # goreleaser picks one of the commit's tags by itself, so a final tag on
-      # its rc's commit released the rc again (v0.10.0, #688). It gets the
+      # its rc's commit released the rc again, so v0.10.0 is tagged but was
+      # never published and v0.10 ships as v0.10.1 (#688). It gets the
       # tag that triggered this run and, for the changelog, the latest
       # published release (a tag that never published, such as v0.10.0, is
       # skipped) when it is an ancestor of this commit.
