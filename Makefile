@@ -5,8 +5,8 @@ PKG     ?= ./...
 # test-shard.sh fails a go test process whose package takes over 60 % of it,
 # -race included (#203, #607).
 TEST_TIMEOUT ?= 10m
-# Extra go test flags; CI passes -count=1 so no test result comes from its
-# restored build cache (#495).
+# Extra go test flags; CI passes -count=1 so no test result ever comes
+# from a build cache (#495).
 TESTFLAGS ?=
 MODULE  := github.com/Ludocius/creep
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)

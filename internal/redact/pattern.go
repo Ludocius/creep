@@ -19,22 +19,27 @@ import (
 // valid judges each literal's content and each one it accepts is masked.
 // spare, when set, keeps a literal valid accepts when the concatenation
 // holds two literals or more that are not blank: a part of prose or a URL
-// (#547). A blank literal ("" + "<value>") joins nothing. alone, when
+// (#547). A blank literal ("" + "<value>") joins nothing. judgeLast,
+// when set, keeps spare off the last literal of each run of joined
+// literals: it keeps valid's verdict, as v0.9.0's subscript and
+// comparison detectors judged it ("team-" + "<passphrase>", v0.10.0
+// release pentest P1). alone, when
 // set, keeps a literal valid accepts when no other literal joins it,
 // unless alone accepts it too (#612). part, when set, splits a quoted
 // value into the parts it returns: valid judges each, and only the parts
 // it accepts are masked.
 type patternDetector struct {
-	label  string
-	re     *regexp.Regexp
-	valid  func(string) bool
-	when   *regexp.Regexp
-	skip   func(match string) bool
-	bare   func(key, value, after string) bareVerdict
-	concat bool
-	spare  func(literal string) bool
-	alone  func(literal string) bool
-	part   func(value string) [][2]int
+	label     string
+	re        *regexp.Regexp
+	valid     func(string) bool
+	when      *regexp.Regexp
+	skip      func(match string) bool
+	bare      func(key, value, after string) bareVerdict
+	concat    bool
+	spare     func(literal string) bool
+	judgeLast bool
+	alone     func(literal string) bool
+	part      func(value string) [][2]int
 }
 
 // applies reports whether the context gate, if any, matches text.
@@ -162,14 +167,14 @@ func (d patternDetector) literals(re *regexp.Regexp, padded string, start, end i
 // (cfg['token'] = "\"<value>\"").
 func (d patternDetector) judgeLiterals(padded string, start int, lits []literalAt) []span {
 	var out []span
-	var joined []bool
+	var joined, last []bool
 	if d.spare != nil || d.alone != nil {
-		joined = joinedLiterals(padded[start:], lits)
+		joined, last = joinedLiterals(padded[start:], lits)
 	}
 	for i, l := range lits {
 		s, e := start+l.contentStart, start+l.contentEnd
 		content := padded[s:e]
-		if s == e || d.valid != nil && !d.valid(content) || d.kept(content, joined, i) {
+		if s == e || d.valid != nil && !d.valid(content) || d.kept(content, joined, last, i) {
 			continue
 		}
 		out = append(out, span{start: s - 1, end: e - 1, label: d.label})
@@ -182,14 +187,15 @@ func (d patternDetector) judgeLiterals(padded string, start int, lits []literalA
 }
 
 // kept reports whether spare keeps literal i, which a concatenation joins
-// to another literal that is not blank (joinedLiterals), or alone rejects
-// it, which nothing joins.
-func (d patternDetector) kept(content string, joined []bool, i int) bool {
+// to another literal that is not blank (joinedLiterals) and which is not
+// the last of its run under judgeLast, or alone rejects it, which nothing
+// joins.
+func (d patternDetector) kept(content string, joined, last []bool, i int) bool {
 	switch {
 	case joined == nil:
 		return false
 	case joined[i]:
-		return d.spare != nil && d.spare(content)
+		return d.spare != nil && (!d.judgeLast || !last[i]) && d.spare(content)
 	}
 	return d.alone != nil && !d.alone(content)
 }
@@ -224,27 +230,42 @@ func firstGroup(m []int) (int, int) {
 // nothing either (T5 on #591). A run is a chain of literals joined by
 // concatenation operators; "&&", "??", "?:" and "or" put an alternative
 // after a literal, not a part of it, so each side is a run of its own
-// (auditor A1 on #604).
-func joinedLiterals(text string, lits []literalAt) []bool {
-	out := make([]bool, len(lits))
+// (auditor A1 on #604). last marks the last literal of each run that
+// holds a letter or a digit, so a trailing "", "\n", "." or "-" does not
+// hide it (auditor A4 on #672); in a run with none, the last one that is
+// not blank.
+func joinedLiterals(text string, lits []literalAt) (out, last []bool) {
+	out, last = make([]bool, len(lits)), make([]bool, len(lits))
 	for from := 0; from < len(lits); {
 		to := from + 1
 		for to < len(lits) && !alternativeRe.MatchString(text[lits[to-1].end:lits[to].start]) {
 			to++
 		}
-		n := 0
-		for _, l := range lits[from:to] {
-			if shapeText(escapeRe.ReplaceAllString(text[l.contentStart:l.contentEnd], "")) != "" {
-				n++
+		n, end, word := 0, from, -1
+		for i := from; i < to; i++ {
+			l := lits[i]
+			content := shapeText(escapeRe.ReplaceAllString(text[l.contentStart:l.contentEnd], ""))
+			if content != "" {
+				n, end = n+1, i
+			}
+			if alnumRe.MatchString(content) {
+				word = i
 			}
 		}
 		for i := from; i < to; i++ {
 			out[i] = n > 1
 		}
+		if word >= 0 {
+			end = word
+		}
+		last[end] = true
 		from = to
 	}
-	return out
+	return out, last
 }
+
+// alnumRe finds a letter or a digit.
+var alnumRe = regexp.MustCompile(`[\p{L}\p{N}]`)
 
 // alternativeRe finds an operator that puts an alternative after a
 // literal.

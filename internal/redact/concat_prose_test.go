@@ -10,35 +10,48 @@ import (
 
 // concatForms are the forms a concatenation under a generic word takes:
 // plain, subscript and compared (#547).
-var concatForms = []string{
-	"apiBaseUrl = ", "keyLabel = ", "error_message_for_key = ", "cfg['apiKey'] = ",
-	"if token == ", "if apiKey != ", "if cfg['token'] == ",
-}
+var concatForms = slices.Concat(sparedForms, lastJudgedForms)
+
+// sparedForms spare every joined literal that reads as prose or a URL;
+// lastJudgedForms, the subscript and comparison forms, judge the last one
+// as v0.9.0 did (v0.10.0 release pentest P1).
+var (
+	sparedForms     = []string{"apiBaseUrl = ", "keyLabel = ", "error_message_for_key = ", "if token == "}
+	lastJudgedForms = []string{"cfg['apiKey'] = ", "if apiKey != ", "if cfg['token'] == "}
+)
 
 // Regression (#547): under a generic word, a literal of a concatenation
-// that reads as prose or a URL stays readable in every form, by Redact and
-// by File, as the vendored generic rule leaves it.
+// that reads as prose or a URL stays readable, by Redact and by File, as
+// the vendored generic rule leaves it: every one in the spared forms, all
+// but the last in the subscript and comparison forms, whose last literal
+// keeps v0.9.0's verdict (v0.10.0 release pentest P1). last is that
+// literal, or "" when the form reads none after a variable.
 func TestConcatProseAndURLStayReadable(t *testing.T) {
 	t.Parallel()
-	values := []string{
-		`"Press " + "Enter to continue"`,
-		`"Invalid " + "configuration value"`,
-		`"https://" + "api.example.com/v1"`,
-		`'https://api.example.com' + '/v1/users?page=2'`,
-		`"Retry in " + "5 seconds, please."`,
-		`"Don't " + "use the default key-value store"`,
-		"`Error: ` + `invalid API key (expired)`",
-		`"https://" + host + "/oauth2/authorize"`,
-		`"/repos/" + "owner/name/contents"`,
+	values := []struct{ value, last string }{
+		{`"Press " + "Enter to continue"`, "Enter to continue"},
+		{`"Invalid " + "configuration value"`, "configuration value"},
+		{`"https://" + "api.example.com/v1"`, "api.example.com/v1"},
+		{`'https://api.example.com' + '/v1/users?page=2'`, "/v1/users?page=2"},
+		{`"Retry in " + "5 seconds, please."`, "5 seconds, please."},
+		{`"Don't " + "use the default key-value store"`, "use the default key-value store"},
+		{"`Error: ` + `invalid API key (expired)`", "invalid API key (expired)"},
+		{`"https://" + host + "/oauth2/authorize"`, ""},
+		{`"/repos/" + "owner/name/contents"`, "owner/name/contents"},
 	}
 	for _, form := range concatForms {
-		for _, value := range values {
-			text := form + value + "\n"
-			if out := mustRedact(t, newRedactor(t), text); out != text {
-				t.Errorf("Redact(%q) = %q, want unchanged", text, out)
+		judged := slices.Contains(lastJudgedForms, form)
+		for _, v := range values {
+			text := form + v.value + "\n"
+			want := text
+			if judged && v.last != "" {
+				want = strings.Replace(text, v.last, "<SECRET_GENERIC_API_KEY_1>", 1)
 			}
-			if out, err := newRedactor(t).File([]byte(text)); err != nil || out != text {
-				t.Errorf("File(%q) = %q, %v, want unchanged", text, out, err)
+			if out := mustRedact(t, newRedactor(t), text); out != want {
+				t.Errorf("Redact(%q) = %q, want %q", text, out, want)
+			}
+			if out, err := newRedactor(t).File([]byte(text)); err != nil || out != want {
+				t.Errorf("File(%q) = %q, %v, want %q", text, out, err, want)
 			}
 		}
 	}

@@ -18,22 +18,27 @@ const (
 // joinedForms join {a} and {b} under a generic word in each form whose
 // joined literals the generic detectors spare: on one line, continued on
 // the next line, a compound assignment, a subscript, a comparison and a
-// lookup compared.
-var joinedForms = []struct{ name, text string }{
-	{"one line", `const estimatedTokensNote = "{a}" + "{b}"`},
-	{"continued", "const estimatedTokensNote = \"{a}\" +\n\t\"{b}\""},
-	{"continued before", "token = \"{a}\"\n\t+ \"{b}\""},
-	{"compound", "$token .= '{a}' . '{b}';"},
-	{"subscript", `cfg["token"] = "{a}" + "{b}"`},
-	{"compared", `token != "{a}" + "{b}"`},
-	{"lookup", `os.environ["API_TOKEN"] == "{a}" + "{b}"`},
+// lookup compared. lastJudged marks the subscript and comparison forms,
+// which judge the last literal as v0.9.0 did (v0.10.0 release pentest P1).
+var joinedForms = []struct {
+	name, text string
+	lastJudged bool
+}{
+	{"one line", `const estimatedTokensNote = "{a}" + "{b}"`, false},
+	{"continued", "const estimatedTokensNote = \"{a}\" +\n\t\"{b}\"", false},
+	{"continued before", "token = \"{a}\"\n\t+ \"{b}\"", false},
+	{"compound", "$token .= '{a}' . '{b}';", false},
+	{"subscript", `cfg["token"] = "{a}" + "{b}"`, true},
+	{"compared", `token != "{a}" + "{b}"`, true},
+	{"lookup", `os.environ["API_TOKEN"] == "{a}" + "{b}"`, true},
 }
 
 // Regression (#608): a note of prose, a function word that proseWord
 // refuses (except) and a dotted config name (budget.max_tokens), joined
 // to another literal under a generic word, stays readable in every
-// form; a token beside it, a lone literal and a password word stay
-// masked. Tokens are built at run time.
+// form, but for the last literal in the subscript and comparison forms
+// (v0.10.0 release pentest P1); a token beside it, a lone literal and a
+// password word stay masked. Tokens are built at run time.
 func TestRedactJoinedNote(t *testing.T) {
 	t.Parallel()
 	rng := rand.New(rand.NewPCG(608, 1))
@@ -68,7 +73,11 @@ func TestRedactJoinedNote(t *testing.T) {
 						t.Errorf("File(%q) = %q, want %q masked", text, got, s)
 					}
 				}
-				if tc.masked == nil && markerRe.MatchString(got) {
+				switch {
+				case tc.masked != nil:
+				case f.lastJudged && (!strings.Contains(got, tc.a) || strings.Contains(got, tc.b)):
+					t.Errorf("File(%q) = %q, want %q readable and %q masked", text, got, tc.a, tc.b)
+				case !f.lastJudged && markerRe.MatchString(got):
 					t.Errorf("File(%q) = %q, want it unchanged", text, got)
 				}
 			})

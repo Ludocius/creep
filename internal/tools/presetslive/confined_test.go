@@ -26,6 +26,7 @@ func TestPresetsLiveConfinedDoctor(t *testing.T) {
 		{"control fails on the canary", merge(withKey, "FAKE_RESULT", "tools"), []string{"confined-doctor", "tools-on", "TEST_KEY", "--sandbox"}, 0, "creep doctor exited 3 (tools-on)", 2},
 		{"control passes", merge(withKey, "FAKE_RESULT", "pass"), []string{"confined-doctor", "tools-on", "TEST_KEY", "--sandbox"}, 1, "exited 0, want 3", 2},
 		{"key leaks", merge(withKey, "FAKE_RESULT", "prefix"), []string{"confined-doctor", "pass", "TEST_KEY"}, 1, "holds part of the TEST_KEY value", 2},
+		{"leftover temp files stay", merge(merge(withKey, "FAKE_RESULT", "tools"), "FAKE_FIND_FAILS", "1"), []string{"confined-doctor", "tools-on", "TEST_KEY", "--sandbox"}, 1, "cannot remove the files creep-control left", 2},
 		{"user can read the runner's files", merge(withKey, "FAKE_OTHER_READS", "1"), []string{"confined-doctor", "tools-on", "TEST_KEY", "--sandbox"}, 1, "the tools-on control does not run", 0},
 		{"no key skips", nil, []string{"confined-doctor", "tools-on", "TEST_KEY", "--sandbox"}, 0, "::notice title=presets-live::TEST_KEY is not set", 0},
 		{"key variable not a name", withKey, []string{"confined-doctor", "tools-on", "TEST_KEY,PATH", "--sandbox"}, 1, "not an environment name", 0},
@@ -120,19 +121,30 @@ func checkSudoCalls(t *testing.T, log string, ran bool) {
 		return
 	}
 	for _, want := range []string{"sudo -u creep-control test -r ", "sudo -u creep-control --preserve-env=TEST_KEY,MODEL_CONFIG -- env HOME=/tmp/creep-control.", "sudo rm -rf -- /tmp/creep-control.",
-		"sudo chown -R root:root /tmp/creep-control.", "/home /tmp/creep-control."} {
+		"sudo chown -R root:root /tmp/creep-control.", "/home /tmp/creep-control.",
+		"sudo find /tmp /var/tmp /dev/shm -ignore_readdir_race -xdev -user creep-control -delete",
+		"sudo pkill -KILL -u creep-control"} {
 		if !strings.Contains(log, want) {
 			t.Errorf("no sudo call %q:\n%s", want, log)
 		}
 	}
+	// Auditor A6 on #672: no process of the user outlives the cleanup.
+	if kill, rm := strings.Index(log, "sudo pkill -KILL -u creep-control"), strings.Index(log, "sudo rm -rf -- /tmp/creep-control."); kill > rm {
+		t.Errorf("the user's processes are killed after the cleanup:\n%s", log)
+	}
 }
 
-// checkConfinedRuns requires each confined creep run to have an empty home
-// and config directory under its own directory and no variable of the step but the key and
+// checkConfinedRuns requires each confined creep run to have an empty home,
+// TMPDIR and config directory under its own directory and no variable of the step but the key and
 // MODEL_CONFIG, and the directory to be gone.
 func checkConfinedRuns(t *testing.T, log string) {
 	t.Helper()
 	for _, line := range strings.Split(log, "\n") {
+		// v0.10.0 release pentest P5: temp files go under its own
+		// directory, removed with it.
+		if tmp, ok := strings.CutPrefix(line, "tmpdir="); ok && (!strings.HasPrefix(tmp, "/tmp/creep-control.") || !strings.HasSuffix(tmp, "/tmp")) {
+			t.Errorf("confined run with TMPDIR %q, want one under its own directory", tmp)
+		}
 		home, ok := strings.CutPrefix(line, "home=")
 		if ok && !strings.HasPrefix(home, "/tmp/creep-control.") {
 			t.Errorf("confined run with home %q", home)
@@ -167,10 +179,11 @@ func checkConfinedRuns(t *testing.T, log string) {
 // XDG_CONFIG_HOME, which GitHub's runners keep through sudo (#660, run
 // 49420540503), and anything else runs
 // only when it is rm or chmod, so the confined directory goes away and its
-// modes are real.
+// modes are real; find fails when FAKE_FIND_FAILS is set.
 const fakeSudo = `#!/usr/bin/env bash
 echo "sudo $*" >>"$FAKE_LOG"
 if [ "$1" != -u ]; then
+  [ "$1" != find ] || [ -z "${FAKE_FIND_FAILS:-}" ] || exit 1
   [ "$1" != rm ] && [ "$1" != chmod ] || exec "$@"
   exit 0
 fi

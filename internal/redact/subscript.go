@@ -44,6 +44,9 @@ var subscriptGate = regexp.MustCompile(`(?i)\[[ \t]*[:"'` + "`" + `]?[A-Za-z0-9_
 // masked unless it only points at one (notPlaceholder), as the password rule
 // does; under the generic words a quoted value needs the generic rule's
 // shape (genericShape); a bare value is masked when it has that shape too.
+// Of a concatenation, the last literal of each run keeps that verdict,
+// as in v0.9.0; only the ones before it are spared as prose, a URL or a
+// note (judgeLast, v0.10.0 release pentest P1).
 // A key that only contains a word (author,
 // keyboard_layout, api_version, token_type, public_key) is not a
 // credential and is skipped (harmlessKey).
@@ -55,7 +58,7 @@ var subscriptDetectors = []patternDetector{
 	{
 		label: genericLabel, re: regexp.MustCompile(subscriptKey(shapedValueWords) + quotedValue),
 		valid: orSeedOrScheme(genericShape), when: subscriptGate, skip: harmlessKey, concat: true,
-		spare: unlessSeedOrScheme(joinedProse),
+		spare: unlessSeedOrScheme(joinedProse), judgeLast: true,
 	},
 	{
 		label: genericLabel,
