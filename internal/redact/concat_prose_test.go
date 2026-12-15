@@ -9,43 +9,57 @@ import (
 )
 
 // concatForms are the forms a concatenation under a generic word takes:
-// plain, subscript and compared (#547).
-var concatForms = slices.Concat(sparedForms, lastJudgedForms)
+// plain, subscript and compared (#547), under a key that names text and
+// under one that names a credential (#683).
+var concatForms = slices.Concat(sparedForms, lastJudgedForms, credentialForms)
 
 // sparedForms spare every joined literal that reads as prose or a URL;
 // lastJudgedForms, the subscript and comparison forms, judge the last one
-// as v0.9.0 did (v0.10.0 release pentest P1).
+// as v0.9.0 did (v0.10.0 release pentest P1). Both name text (textKey).
+// Under credentialForms, whose key names a credential, no literal is
+// spared (#683); "if token == " was a spared form before #683.
 var (
-	sparedForms     = []string{"apiBaseUrl = ", "keyLabel = ", "error_message_for_key = ", "if token == "}
-	lastJudgedForms = []string{"cfg['apiKey'] = ", "if apiKey != ", "if cfg['token'] == "}
+	sparedForms     = []string{"apiBaseUrl = ", "keyLabel = ", "error_message_for_key = ", "if tokenHint == "}
+	lastJudgedForms = []string{"cfg['apiLabel'] = ", "if apiErrorMessage != ", "if cfg['token_hint'] == "}
+	credentialForms = []string{"if token == ", "cfg['apiKey'] = ", "if apiKey != ", "if cfg['token'] == "}
 )
 
-// Regression (#547): under a generic word, a literal of a concatenation
-// that reads as prose or a URL stays readable, by Redact and by File, as
-// the vendored generic rule leaves it: every one in the spared forms, all
-// but the last in the subscript and comparison forms, whose last literal
-// keeps v0.9.0's verdict (v0.10.0 release pentest P1). last is that
-// literal, or "" when the form reads none after a variable.
+// Regression (#547): under a key that names text, a literal of a
+// concatenation that reads as prose or a URL stays readable, by Redact
+// and by File, as the vendored generic rule leaves it: every one in the
+// spared forms, all but the last in the subscript and comparison forms,
+// whose last literal keeps v0.9.0's verdict (v0.10.0 release pentest P1).
+// last is that literal, or "" when the form reads none after a variable.
+// Under a key that names a credential (#683) the last literal is judged in
+// every form, and first, a literal before it with the generic shape, is
+// masked too: these lines read as prose, but so does a passphrase of
+// common words (cfg['token'] = "<passphrase>" + "-v2").
 func TestConcatProseAndURLStayReadable(t *testing.T) {
 	t.Parallel()
-	values := []struct{ value, last string }{
-		{`"Press " + "Enter to continue"`, "Enter to continue"},
-		{`"Invalid " + "configuration value"`, "configuration value"},
-		{`"https://" + "api.example.com/v1"`, "api.example.com/v1"},
-		{`'https://api.example.com' + '/v1/users?page=2'`, "/v1/users?page=2"},
-		{`"Retry in " + "5 seconds, please."`, "5 seconds, please."},
-		{`"Don't " + "use the default key-value store"`, "use the default key-value store"},
-		{"`Error: ` + `invalid API key (expired)`", "invalid API key (expired)"},
-		{`"https://" + host + "/oauth2/authorize"`, ""},
-		{`"/repos/" + "owner/name/contents"`, "owner/name/contents"},
+	values := []struct{ value, first, last string }{
+		{`"Press " + "Enter to continue"`, "", "Enter to continue"},
+		{`"Invalid " + "configuration value"`, "", "configuration value"},
+		{`"https://" + "api.example.com/v1"`, "", "api.example.com/v1"},
+		{`'https://api.example.com' + '/v1/users?page=2'`, "https://api.example.com", "/v1/users?page=2"},
+		{`"Retry in " + "5 seconds, please."`, "", "5 seconds, please."},
+		{`"Don't " + "use the default key-value store"`, "", "use the default key-value store"},
+		{"`Error: ` + `invalid API key (expired)`", "", "invalid API key (expired)"},
+		{`"https://" + host + "/oauth2/authorize"`, "", ""},
+		{`"/repos/" + "owner/name/contents"`, "", "owner/name/contents"},
 	}
 	for _, form := range concatForms {
-		judged := slices.Contains(lastJudgedForms, form)
+		judged := !slices.Contains(sparedForms, form)
+		credential := slices.Contains(credentialForms, form)
 		for _, v := range values {
 			text := form + v.value + "\n"
 			want := text
+			n := 1
+			if credential && v.first != "" {
+				want = strings.Replace(want, v.first, "<SECRET_GENERIC_API_KEY_1>", 1)
+				n++
+			}
 			if judged && v.last != "" {
-				want = strings.Replace(text, v.last, "<SECRET_GENERIC_API_KEY_1>", 1)
+				want = strings.Replace(want, v.last, "<SECRET_GENERIC_API_KEY_"+strconv.Itoa(n)+">", 1)
 			}
 			if out := mustRedact(t, newRedactor(t), text); out != want {
 				t.Errorf("Redact(%q) = %q, want %q", text, out, want)

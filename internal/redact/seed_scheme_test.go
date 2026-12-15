@@ -66,7 +66,8 @@ func TestSeedOrScheme(t *testing.T) {
 // generic word, where the vendored generic rule reads it, and in forms the
 // other generic detectors read: a subscript and a concatenation. Prose
 // keeps a literal readable in the forms marked so; the others mask any
-// lone literal of 10 bytes or more, as before #627.
+// lone literal of 10 bytes or more, as before #627, and a joined one under
+// a key that names a credential (#683).
 var seedOrSchemeForms = []struct {
 	name, text string
 	keepsProse bool
@@ -79,8 +80,10 @@ var seedOrSchemeForms = []struct {
 	{"walrus", `key := "{v}"`, true},
 	{"go typed", `var token string = "{v}"`, true},
 	{"dotted name", `this.credentials = "{v}";`, true},
-	{"joined", `token = "{v}" + " now"`, true},
-	{"joined after", `token = " now" + "{v}"`, true},
+	{"joined", `token = "{v}" + " now"`, false}, // #683: a credential key spares no joined literal
+	{"joined text key", `tokenHint = "{v}" + " now"`, true},
+	{"joined after", `token = " now" + "{v}"`, false},
+	{"joined after text key", `tokenHint = " now" + "{v}"`, true},
 	{"annotated", `token: str = "{v}"`, false},
 	{"parentheses", `token = ("{v}")`, false},
 	{"subscript", `cfg['token'] = "{v}"`, false},

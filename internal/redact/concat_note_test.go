@@ -18,27 +18,37 @@ const (
 // joinedForms join {a} and {b} under a generic word in each form whose
 // joined literals the generic detectors spare: on one line, continued on
 // the next line, a compound assignment, a subscript, a comparison and a
-// lookup compared. lastJudged marks the subscript and comparison forms,
-// which judge the last literal as v0.9.0 did (v0.10.0 release pentest P1).
+// lookup compared, under a key that names text (textKey, #683).
+// lastJudged marks the subscript and comparison forms, which judge the
+// last literal as v0.9.0 did (v0.10.0 release pentest P1). credential
+// marks the same forms under a key that names a credential, where no
+// literal is spared (#683): they were spared forms before.
 var joinedForms = []struct {
-	name, text string
-	lastJudged bool
+	name, text             string
+	lastJudged, credential bool
 }{
-	{"one line", `const estimatedTokensNote = "{a}" + "{b}"`, false},
-	{"continued", "const estimatedTokensNote = \"{a}\" +\n\t\"{b}\"", false},
-	{"continued before", "token = \"{a}\"\n\t+ \"{b}\"", false},
-	{"compound", "$token .= '{a}' . '{b}';", false},
-	{"subscript", `cfg["token"] = "{a}" + "{b}"`, true},
-	{"compared", `token != "{a}" + "{b}"`, true},
-	{"lookup", `os.environ["API_TOKEN"] == "{a}" + "{b}"`, true},
+	{"one line", `const estimatedTokensNote = "{a}" + "{b}"`, false, false},
+	{"continued", "const estimatedTokensNote = \"{a}\" +\n\t\"{b}\"", false, false},
+	{"continued before", "tokenNote = \"{a}\"\n\t+ \"{b}\"", false, false},
+	{"compound", "$tokenHelp .= '{a}' . '{b}';", false, false},
+	{"subscript", `cfg["token_note"] = "{a}" + "{b}"`, true, false},
+	{"compared", `tokenMessage != "{a}" + "{b}"`, true, false},
+	{"lookup", `os.environ["API_TOKEN_HELP"] == "{a}" + "{b}"`, true, false},
+	{"credential continued before", "token = \"{a}\"\n\t+ \"{b}\"", false, true},
+	{"credential compound", "$token .= '{a}' . '{b}';", false, true},
+	{"credential subscript", `cfg["token"] = "{a}" + "{b}"`, true, true},
+	{"credential compared", `token != "{a}" + "{b}"`, true, true},
+	{"credential lookup", `os.environ["API_TOKEN"] == "{a}" + "{b}"`, true, true},
 }
 
 // Regression (#608): a note of prose, a function word that proseWord
 // refuses (except) and a dotted config name (budget.max_tokens), joined
-// to another literal under a generic word, stays readable in every
-// form, but for the last literal in the subscript and comparison forms
-// (v0.10.0 release pentest P1); a token beside it, a lone literal and a
-// password word stay masked. Tokens are built at run time.
+// to another literal under a key that names text, stays readable in
+// every form, but for the last literal in the subscript and comparison
+// forms (v0.10.0 release pentest P1); a token beside it, a lone literal
+// and a password word stay masked. Under a key that names a credential
+// the note is masked (#683): a passphrase of common words reads as one.
+// Tokens are built at run time.
 func TestRedactJoinedNote(t *testing.T) {
 	t.Parallel()
 	rng := rand.New(rand.NewPCG(608, 1))
@@ -75,6 +85,9 @@ func TestRedactJoinedNote(t *testing.T) {
 				}
 				switch {
 				case tc.masked != nil:
+				case f.credential && !markerRe.MatchString(got):
+					t.Errorf("File(%q) = %q, want the note masked under a credential key", text, got)
+				case f.credential:
 				case f.lastJudged && (!strings.Contains(got, tc.a) || strings.Contains(got, tc.b)):
 					t.Errorf("File(%q) = %q, want %q readable and %q masked", text, got, tc.a, tc.b)
 				case !f.lastJudged && markerRe.MatchString(got):
