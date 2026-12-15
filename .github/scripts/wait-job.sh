@@ -30,8 +30,12 @@ interval="${WAIT_JOB_INTERVAL:-15}"
 # runs. gh's --jq takes no arguments, so the name is spliced in; the check
 # above leaves it only lowercase letters, digits and dashes.
 query="[.jobs[] | select(.name == \"$job\")] | if length == 0 then \"missing\" elif length > 1 then \"ambiguous\" else \"\\(.[0].status) \\(.[0].conclusion // \"none\")\" end"
-deadline=$((SECONDS + limit))
+# A read count, not a clock: bash's SECONDS counts whole seconds, so a
+# deadline gave a varying number of reads (#690 tester T1). Reads happen at
+# 0, interval, 2*interval... up to limit.
+reads=$((limit / interval + 1))
 while :; do
+  reads=$((reads - 1))
   state="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" \
     --jq "$query" 2>/dev/null)" || state="unreadable"
   case "$state" in
@@ -48,7 +52,7 @@ while :; do
     exit 1
     ;;
   esac
-  if ((SECONDS + interval > deadline)); then
+  if ((reads <= 0)); then
     echo "::error::wait-job: $job did not succeed within ${limit}s (last state: $(printf '%s' "$state" | LC_ALL=C tr -c '[:alnum:]_ -' '?'))" >&2
     exit 1
   fi
