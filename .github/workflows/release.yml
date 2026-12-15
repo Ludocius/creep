@@ -26,6 +26,7 @@ on:
       - .github/scripts/package-token-preflight.sh
       - .github/scripts/archive-files.sh
       - .github/scripts/wait-job.sh
+      - .github/scripts/readme-release.sh
   workflow_dispatch:
 
 permissions: {}
@@ -68,6 +69,13 @@ jobs:
             echo "::error::the ancestry guard accepted a commit on an unprotected release/* branch"
             exit 1
           fi
+      - name: README guard skips an rc and refuses a final tag the README does not announce
+        run: |
+          bash .github/scripts/readme-release.sh v0.0.1-rc.1
+          if bash .github/scripts/readme-release.sh v0.0.1; then
+            echo "::error::the README guard accepted v0.0.1, which the README does not announce"
+            exit 1
+          fi
       - name: Snapshot build (no signature, nothing published)
         run: goreleaser release --snapshot --clean --skip=sign,publish
       # NOTICE carries the MIT notice of the embedded gitleaks rules (#636).
@@ -105,6 +113,11 @@ jobs:
           persist-credentials: false
       - name: Tagged commit is on main
         run: bash .github/scripts/tag-ancestry.sh "$GITHUB_SHA"
+      # Every release environment job needs this one, so a final tag whose
+      # README release note does not announce it fails before any approval
+      # (#686, ADR 0045); an rc is not checked.
+      - name: README announces a final tag
+        run: bash .github/scripts/readme-release.sh "$GITHUB_REF_NAME"
 
   # A release is blocked when the newest nightly bench on main is worse than
   # the committed baseline by more than the threshold, or when there is no
