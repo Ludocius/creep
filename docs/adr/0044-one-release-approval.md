@@ -1,6 +1,6 @@
 # ADR 0044: One maintainer approval per release run
 
-- **Status:** Proposed
+- **Status:** Accepted (maintainer, 2026-12-15)
 - **Date:** 2026-12-15
 - **Deciders:** @Ludocius
 - **Amends:** [ADR 0040](0040-personal-project-move.md) (where the package token jobs wait for the approval) and [ADR 0033](0033-package-managers.md) (how the push job gets the verified `checksums.txt`).
@@ -38,4 +38,5 @@ C. It is the only option that gives one approval without making the App key reac
 - Re-running a failed `release` or `package-repos` job asks for one approval again (both name the environment); their waits accept the earlier attempt's successful `package-token` or `package-verify`, as `needs` did.
 - `package-repos` holds a runner idle for the length of the build; GitHub may hand the job's secrets, the App key included, to that runner when the job starts, so the key can sit there through the wait; only checkout and `wait-job.sh` run there before the wait passes, so the key still never shares a runner with goreleaser, syft or cosign (v0.8.1 release pentest P5).
 - The wait relies on the jobs API listing each job by its key (no `name:` on these jobs) and on `filter=latest`; a guard test pins the query and the job names.
-- CONTRIBUTING.md release step 3, the threat model (S7, P1, P3, P6) and architecture.md §9 describe the new order.
+- The maintainer no longer gets a checkpoint between the public release and the package pull request: `package-repos` opens it as soon as `package-verify` succeeds. The pull request still needs the maintainer's merge after `package-check`.
+- CONTRIBUTING.md release step 3, the threat model (S7, P1, P6) and architecture.md §9 describe the new order.

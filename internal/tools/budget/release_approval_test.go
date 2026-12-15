@@ -26,6 +26,9 @@ var (
 	// jobDisplayName is a job-level name:, which wait-job.sh would match
 	// instead of the job key (#690 pentest P1).
 	jobDisplayName = regexp.MustCompile(`(?m)^    name:`)
+	// statusFunction runs a step after a failed one, so after a failed
+	// wait-job.sh (#690 audit A2).
+	statusFunction = regexp.MustCompile(`\b(always|failure|cancelled)\s*\(\s*\)`) //nolint:misspell // GitHub's status function is spelled cancelled()
 )
 
 // environmentNames returns the environment each environment: key of a
@@ -63,6 +66,9 @@ func releaseApprovalProblem(release string) string {
 	}
 	if strings.Contains(jobs, "continue-on-error") {
 		return "release.yml: continue-on-error would let a job pass a failed wait or preflight"
+	}
+	if statusFunction.MatchString(jobs) {
+		return "release.yml: a status function such as always() or failure() would run a step after a failed wait or preflight"
 	}
 	var gated []string
 	for _, m := range jobKey.FindAllStringSubmatch(jobs, -1) {
@@ -118,9 +124,10 @@ func TestReleaseOneApproval(t *testing.T) {
 		{"bench gate reads a secret", "          GH_TOKEN: ${{ github.token }}\n        run: bash .github/scripts/bench-latest.sh", "          GH_TOKEN: ${{ secrets.BENCH_TOKEN }}\n        run: bash .github/scripts/bench-latest.sh", "outside the release environment"},
 		{"ancestry reads a variable", "      - name: Tagged commit is on main\n", "      - name: Tagged commit is on main\n        env:\n          ID: ${{ vars.PACKAGE_APP_ID }}\n", "outside the release environment"},
 		{"dry run writes", "  dry-run:\n    if: github.event_name != 'push'\n    runs-on: ubuntu-latest\n    permissions:\n      contents: read\n", "  dry-run:\n    if: github.event_name != 'push'\n    runs-on: ubuntu-latest\n    permissions:\n      contents: write\n", "outside the release environment"},
-		{"gated job on any event", preflightNeeds + "    if: github.event_name == 'push'\n", preflightNeeds + "    if: always()\n", "only on a tag push"},
+		{"gated job on any event", preflightNeeds + "    if: github.event_name == 'push'\n", preflightNeeds + "    if: true\n", "only on a tag push"},
 		{"workflow default permissions", "\npermissions: {}\n", "\n", "permissions: {}"},
 		{"job display name takes a waited name", "\n  package-verify:\n    needs: release\n", "\n  package-verify:\n    name: verify\n    needs: release\n", "sets name:"},
+		{"build after a failed preflight", "      - name: Wait for the package-token preflight\n", "      - name: Wait for the package-token preflight\n        if: always()\n", "status function"},
 		{"failed wait ignored", "        run: bash .github/scripts/wait-job.sh package-verify 10800\n", "        run: bash .github/scripts/wait-job.sh package-verify 10800\n        continue-on-error: true\n", "continue-on-error"},
 	}
 	for _, tt := range tests {
