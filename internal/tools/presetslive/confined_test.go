@@ -128,7 +128,7 @@ func checkSudoCalls(t *testing.T, log string, ran bool) {
 }
 
 // checkConfinedRuns requires each confined creep run to have an empty home
-// under its own directory and no variable of the step but the key and
+// and config directory under its own directory and no variable of the step but the key and
 // MODEL_CONFIG, and the directory to be gone.
 func checkConfinedRuns(t *testing.T, log string) {
 	t.Helper()
@@ -142,9 +142,42 @@ func checkConfinedRuns(t *testing.T, log string) {
 				t.Errorf("the confined directory %s is still there", filepath.Dir(home))
 			}
 		}
+		// The runner's XDG_CONFIG_HOME survives sudo; creep keeps its
+		// state secret there, which the throwaway user cannot write (#660).
+		config, ok := strings.CutPrefix(line, "config=")
+		if ok && !strings.HasPrefix(config, "/tmp/creep-control.") {
+			t.Errorf("confined run with config directory %q, want one under its own directory", config)
+		}
 		names, ok := strings.CutPrefix(line, "env=")
 		if ok && (strings.Contains(names, "OTHER_SECRET") || strings.Contains(names, "GITHUB_PATH") || !strings.Contains(names, "TEST_KEY")) {
 			t.Errorf("confined run environment %q, want only the key and MODEL_CONFIG of the step", names)
 		}
 	}
 }
+
+// fakeSudo logs its argv and acts like sudo on a GitHub runner: "-u USER
+// test" answers whether USER can read the path (FAKE_OTHER_READS), "-u USER
+// --preserve-env=LIST -- CMD" runs CMD with only LIST, PATH (sudo's
+// secure_path), the fakes' FAKE_* variables and the runner user's
+// XDG_CONFIG_HOME, which GitHub's runners keep through sudo (#660, run
+// 49420540503), and anything else runs
+// only when it is rm or chmod, so the confined directory goes away and its
+// modes are real.
+const fakeSudo = `#!/usr/bin/env bash
+echo "sudo $*" >>"$FAKE_LOG"
+if [ "$1" != -u ]; then
+  [ "$1" != rm ] && [ "$1" != chmod ] || exec "$@"
+  exit 0
+fi
+shift 2
+if [ "$1" = test ]; then [ -n "${FAKE_OTHER_READS:-}" ]; exit; fi
+keep=",${1#--preserve-env=},PATH,"
+shift 2
+for name in $(compgen -e); do
+  case "$keep" in *",$name,"*) continue ;; esac
+  case "$name" in FAKE_*) continue ;; esac
+  unset "$name"
+done
+export XDG_CONFIG_HOME=/home/runner/.config
+exec "$@"
+`

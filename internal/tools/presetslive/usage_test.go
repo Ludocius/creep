@@ -76,6 +76,11 @@ func TestPresetsLiveUsageMatchesCLI(t *testing.T) {
 	}{
 		{"claude usage and modelUsage", nil, 0, match},
 		{"claude usage only", map[string]string{"FAKE_ENVELOPE": "usageonly"}, 0, match},
+		// Claude Code 2.1.327 (#660): usage covers the main loop only, and
+		// modelUsage breaks each model's cache writes down by lifetime
+		// inside cacheCreationInputTokens; counted twice, the check saw
+		// 180 for the gateway's 120 and failed a correct charge.
+		{"claude 2.1.327 result with a side model", map[string]string{"FAKE_ENVELOPE": "cc327"}, 0, match},
 		// The calls are charged in the reverse of the order the CLI ran
 		// them, at different counts, so a sort missing or reversed on one
 		// side fails (#666 T3).
@@ -128,7 +133,8 @@ func TestPresetsLiveShimKeepsExitCode(t *testing.T) {
 // the name it runs under: the envelope FAKE_ENVELOPE names, whose usage is
 // the 120 input and 8 output tokens the fake egress.log charges unless the
 // name says otherwise. claude: ok (usage and modelUsage, cache counts
-// included), usageonly (no modelUsage), sidecall (a second model in
+// included), usageonly (no modelUsage), cc327 (Claude Code 2.1.327's
+// shape: a main and a side model, cache writes broken down by lifetime), sidecall (a second model in
 // modelUsage), newcounter (an input counter the reader does not know),
 // fraction (a count that is not an integer), garbage (no JSON), exit7 (ok,
 // then exit 7), mixed (220 and 9 on its first call, then usageonly: the
@@ -139,13 +145,16 @@ const fakeCLI = `#!/usr/bin/env bash
 cat >/dev/null
 calls="$(grep -c . "$FAKE_LOG.sent" 2>/dev/null || echo 0)"
 claude_usage='"usage":{"input_tokens":20,"cache_creation_input_tokens":60,"cache_read_input_tokens":40,"output_tokens":8,"cache_creation":{"ephemeral_5m_input_tokens":60},"server_tool_use":{"web_search_requests":0}}'
-sonnet='"claude-sonnet":{"inputTokens":20,"outputTokens":8,"cacheReadInputTokens":40,"cacheCreationInputTokens":60,"webSearchRequests":0,"costUSD":0.0123,"contextWindow":200000}'
+sonnet='"claude-sonnet":{"inputTokens":20,"outputTokens":8,"thinkingTokens":3,"cacheReadInputTokens":40,"cacheCreationInputTokens":60,"cacheCreationEphemeral5mInputTokens":60,"cacheCreationEphemeral1hInputTokens":0,"webSearchRequests":0,"costUSD":0.0123,"contextWindow":200000}'
+cc327_usage='"usage":{"input_tokens":10,"cache_creation_input_tokens":50,"cache_read_input_tokens":30,"output_tokens":6,"cache_creation":{"ephemeral_1h_input_tokens":0,"ephemeral_5m_input_tokens":50}}'
+cc327_models='"claude-sonnet":{"inputTokens":10,"outputTokens":6,"thinkingTokens":2,"cacheReadInputTokens":30,"cacheCreationInputTokens":50,"cacheCreationEphemeral5mInputTokens":50,"cacheCreationEphemeral1hInputTokens":0},"claude-haiku":{"inputTokens":20,"outputTokens":2,"cacheReadInputTokens":0,"cacheCreationInputTokens":10,"cacheCreationEphemeral5mInputTokens":0,"cacheCreationEphemeral1hInputTokens":10}'
 head='{"type":"result","subtype":"success","is_error":false,"result":"{\"done\":true}",'
 flash='"gemini-3.5-flash-lite":{"tokens":{"prompt":90,"candidates":5,"total":128,"cached":50,"thoughts":3,"tool":10}}'
 envelope() {
 case "$(basename "$0"):${FAKE_ENVELOPE:-ok}" in
 claude:ok | claude:exit7) echo "$head$claude_usage,\"modelUsage\":{$sonnet}}" ;;
 claude:usageonly) echo "$head$claude_usage}" ;;
+claude:cc327) echo "$head$cc327_usage,\"modelUsage\":{$cc327_models}}" ;;
 claude:sidecall) echo "$head$claude_usage,\"modelUsage\":{$sonnet,\"claude-haiku\":{\"inputTokens\":300,\"outputTokens\":20}}}" ;;
 claude:newcounter) echo "$head${claude_usage%\}},\"tool_input_tokens\":5}}" ;;
 claude:fraction) echo "$head${claude_usage/\"output_tokens\":8/\"output_tokens\":8.5}}" ;;
