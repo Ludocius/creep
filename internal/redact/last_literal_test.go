@@ -24,9 +24,15 @@ func TestRedactLastJoinedLiteralJudged(t *testing.T) {
 		{"subscript of three literals", `cfg['token'] = "a-" + "b-" + "` + phrase + `"`, phrase},
 		{"trailing blank literal", `cfg['token'] = "team-" + "` + phrase + `" + ""`, phrase},
 		{"trailing escape", `cfg['token'] = "team-" + "` + phrase + `" + "\n"`, phrase},
+		// Auditor A4 on #672: punctuation after it does not hide it.
+		{"trailing period", `cfg['token'] = "team-" + "` + phrase + `" + "."`, phrase},
+		{"trailing dash", `cfg['token'] = "team-" + "` + phrase + `" + "-"`, phrase},
+		{"compared equal, trailing period", `if cfg['token'] == "team-" + "` + phrase + `" + ".":`, phrase},
+		{"compared, trailing punctuation", `if apiKey != "team-" + "` + phrase + `" + "!?" {`, phrase},
 		{"last of each alternative", `cfg['token'] = "team-" + "` + phrase + `" ?? "x-" + "orange river cloud lamp"`, phrase},
 		// Negative cases: what stays readable.
 		{"prose before a short tail", `cfg['token'] = "Set the token in the config " + "now"`, ""},
+		{"prose before a short tail and a period", `cfg['token'] = "Set the token in the config " + "now" + "."`, ""},
 		{"harmless subscript key", `cfg['api_version'] = "team-" + "` + phrase + `"`, ""},
 		{"harmless compared key", `if token_type != "team-" + "` + phrase + `" {`, ""},
 		{"plain assignment keeps its spare", `const estimatedTokensNote = "Raise the cap with " + "the setting budget.max_tokens."`, ""},

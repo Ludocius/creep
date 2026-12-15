@@ -20,7 +20,7 @@ package redact
 //     over ordinary code. Under a generic word, a literal of a
 //     concatenation of two or more literals that are not blank is sent
 //     when it reads as prose or a URL (#547); a single literal is judged
-//     as before, and so is the last literal that is not blank of each run
+//     as before, and so is the last literal with a letter or digit of each run
 //     in a subscript or a comparison (cfg['token'] = "team-" +
 //     "<passphrase>", v0.10.0 release pentest P1), as v0.9.0 judged it:
 //     there a prose, URL or note literal is sent only before it.

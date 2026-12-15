@@ -230,8 +230,10 @@ func firstGroup(m []int) (int, int) {
 // nothing either (T5 on #591). A run is a chain of literals joined by
 // concatenation operators; "&&", "??", "?:" and "or" put an alternative
 // after a literal, not a part of it, so each side is a run of its own
-// (auditor A1 on #604). last marks the last literal of each run that is
-// not blank, so a trailing "" or "\n" does not hide it.
+// (auditor A1 on #604). last marks the last literal of each run that
+// holds a letter or a digit, so a trailing "", "\n", "." or "-" does not
+// hide it (auditor A4 on #672); in a run with none, the last one that is
+// not blank.
 func joinedLiterals(text string, lits []literalAt) (out, last []bool) {
 	out, last = make([]bool, len(lits)), make([]bool, len(lits))
 	for from := 0; from < len(lits); {
@@ -239,21 +241,31 @@ func joinedLiterals(text string, lits []literalAt) (out, last []bool) {
 		for to < len(lits) && !alternativeRe.MatchString(text[lits[to-1].end:lits[to].start]) {
 			to++
 		}
-		n, end := 0, from
+		n, end, word := 0, from, -1
 		for i := from; i < to; i++ {
 			l := lits[i]
-			if shapeText(escapeRe.ReplaceAllString(text[l.contentStart:l.contentEnd], "")) != "" {
+			content := shapeText(escapeRe.ReplaceAllString(text[l.contentStart:l.contentEnd], ""))
+			if content != "" {
 				n, end = n+1, i
+			}
+			if alnumRe.MatchString(content) {
+				word = i
 			}
 		}
 		for i := from; i < to; i++ {
 			out[i] = n > 1
+		}
+		if word >= 0 {
+			end = word
 		}
 		last[end] = true
 		from = to
 	}
 	return out, last
 }
+
+// alnumRe finds a letter or a digit.
+var alnumRe = regexp.MustCompile(`[\p{L}\p{N}]`)
 
 // alternativeRe finds an operator that puts an alternative after a
 // literal.
