@@ -373,11 +373,39 @@ confined_doctor() {
     bash "$dir/presets-live.sh" doctor "$expect" "$key_var" ${flag:+"$flag"} || code=$?
   # A process the model's tool calls left behind could write after the
   # cleanup, so the user's processes go first (auditor A6 on #672).
-  sudo pkill -KILL -u "$control_user" || true
+  local killed=0
+  kill_control_user || killed=$?
   sudo rm -rf -- "$dir"
   sudo find /tmp /var/tmp /dev/shm -ignore_readdir_race -xdev -user "$control_user" -delete ||
     die "cannot remove the files $control_user left in /tmp, /var/tmp or /dev/shm"
+  [ "$killed" = 0 ] || die "cannot kill the processes of $control_user"
   return "$code"
+}
+
+# kill_control_user kills $control_user's processes until pgrep finds none,
+# at most 5 passes, since one pass can miss a child forked during the kill
+# (#684). pkill and pgrep exit 1 when nothing matches, which is fine; 2 or
+# 3 is an error, reported and returned so the cleanup still runs.
+kill_control_user() {
+  local pass rc
+  for pass in 1 2 3 4 5; do
+    rc=0
+    sudo pkill -KILL -u "$control_user" || rc=$?
+    if [ "$rc" -gt 1 ]; then
+      echo "::error title=presets-live::pkill -u $control_user exited $rc"
+      return 1
+    fi
+    rc=0
+    sudo pgrep -u "$control_user" >/dev/null || rc=$?
+    [ "$rc" != 1 ] || return 0
+    if [ "$rc" != 0 ]; then
+      echo "::error title=presets-live::pgrep -u $control_user exited $rc"
+      return 1
+    fi
+    [ "$pass" = 5 ] || sleep 0.2
+  done
+  echo "::error title=presets-live::processes of $control_user survive 5 kills"
+  return 1
 }
 
 check_result() { # CODE OUT
