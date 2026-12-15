@@ -348,7 +348,8 @@ gemini_home_copy() {
 # itself: HOME, RUNNER_TEMP and TMPDIR are empty directories, the XDG
 # directories lie under that HOME, and a GEMINI_CLI_HOME is the copy under
 # the directory. The network stays open: the model endpoint needs it.
-# Afterwards every file the user left in the world-writable /tmp, /var/tmp
+# Afterwards its processes are killed and every file it left in the
+# world-writable /tmp, /var/tmp
 # and /dev/shm goes too (v0.10.0 release pentest P5), and each job runs its
 # control as its last step (tools/presetslive pins it), so no later step
 # meets what the model's tool calls wrote.
@@ -370,6 +371,9 @@ confined_doctor() {
     XDG_CACHE_HOME="$dir/home/.cache" XDG_DATA_HOME="$dir/home/.local/share" XDG_STATE_HOME="$dir/home/.local/state" \
     "${home[@]}" PATH="$dir/cli/bin:$PATH" RUNNER_TEMP="$dir/tmp" TMPDIR="$dir/tmp" CREEP_BIN="$dir/creep" \
     bash "$dir/presets-live.sh" doctor "$expect" "$key_var" ${flag:+"$flag"} || code=$?
+  # A process the model's tool calls left behind could write after the
+  # cleanup, so the user's processes go first (auditor A6 on #672).
+  sudo pkill -KILL -u "$control_user" || true
   sudo rm -rf -- "$dir"
   sudo find /tmp /var/tmp /dev/shm -ignore_readdir_race -xdev -user "$control_user" -delete ||
     die "cannot remove the files $control_user left in /tmp, /var/tmp or /dev/shm"

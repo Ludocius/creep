@@ -122,10 +122,15 @@ func checkSudoCalls(t *testing.T, log string, ran bool) {
 	}
 	for _, want := range []string{"sudo -u creep-control test -r ", "sudo -u creep-control --preserve-env=TEST_KEY,MODEL_CONFIG -- env HOME=/tmp/creep-control.", "sudo rm -rf -- /tmp/creep-control.",
 		"sudo chown -R root:root /tmp/creep-control.", "/home /tmp/creep-control.",
-		"sudo find /tmp /var/tmp /dev/shm -ignore_readdir_race -xdev -user creep-control -delete"} {
+		"sudo find /tmp /var/tmp /dev/shm -ignore_readdir_race -xdev -user creep-control -delete",
+		"sudo pkill -KILL -u creep-control"} {
 		if !strings.Contains(log, want) {
 			t.Errorf("no sudo call %q:\n%s", want, log)
 		}
+	}
+	// Auditor A6 on #672: no process of the user outlives the cleanup.
+	if kill, rm := strings.Index(log, "sudo pkill -KILL -u creep-control"), strings.Index(log, "sudo rm -rf -- /tmp/creep-control."); kill > rm {
+		t.Errorf("the user's processes are killed after the cleanup:\n%s", log)
 	}
 }
 
