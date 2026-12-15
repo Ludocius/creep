@@ -1,6 +1,7 @@
 package models
 
 import (
+	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -9,7 +10,7 @@ import (
 // canary caught it using tools. Presets (#7) own full command lines; this
 // only knows the flags that switch tools on or off.
 func canaryFix(program string, args []string) string {
-	switch program {
+	switch cliName(program) {
 	case "claude":
 		return claudeFix(args)
 	case "gemini":
@@ -22,6 +23,22 @@ func canaryFix(program string, args []string) string {
 		return "ollama run has no tools; check that model.run is not a wrapper script"
 	}
 	return "turn off every tool of this CLI (file writes, shell, MCP servers) in model.run"
+}
+
+// launcherExts are extensions a CLI's program may carry once the gateway
+// resolves its links: a Node entry point (gemini on PATH links to
+// gemini.js, #660) or a Windows launcher (claude.exe, gemini.cmd).
+var launcherExts = []string{".js", ".mjs", ".cjs", ".exe", ".cmd", ".bat", ".ps1"}
+
+// cliName is program without one launcher extension, compared without
+// case, so the fix names the CLI's flags whatever launcher runs it. Only
+// the fix uses it: Command.Program and the endpoint ID stay as they are.
+func cliName(program string) string {
+	ext := filepath.Ext(program)
+	if slices.ContainsFunc(launcherExts, func(e string) bool { return strings.EqualFold(e, ext) }) {
+		return strings.TrimSuffix(program, ext)
+	}
+	return program
 }
 
 // claudeFix names the missing flags of claude -p.
