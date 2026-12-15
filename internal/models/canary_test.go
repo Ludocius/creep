@@ -104,6 +104,24 @@ func TestCanaryFix(t *testing.T) {
 		{"llm", []string{"-m", "x", "-T", "shell"}, "remove -T"},
 		{"ollama", []string{"run", "llama3"}, "ollama run has no tools"},
 		{"mycli", nil, "turn off every tool"},
+		// The gateway resolves links, so a CLI may run as its launcher
+		// (#660: the confined gemini ran as gemini.js); one launcher
+		// extension is dropped, without case, and nothing else.
+		{"gemini.js", []string{"--approval-mode", "auto_edit"}, "remove --approval-mode from"},
+		{"gemini.mjs", []string{"-p", "x"}, "add --approval-mode default"},
+		{"gemini.cjs", []string{"--yolo"}, "remove --yolo"},
+		{"gemini.CMD", []string{"-y"}, "remove -y"},
+		{"gemini.Ps1", []string{"-y"}, "remove -y"},
+		{"claude.exe", []string{"-p", "--tools", "Write"}, `add --tools ""`},
+		{"claude.js", []string{"-p", "--tools", "Write"}, `add --tools ""`},
+		{"codex.bat", []string{"exec"}, "add --sandbox read-only"},
+		{"llm.exe", []string{"-T", "shell"}, "remove -T"},
+		{"geminify.js", []string{"--yolo"}, "turn off every tool"},
+		{"gemini.js.bak", []string{"--yolo"}, "turn off every tool"},
+		{"gemini.sh", []string{"--yolo"}, "turn off every tool"},
+		{"gemini.js.js", []string{"--yolo"}, "turn off every tool"},
+		{".js", nil, "turn off every tool"},
+		{"xgemini", []string{"--yolo"}, "turn off every tool"},
 	}
 	for _, tt := range tests {
 		if got := canaryFix(tt.program, tt.args); !strings.HasPrefix(got, tt.want) {
