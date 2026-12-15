@@ -4,6 +4,7 @@
 - **Date:** 2026-12-02
 - **Deciders:** @Ludocius
 - **Supersedes:** [ADR 0003](0003-architecture-layers.md), the module path decision only (layers, contracts and maintainability decisions stand)
+- **Amended by:** [ADR 0044](0044-one-release-approval.md) (Accepted): one approval per release run; the package token jobs and the release job wait for the reviewer together.
 - **Amends:** [ADR 0033](0033-package-managers.md) (the cask and the manifest live in this repository; the release workflow opens a pull request instead of pushing to two other repositories)
 - **Changes:** the Go module path (a breaking change for `go install` and importers), the release signing identity from v0.7.0 on, the Homebrew and Scoop install commands, the GitHub Action's `uses:` path, the `PACKAGE_REPOS_TOKEN` owner and scope (since the #429 amendment, a GitHub App installation token minted per run), one more required check (`package-check`), and the Roadmap board. No Go dependency, flag, exit code, report field or network path.
 - **Fitness function:** the row "The package token reaches only the release pull request step" of [architecture.md §9](../architecture.md#9-fitness-functions) (`internal/tools/budget/package_token_test.go`, `package_check_test.go`, `internal/tools/releasescripts`)
