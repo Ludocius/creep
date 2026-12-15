@@ -140,7 +140,7 @@ func TestPresetsLiveShimKeepsExitCode(t *testing.T) {
 // included), usageonly (no modelUsage), cc327 (Claude Code 2.1.327's
 // shape: a main and a side model, cache writes broken down by lifetime),
 // lifetimes (cc327 with the side model's lifetimes past its cache
-// creation), lifetimefraction (cc327 with a lifetime count as a string), sidecall (a second model in
+// creation, though not past creation plus its 5 cache reads), lifetimefraction (cc327 with a lifetime count as a string), sidecall (a second model in
 // modelUsage), newcounter (an input counter the reader does not know),
 // fraction (a count that is not an integer), garbage (no JSON), exit7 (ok,
 // then exit 7), mixed (220 and 9 on its first call, then usageonly: the
@@ -161,7 +161,9 @@ case "$(basename "$0"):${FAKE_ENVELOPE:-ok}" in
 claude:ok | claude:exit7) echo "$head$claude_usage,\"modelUsage\":{$sonnet}}" ;;
 claude:usageonly) echo "$head$claude_usage}" ;;
 claude:cc327) echo "$head$cc327_usage,\"modelUsage\":{$cc327_models}}" ;;
-claude:lifetimes) echo "$head$cc327_usage,\"modelUsage\":{${cc327_models/\"cacheCreationEphemeral1hInputTokens\":10/\"cacheCreationEphemeral1hInputTokens\":11}}}" ;;
+claude:lifetimes)
+  read5="${cc327_models/\"cacheReadInputTokens\":0/\"cacheReadInputTokens\":5}"
+  echo "$head$cc327_usage,\"modelUsage\":{${read5/\"cacheCreationEphemeral1hInputTokens\":10/\"cacheCreationEphemeral1hInputTokens\":11}}}" ;;
 claude:lifetimefraction) echo "$head$cc327_usage,\"modelUsage\":{${cc327_models/\"cacheCreationEphemeral1hInputTokens\":10/\"cacheCreationEphemeral1hInputTokens\":\"10\"}}}" ;;
 claude:sidecall) echo "$head$claude_usage,\"modelUsage\":{$sonnet,\"claude-haiku\":{\"inputTokens\":300,\"outputTokens\":20}}}" ;;
 claude:newcounter) echo "$head${claude_usage%\}},\"tool_input_tokens\":5}}" ;;

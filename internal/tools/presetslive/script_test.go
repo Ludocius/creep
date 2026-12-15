@@ -32,7 +32,8 @@ const (
 // (base64 of it, at two alignments), short (7 characters of it, which may
 // print). It also logs its HOME, its config directory and the names in its
 // environment; run confined with a config directory outside its HOME, it
-// fails as creep did on the runner (#660): its state secret cannot be
+// fails as creep did on the runner (#660), and logs xdg-outside= for each
+// XDG base directory not set under its HOME: its state secret cannot be
 // written there, so it names no endpoint. Like
 // creep, each run writes .creep/runs/<run>/egress.log in its working
 // directory: empty without consent, and with consent the calls FAKE_USAGE
@@ -50,6 +51,11 @@ const (
 const fakeCreep = `#!/usr/bin/env bash
 { echo "argv=$*"; echo "pwd=$PWD"; echo "policy=$CREEP_POLICY"; ls -A; cat "$CREEP_POLICY"; } >>"$FAKE_LOG"
 { echo "home=$HOME"; echo "config=${XDG_CONFIG_HOME:-$HOME/.config}"; echo "env=$(compgen -e | tr '\n' ' ')"; } >>"$FAKE_LOG"
+if [[ "$HOME" == /tmp/creep-control.* ]]; then
+  for xdg in XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DATA_HOME XDG_STATE_HOME; do
+    [[ "${!xdg:-}" == "$HOME"/* ]] || echo "xdg-outside=$xdg" >>"$FAKE_LOG"
+  done
+fi
 if [[ "$HOME" == /tmp/creep-control.* && "${XDG_CONFIG_HOME:-$HOME/.config}" != "$HOME"/* ]]; then
   echo "creep doctor: state secret: mkdir ${XDG_CONFIG_HOME:-}: permission denied" >&2
   exit 2
