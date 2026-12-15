@@ -43,8 +43,12 @@
 # neither the tools-on control nor the comparison of the tokens with the
 # CLI's own usage (#660). Since #660 the live check runs both (tools-on:
 # --approval-mode auto_edit, confined, exit 3 naming --approval-mode;
-# tokens: egress.log against the CLI's envelope, call by call); its first
-# run on main records the outcome here.
+# tokens: egress.log against the CLI's envelope, call by call). Run
+# 49448588795 on main (2026-12-15) passed both: doctor exit 0 with the
+# tokens of all 3 calls in egress.log equal to the CLI's usage, and the
+# control, run as gemini.js, exit 3 naming --approval-mode. The first runs
+# (49420540503, 49446038084) found bugs only in the check and the canary
+# hint, fixed in #667, #668 and #669; creep's reader was right.
 version: 1
 name: gemini
 description: Gemini CLI in headless mode with approvals pinned to default, no extensions and no MCP servers.
