@@ -144,6 +144,11 @@ func checkConfinedRuns(t *testing.T, log string) {
 		}
 		// The runner's XDG_CONFIG_HOME survives sudo; creep keeps its
 		// state secret there, which the throwaway user cannot write (#660).
+		// Each XDG base directory, unset or outside the confined home,
+		// would let the CLI or creep reach the runner's (#667 T1).
+		if xdg, ok := strings.CutPrefix(line, "xdg-outside="); ok {
+			t.Errorf("confined run with %s outside its home", xdg)
+		}
 		config, ok := strings.CutPrefix(line, "config=")
 		if ok && !strings.HasPrefix(config, "/tmp/creep-control.") {
 			t.Errorf("confined run with config directory %q, want one under its own directory", config)

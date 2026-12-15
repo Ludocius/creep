@@ -81,6 +81,10 @@ func TestPresetsLiveUsageMatchesCLI(t *testing.T) {
 		// inside cacheCreationInputTokens; counted twice, the check saw
 		// 180 for the gateway's 120 and failed a correct charge.
 		{"claude 2.1.327 result with a side model", map[string]string{"FAKE_ENVELOPE": "cc327"}, 0, match},
+		// The lifetime counts are skipped only as a breakdown: past the
+		// cache creation they hold, or not counts, the shape is unknown.
+		{"claude cache lifetimes past cache creation", map[string]string{"FAKE_ENVELOPE": "lifetimes"}, 1, "holds no usage counts the check can read"},
+		{"claude cache lifetime not a count", map[string]string{"FAKE_ENVELOPE": "lifetimefraction"}, 1, "holds no usage counts the check can read"},
 		// The calls are charged in the reverse of the order the CLI ran
 		// them, at different counts, so a sort missing or reversed on one
 		// side fails (#666 T3).
@@ -134,7 +138,9 @@ func TestPresetsLiveShimKeepsExitCode(t *testing.T) {
 // the 120 input and 8 output tokens the fake egress.log charges unless the
 // name says otherwise. claude: ok (usage and modelUsage, cache counts
 // included), usageonly (no modelUsage), cc327 (Claude Code 2.1.327's
-// shape: a main and a side model, cache writes broken down by lifetime), sidecall (a second model in
+// shape: a main and a side model, cache writes broken down by lifetime),
+// lifetimes (cc327 with the side model's lifetimes past its cache
+// creation, though not past creation plus its 5 cache reads), lifetimefraction (cc327 with a lifetime count as a string), sidecall (a second model in
 // modelUsage), newcounter (an input counter the reader does not know),
 // fraction (a count that is not an integer), garbage (no JSON), exit7 (ok,
 // then exit 7), mixed (220 and 9 on its first call, then usageonly: the
@@ -155,6 +161,10 @@ case "$(basename "$0"):${FAKE_ENVELOPE:-ok}" in
 claude:ok | claude:exit7) echo "$head$claude_usage,\"modelUsage\":{$sonnet}}" ;;
 claude:usageonly) echo "$head$claude_usage}" ;;
 claude:cc327) echo "$head$cc327_usage,\"modelUsage\":{$cc327_models}}" ;;
+claude:lifetimes)
+  read5="${cc327_models/\"cacheReadInputTokens\":0/\"cacheReadInputTokens\":5}"
+  echo "$head$cc327_usage,\"modelUsage\":{${read5/\"cacheCreationEphemeral1hInputTokens\":10/\"cacheCreationEphemeral1hInputTokens\":11}}}" ;;
+claude:lifetimefraction) echo "$head$cc327_usage,\"modelUsage\":{${cc327_models/\"cacheCreationEphemeral1hInputTokens\":10/\"cacheCreationEphemeral1hInputTokens\":\"10\"}}}" ;;
 claude:sidecall) echo "$head$claude_usage,\"modelUsage\":{$sonnet,\"claude-haiku\":{\"inputTokens\":300,\"outputTokens\":20}}}" ;;
 claude:newcounter) echo "$head${claude_usage%\}},\"tool_input_tokens\":5}}" ;;
 claude:fraction) echo "$head${claude_usage/\"output_tokens\":8/\"output_tokens\":8.5}}" ;;
