@@ -23,6 +23,9 @@ var (
 	// credential is anything a job outside the environment must not hold:
 	// a secret, an environment variable, a write permission or an OIDC token.
 	credential = regexp.MustCompile(`secrets\.|vars\.|: write\b|id-token`)
+	// jobDisplayName is a job-level name:, which wait-job.sh would match
+	// instead of the job key (#690 pentest P1).
+	jobDisplayName = regexp.MustCompile(`(?m)^    name:`)
 )
 
 // environmentNames returns the environment each environment: key of a
@@ -54,6 +57,12 @@ func releaseApprovalProblem(release string) string {
 	_, jobs, ok := strings.Cut(release, "\njobs:\n")
 	if !ok {
 		return "release.yml has no jobs"
+	}
+	if jobDisplayName.MatchString(jobs) {
+		return "release.yml: a job sets name:, so wait-job.sh could wait on a job other than its key"
+	}
+	if strings.Contains(jobs, "continue-on-error") {
+		return "release.yml: continue-on-error would let a job pass a failed wait or preflight"
 	}
 	var gated []string
 	for _, m := range jobKey.FindAllStringSubmatch(jobs, -1) {
@@ -111,6 +120,8 @@ func TestReleaseOneApproval(t *testing.T) {
 		{"dry run writes", "  dry-run:\n    if: github.event_name != 'push'\n    runs-on: ubuntu-latest\n    permissions:\n      contents: read\n", "  dry-run:\n    if: github.event_name != 'push'\n    runs-on: ubuntu-latest\n    permissions:\n      contents: write\n", "outside the release environment"},
 		{"gated job on any event", preflightNeeds + "    if: github.event_name == 'push'\n", preflightNeeds + "    if: always()\n", "only on a tag push"},
 		{"workflow default permissions", "\npermissions: {}\n", "\n", "permissions: {}"},
+		{"job display name takes a waited name", "\n  package-verify:\n    needs: release\n", "\n  package-verify:\n    name: verify\n    needs: release\n", "sets name:"},
+		{"failed wait ignored", "        run: bash .github/scripts/wait-job.sh package-verify 10800\n", "        run: bash .github/scripts/wait-job.sh package-verify 10800\n        continue-on-error: true\n", "continue-on-error"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
