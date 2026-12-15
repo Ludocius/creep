@@ -43,7 +43,8 @@
 // notes a republish of the same Go or a registry that keeps answering 429,
 // 5xx or timing out after bounded retries (#598), and fails on a pin at
 // another Go, a not-found answer or a malformed one. Every workflow's
-// setup-go step sets cache: false and none uses actions/cache, so no
+// setup-go step sets cache: false, every golangci-lint-action step
+// skip-cache: true, and none uses actions/cache, so no
 // required check links object code a job on main could have saved in
 // main's cache scope (v0.10.0 release pentest P2). The package has
 // no product code and the layers table (internal/tools/*) keeps it out of

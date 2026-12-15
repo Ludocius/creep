@@ -14,8 +14,9 @@ const workflowDir = "../../../.github/workflows"
 // restores a Go build cache. Any job that runs on main, such as pages.yml's
 // npm build, can save an entry in main's cache scope with setup-go's
 // predictable key, and a required test job that restored it would link the
-// planted object code. Every setup-go step must set cache: false and no
-// step may use actions/cache; each broken copy below must fail the guard.
+// planted object code. Every setup-go step must set cache: false, every
+// golangci-lint-action step skip-cache: true, and no step may use
+// actions/cache; each broken copy below must fail the guard.
 func TestNoWorkflowRestoresGoCache(t *testing.T) {
 	entries, err := os.ReadDir(workflowDir)
 	if err != nil {
@@ -49,6 +50,9 @@ func TestNoWorkflowRestoresGoCache(t *testing.T) {
 		{"cache off in a later step only", setup, "          go-version-file: go.mod\n      - run: echo\n        with:\n          cache: false\n"},
 		{"actions/cache step", "    steps:\n", "    steps:\n      - uses: actions/cache@0000000000000000000000000000000000000000\n        with:\n          path: ~/.cache/go-build\n          key: go\n"},
 		{"actions/cache restore", "    steps:\n", "    steps:\n      - uses: actions/cache/restore@0000000000000000000000000000000000000000\n"},
+		// Auditor A3 on #672: the lint action keeps a cache of its own.
+		{"lint cache on", "          skip-cache: true\n", "          skip-cache: false\n"},
+		{"lint cache unset", "          skip-cache: true\n", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -60,8 +64,9 @@ func TestNoWorkflowRestoresGoCache(t *testing.T) {
 	}
 }
 
-// goCacheProblems lists each setup-go step of wf without cache: false and
-// each actions/cache step.
+// goCacheProblems lists each setup-go step of wf without cache: false,
+// each golangci-lint-action step without skip-cache: true and each
+// actions/cache step.
 func goCacheProblems(wf string) []string {
 	var problems []string
 	lines := strings.Split(wf, "\n")
@@ -72,6 +77,9 @@ func goCacheProblems(wf string) []string {
 		}
 		if strings.HasPrefix(trimmed, "uses: actions/setup-go@") && !stepHas(lines, i, "cache: false") {
 			problems = append(problems, fmt.Sprintf("line %d: setup-go without cache: false", i+1))
+		}
+		if strings.HasPrefix(trimmed, "uses: golangci/golangci-lint-action@") && !stepHas(lines, i, "skip-cache: true") {
+			problems = append(problems, fmt.Sprintf("line %d: golangci-lint-action without skip-cache: true", i+1))
 		}
 	}
 	return problems
