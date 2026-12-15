@@ -1,0 +1,52 @@
+package redact
+
+import (
+	"strings"
+	"testing"
+)
+
+// Regression (v0.10.0 release pentest P1): in the subscript and comparison
+// forms the last literal of a concatenation keeps v0.9.0's verdict, so a
+// passphrase of common words joined to a prefix under a generic key is
+// masked again, however the run ends; the literals before it are still
+// spared when they read as prose (#547, #608), a key that only looks like a
+// credential stays readable, and the other forms keep their spare. secret
+// is the text that must not be sent, or "" when the line must stay as it
+// is.
+func TestRedactLastJoinedLiteralJudged(t *testing.T) {
+	t.Parallel()
+	const phrase = "correct horse battery staple"
+	tests := []struct{ name, text, secret string }{
+		{"subscript header", `headers["X-Api-Key"] = "team-" + "` + phrase + `"`, phrase},
+		{"compared subscript", `if cfg['token'] != "v2:" + "orange river cloud lamp":`, "orange river cloud lamp"},
+		{"compared name", `if apiKey != "team-" + "` + phrase + `" {`, phrase},
+		{"lookup compared", `if os.getenv("API_TOKEN") == "team-" + "` + phrase + `":`, phrase},
+		{"subscript of three literals", `cfg['token'] = "a-" + "b-" + "` + phrase + `"`, phrase},
+		{"trailing blank literal", `cfg['token'] = "team-" + "` + phrase + `" + ""`, phrase},
+		{"trailing escape", `cfg['token'] = "team-" + "` + phrase + `" + "\n"`, phrase},
+		{"last of each alternative", `cfg['token'] = "team-" + "` + phrase + `" ?? "x-" + "orange river cloud lamp"`, phrase},
+		// Negative cases: what stays readable.
+		{"prose before a short tail", `cfg['token'] = "Set the token in the config " + "now"`, ""},
+		{"harmless subscript key", `cfg['api_version'] = "team-" + "` + phrase + `"`, ""},
+		{"harmless compared key", `if token_type != "team-" + "` + phrase + `" {`, ""},
+		{"plain assignment keeps its spare", `const estimatedTokensNote = "Raise the cap with " + "the setting budget.max_tokens."`, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			text := tc.text + "\n"
+			file, err := newRedactor(t).File([]byte(text))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, out := range []string{mustRedact(t, newRedactor(t), text), file} {
+				switch {
+				case tc.secret == "" && out != text:
+					t.Errorf("redact(%q) = %q, want it unchanged", text, out)
+				case tc.secret != "" && strings.Contains(out, tc.secret):
+					t.Errorf("redact(%q) = %q, want %q masked", text, out, tc.secret)
+				}
+			}
+		})
+	}
+}

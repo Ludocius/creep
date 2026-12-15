@@ -25,7 +25,8 @@ const (
 // key may close a shell quote ("$API_TOKEN" != "…"). Like the generic
 // rule's comparedWord exemption, a plain word compared (secret !==
 // "undefined") stays readable; under the generic words the value also
-// needs the generic shape (comparedShape).
+// needs the generic shape (comparedShape). As in subscriptDetectors, the
+// last literal of a concatenation's run is never spared (judgeLast).
 var compareDetectors = []patternDetector{
 	{
 		label: passwordLabel, re: regexp.MustCompile(comparedName(anyValueWords, compareOps) + quotedValue),
@@ -33,7 +34,7 @@ var compareDetectors = []patternDetector{
 	},
 	{
 		label: genericLabel, re: regexp.MustCompile(comparedName(shapedValueWords, notEqualOps) + quotedValue),
-		valid: comparedShape, when: compareGate, skip: harmlessComparedName, concat: true, spare: joinedProse,
+		valid: comparedShape, when: compareGate, skip: harmlessComparedName, concat: true, spare: joinedProse, judgeLast: true,
 	},
 	{
 		label: passwordLabel, re: regexp.MustCompile(lookupPath(anyValueWords) + `[ \t]*` + compareOps + `[ \t]*` + quotedValue),
@@ -41,7 +42,7 @@ var compareDetectors = []patternDetector{
 	},
 	{
 		label: genericLabel, re: regexp.MustCompile(lookupPath(credentialWords) + `[ \t]*` + compareOps + `[ \t]*` + quotedValue),
-		valid: comparedShape, when: lookupGate, skip: harmlessLookup, concat: true, spare: joinedProse,
+		valid: comparedShape, when: lookupGate, skip: harmlessLookup, concat: true, spare: joinedProse, judgeLast: true,
 	},
 }
 

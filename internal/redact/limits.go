@@ -20,7 +20,11 @@ package redact
 //     over ordinary code. Under a generic word, a literal of a
 //     concatenation of two or more literals that are not blank is sent
 //     when it reads as prose or a URL (#547); a single literal is judged
-//     as before. Prose is two words or more, each a word or a number, with
+//     as before, and so is the last literal that is not blank of each run
+//     in a subscript or a comparison (cfg['token'] = "team-" +
+//     "<passphrase>", v0.10.0 release pentest P1), as v0.9.0 judged it:
+//     there a prose, URL or note literal is sent only before it.
+//     Prose is two words or more, each a word or a number, with
 //     punctuation around them ("Enter to continue"). A URL or path
 //     ("api.example.com/v1") is judged whole, and no segment of it of 10
 //     bytes or more may be hex digits and dashes alone. In both, every run
@@ -28,7 +32,9 @@ package redact
 //     more at least, lowercase words of up to three letters, numbers of up
 //     to five digits and versions (v1). A token cut into such words in one
 //     of these literals (a passphrase of common words, "/v1/" + "ab/cd/ef")
-//     is sent too. Such a joined literal is also sent as a note (#608):
+//     is sent too, but not as the last literal of a subscript's or a
+//     comparison's run.
+//     Such a joined literal is also sent as a note (#608):
 //     prose whose other words are English function words the common words
 //     miss (except, though) or dotted names of lowercase words with no
 //     digit (budget.max_tokens), each word common or a credential word, but
