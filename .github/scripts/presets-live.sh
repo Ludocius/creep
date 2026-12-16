@@ -309,7 +309,7 @@ confined-doctor)
   [ "$#" = 3 ] || [ "$#" = 4 ] || die "usage: presets-live.sh confined-doctor EXPECT KEY_VAR [FLAG]"
   : "${HOME:?}"
   shift
-  # shellcheck source=presets-live-confined.sh
+  # shellcheck source=SCRIPTDIR/presets-live-confined.sh
   source "$(dirname "${BASH_SOURCE[0]}")/presets-live-confined.sh"
   confined_doctor "$@"
   ;;

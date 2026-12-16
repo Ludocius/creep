@@ -1,4 +1,5 @@
 # shellcheck shell=bash
+# shellcheck disable=SC2154 # key_var, expect: set by doctor_args in presets-live.sh
 # The confined-doctor step of presets-live.sh (#419), in its own file so each
 # script stays under the 400-line cap (#680). presets-live.sh sources it only
 # for confined-doctor; it defines functions and runs nothing. die,

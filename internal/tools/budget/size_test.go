@@ -46,8 +46,44 @@ func TestBudgetSourceUnderCap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := fmt.Sprintf("cap is %d source lines", maxBudgetSourceLines); !strings.Contains(string(doc), want) {
-		t.Errorf("docs/architecture.md §6 does not say %q for tools/budget", want)
+	if !rowNamesCap(string(doc), maxBudgetSourceLines) {
+		t.Errorf("docs/architecture.md §6 tools/budget row does not say \"cap is %d source lines\"", maxBudgetSourceLines)
+	}
+}
+
+// rowNamesCap reports whether the §6 row of tools/budget, and not some other
+// line, says the cap.
+func rowNamesCap(doc string, limit int) bool {
+	want := fmt.Sprintf("cap is %d source lines", limit)
+	for _, line := range strings.Split(doc, "\n") {
+		if strings.HasPrefix(line, "| `tools/budget` |") && strings.Contains(line, want) {
+			return true
+		}
+	}
+	return false
+}
+
+// Only the tools/budget row counts: the cap in another row, in prose or
+// a different number fails.
+func TestRowNamesCap(t *testing.T) {
+	tests := []struct {
+		name string
+		doc  string
+		want bool
+	}{
+		{"in the row", "| `tools/budget` | 1 / 2 | 5 | 0 | none | The cap is 10 source lines. |\n", true},
+		{"other number", "| `tools/budget` | 1 / 2 | 5 | 0 | none | The cap is 11 source lines. |\n", false},
+		{"other row", "| `tools/budget` | 1 / 2 | Keep. |\n| `cli` | The cap is 10 source lines. |\n", false},
+		{"prose", "The cap is 10 source lines.\n| `tools/budget` | 1 / 2 | Keep. |\n", false},
+		{"look-alike row", "| `tools/budget2` | The cap is 10 source lines. |\n", false},
+		{"no row", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := rowNamesCap(tt.doc, 10); got != tt.want {
+				t.Errorf("rowNamesCap() = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
 
