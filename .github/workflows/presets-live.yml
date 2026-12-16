@@ -11,10 +11,10 @@ name: Presets live
 # output envelope, egress.log must show the usage each CLI reported on every
 # call, never an estimate (#643), at the counts the CLI printed for that
 # call (#660), and gemini's session records must parse with
-# tools/commandusage (#681); codex must pass the tool canary. Each preset's tools-on
-# control from CONTRIBUTING.md, run as a throwaway user, must fail on the
-# canary and name the tools-off flag (#660). Node is pinned to an exact
-# release.
+# tools/commandusage (#681); codex must pass the tool canary. Each preset's
+# tools-on control from CONTRIBUTING.md, run as a throwaway user, must fail
+# on the canary and name the tools-off flag (#660). Node is pinned to an
+# exact release.
 #
 # Keys: environment secrets of presets-live, each given only to the doctor
 # steps' env, never on argv; creep passes it to the CLI through model.env.
