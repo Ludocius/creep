@@ -19,6 +19,9 @@
 // the doctor run's egress.log, the usage its CLI reported on every call,
 // never an estimate (#643), at the counts the CLI printed in its own
 // envelope for each call, which a shim keeps and jq counts (#660). The
+// gemini job then reads that run's session records with tools/commandusage,
+// in a step with no key, so a change of the CLI's session layout fails the
+// check (#681). The
 // script tests run it under bash with a fake creep on PATH in t.TempDir(),
 // so they need no key, network or CLI; they skip on Windows, where the
 // workflow does not run, and CI runs them on Linux. The package has no

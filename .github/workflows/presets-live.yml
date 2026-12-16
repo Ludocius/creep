@@ -10,10 +10,11 @@ name: Presets live
 # (with GEMINI_CLI_HOME) must exit 0, and since their presets name an
 # output envelope, egress.log must show the usage each CLI reported on every
 # call, never an estimate (#643), at the counts the CLI printed for that
-# call (#660); codex must pass the tool canary. Each preset's tools-on
-# control from CONTRIBUTING.md, run as a throwaway user, must fail on the
-# canary and name the tools-off flag (#660). Node is pinned to an exact
-# release.
+# call (#660), and gemini's session records must parse with
+# tools/commandusage (#681); codex must pass the tool canary. Each preset's
+# tools-on control from CONTRIBUTING.md, run as a throwaway user, must fail
+# on the canary and name the tools-off flag (#660). Node is pinned to an
+# exact release.
 #
 # Keys: environment secrets of presets-live, each given only to the doctor
 # steps' env, never on argv; creep passes it to the CLI through model.env.
@@ -111,6 +112,19 @@ jobs:
           CREEP_BIN: ${{ runner.temp }}/creep
           MODEL_CONFIG: "{preset: gemini, env: [GEMINI_API_KEY, GEMINI_CLI_HOME, GEMINI_MODEL]}"
         run: bash .github/scripts/presets-live.sh doctor reported GEMINI_API_KEY
+      # The Gemini CLI's session layout is no contract (#681): the sessions
+      # the doctor run left under GEMINI_CLI_HOME must still parse with
+      # tools/commandusage, so a layout change fails here, not in the next
+      # make command-usage-gemini. Only a doctor run that was not skipped
+      # (key set) leaves a presets-live.* directory under RUNNER_TEMP.
+      - name: Gemini session layout
+        run: |
+          if ! compgen -G "$RUNNER_TEMP/presets-live.*" >/dev/null; then
+            echo "::notice title=presets-live::creep doctor did not run; Gemini session layout check skipped"
+            exit 0
+          fi
+          go run ./internal/tools/commandusage -home "$GEMINI_CLI_HOME" -cli 0.70.0 -out "$RUNNER_TEMP/gemini-usage.csv"
+          echo "Gemini session layout: $(grep -vc -e '^#' -e '^model,' "$RUNNER_TEMP/gemini-usage.csv") billed sessions read"
       # The control of CONTRIBUTING.md (#660): with approvals loosened, the
       # canary must catch it and doctor must name --approval-mode.
       # auto_edit approves only edits, so headless gemini still denies the

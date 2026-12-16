@@ -14,7 +14,9 @@
 // version (-cli) and the days the sessions started.
 //
 // The layout is the Gemini CLI 0.70.0 one, read from its bundle
-// (chatRecordingService), not a contract:
+// (chatRecordingService), not a contract, so the weekly live preset check
+// (presets-live.yml) runs this tool on the sessions its gemini doctor run
+// left, at the pinned CLI, and fails when they no longer parse (#681):
 //   - a main session is chats/session-<time>-<id>.jsonl, one JSON record
 //     per line: the metadata line, then message records ({"id","type",
 //     "content", and for model turns "tokens" and "model"}) mixed with
