@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/estimate"
 	"github.com/Ludocius/creep/internal/exitcode"
 	"github.com/Ludocius/creep/internal/report"
 	"github.com/Ludocius/creep/internal/state"
@@ -167,7 +168,7 @@ func renderReport(w io.Writer, format string, rep *report.Report) error {
 // output.format (--format). The incomplete mark and the reader-depth line
 // (#545) go to stdout in text and to stderr otherwise, so neither is lost
 // in a redirected report nor printed twice to a terminal (#576).
-func printScan(e env, format string, budget budgetLimits, cal calibrate.Calibration, rep *report.Report, written []string, readNote string) error {
+func printScan(e env, format string, budget estimate.Limits, cal calibrate.Calibration, rep *report.Report, written []string, readNote string) error {
 	if format != "text" {
 		if err := renderReport(e.stdout, format, rep); err != nil {
 			return err
@@ -192,7 +193,7 @@ func printReadNote(w io.Writer, note string) {
 
 // printScanText is the text summary: every section, then the incomplete
 // mark and the report files written.
-func printScanText(w io.Writer, budget budgetLimits, cal calibrate.Calibration, rep *report.Report, written []string, readNote string) {
+func printScanText(w io.Writer, budget estimate.Limits, cal calibrate.Calibration, rep *report.Report, written []string, readNote string) {
 	fmt.Fprintf(w, "calibration: %s\n", escapeControl(cal.Header()))
 	fmt.Fprintf(w, "calibration scope: %s\n", report.CalibrationScopeNote)
 	printDiscovery(w, rep.Discovery)

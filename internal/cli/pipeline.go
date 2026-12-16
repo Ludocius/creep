@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/Ludocius/creep/internal/discover"
+	"github.com/Ludocius/creep/internal/filerole"
 	"github.com/Ludocius/creep/internal/gateway"
 	"github.com/Ludocius/creep/internal/models"
 	"github.com/Ludocius/creep/internal/planner"
@@ -35,7 +36,7 @@ func baseFindings(rs repoScan) []report.Finding {
 	for i, s := range rs.res.Sinks {
 		out[i] = report.Finding{
 			ID: fmt.Sprintf("sink-%d", s.ID), Class: kindClass(s.Kind), Status: report.StatusNotEvaluated,
-			Path: rs.paths[s.File], Line: int(s.Line), FileRole: roleName(fileRole(rs.paths[s.File])),
+			Path: rs.paths[s.File], Line: int(s.Line), FileRole: filerole.Name(filerole.Of(rs.paths[s.File])),
 		}
 	}
 	return out
@@ -71,7 +72,7 @@ func planSinks(rs repoScan, tier planner.Tier, budget planner.Budget, findings [
 func scanPlannerInput(rs repoScan, tier planner.Tier, budget planner.Budget) (planner.Input, []discover.SinkID) {
 	in, unmapped := plannerInput(rs.res, tier, budget)
 	for i, s := range in.Sinks {
-		in.Sinks[i].Role = fileRole(rs.paths[rs.res.Sinks[sinkIndex(s.ID)].File])
+		in.Sinks[i].Role = filerole.Of(rs.paths[rs.res.Sinks[sinkIndex(s.ID)].File])
 	}
 	return in, unmapped
 }

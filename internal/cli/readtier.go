@@ -5,6 +5,7 @@ import (
 	"math"
 
 	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/estimate"
 	"github.com/Ludocius/creep/internal/gateway"
 	"github.com/Ludocius/creep/internal/planner"
 	"github.com/Ludocius/creep/internal/reader"
@@ -78,19 +79,16 @@ func (st planStep) readTier() string {
 }
 
 // depthFit is the least budget.max_calls, budget.max_tokens and
-// budget.max_seconds (at callSeconds per call, as fit's) at which
+// budget.max_seconds (at estimate.CallSeconds per call, as fit's) at which
 // tier L plans, at its own step, every sink it would plan with no limit,
 // so it reads them at full depth (#545): the requests before the plan,
 // every step at tier L's own cost, and room for the largest gap between a
 // call's reservation and what it settles to. A lower bound, as fit's.
-func (est *estimateRun) depthFit(rs repoScan, t tierEstimate, st planStep) budgetFit {
+func (est *estimateRun) depthFit(rs repoScan, t tierEstimate, st planStep) estimate.Fit {
 	b := st.depth
 	b.Tokens = math.MaxUint32
 	steps := plannedCount(rs, st.ptier, b)
-	samples := min(max(est.opts.stability, 1), maxStability)
-	headroom := max(t.prePlan.headroom, readerHeadroom(t.tier, est.pricing()))
-	calls := t.prePlan.live() + steps*samples
-	return budgetFit{calls: calls, tokens: t.prePlan.settled + steps*int(st.depth.StepTokens) + headroom, seconds: calls * callSeconds}
+	return estimate.DepthFor(est.samples(), steps, int(st.depth.StepTokens), t.prePlan, readerHeadroom(t.tier, est.pricing()))
 }
 
 // plannedCount is how many hypotheses the planner plans for the scan's

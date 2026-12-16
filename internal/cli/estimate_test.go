@@ -18,6 +18,7 @@ import (
 
 	"github.com/Ludocius/creep/internal/calibrate"
 	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/estimate"
 	"github.com/Ludocius/creep/internal/exitcode"
 	"github.com/Ludocius/creep/internal/gateway"
 	"github.com/Ludocius/creep/internal/models"
@@ -26,7 +27,7 @@ import (
 
 // offlineDeps fails the test if estimate asks for a transport, and
 // proves the model it hands calibration cannot send: the fake makes one
-// request through it and requires errNoModelCall. cached decides whether
+// request through it and requires estimate.ErrNoModelCall. cached decides whether
 // the calibration is found in the cache.
 func offlineDeps(t *testing.T, cached bool) scanDeps {
 	t.Helper()
@@ -37,7 +38,7 @@ func offlineDeps(t *testing.T, cached bool) scanDeps {
 		},
 		calibrate: func(ctx context.Context, opts calibrate.CacheOptions) (calibrate.Calibration, error) {
 			_, err := models.Complete[calibrateProbe](ctx, opts.Model, models.Request{Purpose: "probe", Prompt: "x", Schema: []byte(`{"type":"object"}`)})
-			if !errors.Is(err, errNoModelCall) {
+			if !errors.Is(err, estimate.ErrNoModelCall) {
 				t.Errorf("calibration model sent a request: %v", err)
 			}
 			if !cached {

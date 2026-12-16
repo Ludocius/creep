@@ -9,6 +9,7 @@ import (
 
 	"github.com/Ludocius/creep/internal/calibrate"
 	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/estimate"
 	"github.com/Ludocius/creep/internal/gateway"
 	"github.com/Ludocius/creep/internal/models"
 	"github.com/Ludocius/creep/internal/planner"
@@ -32,7 +33,7 @@ type session struct {
 	cfg  config.Config
 	opts globalOptions
 	// limits is the budget and which keys creep.yaml set (#473).
-	limits budgetLimits
+	limits estimate.Limits
 	deps   scanDeps
 	store  *state.Store
 	run    *state.Run
@@ -101,7 +102,7 @@ func openSession(ctx context.Context, e env, in scanInputs, cmd string, open fun
 	if err := checkModelConfig(r.Config.Model); err != nil {
 		return nil, withConfigFile(err, e.opts.configPath)
 	}
-	s := &session{cfg: r.Config, limits: newBudgetLimits(r), opts: e.opts, deps: e.deps, stats: newRunStats(e.deps.now),
+	s := &session{cfg: r.Config, limits: estimate.NewLimits(r), opts: e.opts, deps: e.deps, stats: newRunStats(e.deps.now),
 		gate: in.gate, changed: in.changed, baseline: in.baseline, installed: in.recipes, cmd: cmd}
 	s.stats.maxTokens = r.Config.Budget.MaxTokens
 	s.stats.progress = newPhaseProgress(e.stderr, cmd, e.deps.now)

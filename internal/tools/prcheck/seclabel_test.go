@@ -14,7 +14,8 @@ import (
 const ownersText = "* @o\n" + codeowners.SectionStart + "\n/internal/gateway/ @o\nprompts/ @o\n" +
 	codeowners.SectionEnd + "\n/internal/tools/ @o\n"
 
-// fileOwners adds a single-file entry, as the section lists cli/filerole.go (#602).
+// fileOwners adds a single-file entry, as the section listed cli/filerole.go
+// before #676 (#602): an entry may still name one file.
 var fileOwners = strings.Replace(ownersText, "prompts/ @o\n", "prompts/ @o\n/internal/cli/filerole.go @o\n", 1)
 
 // selfOwners lists CODEOWNERS in its own section, as the repository does (#620).
@@ -91,8 +92,8 @@ func TestRepositorySection(t *testing.T) {
 }
 
 // The repository's section must label a change to the file-role rules
-// (threat model R31, #602) without labeling the rest of internal/cli, which
-// wires every command.
+// (threat model R31, #602), their own package since #676, without labeling
+// the rest of internal/cli, which wires every command and calls them.
 func TestRepositorySectionFileRole(t *testing.T) {
 	entries, err := codeowners.Section([]byte(readRepoFile(t, codeowners.Path)))
 	if err != nil {
@@ -102,8 +103,10 @@ func TestRepositorySectionFileRole(t *testing.T) {
 		file string
 		want bool
 	}{
-		{"internal/cli/filerole.go", true},
-		{"internal/cli/filerole_test.go", true},
+		{"internal/filerole/filerole.go", true},
+		{"internal/filerole/filerole_test.go", true},
+		{"internal/filerole/doc.go", true},
+		{"internal/cli/pipeline.go", false},
 		{"internal/cli/scan.go", false},
 		{"internal/cli/doc.go", false},
 	}

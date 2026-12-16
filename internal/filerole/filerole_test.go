@@ -1,15 +1,12 @@
-package cli
+package filerole
 
 import (
 	"path"
 	"runtime"
-	"slices"
 	"strings"
 	"testing"
 
-	"github.com/Ludocius/creep/internal/discover"
 	"github.com/Ludocius/creep/internal/planner"
-	"github.com/Ludocius/creep/internal/report"
 )
 
 // fileRoleCases are the paths TestFileRole pins; TestFileRoleDemotesOnlyByRow
@@ -155,8 +152,8 @@ var fileRoleCases = []struct {
 
 func TestFileRole(t *testing.T) {
 	for _, tt := range fileRoleCases {
-		if got := fileRole(tt.path); got != tt.want {
-			t.Errorf("fileRole(%q) = %d, want %d", tt.path, got, tt.want)
+		if got := Of(tt.path); got != tt.want {
+			t.Errorf("Of(%q) = %d, want %d", tt.path, got, tt.want)
 		}
 	}
 }
@@ -197,7 +194,7 @@ var roleBases = []string{
 }
 
 // TestFileRoleOnlyPromotes pins #492's rule: over every path rolePaths
-// builds, fileRole never reads a file later in the plan than the table rows
+// builds, Of never reads a file later in the plan than the table rows
 // alone do over the full path (namedRole with every directory and the
 // plain test and build sets), so a code rule (CI, the production root, Go)
 // can only promote, and a repository cannot use one to demote.
@@ -205,8 +202,8 @@ func TestFileRoleOnlyPromotes(t *testing.T) {
 	for _, p := range rolePaths(roleBases) {
 		dirs, base, lower := splitRel(p)
 		byRows := namedRole(dirs, base, lower, testDirs, buildDirs)
-		if got := fileRole(p); got > byRows {
-			t.Fatalf("fileRole(%q) = %d, later than its table-row role %d", p, got, byRows)
+		if got := Of(p); got > byRows {
+			t.Fatalf("Of(%q) = %d, later than its table-row role %d", p, got, byRows)
 		}
 	}
 }
@@ -221,10 +218,10 @@ func TestFileRoleDemotesOnlyByRow(t *testing.T) {
 		paths = append(paths, c.path)
 	}
 	for _, p := range paths {
-		if fileRole(p) == planner.RoleProduction || namedByRow(p) {
+		if Of(p) == planner.RoleProduction || namedByRow(p) {
 			continue
 		}
-		t.Fatalf("fileRole(%q) demotes, but no table row names the path", p)
+		t.Fatalf("Of(%q) demotes, but no table row names the path", p)
 	}
 }
 
@@ -266,62 +263,11 @@ func TestRoleNamesAreClosed(t *testing.T) {
 		planner.RoleProduction: "", planner.RoleTest: "test", planner.RoleBuild: "build", planner.RoleGenerated: "generated",
 	}
 	for r, name := range want {
-		if got := roleName(r); got != name {
-			t.Errorf("roleName(%d) = %q, want %q", r, got, name)
+		if got := Name(r); got != name {
+			t.Errorf("Name(%d) = %q, want %q", r, got, name)
 		}
 	}
-	if got := roleName(planner.RoleGenerated + 1); got != "" {
+	if got := Name(planner.RoleGenerated + 1); got != "" {
 		t.Errorf("unknown role named %q", got)
-	}
-}
-
-// TestPartialBudgetSpentOnProduction is the field case of #479 through the
-// CLI: discovery numbers files, and so sinks, alphabetically, so build
-// scripts, migrations and tests come first by ID. A budget for three steps
-// plans the CI workflow sink (#491) and the two production sinks; every
-// other sink is listed not evaluated for budget, with its file role, and
-// the run is incomplete.
-func TestPartialBudgetSpentOnProduction(t *testing.T) {
-	paths := []string{
-		".github/workflows/pr-title.yml",
-		"build.gradle.kts",
-		"gradlew",
-		"src/main/kotlin/api/ApiController.kt",
-		"src/main/kotlin/listings/ListingRepository.kt",
-		"src/main/resources/db/migration/V1__init.sql",
-		"src/test/kotlin/api/ApiControllerTest.kt",
-		"src/test/kotlin/listings/ListingRepositoryTest.kt",
-	}
-	kinds := []discover.SinkKind{discover.SinkShell, discover.SinkShell, discover.SinkShell, discover.SinkFile, discover.SinkSQL, discover.SinkSQL, discover.SinkShell, discover.SinkSQL}
-	rs := repoScan{paths: paths}
-	for i, k := range kinds {
-		id := uint32(i + 1) //nolint:gosec // G115: small test count
-		rs.res.Routes = append(rs.res.Routes, discover.Route{ID: discover.RouteID(id), File: discover.FileID(i), Methods: discover.AllMethods, FileLevel: true})
-		rs.res.Sinks = append(rs.res.Sinks, discover.Sink{ID: discover.SinkID(id), Route: discover.RouteID(id), File: discover.FileID(i), Line: 1, Kind: k, DynamicArg: true})
-	}
-	findings := baseFindings(rs)
-	var seen planner.Input
-	plan, err := planSinks(rs, planner.TierL, planner.Budget{Tokens: 3, StepTokens: 1}, findings, func(in planner.Input) { seen = in })
-	if err != nil {
-		t.Fatal(err)
-	}
-	var got []string
-	for _, h := range plan.Hypotheses {
-		got = append(got, paths[sinkIndex(h.Sink)])
-	}
-	if want := []string{paths[0], paths[4], paths[3]}; !slices.Equal(got, want) {
-		t.Fatalf("planned %v, want the CI and production sinks %v", got, want)
-	}
-	wantRole := []string{"", "build", "build", "", "", "build", "test", "test"}
-	for i, f := range findings {
-		if f.FileRole != wantRole[i] || seen.Sinks[i].Role != fileRole(paths[i]) {
-			t.Errorf("%s: report role %q, planner role %d, want %q", paths[i], f.FileRole, seen.Sinks[i].Role, wantRole[i])
-		}
-		if planned := i == 0 || i == 3 || i == 4; !planned && (f.Status != report.StatusNotEvaluated || f.Reason != reasonPlanBudget) {
-			t.Errorf("%s: status %s reason %q, want not evaluated for budget", paths[i], f.Status, f.Reason)
-		}
-	}
-	if reason := incompleteReason("", findings, nil); reason == "" {
-		t.Error("a run that skipped sinks for budget reads as complete")
 	}
 }

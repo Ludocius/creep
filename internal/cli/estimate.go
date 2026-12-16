@@ -9,6 +9,7 @@ import (
 
 	"github.com/Ludocius/creep/internal/calibrate"
 	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/estimate"
 	"github.com/Ludocius/creep/internal/exitcode"
 	"github.com/Ludocius/creep/internal/planner"
 	"github.com/Ludocius/creep/internal/reader"
@@ -24,19 +25,19 @@ var estimateTiers = []calibrate.Tier{calibrate.TierS, calibrate.TierM, calibrate
 // tierEstimate is what a scan at one tier would send.
 type tierEstimate struct {
 	tier       calibrate.Tier
-	calibrated bool           // the cached calibration gives this tier
-	requests   requestMeasure // discovery and reader requests
-	discovery  requestMeasure // discovery requests alone
-	wholeFiles int            // source files discovery sends whole
-	candidates int            // tripwire candidates: the reader's floor
-	skipped    map[string]int // sinks the plan or the slicer leaves out, by reason
-	partial    int            // slices cut to fit the tier's budget
-	incomplete string         // why the scan would end incomplete, or ""
-	unreadable int            // paths listed read_failed: directories the walk and files discovery could not read
-	room       budgetRoom     // what the plan needs to take the sinks budget.max_tokens left out
-	prePlan    requestMeasure // what the scan spends before it plans: the planner gets what is left (#544)
-	readNote   string         // tier L reads at tier M's step (#545), or ""
-	depthFit   budgetFit      // with readNote: the least budget that reads every sink at tier L's own step
+	calibrated bool             // the cached calibration gives this tier
+	requests   estimate.Measure // discovery and reader requests
+	discovery  estimate.Measure // discovery requests alone
+	wholeFiles int              // source files discovery sends whole
+	candidates int              // tripwire candidates: the reader's floor
+	skipped    map[string]int   // sinks the plan or the slicer leaves out, by reason
+	partial    int              // slices cut to fit the tier's budget
+	incomplete string           // why the scan would end incomplete, or ""
+	unreadable int              // paths listed read_failed: directories the walk and files discovery could not read
+	room       estimate.Room    // what the plan needs to take the sinks budget.max_tokens left out
+	prePlan    estimate.Measure // what the scan spends before it plans: the planner gets what is left (#544)
+	readNote   string           // tier L reads at tier M's step (#545), or ""
+	depthFit   estimate.Fit     // with readNote: the least budget that reads every sink at tier L's own step
 }
 
 // unreadable is the most paths any tier lists read_failed (#463): the
@@ -56,7 +57,7 @@ func (est *estimateRun) unreadable() int {
 type estimateRun struct {
 	cfg config.Config
 	// limits is the budget and which keys creep.yaml set, for the advice.
-	limits budgetLimits
+	limits estimate.Limits
 	opts   globalOptions
 	repo   *os.Root
 	cache  *state.Store // the run-state cache, or nil when .creep is missing
@@ -64,7 +65,7 @@ type estimateRun struct {
 	seed   [32]byte // the stored discovery seed, so cached requests match
 	cal    calibrationEstimate
 	// canary is the tool canary a command-model scan sends first (#488).
-	canary requestMeasure
+	canary estimate.Measure
 	// installed are the recipes creep.lock verified, as the scan loads
 	// them: their fixture checks and hints cost tokens (#488).
 	installed []installedRecipe
@@ -132,7 +133,7 @@ func newEstimate(e env, args []string) (*estimateRun, error) {
 	if err != nil {
 		return nil, err
 	}
-	est := &estimateRun{cfg: resolved.Config, limits: newBudgetLimits(resolved), opts: e.opts}
+	est := &estimateRun{cfg: resolved.Config, limits: estimate.NewLimits(resolved), opts: e.opts}
 	if est.installed, err = loadInstalledRecipes(resolved); err != nil {
 		return nil, err // the scan would refuse to start too (exit 2)
 	}
@@ -219,7 +220,7 @@ func (est *estimateRun) tier(ctx context.Context, tier calibrate.Tier) (tierEsti
 	if err != nil {
 		return t, err
 	}
-	t.requests = t.requests.plus(checks)
+	t.requests = t.requests.Plus(checks)
 	findings := baseFindings(rs)
 	t.prePlan = est.rowMeasure(t) // canary, calibration unless cached, recipe checks and discovery
 	st, err := choosePlanStep(rs, tier, est.cfg.Budget.MaxTokens, est.leftAfter(t.prePlan), est.opts.stability, len(est.installed) > 0, est.pricing())
@@ -275,12 +276,12 @@ func (est *estimateRun) measureReads(ctx context.Context, red *redact.Redactor, 
 	for _, n := range rep.NotEvaluated {
 		findings[sinkOf[n.Hypothesis]].Reason = string(n.Reason)
 	}
-	m := &meter{cache: est.cache}
+	m := meterOn(est.cache)
 	// Metering builds requests in memory only; the slices are already made.
-	if err := m.readerRequests(context.WithoutCancel(ctx), est.cfg.Model, rtier, rep.Slices, est.opts.stability); err != nil {
+	if err := readerRequests(context.WithoutCancel(ctx), m, est.cfg.Model, rtier, rep.Slices, est.opts.stability); err != nil {
 		return "", err
 	}
-	t.requests = t.requests.plus(m.requestMeasure)
+	t.requests = t.requests.Plus(m.Measure)
 	for _, s := range rep.Slices {
 		f := &findings[sinkOf[s.Hypothesis]]
 		f.Status, f.Partial = report.StatusDiscarded, s.Partial

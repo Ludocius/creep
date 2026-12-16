@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Ludocius/creep/internal/estimate"
 	"github.com/Ludocius/creep/internal/exitcode"
 	"github.com/Ludocius/creep/internal/reader"
 	"github.com/Ludocius/creep/internal/recipe"
@@ -109,7 +110,7 @@ func openRecipeSession(ctx context.Context, e env) (*session, error) {
 	if err := checkModelConfig(resolved.Config.Model); err != nil {
 		return nil, withConfigFile(err, e.opts.configPath)
 	}
-	s := &session{cfg: resolved.Config, limits: newBudgetLimits(resolved), opts: e.opts, deps: e.deps, stats: newRunStats(e.deps.now)}
+	s := &session{cfg: resolved.Config, limits: estimate.NewLimits(resolved), opts: e.opts, deps: e.deps, stats: newRunStats(e.deps.now)}
 	if err := s.openRun(); err != nil {
 		s.close()
 		return nil, err
