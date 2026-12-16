@@ -139,9 +139,11 @@ func harmlessAssignName(prefix string) bool {
 
 // assignDetectors judge each literal of a value in an assignment form
 // (#556) with the rule of its key word: anything but a placeholder under a
-// password or secret word, genericSingle under the generic words,
+// password or secret word, genericShape under the generic words,
 // genericLone for a literal nothing joins (#612) and joinedProse for one
-// joined to another (#608). They have no gate: a gate for these forms
+// joined to another (#608) under a key that names text (textKey, #683):
+// under one that names a credential a joined literal of common words is
+// masked, as a passphrase would be. They have no gate: a gate for these forms
 // opens on most code and cost more over a whole file than the detectors
 // over its chunks, and it could not be stopped (#607).
 var assignDetectors = []patternDetector{
@@ -151,7 +153,7 @@ var assignDetectors = []patternDetector{
 	},
 	{
 		label: genericLabel, re: regexp.MustCompile(assignForm(shapedValueWords)),
-		valid: orSeedOrScheme(genericSingle), spare: unlessSeedOrScheme(joinedProse), alone: orSeedOrScheme(loneShape),
+		valid: orSeedOrScheme(genericShape), spare: unlessSeedOrScheme(joinedProse), alone: orSeedOrScheme(genericLone),
 		skip: harmlessAssignName, concat: true,
 	},
 }

@@ -19,11 +19,23 @@ package redact
 //     one line break is not joined. Joining literals would need a pass per language's syntax
 //     over ordinary code. Under a generic word, a literal of a
 //     concatenation of two or more literals that are not blank is sent
-//     when it reads as prose or a URL (#547); a single literal is judged
-//     as before, and so is the last literal with a letter or digit of each run
-//     in a subscript or a comparison (cfg['token'] = "team-" +
-//     "<passphrase>", v0.10.0 release pentest P1), as v0.9.0 judged it:
-//     there a prose, URL or note literal is sent only before it.
+//     when it reads as prose or a URL (#547), but only under a key that
+//     names text (textKey, #683): every name in the key that holds a
+//     credential word has a word for a message, a label, a note, help or
+//     a URL after its last credential word (keyLabel, apiBaseUrl,
+//     cfg['token_hint']), among the words before a first "for" or "of"
+//     (error_message_for_key). Under any other key (token, apiKey,
+//     cfg['token'], and link_token, urlSigningKey, tokenText or
+//     key_for_url, where the word only qualifies the credential or says
+//     what it is for) a joined literal is judged as a single one, so a
+//     passphrase of common words is masked wherever it stands in the run
+//     (cfg['token'] = "<passphrase>" + "-v2", apiKey = "team-" +
+//     "<passphrase>"), and so is a prose line of 10 bytes or more there.
+//     A passphrase under a key that names text is still sent. A single
+//     literal is judged as before, and so is the last literal with a
+//     letter or digit of each run in a subscript or a comparison
+//     (v0.10.0 release pentest P1), as v0.9.0 judged it, under a text key
+//     too: there a prose, URL or note literal is sent only before it.
 //     Prose is two words or more, each a word or a number, with
 //     punctuation around them ("Enter to continue"). A URL or path
 //     ("api.example.com/v1") is judged whole, and no segment of it of 10
@@ -32,16 +44,17 @@ package redact
 //     more at least, lowercase words of up to three letters, numbers of up
 //     to five digits and versions (v1). A token cut into such words in one
 //     of these literals (a passphrase of common words, "/v1/" + "ab/cd/ef")
-//     is sent too, but not as the last literal of a subscript's or a
-//     comparison's run.
-//     Such a joined literal is also sent as a note (#608):
+//     is sent too under a key that names text, but not as the last
+//     literal of a subscript's or a comparison's run.
+//     Such a joined literal is also sent as a note (#608), under a key
+//     that names text only:
 //     prose whose other words are English function words the common words
 //     miss (except, though) or dotted names of lowercase words with no
 //     digit (budget.max_tokens), each word common or a credential word, but
 //     for one word-like word under 10 letters in a name of 16 bytes or
 //     more, as in a code name (#578). So a random token of lowercase
 //     letters with "." or "_" at the start of such a name in a note
-//     (token = "see bafxje.cli.max_tokens" + "now") is sent: up to about 1
+//     (tokenNote = "see bafxje.cli.max_tokens" + "now") is sent: up to about 1
 //     in 22,000 (1 to 28 of 620,000 per shape over two seeds;
 //     TestConfigNameSparesFewDottedTokens). No other random token shape
 //     is newly sent, but a word-like secret under 10 letters beside a
@@ -61,7 +74,8 @@ package redact
 //     Secure..., Some, Ok, from), a heredoc and a concatenation continued
 //     on the next line are judged as a concatenation is. Under a generic
 //     word, a literal of these forms that reads as prose or a URL is sent
-//     even alone, since no rule judged these forms before. A lone one is
+//     even alone, since no rule judged these forms before; joined to
+//     another, only under a key that names text (#683). A lone one is
 //     also sent when no run of 10 bytes or more lies between its blanks
 //     and interpolations and one of its runs holds an ASCII character
 //     outside the generic rule's value classes (word characters, ".", "="

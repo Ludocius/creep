@@ -9,7 +9,8 @@ import (
 // forms the last literal of a concatenation keeps v0.9.0's verdict, so a
 // passphrase of common words joined to a prefix under a generic key is
 // masked again, however the run ends; the literals before it are still
-// spared when they read as prose (#547, #608), a key that only looks like a
+// spared when they read as prose (#547, #608) under a key that names text
+// (#683), a key that only looks like a
 // credential stays readable, and the other forms keep their spare. secret
 // is the text that must not be sent, or "" when the line must stay as it
 // is.
@@ -30,9 +31,12 @@ func TestRedactLastJoinedLiteralJudged(t *testing.T) {
 		{"compared equal, trailing period", `if cfg['token'] == "team-" + "` + phrase + `" + ".":`, phrase},
 		{"compared, trailing punctuation", `if apiKey != "team-" + "` + phrase + `" + "!?" {`, phrase},
 		{"last of each alternative", `cfg['token'] = "team-" + "` + phrase + `" ?? "x-" + "orange river cloud lamp"`, phrase},
-		// Negative cases: what stays readable.
-		{"prose before a short tail", `cfg['token'] = "Set the token in the config " + "now"`, ""},
-		{"prose before a short tail and a period", `cfg['token'] = "Set the token in the config " + "now" + "."`, ""},
+		// #683: under a key that names a credential no literal is spared.
+		{"prose before a short tail", `cfg['token'] = "Set the token in the config " + "now"`, "Set the token in the config"},
+		// Negative cases: what stays readable. The literals before the last
+		// are spared only under a key that names text (#683).
+		{"text key, prose before a short tail", `cfg['token_hint'] = "Set the token in the config " + "now"`, ""},
+		{"text key, prose before a short tail and a period", `cfg['token_hint'] = "Set the token in the config " + "now" + "."`, ""},
 		{"harmless subscript key", `cfg['api_version'] = "team-" + "` + phrase + `"`, ""},
 		{"harmless compared key", `if token_type != "team-" + "` + phrase + `" {`, ""},
 		{"plain assignment keeps its spare", `const estimatedTokensNote = "Raise the cap with " + "the setting budget.max_tokens."`, ""},

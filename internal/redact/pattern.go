@@ -67,6 +67,7 @@ func (d patternDetector) scan(text string) []span {
 		start, end := firstGroup(m)
 		next := pos + max(end, m[0]+1)
 		key := padded[pos+m[0] : pos+start]
+		keyFrom := nameStart(padded, pos+m[0])
 		bare := d.bare != nil && m[len(m)-2] >= 0
 		start, end, pos = pos+start, pos+end, next
 		switch {
@@ -76,13 +77,24 @@ func (d patternDetector) scan(text string) []span {
 		case bare:
 			out, tail = d.judge(out, padded, key, start, end, tail)
 		case d.concat:
-			out = append(out, d.literals(literalRe, padded, start, end)...)
-			out, rawTail = d.rawLiterals(out, padded, start, end, rawTail)
+			c := d.underKey(padded[keyFrom:start])
+			out = append(out, c.literals(literalRe, padded, start, end)...)
+			out, rawTail = c.rawLiterals(out, padded, start, end, rawTail)
 		case d.valid == nil || d.valid(padded[start:end]):
 			out = append(out, span{start: start - 1, end: end - 1, label: d.label})
 		}
 	}
 	return out
+}
+
+// underKey returns d without its spare unless prefix, the text before the
+// value from the start of its name, is a textKey (#683): under a key that
+// names a credential every joined literal keeps valid's verdict.
+func (d patternDetector) underKey(prefix string) patternDetector {
+	if d.spare != nil && !textKey(prefix) {
+		d.spare = nil
+	}
+	return d
 }
 
 // judge applies bare to the unquoted value padded[start:end]: it masks the
