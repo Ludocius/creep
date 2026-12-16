@@ -9,6 +9,7 @@ import (
 	"github.com/Ludocius/creep/internal/calibrate"
 	"github.com/Ludocius/creep/internal/config"
 	"github.com/Ludocius/creep/internal/discover"
+	"github.com/Ludocius/creep/internal/estimate"
 	"github.com/Ludocius/creep/internal/exitcode"
 	"github.com/Ludocius/creep/internal/gateway"
 	"github.com/Ludocius/creep/internal/planner"
@@ -185,13 +186,13 @@ func TestEstimatePlansWhatIsLeft(t *testing.T) {
 	est := &estimateRun{cfg: config.Config{Budget: config.Budget{MaxTokens: 10_000, MaxCalls: 20}}}
 	tests := []struct {
 		name string
-		pre  requestMeasure
+		pre  estimate.Measure
 		want budgetLeft
 	}{
-		{"nothing before the plan", requestMeasure{}, budgetLeft{10_000, 20}},
-		{"discovery spent", requestMeasure{calls: 6, cached: 2, settled: 4000}, budgetLeft{6000, 16}},
-		{"cached calls are free", requestMeasure{calls: 5, cached: 5}, budgetLeft{10_000, 20}},
-		{"past the budget", requestMeasure{calls: 30, settled: 12_000}, budgetLeft{-2000, -10}},
+		{"nothing before the plan", estimate.Measure{}, budgetLeft{10_000, 20}},
+		{"discovery spent", estimate.Measure{Calls: 6, Cached: 2, Settled: 4000}, budgetLeft{6000, 16}},
+		{"cached calls are free", estimate.Measure{Calls: 5, Cached: 5}, budgetLeft{10_000, 20}},
+		{"past the budget", estimate.Measure{Calls: 30, Settled: 12_000}, budgetLeft{-2000, -10}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -202,10 +203,10 @@ func TestEstimatePlansWhatIsLeft(t *testing.T) {
 	}
 	// Ten planned steps of 500 tokens after 6 calls settling to 4,000: the
 	// plan needs 16 calls and 9,000 tokens even if its reads are cached.
-	tier := tierEstimate{tier: calibrate.TierM, prePlan: requestMeasure{calls: 6, settled: 4000},
-		room: budgetRoom{unplanned: 4, stepTokens: 500, planTokens: 5000, planSteps: 10}}
-	f := est.fit(tier, requestMeasure{calls: 6, settled: 4000})
-	if f.calls != 16 || f.tokens < 9000 {
+	tier := tierEstimate{tier: calibrate.TierM, prePlan: estimate.Measure{Calls: 6, Settled: 4000},
+		room: estimate.Room{Unplanned: 4, StepTokens: 500, PlanTokens: 5000, PlanSteps: 10}}
+	f := est.fit(tier, estimate.Measure{Calls: 6, Settled: 4000})
+	if f.Calls != 16 || f.Tokens < 9000 {
 		t.Fatalf("fit %+v, want 16 calls and at least 9000 tokens", f)
 	}
 }

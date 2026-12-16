@@ -8,6 +8,7 @@ import (
 
 	"github.com/Ludocius/creep/internal/calibrate"
 	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/estimate"
 	"github.com/Ludocius/creep/internal/gateway"
 	"github.com/Ludocius/creep/internal/planner"
 	"github.com/Ludocius/creep/internal/reader"
@@ -189,24 +190,24 @@ func TestRequestMeasureTokensNeeded(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var m, split requestMeasure
+			var m, split estimate.Measure
 			for i, c := range tt.calls {
-				m.add(c)
-				var one requestMeasure
-				one.add(c)
+				m.Add(c)
+				var one estimate.Measure
+				one.Add(c)
 				if i == 0 {
 					split = one
 					continue
 				}
-				split = split.plus(one)
+				split = split.Plus(one)
 			}
-			if m.settled != tt.settled || m.headroom != tt.max || split != m {
-				t.Fatalf("settled %d headroom %d (summed %+v), want %d and %d", m.settled, m.headroom, split, tt.settled, tt.max)
+			if m.Settled != tt.settled || m.Headroom != tt.max || split != m {
+				t.Fatalf("settled %d headroom %d (summed %+v), want %d and %d", m.Settled, m.Headroom, split, tt.settled, tt.max)
 			}
 			for rot := range tt.calls {
 				order := append(append([]gateway.Call{}, tt.calls[rot:]...), tt.calls[:rot]...)
-				if !admitsAll(order, m.tokensNeeded()) {
-					t.Errorf("rotation %d: a budget of %d refuses a call", rot, m.tokensNeeded())
+				if !admitsAll(order, m.TokensNeeded()) {
+					t.Errorf("rotation %d: a budget of %d refuses a call", rot, m.TokensNeeded())
 				}
 			}
 		})
@@ -227,19 +228,19 @@ func TestFitAdmitsWorstStepLast(t *testing.T) {
 		{Payload: make([]byte, 900), ReserveTokens: 900 + replyTokens},
 		{Payload: make([]byte, 3000), ReserveTokens: 3000 + replyTokens},
 	}
-	var r requestMeasure
+	var r estimate.Measure
 	for _, c := range measured {
-		r.add(c)
+		r.Add(c)
 	}
 	const unplanned, planned = 2, 2
 	step := int(planBudget(config.Defaults().Budget.MaxTokens, reader.TierL, 1, gateway.PriceHTTP).StepTokens)
-	tier := tierEstimate{tier: calibrate.TierL, room: budgetRoom{unplanned: unplanned, stepTokens: step, planTokens: (planned + unplanned) * step}}
-	need := (&estimateRun{}).fit(tier, r).tokens
+	tier := tierEstimate{tier: calibrate.TierL, room: estimate.Room{Unplanned: unplanned, StepTokens: step, PlanTokens: (planned + unplanned) * step}}
+	need := (&estimateRun{}).fit(tier, r).Tokens
 	order := append(append([]gateway.Call{}, measured...), worst, worst)
 	if !admitsAll(order, need) {
 		t.Fatalf("advised %d tokens, but the gateway refuses the last worst-slice call", need)
 	}
-	if old := r.tokensNeeded() + unplanned*step; admitsAll(order, old) {
+	if old := r.TokensNeeded() + unplanned*step; admitsAll(order, old) {
 		t.Fatalf("the case does not reach the gap: %d tokens already admit every call", old)
 	}
 }

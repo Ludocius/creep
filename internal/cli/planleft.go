@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Ludocius/creep/internal/estimate"
 	"github.com/Ludocius/creep/internal/planner"
 	"github.com/Ludocius/creep/internal/state"
 )
@@ -59,8 +60,8 @@ func (s *session) planLeft() (budgetLeft, error) {
 // leftAfter is what the configured budget has left once the uncached
 // requests counted before the plan settle, so estimate plans as the scan
 // does. Below zero plans nothing (leftBudget).
-func (est *estimateRun) leftAfter(pre requestMeasure) budgetLeft {
-	return budgetLeft{tokens: est.cfg.Budget.MaxTokens - pre.settled, calls: est.cfg.Budget.MaxCalls - pre.live()}
+func (est *estimateRun) leftAfter(pre estimate.Measure) budgetLeft {
+	return budgetLeft{tokens: est.cfg.Budget.MaxTokens - pre.Settled, calls: est.cfg.Budget.MaxCalls - pre.Live()}
 }
 
 // errPlanStep refuses a resume whose recorded plan step is not two counts.

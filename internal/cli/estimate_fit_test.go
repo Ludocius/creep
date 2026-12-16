@@ -10,57 +10,9 @@ import (
 	"time"
 
 	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/estimate"
 	"github.com/Ludocius/creep/internal/exitcode"
 )
-
-// Acceptance (#473): a need just under or at a limit prints nothing, one
-// over it names the key, the least value that fits and the current one,
-// where to set it, and the subdirectory option.
-func TestFitAdvice(t *testing.T) {
-	limits := config.Budget{MaxCalls: 500, MaxTokens: 2_000_000, MaxSeconds: 7200}
-	fits := budgetFit{calls: 499, tokens: 1_999_999, seconds: 7199}
-	tests := []struct {
-		name    string
-		fit     budgetFit
-		limits  config.Budget
-		want    []string // empty: no advice
-		absent  []string
-		project map[string]bool // keys the repository's creep.yaml set
-	}{
-		{"every need just under", fits, limits, nil, nil, nil},
-		{"every need at its limit", budgetFit{calls: 500, tokens: 2_000_000, seconds: 7200}, limits, nil, nil, nil},
-		{"calls over", budgetFit{calls: 501, tokens: 1, seconds: 1}, limits, []string{"budget.max_calls: 501 (now 500)"}, []string{"budget.max_tokens", "budget.max_seconds"}, nil},
-		{"tokens over", budgetFit{calls: 1, tokens: 2_000_001, seconds: 1}, limits, []string{"budget.max_tokens: 2000001 (now 2000000)"}, []string{"budget.max_calls", "budget.max_seconds"}, nil},
-		{"seconds over", budgetFit{calls: 1, tokens: 1, seconds: 7201}, limits, []string{"budget.max_seconds: 7201 at 5s per call (now 7200)"}, []string{"budget.max_calls", "budget.max_tokens", "past its maximum"}, nil},
-		{"seconds past the largest deadline", budgetFit{calls: 1, tokens: 1, seconds: config.MaxScanSeconds + 1}, limits, []string{fmt.Sprintf("past its maximum %d, so scan less", config.MaxScanSeconds)}, nil, nil},
-		{"seconds at the largest deadline", budgetFit{seconds: config.MaxScanSeconds}, config.Budget{MaxSeconds: config.MaxScanSeconds - 1}, []string{fmt.Sprintf("budget.max_seconds: %d at", config.MaxScanSeconds)}, []string{"past its maximum"}, nil},
-		{"all three over", budgetFit{calls: 1310, tokens: 12_500_000, seconds: 7300}, limits, []string{"budget.max_calls: 1310", "budget.max_tokens: 12500000", "budget.max_seconds: 7300"}, nil, nil},
-		{"over a key creep.yaml lowered", budgetFit{calls: 501, tokens: 2_000_001}, limits, []string{"the repository's creep.yaml lowered budget.max_calls, so neither the user file nor the policy's defaults raise it", "raise it in that creep.yaml, or pass --config <file>"}, []string{"lowered budget.max_calls and budget.max_tokens", "budget.max_seconds"}, map[string]bool{keyMaxCalls: true}},
-		{"creep.yaml lowered a key that fits", budgetFit{tokens: 2_000_001}, limits, []string{"budget.max_tokens: 2000001"}, []string{"creep.yaml lowered"}, map[string]bool{keyMaxCalls: true, keyMaxSeconds: true}},
-		{"unset limits cap nothing", budgetFit{calls: 1 << 20, tokens: 1 << 30, seconds: 1 << 20}, config.Budget{}, nil, nil, nil},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := strings.Join(fitAdvice(tt.fit, budgetLimits{Budget: tt.limits, fromProject: tt.project}), "\n")
-			if len(tt.want) == 0 {
-				if got != "" {
-					t.Fatalf("advice %q, want none", got)
-				}
-				return
-			}
-			for _, want := range append(tt.want, "to finish, set at least", "~/.creep/config.yaml) or the policy", "creep.yaml can only lower them", "lower bounds", "run creep from a subdirectory", "--changed") {
-				if !strings.Contains(got, want) {
-					t.Errorf("advice lacks %q:\n%s", want, got)
-				}
-			}
-			for _, absent := range tt.absent {
-				if strings.Contains(got, absent) {
-					t.Errorf("advice names %q:\n%s", absent, got)
-				}
-			}
-		})
-	}
-}
 
 var adviceValue = regexp.MustCompile(`(budget\.max_(?:calls|tokens|seconds)): (\d+)`)
 
@@ -115,7 +67,7 @@ func TestEstimateAdviceCompletesTheRun(t *testing.T) {
 					t.Errorf("with %v the estimate still prints %q:\n%s", need, absent, out)
 				}
 			}
-			if n, ok := need[keyMaxSeconds]; ok && armed != time.Duration(n)*time.Second {
+			if n, ok := need[estimate.KeyMaxSeconds]; ok && armed != time.Duration(n)*time.Second {
 				t.Errorf("the second estimate armed a %v deadline, want the advised %d s", armed, n)
 			}
 		})

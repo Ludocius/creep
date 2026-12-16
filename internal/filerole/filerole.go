@@ -1,4 +1,4 @@
-package cli
+package filerole
 
 import (
 	"path"
@@ -7,17 +7,6 @@ import (
 
 	"github.com/Ludocius/creep/internal/planner"
 )
-
-// The planner spends a partial budget in its own order, and without a role
-// every sink ranks the same, so the walk's alphabetical order decided:
-// gradlew, build scripts, migrations and src/test before production code
-// (#479). fileRole reads the path here, in the CLI, and only the enum
-// reaches the planner (invariant 3). A role only orders the plan: it never
-// skips a sink, and a sink the budget leaves out is still listed. The rules
-// are names alone, so a repository can choose its role by its layout (threat
-// model R31); a name matching no rule is production, never demoted, and a
-// directory name never demotes code that a known production root (src/main/)
-// or the go tool (any .go file but _test.go and testdata/) ships (#492).
 
 // testDirs are directory names, in lower case, that hold tests or test data.
 var testDirs = map[string]bool{
@@ -86,18 +75,18 @@ var generatedDirs = map[string]bool{"generated": true, "__generated__": true, "g
 // generatedMarks appear in the base name of a generated file.
 var generatedMarks = []string{".pb.", "_pb2.", "_pb2_grpc.", "_generated.", ".generated.", ".g.dart", ".designer.cs", ".g.cs"}
 
-// fileRole says what the file at rel, a repository-relative path, is for.
+// Of says what the file at rel, a repository-relative path, is for.
 // CI configuration is production: a CI directory at the repository root or
 // a CI file name anywhere; a generated file under a test directory is
 // generated; a build script under a test directory is a test. Directory
 // names below a production root, or around a Go file, never demote (#492).
-func fileRole(rel string) planner.FileRole {
+func Of(rel string) planner.FileRole {
 	byPath, byRoot := fileRoles(rel)
 	return min(byPath, byRoot)
 }
 
 // fileRoles reads rel twice: byPath by every directory name, the rule
-// before #492, and byRoot with the production-root and Go rules. fileRole
+// before #492, and byRoot with the production-root and Go rules. Of
 // keeps the earlier in the planner's read order (production first), so the
 // root rules only promote: a name inside src/main/ (src/main/java/test/
 // build.gradle) can never move a sink later than its path alone did.
@@ -204,8 +193,8 @@ func containsAny(s string, parts []string) bool {
 	return false
 }
 
-// roleName is a file role as the report's file_role, "" for production.
-func roleName(r planner.FileRole) string {
+// Name is a file role as the report's file_role, "" for production.
+func Name(r planner.FileRole) string {
 	switch r {
 	case planner.RoleTest:
 		return "test"

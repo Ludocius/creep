@@ -261,6 +261,8 @@ The residual stays R31's: under a partial budget a repository can push its own c
 
 Fitness: architecture §9, `TestFileRole`, `TestFileRoleOnlyPromotes`, `TestFileRoleDemotesOnlyByRow`.
 
+Update (#676, 2026-12-15): the rules moved unchanged from `internal/cli/filerole.go` to their own package, `internal/filerole` (`filerole.Of`, `filerole.Name`), so the CLI only wires them; the CODEOWNERS Security-sensitive section lists the whole package in place of the two files, and the rows, rules and fitness tests above are the same.
+
 ## Amendment (#585): expression rows match as Actions reads them
 
 - **Status:** Accepted (maintainer decision in [#585](https://github.com/Ludocius/creep/issues/585), 2026-12-13)

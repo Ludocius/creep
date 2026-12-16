@@ -35,11 +35,11 @@ func (est *estimateRun) measureDiscovery(ctx context.Context, tier calibrate.Tie
 	}
 	m := est.answering(emptyDiscovery)
 	cfg := est.cfg.Model
-	model, err := measureModel(cfg, m.send)
+	model, err := measureModel(cfg, m.Send)
 	if err != nil {
 		return repoScan{}, err
 	}
-	reruns, err := rerunModels(est.opts.stability, func(k int) (*models.HTTP, error) { return measureModel(cfg, sampleSend(k, m.send)) })
+	reruns, err := rerunModels(est.opts.stability, func(k int) (*models.HTTP, error) { return measureModel(cfg, sampleSend(k, m.Send)) })
 	if err != nil {
 		return repoScan{}, err
 	}
@@ -50,7 +50,7 @@ func (est *estimateRun) measureDiscovery(ctx context.Context, tier calibrate.Tie
 	}
 	assumeCanaryFound(res.Files)
 	rs := discoverRepoResult(res, est.files, marks)
-	t.discovery, t.requests = m.requestMeasure, m.requestMeasure
+	t.discovery, t.requests = m.Measure, m.Measure
 	t.wholeFiles, t.candidates = rs.disc.WholeFiles, len(rs.res.Sinks)
 	return rs, nil
 }

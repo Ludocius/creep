@@ -7,6 +7,7 @@ import (
 
 	"github.com/Ludocius/creep/internal/calibrate"
 	"github.com/Ludocius/creep/internal/discover"
+	"github.com/Ludocius/creep/internal/filerole"
 	"github.com/Ludocius/creep/internal/planner"
 	"github.com/Ludocius/creep/internal/report"
 )
@@ -46,7 +47,7 @@ func TestCIInjectionFoundByTripwireAndPlanned(t *testing.T) {
 				t.Errorf("workflow sink %+v, want a tripwire shell sink on line 9", s)
 			}
 		}
-		if fileRole(path) == planner.RoleProduction {
+		if filerole.Of(path) == planner.RoleProduction {
 			production = append(production, sinkKey(path, s))
 		}
 	}

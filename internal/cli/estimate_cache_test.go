@@ -13,6 +13,7 @@ import (
 
 	"github.com/Ludocius/creep/internal/calibrate"
 	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/estimate"
 	"github.com/Ludocius/creep/internal/exitcode"
 	"github.com/Ludocius/creep/internal/gateway"
 	"github.com/Ludocius/creep/internal/models"
@@ -192,7 +193,7 @@ func TestMeasureModelIsTheScanModel(t *testing.T) {
 		{"command", command},
 		{"named command", func() config.Model { m := command; m.Name = "claude-code"; return m }()},
 	}
-	send := (&meter{}).send
+	send := (&estimate.Meter{}).Send
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var cmd *gateway.Command
@@ -234,7 +235,7 @@ func TestMeasureModelUnresolvedCommand(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			m := config.Model{Contract: "command", Run: tt.run, TimeoutSeconds: 60, MaxOutputBytes: 1 << 20}
-			h, err := measureModel(m, (&meter{}).send)
+			h, err := measureModel(m, (&estimate.Meter{}).Send)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -279,7 +280,7 @@ func TestCannedReplyDecodes(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			est := &estimateRun{cfg: config.Config{Model: tt.m}}
 			m := est.answering(tt.answer)
-			opts := measureOptions(tt.m, m.send)
+			opts := measureOptions(tt.m, m.Send)
 			opts.Retries = 0
 			h, err := models.NewHTTP(opts)
 			if err != nil {
@@ -292,8 +293,8 @@ func TestCannedReplyDecodes(t *testing.T) {
 			case !tt.invalid && (err != nil || got.Verdict != "ok"):
 				t.Errorf("got %+v, %v", got, err)
 			}
-			if m.calls != 1 || m.cached != 0 {
-				t.Errorf("meter counted %d calls, %d cached", m.calls, m.cached)
+			if m.Calls != 1 || m.Cached != 0 {
+				t.Errorf("meter counted %d calls, %d cached", m.Calls, m.Cached)
 			}
 		})
 	}
