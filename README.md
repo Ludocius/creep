@@ -22,6 +22,12 @@
 > [!NOTE]
 > **[`v0.11.0`](https://github.com/Ludocius/creep/releases/tag/v0.11.0) is released** (2026-12-16). New: **redaction** counts each file's detector work and **refuses a file over a fixed budget before any detector runs**, listed `redact_failed` (exit 4), the same on every machine, so the v0.10 worst case (up to 4.8 min a file) is refused and the costliest admitted files measured take under a minute on a CI runner (#702, #705); a word-only secret joined to another literal under a credential key is now masked (#698); `creep estimate` with the **`claude-code` and `gemini` presets** decodes its canned replies (#705); the Perl line scanner runs only up to the last declaration (#703); a release run asks for **one approval** (#690, ADR 0044) and refuses a final tag the README does not announce (#694, ADR 0045); before packaging, the release workflow checks the release is immutable and its `checksums.txt` matches GitHub's asset digest (#705); the weekly live preset check catches a Gemini CLI session layout change and fails if a process of its confined control run survives the kill (#696, #697). Every change: [v0.11 Progress](https://github.com/Ludocius/creep/wiki/v0.11-Progress).
 
+### See it in two minutes
+
+What creep does and how to use it: install, `doctor`, `estimate`, `scan`, the report, `why`, and what `egress.log` records.
+
+https://github.com/user-attachments/assets/db3a7f26-b582-4652-8848-0f59b64d9989
+
 
 ---
 
