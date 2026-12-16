@@ -50,6 +50,12 @@ func TestRedactJoinedPassphraseUnderCredentialKey(t *testing.T) {
 		{"text word before, compared", `if commentKey == "` + phrase + `" + "-v2":`, phrase},
 		{"text is no text word", `TEXT_API_KEY = "` + phrase + `" + "-v2"`, phrase},
 		{"text after the credential", `tokenText = "` + phrase + `" + "-v2"`, phrase},
+		// Auditor A2 on #698: a text word after "for" or "of" is what the
+		// credential is for, not the name's head.
+		{"key for a url", `key_for_url = "` + phrase + `" + "-v2"`, phrase},
+		{"token for docs", `token_for_docs = "team-" + "` + phrase + `"`, phrase},
+		{"api key for help", `cfg['api_key_for_help'] = "` + phrase + `" + "-v2"`, phrase},
+		{"token of a message", `if token_of_message != "` + phrase + `" + "-v2" {`, phrase},
 		// Negative cases: under a key that names text, prose stays readable.
 		{"message key", `error_message_for_key = "Invalid " + "configuration value"`, ""},
 		{"label key", `keyLabel = "Press " + "Enter to continue"`, ""},
@@ -81,7 +87,8 @@ func TestRedactJoinedPassphraseUnderCredentialKey(t *testing.T) {
 
 // textKey edge cases (#683, auditor A1 on #698): a key names text only
 // when every name that holds a credential word names text, a text word
-// after its last credential word or before "for" or "of", and one does.
+// after its last credential word and before any "for" or "of", and one
+// does.
 func TestTextKey(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -115,6 +122,12 @@ func TestTextKey(t *testing.T) {
 		{"message_of_token = ", true},
 		{"message_to_token = ", false},
 		{"error_message_for = ", false},
+		{"key_for_url = ", false},
+		{"token_for_docs = ", false},
+		{"api_key_for_help = ", false},
+		{"token_of_message = ", false},
+		{"tokenForHelp = ", false},
+		{"help_for_token_of_url = ", true},
 		{"helpTokenNote = ", true},
 		{"", false},
 		{" = ", false},

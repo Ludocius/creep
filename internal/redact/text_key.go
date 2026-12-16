@@ -35,27 +35,36 @@ func textKey(prefix string) bool {
 // namesText reports a name whose head, the thing it names, is text: one of
 // its camel or snake case words is a textWords word (in any case, plural or
 // not) after its last credential word (keyLabel, API_TOKEN_HELP,
-// apiErrorMessage, estimatedTokensNote) or before "for" or "of"
-// (error_message_for_key). A text word before the credential word only
-// qualifies it (link_token, urlSigningKey, msgToken, ERROR_REPORTING_API_KEY):
-// that name names the credential (auditor A1 on #698).
+// apiErrorMessage, estimatedTokensNote). A text word before the credential
+// word only qualifies it (link_token, urlSigningKey, msgToken,
+// ERROR_REPORTING_API_KEY): that name names the credential (auditor A1 on
+// #698). Only the words before a first "for" or "of" are the head; the
+// words after it name what the head is about, so error_message_for_key
+// names text and key_for_url names a key (auditor A2 on #698).
 func namesText(name string) bool {
-	words := nameWords(name)
+	words := headWords(nameWords(name))
 	lastCredential := -1
 	for i, w := range words {
 		if credentialWordRe.MatchString(w) {
 			lastCredential = i
 		}
 	}
-	for i, w := range words {
-		if !textWord(w) {
-			continue
-		}
-		if i > lastCredential || i+1 < len(words) && ofWords[strings.ToLower(words[i+1])] {
+	for _, w := range words[lastCredential+1:] {
+		if textWord(w) {
 			return true
 		}
 	}
 	return false
+}
+
+// headWords returns the words before the first of ofWords, or all of them.
+func headWords(words []string) []string {
+	for i, w := range words {
+		if ofWords[strings.ToLower(w)] {
+			return words[:i]
+		}
+	}
+	return words
 }
 
 // textWord reports one of textWords, in any case, plural or not.
@@ -64,7 +73,7 @@ func textWord(w string) bool {
 	return textWords[w] || textWords[strings.TrimSuffix(w, "s")]
 }
 
-// ofWords join a head to the credential it is about: error_message_for_key.
+// ofWords join a name's head to what it is about: error_message_for_key.
 var ofWords = wordSet(`for of`)
 
 // nameWords splits a name into its words at every character that is not

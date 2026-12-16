@@ -23,10 +23,11 @@ package redact
 //     names text (textKey, #683): every name in the key that holds a
 //     credential word has a word for a message, a label, a note, help or
 //     a URL after its last credential word (keyLabel, apiBaseUrl,
-//     cfg['token_hint']) or before "for" or "of" (error_message_for_key).
-//     Under any other key (token, apiKey, cfg['token'], and link_token,
-//     urlSigningKey or tokenText, where the word only qualifies the
-//     credential) a joined literal is judged as a single one, so a
+//     cfg['token_hint']), among the words before a first "for" or "of"
+//     (error_message_for_key). Under any other key (token, apiKey,
+//     cfg['token'], and link_token, urlSigningKey, tokenText or
+//     key_for_url, where the word only qualifies the credential or says
+//     what it is for) a joined literal is judged as a single one, so a
 //     passphrase of common words is masked wherever it stands in the run
 //     (cfg['token'] = "<passphrase>" + "-v2", apiKey = "team-" +
 //     "<passphrase>"), and so is a prose line of 10 bytes or more there.
