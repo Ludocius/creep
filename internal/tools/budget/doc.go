@@ -12,8 +12,8 @@
 // off) or the Linux CI build (cgo on), or calls os.StartProcess or
 // os.NewFile, the repository holds non-Go sources (assembly, C, .syso…), a go.work, vendor/
 // or a local replace, a package imports outside the layers table of
-// docs/architecture.md, a Go file passes 400 lines or README.md 160, the module graph or the
-// release binary outgrows its cap, or a workflow uses pull_request_target,
+// docs/architecture.md, the module graph or the release binary outgrows
+// its cap, or a workflow uses pull_request_target,
 // an action not pinned by commit SHA, a docker:// action or a container or
 // service image not pinned by @sha256 digest, or YAML a line scan cannot
 // resolve.
@@ -26,5 +26,7 @@
 // release binary or a CI run. Code review and CODEOWNERS remain required, and
 // zizmor and actionlint in CI are the authoritative workflow checks.
 //
-// It is stdlib-only and runs with `make budget`.
+// It is stdlib-only but for internal/tools/repotree, the directories it
+// shares with internal/tools/filecaps, and runs with `make budget`. The file length caps
+// moved to internal/tools/filecaps (v0.11 review A8).
 package main

@@ -2,7 +2,6 @@ package estimate
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"time"
 
@@ -132,28 +131,4 @@ func Contract(m config.Model) string {
 // the scan would count as invalid, never a reason to stop the estimate.
 func BadRequest(err error) bool {
 	return errors.Is(err, models.ErrRequest) || errors.Is(err, models.ErrOptions)
-}
-
-// CannedReply wraps answer, a JSON object, in the reply body of contract,
-// so the model client decodes it as it would the model's own reply.
-func CannedReply(contract, answer string) []byte {
-	var v any
-	switch contract {
-	case "command":
-		return []byte(answer) // a CLI's stdout is the answer itself
-	case "anthropic":
-		// "output" is the tool the anthropic contract asks the model to call.
-		v = map[string]any{"type": "message", "stop_reason": "end_turn", "content": []any{
-			map[string]any{"type": "tool_use", "name": "output", "input": json.RawMessage(answer)},
-		}}
-	default:
-		v = map[string]any{"id": "estimate", "object": "chat.completion", "choices": []any{
-			map[string]any{"index": 0, "finish_reason": "stop", "message": map[string]any{"role": "assistant", "content": answer}},
-		}}
-	}
-	body, err := json.Marshal(v)
-	if err != nil {
-		panic(err) // only maps, strings and a constant JSON object
-	}
-	return body
 }

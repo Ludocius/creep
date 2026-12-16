@@ -2,7 +2,6 @@ package estimate
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"testing"
@@ -96,43 +95,6 @@ func TestContract(t *testing.T) {
 	} {
 		if got := Contract(config.Model{Contract: in}); got != want {
 			t.Errorf("Contract(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
-// The canned reply carries the answer in each contract's own envelope and
-// only there; a hostile answer stays JSON data, never breaking the envelope.
-func TestCannedReply(t *testing.T) {
-	const answer = `{"verdict":"ok","evidence":["\"}]}"]}`
-	if got := string(CannedReply("command", answer)); got != answer {
-		t.Fatalf("command reply %q, want the answer itself", got)
-	}
-	var anth struct {
-		Content []struct {
-			Type  string          `json:"type"`
-			Name  string          `json:"name"`
-			Input json.RawMessage `json:"input"`
-		} `json:"content"`
-	}
-	if err := json.Unmarshal(CannedReply("anthropic", answer), &anth); err != nil {
-		t.Fatal(err)
-	}
-	if len(anth.Content) != 1 || anth.Content[0].Type != "tool_use" || anth.Content[0].Name != "output" || string(anth.Content[0].Input) != answer {
-		t.Fatalf("anthropic reply %+v", anth)
-	}
-	for _, contract := range []string{"openai", ""} {
-		var oai struct {
-			Choices []struct {
-				Message struct {
-					Content string `json:"content"`
-				} `json:"message"`
-			} `json:"choices"`
-		}
-		if err := json.Unmarshal(CannedReply(contract, answer), &oai); err != nil {
-			t.Fatal(err)
-		}
-		if len(oai.Choices) != 1 || oai.Choices[0].Message.Content != answer {
-			t.Fatalf("%q reply %+v", contract, oai)
 		}
 	}
 }

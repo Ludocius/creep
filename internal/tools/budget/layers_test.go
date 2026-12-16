@@ -121,7 +121,7 @@ func TestLayerProblemsSurfacesTableErrors(t *testing.T) {
 
 // The checks guarded by tests only matter if `make budget` runs them.
 func TestCollectRunsEveryGuard(t *testing.T) {
-	want := map[string]func(config) ([]string, error){"layerProblems": layerProblems, "lineProblems": lineProblems, "readmeProblems": readmeProblems}
+	want := map[string]func(config) ([]string, error){"layerProblems": layerProblems, "policyProblems": policyProblems}
 	for name, guard := range want {
 		found := false
 		for _, step := range steps {
@@ -131,24 +131,4 @@ func TestCollectRunsEveryGuard(t *testing.T) {
 			t.Errorf("collect does not run %s", name)
 		}
 	}
-}
-
-// The file cap holds for every .go file, including ones the current
-// platform never builds, and skips testdata like the other checks.
-func TestLineProblems(t *testing.T) {
-	t.Parallel()
-	lines := func(n int) string { return "package p\n" + strings.Repeat("//\n", n-1) }
-	root := writeTree(t, map[string]string{
-		"go.mod":             "module example.com/m\n\ngo 1.24\n",
-		"p/ok.go":            lines(400),
-		"p/big_plan9.go":     "//go:build plan9\n\n" + lines(401),
-		"p/tagged.go":        "//go:build custom\n" + lines(400),
-		"p/noeol_test.go":    strings.TrimSuffix(lines(401), "\n") + "x",
-		"p/testdata/huge.go": lines(900),
-	})
-	got, err := lineProblems(config{root: root})
-	if err != nil {
-		t.Fatal(err)
-	}
-	assertMentions(t, got, []string{"p/big_plan9.go is 403 lines, cap is 400", "p/noeol_test.go is 401 lines", "p/tagged.go is 401 lines"})
 }

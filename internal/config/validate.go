@@ -33,9 +33,9 @@ func validateKey(c *Config, key string) error {
 		return checkPlain(c.Model.Name)
 	case "egress.allow":
 		return checkHosts(c.Egress.Allow)
-	case "budget.max_seconds":
+	case KeyMaxSeconds:
 		return checkRange(c.Budget.MaxSeconds, minScanSeconds, maxScanSeconds)
-	case "budget.max_tokens", "budget.max_calls":
+	case KeyMaxTokens, KeyMaxCalls:
 		return checkPositive(field(c, key).Int())
 	case "calibration.cache_days":
 		return checkRange(c.Calibration.CacheDays, minCacheDays, maxCacheDays)

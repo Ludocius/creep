@@ -7,6 +7,8 @@ import (
 	"path"
 	"sort"
 	"strings"
+
+	"github.com/Ludocius/creep/internal/tools/repotree"
 )
 
 // foreignExts are the non-Go sources and objects the go command compiles or
@@ -42,7 +44,7 @@ func walkForeignFiles(fsys fs.FS) ([]string, error) {
 		if err != nil {
 			return err
 		}
-		if skipDir(fsys, name, d) && d.Name() != "bin" && d.Name() != "dist" {
+		if repotree.SkipDir(fsys, name, d) && d.Name() != "bin" && d.Name() != "dist" {
 			return fs.SkipDir
 		}
 		if !d.IsDir() && foreignExts[strings.ToLower(path.Ext(name))] {

@@ -144,6 +144,14 @@ var projectForbidden = map[string]bool{
 	"output.format":         true,
 }
 
+// The budget keys, named once here for the packages that print them or ask
+// which layer set them (estimate's advice, the scan's budget hint).
+const (
+	KeyMaxTokens  = "budget.max_tokens"
+	KeyMaxCalls   = "budget.max_calls"
+	KeyMaxSeconds = "budget.max_seconds"
+)
+
 // projectLowerOnly keys are the operator's limits on spend and time. The
 // project file may lower them but never raise them above what the layers
 // before it set (pentest P2, #62). Lowering cannot starve a scan into a
@@ -151,9 +159,9 @@ var projectForbidden = map[string]bool{
 // budget, a timed-out model call and a scan past its deadline each make the
 // run incomplete (exit 4).
 var projectLowerOnly = []string{
-	"budget.max_tokens",
-	"budget.max_calls",
-	"budget.max_seconds",
+	KeyMaxTokens,
+	KeyMaxCalls,
+	KeyMaxSeconds,
 	"model.timeout_seconds",
 	"model.max_output_bytes",
 	"calibration.cache_days",

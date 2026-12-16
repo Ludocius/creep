@@ -3,6 +3,7 @@ package redact
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -39,8 +40,15 @@ func TestFileWorkRefusesWorstCase(t *testing.T) {
 func TestFileWorkBounds(t *testing.T) {
 	t.Parallel()
 	r := newRedactor(t)
-	if w := r.fileWork(repoCode(t, MaxFileBytes)); w > MaxFileWork/2 {
-		t.Errorf("repository code at MaxFileBytes counts %d pass-bytes, over half of MaxFileWork (%d)", w, MaxFileWork)
+	admitted := map[string]string{
+		"repository code":   repoCode(t, MaxFileBytes),
+		"YAML config":       configLines(MaxFileBytes, yamlConfig),
+		"properties config": configLines(MaxFileBytes, propertiesConfig),
+	}
+	for name, text := range admitted {
+		if w := r.fileWork(text); w > MaxFileWork/2 {
+			t.Errorf("%s at MaxFileBytes counts %d pass-bytes, over half of MaxFileWork (%d)", name, w, MaxFileWork)
+		}
 	}
 	for name, text := range budgetFiles(t) {
 		if w := r.fileWork(text); w > MaxFileWork || w < MaxFileWork*9/10 {
@@ -55,6 +63,44 @@ func TestFileWorkBounds(t *testing.T) {
 			t.Errorf("worst case %s counts %d pass-bytes, within MaxFileWork (%d)", name, w, MaxFileWork)
 		}
 	}
+}
+
+// yamlConfig and propertiesConfig are dense service configs (A9 of the
+// v0.11 release review): every line a key, URLs, hosts and credential keys
+// with ${...} references, the non-Go text most likely to wake detectors.
+const (
+	yamlConfig = `service%d:
+  url: "https://api%d.example.com/v1/items?limit=100"
+  database:
+    dsn: "postgres://app@db%d.internal:5432/app?sslmode=require"
+    password: "${DB_PASSWORD_%d}"
+  auth:
+    api_token: "${API_TOKEN_%d}"
+    issuer: https://login.example.com/realms/r%d
+  retries: 3
+  timeout_ms: 2500
+`
+	propertiesConfig = `svc%d.datasource.url=jdbc:postgresql://db%d.internal:5432/app
+svc%d.datasource.username=app
+svc%d.datasource.password=${DB_PASSWORD}
+svc%d.security.oauth2.client.secret=${CLIENT_SECRET}
+svc%d.endpoint=https://api.example.com/v1/items?id=%d&limit=50
+svc%d.cache.ttl=300
+`
+)
+
+// configLines repeats format, numbered, to n bytes cut at a line start.
+func configLines(n int, format string) string {
+	var b strings.Builder
+	for i := 0; b.Len() < n; i++ {
+		args := make([]any, strings.Count(format, "%d"))
+		for j := range args {
+			args[j] = i
+		}
+		fmt.Fprintf(&b, format, args...)
+	}
+	text := b.String()
+	return text[:lineStartBefore(text, n)]
 }
 
 // fileWork counts every pass detectFile makes: a gate a line opens adds

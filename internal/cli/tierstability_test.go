@@ -14,7 +14,6 @@ import (
 	"github.com/Ludocius/creep/internal/calibrate"
 	"github.com/Ludocius/creep/internal/config"
 	"github.com/Ludocius/creep/internal/discover"
-	"github.com/Ludocius/creep/internal/estimate"
 	"github.com/Ludocius/creep/internal/exitcode"
 	"github.com/Ludocius/creep/internal/gateway"
 	"github.com/Ludocius/creep/internal/reader"
@@ -197,7 +196,7 @@ func TestEstimateTierLPlansAtLeastMWithSamples(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raised := strings.Split(string(base), "budget:\n")[0] + fmt.Sprintf("budget:\n  max_tokens: %d\n  max_calls: %d\n", need[estimate.KeyMaxTokens], need[estimate.KeyMaxCalls])
+	raised := strings.Split(string(base), "budget:\n")[0] + fmt.Sprintf("budget:\n  max_tokens: %d\n  max_calls: %d\n", need[config.KeyMaxTokens], need[config.KeyMaxCalls])
 	if err := os.WriteFile(cfg, []byte(raised), 0o600); err != nil { //nolint:gosec // G703: the test's own file in t.TempDir()
 		t.Fatal(err)
 	}
@@ -228,9 +227,9 @@ func TestEstimatePricesTierLDepth(t *testing.T) {
 		want   []string       // the depth advice's keys, in print order; nil: only "to finish"
 	}{
 		// budget.max_calls (500 by default) already fits the 90 sinks' calls.
-		{"tokens only", map[string]int{estimate.KeyMaxTokens: 700000}, []string{estimate.KeyMaxTokens}},
-		{"the deadline stops it", map[string]int{estimate.KeyMaxTokens: 700000, estimate.KeyMaxSeconds: 600}, nil},
-		{"the calls stop it", map[string]int{estimate.KeyMaxTokens: 700000, estimate.KeyMaxCalls: 250}, nil},
+		{"tokens only", map[string]int{config.KeyMaxTokens: 700000}, []string{config.KeyMaxTokens}},
+		{"the deadline stops it", map[string]int{config.KeyMaxTokens: 700000, config.KeyMaxSeconds: 600}, nil},
+		{"the calls stop it", map[string]int{config.KeyMaxTokens: 700000, config.KeyMaxCalls: 250}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

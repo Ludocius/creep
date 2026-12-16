@@ -271,6 +271,11 @@ func TestCannedReplyDecodes(t *testing.T) {
 		{"anthropic", config.Model{Contract: "anthropic"}, `{"verdict":"ok"}`, false},
 		{"command", config.Model{Contract: "command", Run: "creep-no-such-program-478"}, `{"verdict":"ok"}`, false},
 		{"no contract", config.Model{}, `{"verdict":"ok"}`, false},
+		// A preset's CLI wraps its reply in its JSON envelope (v0.11 review
+		// A6): a bare answer would be a malformed reply.
+		{"claude-code preset", config.Model{Contract: "command", Preset: "claude-code"}, `{"verdict":"ok"}`, false},
+		{"gemini preset", config.Model{Contract: "command", Preset: "gemini"}, `{"verdict":"ok"}`, false},
+		{"claude-code preset invalid", config.Model{Contract: "command", Preset: "claude-code"}, unparsedAnswer, true},
 		{"openai invalid", config.Model{Contract: "openai"}, unparsedAnswer, true},
 		{"anthropic invalid", config.Model{Contract: "anthropic"}, unparsedAnswer, true},
 		{"command invalid", config.Model{Contract: "command"}, unparsedAnswer, true},

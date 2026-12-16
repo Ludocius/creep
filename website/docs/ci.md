@@ -69,7 +69,7 @@ Pin the Action by the commit SHA of a release tag and name that tag in `version`
 2. **Installs a verified creep.** It downloads the release archive for the runner (Linux or macOS, X64 or ARM64; Windows runners are refused) and runs it only after its SHA-256 matches `checksums.txt` and `gh attestation verify` accepts its provenance.
 3. **Scans.** On a pull request it scans only the changed files (`--changed`, with `incremental: true`, the default) and reads the baseline from the base commit.
 4. **Uploads SARIF** to code scanning and **keeps one pull request comment** with the Markdown report, updated in place.
-5. **Decides.** The job fails on every exit code but `0`. Exit `4` fails exactly like `1`, so a pull request that lowers its own budget cannot pass.
+5. **Decides.** The job fails on every exit code but `0`. Exit `4` fails exactly like `1`, so a pull request that lowers its own budget cannot pass. A file listed `redact_failed` because its redaction would cost too much work was never read: no setting, retry or larger runner admits it, so a person must review that file before the pull request is merged; see [My scan exits 4](troubleshooting.md#my-scan-exits-4).
 
 | Input | Default | Meaning |
 |---|---|---|

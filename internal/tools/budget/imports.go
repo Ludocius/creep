@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/Ludocius/creep/internal/tools/repotree"
 )
 
 // sourceFile is one .go file and the import paths it declares.
@@ -16,7 +18,6 @@ type sourceFile struct {
 	Name    string // slash path relative to the module root
 	Pkg     string // import path of its directory
 	Test    bool
-	Lines   int
 	Imports []string
 	Uses    []string // watched calls such as "os.StartProcess"; see procs.go
 }
@@ -74,7 +75,7 @@ func collectSources(fsys fs.FS, modPath string) ([]sourceFile, error) {
 		if err != nil {
 			return err
 		}
-		if skipDir(fsys, name, d) {
+		if repotree.SkipDir(fsys, name, d) {
 			return fs.SkipDir
 		}
 		if d.IsDir() || path.Ext(name) != ".go" {
@@ -101,7 +102,6 @@ func parseImports(fsys fs.FS, fset *token.FileSet, name string) (sourceFile, err
 		return sourceFile{}, fmt.Errorf("parse %s: %w", name, err)
 	}
 	f := sourceFile{Name: name, Test: strings.HasSuffix(name, "_test.go"), Uses: selectorUses(file)}
-	f.Lines = countLines(src)
 	for _, spec := range file.Imports {
 		imp, err := strconv.Unquote(spec.Path.Value)
 		if err != nil {

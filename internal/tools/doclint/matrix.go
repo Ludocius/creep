@@ -1,8 +1,9 @@
 package main
 
 import (
-	"bytes"
 	"fmt"
+	"go/scanner"
+	"go/token"
 	"io/fs"
 	"path"
 	"regexp"
@@ -16,11 +17,14 @@ import (
 // Trim stays under the source-line cap its row states, so its growth is a
 // visible change in the pull request that causes it (#674).
 const (
-	matrixFile   = "docs/architecture.md"
-	matrixHead   = "## 6. Maintainability matrix"
-	packageRoot  = "internal"
-	toolsPrefix  = "tools/"
-	largePackage = 1500 // source lines; a product package above it needs a row
+	matrixFile  = "docs/architecture.md"
+	matrixHead  = "## 6. Maintainability matrix"
+	packageRoot = "internal"
+	toolsPrefix = "tools/"
+	// largePackage is in code lines (codeLines); a product package above
+	// it needs a row. 1000 code lines keep every package the old 1,500
+	// newline threshold covered (v0.11 review A1).
+	largePackage = 1000
 )
 
 var (
@@ -132,10 +136,10 @@ func capProblems(r matrixRow, sizes map[string]int64) []string {
 	return nil
 }
 
-// packageSourceLines counts, per package under internal/, the newlines of
-// its own non-test .go files, as §6 measures it: no subpackages, no
-// testdata. A .go entry that is not a plain file fails the read, never
-// counts as smaller.
+// packageSourceLines counts, per package under internal/, the code lines
+// of its own non-test .go files, as §6 measures it: no subpackages, no
+// testdata. A .go entry that is not a plain file, or one the Go scanner
+// cannot read, fails the count, never counts as smaller.
 func packageSourceLines(fsys fs.FS) (map[string]int64, error) {
 	sizes := map[string]int64{}
 	err := fs.WalkDir(fsys, packageRoot, func(p string, d fs.DirEntry, err error) error {
@@ -153,7 +157,11 @@ func packageSourceLines(fsys fs.FS) (map[string]int64, error) {
 			return err
 		}
 		name := strings.TrimPrefix(path.Dir(p), packageRoot+"/")
-		sizes[name] += int64(countLines(data))
+		n, err := codeLines(p, data)
+		if err != nil {
+			return err
+		}
+		sizes[name] += int64(n)
 		return nil
 	})
 	if err != nil {
@@ -162,11 +170,33 @@ func packageSourceLines(fsys fs.FS) (map[string]int64, error) {
 	return sizes, nil
 }
 
-// countLines counts newlines, plus one for a last line without one.
-func countLines(data []byte) int {
-	n := bytes.Count(data, []byte("\n"))
-	if len(data) > 0 && data[len(data)-1] != '\n' {
-		n++
+// codeLines counts the lines of a Go file that hold a token, as go/scanner
+// reads it: blank lines and lines holding only comments do not count, so
+// doc comments and prose never push a package over its cap (v0.11 review
+// A1), while every line of a multi-line string or a line with code before a
+// comment does. A scan error fails the count.
+func codeLines(name string, data []byte) (int, error) {
+	file := token.NewFileSet().AddFile(name, -1, len(data))
+	var scanErr error
+	var s scanner.Scanner
+	s.Init(file, data, func(pos token.Position, msg string) {
+		if scanErr == nil {
+			scanErr = fmt.Errorf("count %s: %s: %s", name, pos, msg)
+		}
+	}, 0)
+	lines := map[int]bool{}
+	for {
+		pos, tok, lit := s.Scan()
+		if tok == token.EOF {
+			break
+		}
+		if tok == token.SEMICOLON && lit == "\n" {
+			continue // inserted at a line end, not written
+		}
+		first := file.Line(pos)
+		for l := first; l <= first+strings.Count(lit, "\n"); l++ {
+			lines[l] = true
+		}
 	}
-	return n
+	return len(lines), scanErr
 }
