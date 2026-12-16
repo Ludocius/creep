@@ -85,15 +85,35 @@ func validDeclarationWord(w string) bool {
 // inventory labels perl, or whose "#!" line names perl whatever its
 // name, only the header's strict declarations count (#541). In any other
 // file perl may still load, a line counts only when it starts outside
-// every Perl string, quote-like body, heredoc and POD (#594).
+// every Perl string, quote-like body, heredoc and POD (#594). The
+// scanner only ever keeps a line a candidate, so it reads lines only up
+// to the last that is a declaration on its own (#675): a file with none
+// costs no scan, and most files stop after their imports.
 func declarationLines(t *declarationTable, text string, perl bool) []uint32 {
 	if perl || perlShebang(text) {
 		return perlHeaderLines(t.perl, text)
 	}
+	return scannedDeclarations(t, text, newPerlScanner())
+}
+
+// scannedDeclarations returns the lines of text that are declarations on
+// their own and that every reading of scan starts in code.
+func scannedDeclarations(t *declarationTable, text string, scan *perlScanner) []uint32 {
+	lines := strings.Split(text, "\n")
+	var shaped []int
+	for i, line := range lines {
+		if isDeclaration(t, line) {
+			shaped = append(shaped, i)
+		}
+	}
 	var out []uint32
-	scan := newPerlScanner()
-	for i, line := range strings.Split(text, "\n") {
-		if scan.next(line) && isDeclaration(t, line) {
+	for i, next := 0, 0; next < len(shaped); i++ {
+		code := scan.next(lines[i])
+		if i != shaped[next] {
+			continue
+		}
+		next++
+		if code {
 			out = append(out, uint32(i+1)) //nolint:gosec // G115: at most redact.MaxFileBytes lines
 		}
 	}
