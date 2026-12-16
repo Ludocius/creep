@@ -11,9 +11,8 @@ import (
 const maxNameBack = 64
 
 // textKey reports a key that names text, not a credential (#683): every
-// name in prefix that holds a credential word (credentialWordRe) also holds
-// a word that names a message, a label, a note or a URL (textWords), and
-// one name does. Only under such a key may the generic detectors spare a
+// name in prefix that holds a credential word (credentialWordRe) names a
+// message, a label, a note, help or a URL (namesText), and one name does. Only under such a key may the generic detectors spare a
 // joined literal that reads as prose, a URL or a note (joinedProse): a
 // passphrase of common words reads as prose too, and under a key that
 // names a credential (token, apiKey, cfg['token']) it is that credential.
@@ -33,18 +32,40 @@ func textKey(prefix string) bool {
 	return found
 }
 
-// namesText reports a name one of whose camel or snake case words, in any
-// case and plural or not, is a textWords word: estimatedTokensNote,
-// error_message_for_key, keyLabel, apiBaseUrl.
+// namesText reports a name whose head, the thing it names, is text: one of
+// its camel or snake case words is a textWords word (in any case, plural or
+// not) after its last credential word (keyLabel, API_TOKEN_HELP,
+// apiErrorMessage, estimatedTokensNote) or before "for" or "of"
+// (error_message_for_key). A text word before the credential word only
+// qualifies it (link_token, urlSigningKey, msgToken, ERROR_REPORTING_API_KEY):
+// that name names the credential (auditor A1 on #698).
 func namesText(name string) bool {
-	for _, w := range nameWords(name) {
-		w = strings.ToLower(w)
-		if textWords[w] || textWords[strings.TrimSuffix(w, "s")] {
+	words := nameWords(name)
+	lastCredential := -1
+	for i, w := range words {
+		if credentialWordRe.MatchString(w) {
+			lastCredential = i
+		}
+	}
+	for i, w := range words {
+		if !textWord(w) {
+			continue
+		}
+		if i > lastCredential || i+1 < len(words) && ofWords[strings.ToLower(words[i+1])] {
 			return true
 		}
 	}
 	return false
 }
+
+// textWord reports one of textWords, in any case, plural or not.
+func textWord(w string) bool {
+	w = strings.ToLower(w)
+	return textWords[w] || textWords[strings.TrimSuffix(w, "s")]
+}
+
+// ofWords join a head to the credential it is about: error_message_for_key.
+var ofWords = wordSet(`for of`)
 
 // nameWords splits a name into its words at every character that is not
 // a letter and before a capital that follows a lowercase letter.
@@ -74,9 +95,10 @@ func nameWords(name string) []string {
 
 // textWords name text a program shows or follows: a message, a label, a
 // note, help or a URL. A closed list, so a key that names anything else
-// (token, apiKey, secretValue) keeps every literal judged.
+// (token, apiKey, secretValue) keeps every literal judged. "text" is left
+// out: tokenText and apiKeyText hold the token far more often than prose.
 var textWords = wordSet(`banner caption comment desc description doc error err help hint href label link message msg
-note notice placeholder prompt reason summary text title tooltip uri url usage warning`)
+note notice placeholder prompt reason summary title tooltip uri url usage warning`)
 
 // nameStart returns where the name that ends at end in text starts, read
 // back at most maxNameBack bytes.

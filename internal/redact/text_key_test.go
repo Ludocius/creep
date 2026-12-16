@@ -38,6 +38,18 @@ func TestRedactJoinedPassphraseUnderCredentialKey(t *testing.T) {
 		{"text word in the object only", `messages.token = "` + phrase + `" + "-v2"`, phrase},
 		{"compared name read back", `if xApiToken != "` + phrase + `" + "-v2" {`, phrase},
 		{"name longer than the read back", `if Message` + strings.Repeat("a", 2*maxNameBack) + `Token != "` + phrase + `" + "-v2" {`, phrase},
+		// Auditor A1 on #698: a text word before the credential word only
+		// qualifies it; the name still names the credential.
+		{"text word before, snake", `link_token = "` + phrase + `" + "-v2"`, phrase},
+		{"text word before, capitals", `LINK_TOKEN = "team-" + "` + phrase + `"`, phrase},
+		{"text word before, subscript", `cfg['link_token'] = "` + phrase + `" + "-v2"`, phrase},
+		{"text word before, camel", `urlSigningKey = "` + phrase + `" + "-v2"`, phrase},
+		{"text word before, long", `ERROR_REPORTING_API_KEY = "` + phrase + `" + "-v2"`, phrase},
+		{"text word before, msg", `msgToken = "` + phrase + `" + "-v2"`, phrase},
+		{"text word before, docs", `docsApiKey = "` + phrase + `" + "-v2"`, phrase},
+		{"text word before, compared", `if commentKey == "` + phrase + `" + "-v2":`, phrase},
+		{"text is no text word", `TEXT_API_KEY = "` + phrase + `" + "-v2"`, phrase},
+		{"text after the credential", `tokenText = "` + phrase + `" + "-v2"`, phrase},
 		// Negative cases: under a key that names text, prose stays readable.
 		{"message key", `error_message_for_key = "Invalid " + "configuration value"`, ""},
 		{"label key", `keyLabel = "Press " + "Enter to continue"`, ""},
@@ -67,8 +79,9 @@ func TestRedactJoinedPassphraseUnderCredentialKey(t *testing.T) {
 	}
 }
 
-// textKey edge cases: a key names text only when every name that holds a
-// credential word names text too, and one does.
+// textKey edge cases (#683, auditor A1 on #698): a key names text only
+// when every name that holds a credential word names text, a text word
+// after its last credential word or before "for" or "of", and one does.
 func TestTextKey(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -92,6 +105,17 @@ func TestTextKey(t *testing.T) {
 		{"tokenizerMessage = ", true},
 		{"secretValue = ", false},
 		{"Messagetoken = ", false},
+		{"link_token = ", false},
+		{"urlSigningKey = ", false},
+		{"msgToken = ", false},
+		{"ERROR_REPORTING_API_KEY = ", false},
+		{"apiKeyText = ", false},
+		{"apiErrorMessage != ", true},
+		{"API_TOKEN_HELP = ", true},
+		{"message_of_token = ", true},
+		{"message_to_token = ", false},
+		{"error_message_for = ", false},
+		{"helpTokenNote = ", true},
 		{"", false},
 		{" = ", false},
 		{"message = ", false},
