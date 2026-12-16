@@ -104,6 +104,61 @@ func TestPresetsLiveConfinedGemini(t *testing.T) {
 	}
 }
 
+// Protection (#684): the cleanup kills the throwaway user's processes until
+// pgrep finds none, at most 5 passes, so a child forked during a kill does
+// not outlive it; pkill or pgrep finding nothing (exit 1) is fine, an error
+// (2 or 3) or a process surviving every pass fails the step, after the
+// files are still removed.
+func TestPresetsLiveConfinedKill(t *testing.T) {
+	tests := []struct {
+		name         string
+		env          map[string]string
+		code         int
+		want         string
+		pkill, pgrep int
+	}{
+		{"nothing left to kill", map[string]string{"FAKE_PKILL_EXIT": "1"}, 0, "creep doctor exited 3 (tools-on)", 1, 1},
+		{"killed in one pass", nil, 0, "creep doctor exited 3 (tools-on)", 1, 1},
+		{"child forked during the kill", map[string]string{"FAKE_PGREP_LIVE": "2"}, 0, "creep doctor exited 3 (tools-on)", 3, 3},
+		{"survives every pass", map[string]string{"FAKE_PGREP_LIVE": "99"}, 1, "processes of creep-control survive 5 kills", 5, 5},
+		{"pkill syntax error", map[string]string{"FAKE_PKILL_EXIT": "2"}, 1, "pkill -u creep-control exited 2", 1, 0},
+		{"pkill fatal error", map[string]string{"FAKE_PKILL_EXIT": "3"}, 1, "pkill -u creep-control exited 3", 1, 0},
+		{"pgrep syntax error", map[string]string{"FAKE_PGREP_EXIT": "2"}, 1, "pgrep -u creep-control exited 2", 1, 1},
+		{"pgrep fatal error", map[string]string{"FAKE_PGREP_EXIT": "3"}, 1, "pgrep -u creep-control exited 3", 1, 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			env := merge(map[string]string{"TEST_KEY": fakeKey, "FAKE_RESULT": "tools"}, "OTHER_SECRET", "s3cr3t-value")
+			for k, v := range tt.env {
+				env[k] = v
+			}
+			r := runPresetsScript(t, env, "confined-doctor", "tools-on", "TEST_KEY", "--sandbox")
+			if r.code != tt.code || !strings.Contains(r.out, tt.want) {
+				t.Fatalf("exit %d, want %d; output %q, want %q", r.code, tt.code, r.out, tt.want)
+			}
+			if tt.code != 0 && !strings.Contains(r.out, "cannot kill the processes of creep-control") {
+				t.Errorf("a failed kill does not fail the step: %q", r.out)
+			}
+			if n := strings.Count(r.log, "sudo pkill -KILL -u creep-control"); n != tt.pkill {
+				t.Errorf("pkill ran %d times, want %d:\n%s", n, tt.pkill, r.log)
+			}
+			if n := strings.Count(r.log, "sudo pgrep -u creep-control"); n != tt.pgrep {
+				t.Errorf("pgrep ran %d times, want %d:\n%s", n, tt.pgrep, r.log)
+			}
+			// Every kill comes before the cleanup, which runs even when the
+			// kill fails.
+			rm := strings.Index(r.log, "sudo rm -rf -- /tmp/creep-control.")
+			if rm < 0 || !strings.Contains(r.log[rm:], "sudo find /tmp /var/tmp /dev/shm") {
+				t.Errorf("the cleanup did not run:\n%s", r.log)
+			}
+			if rm >= 0 && strings.Contains(r.log[rm:], "sudo pkill") {
+				t.Errorf("a kill runs after the cleanup:\n%s", r.log)
+			}
+			checkConfinedRuns(t, r.log)
+		})
+	}
+}
+
 // checkSudoCalls requires sudo to see no key on its argv, and a run to go
 // through "sudo -u creep-control --preserve-env=TEST_KEY,MODEL_CONFIG" and
 // remove its directory afterwards.
@@ -179,11 +234,19 @@ func checkConfinedRuns(t *testing.T, log string) {
 // XDG_CONFIG_HOME, which GitHub's runners keep through sudo (#660, run
 // 49420540503), and anything else runs
 // only when it is rm or chmod, so the confined directory goes away and its
-// modes are real; find fails when FAKE_FIND_FAILS is set.
+// modes are real; find fails when FAKE_FIND_FAILS is set, pkill exits
+// FAKE_PKILL_EXIT, and pgrep exits FAKE_PGREP_EXIT when set, else finds a
+// process on its first FAKE_PGREP_LIVE calls and none after (#684).
 const fakeSudo = `#!/usr/bin/env bash
 echo "sudo $*" >>"$FAKE_LOG"
 if [ "$1" != -u ]; then
   [ "$1" != find ] || [ -z "${FAKE_FIND_FAILS:-}" ] || exit 1
+  [ "$1" != pkill ] || exit "${FAKE_PKILL_EXIT:-0}"
+  if [ "$1" = pgrep ]; then
+    [ -z "${FAKE_PGREP_EXIT:-}" ] || exit "$FAKE_PGREP_EXIT"
+    [ "$(grep -c '^sudo pgrep ' "$FAKE_LOG")" -le "${FAKE_PGREP_LIVE:-0}" ] && exit 0
+    exit 1
+  fi
   [ "$1" != rm ] && [ "$1" != chmod ] || exec "$@"
   exit 0
 fi
