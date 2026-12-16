@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -12,7 +14,8 @@ import (
 const checksumsScript = "../../../.github/scripts/release-checksums.sh"
 
 // fakeChecksumsGH answers the release read with FAKE_API ("fail" is a failed
-// read) and writes FAKE_BODY as checksums.txt into the --dir of a download.
+// read) and writes FAKE_BODY as checksums.txt into the --dir of a download;
+// FAKE_DOWNLOAD=fail writes part of it and fails, as a cut connection would.
 const fakeChecksumsGH = `#!/usr/bin/env bash
 printf '%s\n' "$*" >> "$GH_LOG"
 case "$1" in
@@ -26,6 +29,11 @@ release)
     if [ "$1" = --dir ]; then dir="$2"; fi
     shift
   done
+  if [ "$FAKE_DOWNLOAD" = fail ]; then
+    printf '%s' "${FAKE_BODY:0:5}" > "$dir/checksums.txt"
+    echo "gh: connection reset" >&2
+    exit 1
+  fi
   printf '%s' "$FAKE_BODY" > "$dir/checksums.txt"
   ;;
 esac
@@ -51,13 +59,14 @@ const (
 // cosign is kept off that runner, so the file must be the one package-verify
 // checked: the release must be immutable and the download must match the
 // asset digest GitHub reports. A mutable release, a missing, malformed or
-// mismatched digest and a failed read fail before the mint and leave no
-// checksums.txt behind; bad arguments fail before any read.
+// mismatched digest, a failed read and a failed download (even one that
+// wrote part of the file) fail before the mint and leave no checksums.txt
+// behind; bad arguments fail before any read.
 func TestReleaseChecksumsFailsClosed(t *testing.T) {
 	good := "true " + digestOf(checksumsBody)
 	tests := []struct {
 		name, tag, repo, api string
-		noDir                bool
+		noDir, failDownload  bool
 		code                 int
 		want                 string
 		download             bool
@@ -71,6 +80,7 @@ func TestReleaseChecksumsFailsClosed(t *testing.T) {
 		{name: "digest with a trailing word", api: good + " x", code: 1, want: "no sha256 digest"},
 		{name: "file swapped after verify", api: "true " + digestOf("other"), code: 1, want: "does not match the digest", download: true},
 		{name: "failed read", api: "fail", code: 1, want: "could not read release"},
+		{name: "failed download leaves no part", api: good, failDownload: true, code: 1, want: "could not download checksums.txt", download: true},
 		{name: "prerelease tag", tag: "v0.11.0-rc.1", code: 2, want: "final vX.Y.Z"},
 		{name: "tag with a path", tag: "v0.11.0/../x", code: 2, want: "final vX.Y.Z"},
 		{name: "no target directory", noDir: true, code: 2, want: "existing directory"},
@@ -92,6 +102,9 @@ func TestReleaseChecksumsFailsClosed(t *testing.T) {
 				target = filepath.Join(dir, "missing")
 			}
 			env := map[string]string{"FAKE_API": tt.api, "FAKE_BODY": checksumsBody, "GITHUB_REPOSITORY": repo}
+			if tt.failDownload {
+				env["FAKE_DOWNLOAD"] = "fail"
+			}
 			r := runBash(t, checksumsScript, fakeChecksumsGH, "", env, tag, target)
 			if r.code != tt.code || !strings.Contains(r.out, tt.want) {
 				t.Fatalf("exit %d, output %q; want exit %d and %q", r.code, r.out, tt.code, tt.want)
@@ -122,4 +135,56 @@ func checkChecksumsCalls(t *testing.T, calls string, code int, api string, downl
 	if calls != want {
 		t.Errorf("gh calls (read %q)\n%s\nwant\n%s", api, calls, want)
 	}
+}
+
+// releasePathExempt are scripts release.yml runs that its pull_request paths
+// may leave out, each with its reason.
+var releasePathExempt = map[string]string{
+	".github/scripts/bench-latest.sh": "bench-gate runs only on a tag push and reads main's nightly bench, never the pull request's",
+}
+
+// A pull request that changes a script the release runs must start the
+// release dry-run, so the script is checked before a tag needs it (v0.11
+// tester T2): every .github/scripts/*.sh release.yml names is in its
+// pull_request paths, and a script dropped from them fails.
+func TestReleaseScriptsTriggerDryRun(t *testing.T) {
+	workflow := readRepo(t, ".github/workflows/release.yml")
+	tests := []struct {
+		name, workflow, want string
+	}{
+		{"committed workflow", workflow, ""},
+		{"release-checksums.sh dropped", strings.Replace(workflow, "      - .github/scripts/release-checksums.sh\n", "", 1), ".github/scripts/release-checksums.sh"},
+		{"wait-job.sh dropped", strings.Replace(workflow, "      - .github/scripts/wait-job.sh\n", "", 1), ".github/scripts/wait-job.sh"},
+		{"no paths block", strings.Replace(workflow, "  pull_request:\n    paths:\n", "  pull_request:\n", 1), "no pull_request paths block"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := strings.Join(untriggeredScripts(tt.workflow), ", "); got != tt.want {
+				t.Errorf("scripts outside pull_request.paths = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+var releaseScriptRef = regexp.MustCompile(`\.github/scripts/[a-z0-9-]+\.sh`)
+
+// untriggeredScripts returns the scripts workflow runs that its
+// pull_request paths block does not list and releasePathExempt does not
+// excuse.
+func untriggeredScripts(workflow string) []string {
+	start := strings.Index(workflow, "  pull_request:\n    paths:\n")
+	end := strings.Index(workflow, "  workflow_dispatch:\n")
+	if start < 0 || end < start {
+		return []string{"no pull_request paths block"}
+	}
+	paths := workflow[start:end]
+	var missing []string
+	for _, s := range releaseScriptRef.FindAllString(workflow[end:], -1) {
+		_, exempt := releasePathExempt[s]
+		if exempt || strings.Contains(paths, "      - "+s+"\n") || slices.Contains(missing, s) {
+			continue
+		}
+		missing = append(missing, s)
+	}
+	return missing
 }

@@ -10,7 +10,7 @@
 # digest tie this file to the one package-verify verified with cosign.
 #
 # It reads the release with gh and GH_TOKEN (contents: read) from
-# GITHUB_REPOSITORY. A failed read, a mutable release, a missing or
+# GITHUB_REPOSITORY. A failed read or download, a mutable release, a missing or
 # malformed digest, or a digest mismatch exits 1 and leaves no checksums.txt
 # in <dir>; bad arguments exit 2 before any read.
 set -euo pipefail
@@ -43,7 +43,11 @@ if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
   exit 1
 fi
 
-gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$dir" --pattern checksums.txt
+if ! gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$dir" --pattern checksums.txt; then
+  rm -f "$file" # a failed download may leave part of the file
+  echo "::error::release-checksums: could not download checksums.txt of release $tag" >&2
+  exit 1
+fi
 got="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
 if [[ "$got" != "$digest" ]]; then
   rm -f "$file"

@@ -27,6 +27,7 @@ on:
       - .github/scripts/archive-files.sh
       - .github/scripts/wait-job.sh
       - .github/scripts/readme-release.sh
+      - .github/scripts/release-checksums.sh
   workflow_dispatch:
 
 permissions: {}

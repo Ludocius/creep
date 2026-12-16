@@ -8,7 +8,8 @@
 //
 // It moved out of internal/tools/budget, which was at its architecture §6
 // cap (v0.11 review A8): the caps share nothing with the budget's import,
-// layer, reach and policy checks but a line count. A capped name that is
+// layer, reach and policy checks but the directories they skip, which both
+// take from internal/tools/repotree. A capped name that is
 // not a regular file is a problem, never read, so a FIFO cannot hang the
 // check. `make budget` runs it. The package has no product code and the
 // layers table (internal/tools/*) keeps it out of the binary.

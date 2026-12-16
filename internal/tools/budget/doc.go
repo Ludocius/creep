@@ -26,6 +26,7 @@
 // release binary or a CI run. Code review and CODEOWNERS remain required, and
 // zizmor and actionlint in CI are the authoritative workflow checks.
 //
-// It is stdlib-only and runs with `make budget`. The file length caps
+// It is stdlib-only but for internal/tools/repotree, the directories it
+// shares with internal/tools/filecaps, and runs with `make budget`. The file length caps
 // moved to internal/tools/filecaps (v0.11 review A8).
 package main

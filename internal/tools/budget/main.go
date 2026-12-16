@@ -11,6 +11,8 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+
+	"github.com/Ludocius/creep/internal/tools/repotree"
 )
 
 // Caps are explained in the PR that introduced them (#18): the module graph
@@ -176,7 +178,7 @@ func workflowProblems(cfg config) ([]string, error) {
 		if err != nil {
 			return err
 		}
-		if skipDir(fsys, name, d) {
+		if repotree.SkipDir(fsys, name, d) {
 			return fs.SkipDir
 		}
 		if d.IsDir() || !isWorkflowFile(name) {

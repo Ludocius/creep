@@ -7,6 +7,8 @@ import (
 	"io/fs"
 	"os"
 	"path"
+
+	"github.com/Ludocius/creep/internal/tools/repotree"
 )
 
 const (
@@ -57,7 +59,7 @@ func goFileProblems(fsys fs.FS) ([]string, error) {
 		if err != nil {
 			return err
 		}
-		if skipDir(fsys, name, d) {
+		if repotree.SkipDir(fsys, name, d) {
 			return fs.SkipDir
 		}
 		if d.IsDir() || path.Ext(name) != ".go" {
