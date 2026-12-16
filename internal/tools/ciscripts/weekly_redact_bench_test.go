@@ -148,7 +148,9 @@ func TestWeeklyRunsRedactBenchMonthly(t *testing.T) {
 	const (
 		cron = "    - cron: \"17 4 1 * *\"\n"
 		cond = "    if: " + redactBenchIf + "\n"
-		uses = "    uses: " + redactBenchUses + "\n"
+		// zizmor's self-repository audit wants $/, which actionlint
+		// v1.7.12 refuses; the line keeps ./ with a reasoned ignore.
+		uses = "    uses: " + redactBenchUses + " # zizmor: ignore[self-repository] actionlint v1.7.12 refuses $/, as for ./ in ci.yml\n"
 		perm = "  redact-bench:\n    if: " + redactBenchIf + "\n    permissions:\n      contents: read\n"
 	)
 	cases := []struct{ name, old, new, want string }{

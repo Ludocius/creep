@@ -1,6 +1,7 @@
 name: Redact worst case
 
-# The documented worst case on redact.MaxFileBytes and in threat-model R12a,
+# The documented worst case on redact.MaxFileBytes and in threat-model R12a
+# (the costliest files redact.File admits under MaxFileWork),
 # measured on a quiet GitHub-hosted runner, named with its CPU (#647). A
 # busy laptop gives only upper bounds. weekly.yml calls it on its monthly
 # schedule (#673), so a failure reaches the maintainer through its report
@@ -30,8 +31,8 @@ concurrency:
 jobs:
   worst-case:
     runs-on: ubuntu-latest
-    # Four shapes at -benchtime=1x: 12.6 minutes for all four on this
-    # runner (#647), up to 17.7 for one shape on a loaded laptop (#609);
+    # Four shapes at -benchtime=1x, the costliest files redact.File admits:
+    # 1.8 to 3.5 minutes each on a busy laptop (#673), less on this runner;
     # go test stops at 120 and the job at 150, room for a slower runner.
     timeout-minutes: 150
     permissions:
@@ -53,7 +54,7 @@ jobs:
       # every chunk included.
       - name: Every gate opens
         run: go test -count=1 -run '^TestWorstCase' -v ./internal/redact
-      # Per shape and File call, with no redact.MaxFileTime (R12a).
+      # Per shape and File call (R12a).
       - name: BenchmarkFileEveryKeyword
         env:
           CREEP_REDACT_CEILING: 10m

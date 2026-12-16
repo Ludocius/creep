@@ -52,21 +52,21 @@ func TestChunkScanIsBounded(t *testing.T) {
 }
 
 // BenchmarkFileEveryKeyword measures the worst case documented on
-// MaxFileBytes on the inputs of worstCaseFiles, which wake every rule and
-// open every detector gate (TestWorstCaseOpensEveryGate). It measures the
-// work itself, with no MaxFileTime, which would stop it in a minute. With
-// CREEP_REDACT_CEILING set, as redact-bench.yml sets it on its monthly run
-// (#673), a shape slower than that per File call fails. Unset, it only
-// measures; no test reads a clock.
+// MaxFileBytes: the costliest files File admits under MaxFileWork
+// (budgetFiles), which wake the rules slowest per pass-byte and open every
+// detector gate. The shapes that open every gate at MaxFileBytes
+// (worstCaseFiles) are refused before any detector runs
+// (TestFileWorkRefusesWorstCase). With CREEP_REDACT_CEILING set, as
+// redact-bench.yml sets it on its monthly run (#673), a shape slower than
+// that per File call fails. Unset, it only measures; no test reads a clock.
 func BenchmarkFileEveryKeyword(b *testing.B) {
 	ceiling, err := benchCeiling(os.Getenv(redactCeilingEnv))
 	if err != nil {
 		b.Fatal(err)
 	}
-	for name, text := range worstCaseFiles(b) {
+	for name, text := range budgetFiles(b) {
 		b.Run(name, func(b *testing.B) {
 			r := newRedactor(b)
-			r.fileLimit = noFileLimit
 			b.SetBytes(int64(len(text)))
 			for b.Loop() {
 				if _, err := r.File([]byte(text)); err != nil {

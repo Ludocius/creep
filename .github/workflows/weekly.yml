@@ -163,14 +163,14 @@ jobs:
           CREEP_PERL_DIFF: "1"
         run: CREEP_PERL_DIFF_SEED="$GITHUB_RUN_ID" go test -count=1 -run '^TestPerlScannerAgreesWithPerl$' ./internal/discover
 
-  # The MaxFileBytes worst case, each shape against the 10-minute ceiling
-  # of threat-model R12a (#673): about 13 minutes of runner time, so only
-  # on the monthly schedule; redact-bench.yml has its own dispatch.
+  # The costliest files redact.File admits, each shape against the
+  # 10-minute ceiling of threat-model R12a (#673), monthly only;
+  # redact-bench.yml has its own dispatch.
   redact-bench:
     if: github.event.schedule == '17 4 1 * *'
     permissions:
       contents: read
-    uses: ./.github/workflows/redact-bench.yml
+    uses: ./.github/workflows/redact-bench.yml # zizmor: ignore[self-repository] actionlint v1.7.12 refuses $/, as for ./ in ci.yml
 
   # A failed scheduled run opens, or comments on, one tracking issue (#531),
   # so a failure reaches the maintainer as an issue notification and each

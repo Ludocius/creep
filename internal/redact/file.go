@@ -7,26 +7,20 @@ import (
 	"unicode/utf8"
 )
 
-// MaxFileBytes bounds one File call. Ordinary code costs about 2 s per MiB
-// on a 2019 laptop CPU (BenchmarkFileRepoCode). The worst case is a file at
-// the cap crafted to wake every rule and open every detector gate
-// (TestWorstCaseOpensEveryGate), in short or in alternating long lines, with
-// or without a format character outside a leading run, which makes every
-// detector run twice (format.go), with an encoded separator in every chunk
-// so the encoded pass runs on each (TestWorstCaseEncodedPassInEveryChunk).
-// BenchmarkFileEveryKeyword at -benchtime=1x on a quiet GitHub-hosted
-// ubuntu-latest runner (AMD EPYC 7763, 4 vCPUs; #647, redact-bench.yml)
-// took 1.8 minutes for short lines, 2.4 for long lines, 3.6 and 4.8 for
-// each with a format character; redact-bench.yml fails a shape over 10
-// minutes, monthly (#673). A slower or busy machine takes longer: before
-// the encoded pass ran in every chunk, an i7-10510U at 51 to 98% load took
-// up to 17.7 (#609). File stops such a file at MaxFileTime and fails
-// closed with ErrFileTooSlow, so a call costs at most about a minute. Line
-// lengths cannot raise the bytes scanned much: the chunks scan about 1.2
-// times the bytes of the short-line shape at most, about 1.3 times the
-// file (TestChunkScanIsBounded), and the whole-file key scan is linear
-// (TestFileBlankTailIsLinear). A larger cap would let one hostile file
-// stall a scan for longer; larger files fail closed with ErrFileTooLarge.
+// MaxFileBytes bounds one File call. Ordinary code costs 2 to 21 s per MiB
+// on a 2019 laptop CPU, idle to busy (BenchmarkFileRepoCode). A file at the
+// cap that wakes every rule and opens every gate (TestWorstCaseOpensEveryGate,
+// TestWorstCaseEncodedPassInEveryChunk), with or without a format character
+// (two passes, format.go), took 1.8 to 4.8 minutes on a quiet GitHub runner
+// (AMD EPYC 7763, 4 vCPUs; #647) and up to 17.7 on a busy i7-10510U (#609);
+// File now refuses it by its counted work (MaxFileWork, #673). The worst
+// case is the costliest file File admits (budgetFiles: the rules slowest
+// per byte, every gate open): 1.8 to 3.5 minutes on that busy laptop
+// (BenchmarkFileEveryKeyword; redact-bench.yml fails a shape over 10
+// monthly). Line lengths cannot raise the bytes scanned much: the chunks
+// scan about 1.3 times the file at most (TestChunkScanIsBounded), and the
+// whole-file key scan is linear (TestFileBlankTailIsLinear). Larger files
+// fail closed with ErrFileTooLarge.
 const MaxFileBytes = 1 << 20
 
 // MaxLineBytes bounds one line of a file given to File, newline included.
@@ -54,8 +48,8 @@ var (
 
 // File redacts a whole file and returns the text that callers may then cut
 // into fragments. It fails closed on content over MaxFileBytes, with a line
-// over MaxLineBytes, past MaxFileTime (ErrFileTooSlow) and once the run's
-// value map is full (ErrRunFull).
+// over MaxLineBytes, with counted detector work over MaxFileWork
+// (ErrFileTooCostly) and once the run's value map is full (ErrRunFull).
 //
 // Private keys and the rules with no bounded reach (wholeFileRules) are
 // found over the whole file, so a key is masked from its BEGIN line to its
@@ -65,8 +59,7 @@ var (
 // found by two chunks is masked once, with one marker. A file holding a
 // format character after its start goes through all of it twice (format.go).
 // A Redactor from NewWithContext stops between detectors and chunks once its
-// context is done and returns the context's cause, never partial text; any
-// Redactor stops the same way past MaxFileTime and returns ErrFileTooSlow.
+// context is done and returns the context's cause, never partial text.
 func (r *Redactor) File(content []byte) (string, error) {
 	if len(content) > MaxFileBytes {
 		return "", fmt.Errorf("redact file of %d bytes: %w", len(content), ErrFileTooLarge)
@@ -75,10 +68,11 @@ func (r *Redactor) File(content []byte) (string, error) {
 	if n := longestLine(text); n > MaxLineBytes {
 		return "", fmt.Errorf("redact file with a %d-byte line: %w", n, ErrLineTooLong)
 	}
-	ctx, cancel := r.fileContext()
-	defer cancel()
-	found := withoutFormat(text, func(t string) []span { return r.detectFile(t, ctx.Done()) })
-	if err := fileStopped(ctx); err != nil {
+	if err := r.checkWork(text, MaxFileWork); err != nil {
+		return "", err
+	}
+	found := withoutFormat(text, r.detectFile)
+	if err := r.stopped(); err != nil {
 		return "", err
 	}
 	return r.finish(text, found)
@@ -108,10 +102,8 @@ var wholeFileRules = map[string]bool{
 // offsets. Gates open on the whole text, as gitleaks gates on the whole file,
 // so an AWS key id in one chunk still wakes the bare secret key detector in
 // another.
-func (r *Redactor) detectFile(text string, done <-chan struct{}) []span {
-	set := r.gated(text)
-	set.done = done
-	whole, chunked := set.splitWholeFile()
+func (r *Redactor) detectFile(text string) []span {
+	whole, chunked := r.gated(text).splitWholeFile()
 	found := append(findPrivateKeys(text), whole.find(text)...)
 	for _, c := range chunkBounds(text) {
 		if chunked.stopped() {

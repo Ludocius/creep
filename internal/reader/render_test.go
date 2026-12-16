@@ -22,13 +22,24 @@ func hugeHandler() (string, int) {
 	return b.String(), 1003
 }
 
+// hugeSlice builds the one slice of hugeHandler at tier, failing the test,
+// never panicking, when Build skipped the file instead.
+func hugeSlice(t *testing.T, tier Tier) Slice {
+	t.Helper()
+	src, sink := hugeHandler()
+	rep := build(t, tier, map[string]string{"h.py": src}, Target{Hypothesis: 1, Class: ClassSQLInjection, Path: "h.py", SourceLine: 2, SinkLine: sink})
+	if len(rep.Slices) != 1 {
+		t.Fatalf("tier %s: %d slices, want 1; not scanned %+v", tier, len(rep.Slices), rep.NotScanned)
+	}
+	return rep.Slices[0]
+}
+
 // Slices over budget are truncated with a note and marked partial, never
 // dropped; the sink and the handler's def always stay.
 func TestSliceStaysWithinBudget(t *testing.T) {
-	src, sink := hugeHandler()
 	for _, tier := range tiers {
 		t.Run(string(tier), func(t *testing.T) {
-			s := build(t, tier, map[string]string{"h.py": src}, Target{Hypothesis: 1, Class: ClassSQLInjection, Path: "h.py", SourceLine: 2, SinkLine: sink}).Slices[0]
+			s := hugeSlice(t, tier)
 			if len(s.Text) > sliceBudget[tier] {
 				t.Errorf("slice takes %d bytes, budget %d", len(s.Text), sliceBudget[tier])
 			}

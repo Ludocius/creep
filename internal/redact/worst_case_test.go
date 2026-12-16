@@ -52,6 +52,59 @@ func worstCaseFiles(tb testing.TB) map[string]string {
 	}
 }
 
+// slowKeywordLines holds the keywords of the rules whose regex has no
+// literal prefix, one rule per line: regexp cannot skip to a prefix, so
+// they cost the most per pass-byte (a keyword prefix such as
+// [\w.-]{0,50}? starts a match at every word byte).
+func slowKeywordLines(tb testing.TB) string {
+	var b strings.Builder
+	for _, rule := range newRedactor(tb).rules {
+		if prefix, _ := rule.re.LiteralPrefix(); prefix == "" && len(rule.keywords) > 0 {
+			b.WriteString(strings.Join(rule.keywords, " ") + "\n")
+		}
+	}
+	return b.String()
+}
+
+// budgetFiles are the costliest files File admits (#673): the shapes of
+// worstCaseFiles with only the slow rules' keywords, each cut to the
+// longest that fits MaxFileWork. Counting the work picks the length, so no
+// clock is read.
+func budgetFiles(tb testing.TB) map[string]string {
+	r := newRedactor(tb)
+	head := slowKeywordLines(tb) + gateLines()
+	shapes := map[string]struct {
+		sizes  []int
+		format bool
+	}{
+		"short lines":              {sizes: []int{100}},
+		"long lines":               {sizes: []int{1000, 21379}},
+		"short lines, format char": {sizes: []int{100}, format: true},
+		"long lines, format char":  {sizes: []int{1000, 21379}, format: true},
+	}
+	out := map[string]string{}
+	for name, s := range shapes {
+		build := func(n int) string {
+			text := head + encodedLines(n-len(head), s.sizes...)
+			if s.format {
+				text = withFormatChar(text)
+			}
+			return text
+		}
+		lo, hi := len(head)+1, MaxFileBytes
+		for lo < hi {
+			mid := (lo + hi + 1) / 2
+			if r.fileWork(build(mid)) <= MaxFileWork {
+				lo = mid
+			} else {
+				hi = mid - 1
+			}
+		}
+		out[name] = build(lo)
+	}
+	return out
+}
+
 // encodedLines is wordLines with every line ending in "%2F". File gates the
 // encoded pass on the whole file but runs it only on a chunk that holds an
 // encoded separator itself (findEncoded), so without one in every line the

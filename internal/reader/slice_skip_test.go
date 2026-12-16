@@ -10,7 +10,7 @@ import (
 )
 
 // Each redact.File error maps to the reason the report names; only
-// ErrRunFull stops the run. A file over redact.MaxFileTime is not sliced,
+// ErrRunFull stops the run. A file over redact.MaxFileWork is not sliced,
 // is listed as redact_failed and the run goes on (#673).
 func TestRedactSkipReasons(t *testing.T) {
 	t.Parallel()
@@ -22,7 +22,7 @@ func TestRedactSkipReasons(t *testing.T) {
 		{fmt.Errorf("x: %w", redact.ErrRunFull), gateway.SkipRunFull, true},
 		{fmt.Errorf("x: %w", redact.ErrFileTooLarge), gateway.SkipTooLarge, false},
 		{fmt.Errorf("x: %w", redact.ErrLineTooLong), gateway.SkipLineTooLong, false},
-		{fmt.Errorf("x: %w", redact.ErrFileTooSlow), gateway.SkipRedactFailed, false},
+		{fmt.Errorf("x: %w", redact.ErrFileTooCostly), gateway.SkipRedactFailed, false},
 		{errors.New("other"), gateway.SkipRedactFailed, false},
 	}
 	for _, tc := range cases {

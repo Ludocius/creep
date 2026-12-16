@@ -53,7 +53,6 @@ func TestPromptTokenBudget(t *testing.T) {
 // tiers must not get a larger call than bigger ones.
 func TestCallTokenBudget(t *testing.T) {
 	callBudget := map[Tier]int{TierS: 4000, TierM: 6400, TierL: 11000}
-	src, sink := hugeHandler()
 	prev := 0
 	for _, tier := range tiers {
 		system, err := System(tier)
@@ -64,7 +63,7 @@ func TestCallTokenBudget(t *testing.T) {
 		if !ok {
 			t.Fatalf("tier %s has no slice budget", tier)
 		}
-		largest := build(t, tier, map[string]string{"h.py": src}, Target{Hypothesis: 1, Class: ClassSQLInjection, Path: "h.py", SourceLine: 2, SinkLine: sink}).Slices[0]
+		largest := hugeSlice(t, tier)
 		if len(largest.Text) > slice {
 			t.Errorf("tier %s slice takes %d tokens, budget %d", tier, len(largest.Text), slice)
 		}

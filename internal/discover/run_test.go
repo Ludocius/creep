@@ -189,9 +189,9 @@ func TestRedactFailedReasons(t *testing.T) {
 		{fmt.Errorf("x: %w", redact.ErrRunFull), ReasonRunFull, true},
 		{fmt.Errorf("x: %w", redact.ErrFileTooLarge), ReasonTooLarge, false},
 		{fmt.Errorf("x: %w", redact.ErrLineTooLong), ReasonLineTooLong, false},
-		// A file over redact.MaxFileTime fails closed, named, and the run
+		// A file over redact.MaxFileWork fails closed, named, and the run
 		// goes on to the next file (#673).
-		{fmt.Errorf("x: %w", redact.ErrFileTooSlow), ReasonRedactFailed, false},
+		{fmt.Errorf("x: %w", redact.ErrFileTooCostly), ReasonRedactFailed, false},
 		{errors.New("other"), ReasonRedactFailed, false},
 	}
 	for _, tt := range tests {
