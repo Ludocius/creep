@@ -79,7 +79,7 @@ func TestFileWorkCounts(t *testing.T) {
 		{"a keyword wakes more passes", keyword, func(got int64) bool { return got > base+int64(len(plain)) }},
 		{"a leading format run adds no pass", ch(0xfeff) + plain, func(got int64) bool { return got == base }},
 		{"a format character after the start adds the stripped pass", format, func(got int64) bool {
-			return got == r.passWork(format)+r.passWork(stripped)
+			return got == passWork(format, r.gated(format))+passWork(stripped, r.gated(stripped))
 		}},
 		{"an encoded separator adds the URL-shaped pass", encoded, func(got int64) bool {
 			return got > r.fileWork(keyword+"hooks.slack"+".com%2Gservices\n")
@@ -91,10 +91,41 @@ func TestFileWorkCounts(t *testing.T) {
 		}
 	}
 	w := r.fileWork(keyword)
-	if err := r.checkWork(keyword, w); err != nil {
+	if err := checkWork(r.gatedPasses(keyword), w); err != nil {
 		t.Errorf("checkWork at exactly its budget: %v", err)
 	}
-	if err := r.checkWork(keyword, w-1); !errors.Is(err, ErrFileTooCostly) {
+	if err := checkWork(r.gatedPasses(keyword), w-1); !errors.Is(err, ErrFileTooCostly) {
 		t.Errorf("checkWork one pass-byte over: %v, want ErrFileTooCostly", err)
+	}
+}
+
+// fileWork is the work File counts on text: every pass, gated once each.
+func (r *Redactor) fileWork(text string) (w int64) {
+	for t, set := range r.gatedPasses(text) {
+		w += passWork(t, set)
+	}
+	return w
+}
+
+// Gating once (#673 T5): detectFile searches with the set checkWork counted,
+// never a set of its own, and gates afresh, failing closed, only for a text
+// it was handed no set for.
+func TestDetectFileUsesCountedGates(t *testing.T) {
+	t.Parallel()
+	r := newRedactor(t)
+	text := "token = ghp_" + "abcdefghij0123456789ABCDEFGHIJ012345\n"
+	cases := []struct {
+		name string
+		sets map[string]detectorSet
+		want bool
+	}{
+		{"counted gates", r.gatedPasses(text), true},
+		{"closed gates are not reopened", map[string]detectorSet{text: {}}, false},
+		{"no set gates afresh", map[string]detectorSet{}, true},
+	}
+	for _, tc := range cases {
+		if got := len(r.detectFile(text, tc.sets)) > 0; got != tc.want {
+			t.Errorf("%s: found = %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }
