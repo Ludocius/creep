@@ -56,7 +56,7 @@ func run(cfg config, out io.Writer) int {
 	return 0
 }
 
-// maxFileLines is AGENTS.md's file cap; it holds for every .go file, whatever its build tags.
+// maxFileLines is AGENTS.md's file cap; it holds for every .go file, whatever its build tags, and the CI shell scripts.
 const maxFileLines = 400
 
 var steps = []func(config) ([]string, error){
@@ -97,6 +97,34 @@ func lineProblems(cfg config) ([]string, error) {
 	var problems []string
 	for _, f := range files {
 		problems = append(problems, checkCap(f.Name, int64(f.Lines), maxFileLines, "lines")...)
+	}
+	shell, err := shellLineProblems(os.DirFS(cfg.root))
+	return append(problems, shell...), err
+}
+
+// shellScripts are the CI shell scripts the file cap also holds for (#680).
+var shellScripts = []string{".github/scripts/*.sh", "action/*.sh"}
+
+// shellLineProblems applies the file cap to shellScripts. A match that is not
+// a regular file is a problem, never read, so a FIFO cannot hang the budget.
+func shellLineProblems(fsys fs.FS) ([]string, error) {
+	var problems []string
+	for _, pattern := range shellScripts {
+		names, err := fs.Glob(fsys, pattern)
+		if err != nil {
+			return nil, fmt.Errorf("glob %s: %w", pattern, err)
+		}
+		for _, name := range names {
+			if info, err := fs.Lstat(fsys, name); err != nil || !info.Mode().IsRegular() {
+				problems = append(problems, name+" is not a regular file")
+				continue
+			}
+			data, err := fs.ReadFile(fsys, name)
+			if err != nil {
+				return nil, fmt.Errorf("read %s: %w", name, err)
+			}
+			problems = append(problems, checkCap(name, int64(countLines(data)), maxFileLines, "lines")...)
+		}
 	}
 	return problems, nil
 }

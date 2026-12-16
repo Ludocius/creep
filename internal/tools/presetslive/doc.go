@@ -1,6 +1,9 @@
 // Package presetslive guards the scheduled live doctor run of the model CLI
 // presets: .github/workflows/presets-live.yml and its script
 // .github/scripts/presets-live.sh (#419).
+// presets-live.sh sources .github/scripts/presets-live-confined.sh for
+// confined-doctor (#680); the script tests exercise it through the real
+// entry point.
 //
 // The workflow is the only place CI holds model API keys, so its shape is a
 // protection: it runs only on a schedule or a dispatch, never on a pull
