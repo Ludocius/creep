@@ -13,9 +13,9 @@ import (
 // TestWorstCaseEncodedPassInEveryChunk), with or without a format character
 // (two passes), took 1.8 to 4.8 minutes on a quiet GitHub runner (AMD EPYC
 // 7763; #647) and up to 17.7 on a busy i7-10510U (#609); File refuses it by
-// its counted work (MaxFileWork, #673). The costliest file File admits
-// (budgetFiles) took 1.8 to 3.5 minutes on that laptop
-// (BenchmarkFileEveryKeyword; redact-bench.yml fails a shape over 10, monthly).
+// its counted work (MaxFileWork, #673). The costliest admitted shapes measured
+// (budgetFiles; not a proven bound) took 1.8 to 3.5 min on that laptop, 40 to
+// 54 s on a runner (EPYC 9V74; BenchmarkFileEveryKeyword, redact-bench.yml).
 // The chunks scan about 1.3 times the file at most (TestChunkScanIsBounded),
 // the whole-file key scan is linear (TestFileBlankTailIsLinear), and larger
 // files fail closed with ErrFileTooLarge.

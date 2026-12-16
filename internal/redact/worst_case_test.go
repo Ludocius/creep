@@ -66,10 +66,10 @@ func slowKeywordLines(tb testing.TB) string {
 	return b.String()
 }
 
-// budgetFiles are the costliest files File admits (#673): the shapes of
-// worstCaseFiles with only the slow rules' keywords, each cut to the
-// longest that fits MaxFileWork. Counting the work picks the length, so no
-// clock is read.
+// budgetFiles are the costliest admitted shapes measured (#673; not a
+// proven bound): the shapes of worstCaseFiles with only the slow rules'
+// keywords, each cut to the longest that fits MaxFileWork. Counting the work
+// picks the length, so no clock is read.
 func budgetFiles(tb testing.TB) map[string]string {
 	r := newRedactor(tb)
 	head := slowKeywordLines(tb) + gateLines()

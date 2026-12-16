@@ -24,7 +24,7 @@ const (
 )
 
 // redactBenchEnv is the benchmark step's exact env: the per-shape ceiling
-// that R12 tells users to plan for.
+// that R12a tells users to plan for.
 var redactBenchEnv = map[string]string{"CREEP_REDACT_CEILING": "10m"}
 
 // weeklyRedactBenchProblems lists every way weekly.yml strays from a
@@ -134,7 +134,7 @@ func redactBenchStepProblems(s ciStep) []string {
 }
 
 // The redact worst case runs monthly from weekly.yml (#673), so a shape
-// over the ceiling R12 documents reaches the maintainer through the report
+// over the ceiling R12a documents reaches the maintainer through the report
 // job: the live workflows pass; each broken copy fails.
 func TestWeeklyRunsRedactBenchMonthly(t *testing.T) {
 	data, err := os.ReadFile(weeklyWorkflow)
