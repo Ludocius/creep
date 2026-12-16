@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // MaxInputBytes bounds one Redact call. RE2 is linear, but with a large
@@ -46,9 +47,11 @@ var ErrTooLarge = errors.New("input exceeds redact.MaxInputBytes")
 // string, so it cannot be serialized or logged by accident.
 type Redactor struct {
 	rules []secretRule
-	ctx   context.Context // nil: calls never stop early (NewWithContext)
-	mu    sync.Mutex
-	state *runState // behind a pointer: fmt never prints nested pointees
+	ctx   context.Context // nil: calls stop early only at MaxFileTime (NewWithContext)
+	// fileLimit replaces MaxFileTime when not zero; only tests set it.
+	fileLimit time.Duration
+	mu        sync.Mutex
+	state     *runState // behind a pointer: fmt never prints nested pointees
 }
 
 type runState struct {

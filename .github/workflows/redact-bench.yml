@@ -1,14 +1,19 @@
 name: Redact worst case
 
-# The documented worst case on redact.MaxFileBytes and in threat-model R12,
+# The documented worst case on redact.MaxFileBytes and in threat-model R12a,
 # measured on a quiet GitHub-hosted runner, named with its CPU (#647). A
-# busy laptop gives only upper bounds. Run it on demand, for the per-version
-# review (docs/architecture.md §9) or after a change to internal/redact; a
-# pull request that changes this workflow runs it too, since a new workflow
-# cannot be dispatched before it is on main. It measures and fails on no
-# threshold: the maintainer reads the figures. No secret, read-only token,
-# no network but checkout and setup-go. Never pull_request_target.
+# busy laptop gives only upper bounds. weekly.yml calls it on its monthly
+# schedule (#673), so a failure reaches the maintainer through its report
+# job; run it on demand too, for the per-version review
+# (docs/architecture.md §9) or after a change to internal/redact. A pull
+# request that changes this workflow runs it too, since a new workflow
+# cannot be dispatched before it is on main. A shape slower than
+# CREEP_REDACT_CEILING per File call fails the run (the ceiling R12a
+# names). The maintainer still reads the figures for the trend.
+# No secret, read-only token, no network but checkout and setup-go. Never
+# pull_request_target.
 on:
+  workflow_call:
   workflow_dispatch:
   pull_request:
     paths:
@@ -16,9 +21,11 @@ on:
 
 permissions: {}
 
+# Only a newer push to the same pull request cancels a run: a canceled
+# monthly run would reach the tracking issue as a failure.
 concurrency:
-  group: redact-bench-${{ github.ref }}
-  cancel-in-progress: true
+  group: redact-bench-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   worst-case:
@@ -46,5 +53,8 @@ jobs:
       # every chunk included.
       - name: Every gate opens
         run: go test -count=1 -run '^TestWorstCase' -v ./internal/redact
+      # Per shape and File call, with no redact.MaxFileTime (R12a).
       - name: BenchmarkFileEveryKeyword
+        env:
+          CREEP_REDACT_CEILING: 10m
         run: go test -run '^$' -bench '^BenchmarkFileEveryKeyword$' -benchtime=1x -timeout 120m ./internal/redact

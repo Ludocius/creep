@@ -202,7 +202,9 @@
 // MaxLineBytes, and both fail closed above their caps. The constants document
 // the measured worst case. That worst case is minutes per file, so a
 // Redactor from NewWithContext stops between detectors and chunks once the
-// run's context is done (the scan deadline, #260) and returns no text.
+// run's context is done (the scan deadline, #260) and returns no text, and
+// any File call stops the same way past MaxFileTime with ErrFileTooSlow
+// (#673).
 // Values from earlier fragments are re-masked through
 // an index of 8-byte windows, linear in the input however many values the run
 // knows: each byte checks at most 272 values (16 under its window, 256 in the

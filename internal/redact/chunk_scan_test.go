@@ -1,8 +1,11 @@
 package redact
 
 import (
+	"fmt"
+	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 // scannedBytes is what the chunked detectors read for text: the sum of the
@@ -50,18 +53,76 @@ func TestChunkScanIsBounded(t *testing.T) {
 
 // BenchmarkFileEveryKeyword measures the worst case documented on
 // MaxFileBytes on the inputs of worstCaseFiles, which wake every rule and
-// open every detector gate (TestWorstCaseOpensEveryGate).
+// open every detector gate (TestWorstCaseOpensEveryGate). It measures the
+// work itself, with no MaxFileTime, which would stop it in a minute. With
+// CREEP_REDACT_CEILING set, as redact-bench.yml sets it on its monthly run
+// (#673), a shape slower than that per File call fails. Unset, it only
+// measures; no test reads a clock.
 func BenchmarkFileEveryKeyword(b *testing.B) {
+	ceiling, err := benchCeiling(os.Getenv(redactCeilingEnv))
+	if err != nil {
+		b.Fatal(err)
+	}
 	for name, text := range worstCaseFiles(b) {
 		b.Run(name, func(b *testing.B) {
 			r := newRedactor(b)
+			r.fileLimit = noFileLimit
 			b.SetBytes(int64(len(text)))
 			for b.Loop() {
 				if _, err := r.File([]byte(text)); err != nil {
 					b.Fatal(err)
 				}
 			}
+			if per := b.Elapsed() / time.Duration(b.N); ceiling > 0 && per > ceiling {
+				b.Errorf("%s took %v per File call, over the %v ceiling (%s)", name, per, ceiling, redactCeilingEnv)
+			}
 		})
+	}
+}
+
+// redactCeilingEnv names the per-shape time ceiling of
+// BenchmarkFileEveryKeyword, a Go duration.
+const redactCeilingEnv = "CREEP_REDACT_CEILING"
+
+// benchCeiling parses the ceiling: empty means none; anything else must be
+// a positive duration, so a typo fails the run instead of passing it.
+func benchCeiling(value string) (time.Duration, error) {
+	if value == "" {
+		return 0, nil
+	}
+	d, err := time.ParseDuration(value)
+	if err != nil {
+		return 0, fmt.Errorf("%s=%q: %w", redactCeilingEnv, value, err)
+	}
+	if d <= 0 {
+		return 0, fmt.Errorf("%s=%q: want a positive duration", redactCeilingEnv, value)
+	}
+	return d, nil
+}
+
+// A ceiling that does not parse, or is not positive, must fail the
+// monthly run rather than measure with no ceiling at all.
+func TestBenchCeiling(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		value   string
+		want    time.Duration
+		wantErr bool
+	}{
+		{value: "", want: 0},
+		{value: "10m", want: 10 * time.Minute},
+		{value: "90s", want: 90 * time.Second},
+		{value: "10", wantErr: true},
+		{value: "ten minutes", wantErr: true},
+		{value: "0s", wantErr: true},
+		{value: "-5m", wantErr: true},
+		{value: " 10m", wantErr: true},
+	}
+	for _, tc := range cases {
+		got, err := benchCeiling(tc.value)
+		if (err != nil) != tc.wantErr || got != tc.want {
+			t.Errorf("benchCeiling(%q) = %v, %v; want %v, error %t", tc.value, got, err, tc.want, tc.wantErr)
+		}
 	}
 }
 
