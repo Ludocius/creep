@@ -199,10 +199,10 @@
 // Performance: Go's regexp is linear-time (RE2), so no input can trigger
 // catastrophic backtracking. Each Redact call is still bounded to
 // MaxInputBytes, each File call to MaxFileBytes (1 MiB) with lines of at most
-// MaxLineBytes, and both fail closed above their caps. The constants document
-// the measured worst case. That worst case is minutes per file, so a
-// Redactor from NewWithContext stops between detectors and chunks once the
-// run's context is done (the scan deadline, #260) and returns no text.
+// MaxLineBytes, and both fail closed above their caps; File also refuses,
+// before any detector runs, work over MaxFileWork (ErrFileTooCostly). Files
+// it admits can still take minutes, so a Redactor from NewWithContext stops
+// between detectors and chunks once the run's context is done (#260).
 // Values from earlier fragments are re-masked through
 // an index of 8-byte windows, linear in the input however many values the run
 // knows: each byte checks at most 272 values (16 under its window, 256 in the

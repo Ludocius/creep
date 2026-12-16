@@ -34,6 +34,7 @@ The run finished and wrote its report, but did not evaluate everything. The repo
 
 - `too_large`: a file did not fit one discovery call at the model's tier. Use a model with a larger tier, or accept the gap.
 - `budget`: the token or call budget, or the `budget.max_seconds` deadline (default 7200 s), ran out. The scan prints the three keys and their values; see [Sizing the budget for a large repository](#sizing-the-budget-for-a-large-repository).
+- `redact_failed`: creep could not redact a file, so it never sent it. One case is a file whose redaction would cost too much work, counted before it starts: a large file that wakes most secret rules, such as code crafted to stall the scan or a big list of credential names. The same file is refused on every machine, and no setting raises the limit. Files under the limit can still take minutes each, so many of them can use up `budget.max_seconds`; the scan then fails closed with exit 4 and lists the files it did not read. Look at the file yourself.
 - `step_cap`: the tier plans at most 32 (S), 256 (M) or 1024 (L) sinks per run, and no budget raises that. Scan a subdirectory or with `--changed`, or use a model that calibrates to a larger tier.
 - `not_regular`: a link or Windows junction that could point outside the repository. creep never follows links.
 - A missed discovery canary or a model reply outside the schema: try `--stability`, a larger model, or a larger context for a local model.

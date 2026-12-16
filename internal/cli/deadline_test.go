@@ -232,10 +232,12 @@ var (
 	quoted      = regexp.MustCompile(`"([^"]*)"`)
 )
 
-// craftedSlowApp is the vulnerable Flask app padded to redact's file cap
-// with lines that hold every redaction rule's keywords, then short word
-// lines: every rule wakes and scans the whole file, so redacting it takes
-// minutes (redact.MaxFileBytes, BenchmarkFileEveryKeyword).
+// craftedSlowApp is the vulnerable Flask app with lines that hold every
+// redaction rule's keywords, then short word lines up to a quarter of
+// redact's file cap: every rule wakes and scans the whole file, so
+// redacting it takes tens of seconds, far past a 1 s deadline. At the full
+// cap its counted work would pass redact.MaxFileWork and File would refuse
+// it before the deadline could cut it (#673).
 func craftedSlowApp(t *testing.T) string {
 	t.Helper()
 	rules, err := os.ReadFile(filepath.Join("..", "redact", "rules", "gitleaks.toml"))
@@ -252,7 +254,7 @@ func craftedSlowApp(t *testing.T) string {
 		b.WriteString("\n")
 	}
 	line := strings.Repeat("a", 99) + "\n"
-	for b.Len()+len(line)+len(end) <= redact.MaxFileBytes {
+	for b.Len()+len(line)+len(end) <= redact.MaxFileBytes/4 {
 		b.WriteString(line)
 	}
 	return b.String() + end

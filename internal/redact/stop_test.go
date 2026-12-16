@@ -66,10 +66,12 @@ func TestRedactorStopsWithContext(t *testing.T) {
 // minutes (MaxFileBytes); once the context expires, File returns within
 // one detector's pass, not at the end of the file, and drops its output.
 func TestFileStopsInsideCraftedFile(t *testing.T) {
-	head := keywordLines(t)
+	// The costliest files File admits under MaxFileWork (#673); a file
+	// over it never reaches a detector.
+	budget := budgetFiles(t)
 	shapes := map[string]string{
-		"short lines":              head + wordLines(MaxFileBytes-len(head), 100),
-		"short lines, format char": withFormatChar(head + wordLines(MaxFileBytes-len(head), 100)),
+		"short lines":              budget["short lines"],
+		"short lines, format char": budget["short lines, format char"],
 	}
 	bound := 10 * time.Second
 	if raceEnabled {

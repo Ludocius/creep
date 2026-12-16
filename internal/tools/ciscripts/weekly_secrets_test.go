@@ -137,7 +137,7 @@ func TestWeeklySecretsJobScansEveryBranch(t *testing.T) {
 	)
 	cases := []struct{ name, old, new, want string }{
 		{"pull request trigger", "  workflow_dispatch:\n", "  workflow_dispatch:\n  pull_request:\n", "want exactly schedule,workflow_dispatch"},
-		{"no schedule", "  schedule:\n    - cron: \"17 3 * * 3\"\n", "", "want exactly schedule,workflow_dispatch"},
+		{"no schedule", "  schedule:\n    - cron: \"17 3 * * 3\"\n    # Monthly: redact-bench runs only on this one.\n    - cron: \"17 4 1 * *\"\n", "", "want exactly schedule,workflow_dispatch"},
 		{"write token", perms, strings.Replace(perms, "contents: read", "contents: write", 1), "exactly contents: read"},
 		{"issue writes", perms, perms + "      issues: write\n", "exactly contents: read"},
 		{"job skipped", perms, strings.Replace(perms, "    runs-on:", "    if: false\n    runs-on:", 1), "if or continue-on-error"},
