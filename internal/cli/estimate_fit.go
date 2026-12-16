@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"fmt"
 	"math"
 	"slices"
 
@@ -12,22 +11,16 @@ import (
 	"github.com/Ludocius/creep/internal/report"
 )
 
-// roomFor plans the tier again with no token or call limit (leftBudget
-// folds the calls into Tokens), on a copy of the findings, when the first
-// plan left sinks out for budget: the planner marks the sinks past the
-// step cap budget when tokens run out first, so only that plan counts
-// them. The planner gets the same IDs and enums as in the scan
-// (invariant 3).
+// roomFor is estimate.RoomFor with the scan's own replan: the tier again
+// with no token or call limit (leftBudget folds the calls into Tokens), on
+// a copy of the findings. The planner gets the same IDs and enums as in
+// the scan (invariant 3).
 func roomFor(rs repoScan, ptier planner.Tier, b planner.Budget, plan planner.Plan, findings []report.Finding) (estimate.Room, error) {
-	if !estimate.NeedsRoom(plan) {
-		return estimate.CapOnly(plan), nil
-	}
-	b.Tokens = math.MaxUint32
-	full, err := planSinks(rs, ptier, b, slices.Clone(findings), nil)
-	if err != nil {
-		return estimate.Room{}, fmt.Errorf("plan without a token limit: %w", err)
-	}
-	return estimate.NewRoom(plan, full, int(b.StepTokens)), nil
+	return estimate.RoomFor(plan, int(b.StepTokens), func() (planner.Plan, error) {
+		unlimited := b
+		unlimited.Tokens = math.MaxUint32
+		return planSinks(rs, ptier, unlimited, slices.Clone(findings), nil)
+	})
 }
 
 // fit is the least budget a tier needs to send every request counted in r

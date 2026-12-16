@@ -14,6 +14,7 @@ import (
 	"github.com/Ludocius/creep/internal/calibrate"
 	"github.com/Ludocius/creep/internal/config"
 	"github.com/Ludocius/creep/internal/discover"
+	"github.com/Ludocius/creep/internal/estimate"
 	"github.com/Ludocius/creep/internal/exitcode"
 	"github.com/Ludocius/creep/internal/gateway"
 	"github.com/Ludocius/creep/internal/reader"
@@ -172,14 +173,14 @@ var budgetSkipLine = regexp.MustCompile(`sinks not evaluated: (\d+) budget`)
 // tier L's own step, so at the advised budget tier L plans them all.
 func TestEstimateTierLPlansAtLeastMWithSamples(t *testing.T) {
 	cfg := scanRepo(t, map[string]string{"app.py": manySinks(300)}, "budget:\n  max_tokens: 700000\n")
-	estimate := func() string {
+	estimateOut := func() string {
 		code, out, errOut := runScanWith(offlineDeps(t, true), "estimate", "--config", cfg, "--stability", "3")
 		if code != exitcode.OK {
 			t.Fatalf("exit %d\n%s\n%s", code, out, errOut)
 		}
 		return out
 	}
-	out := estimate()
+	out := estimateOut()
 	tierM, tierL := out[strings.Index(out, "tier M:"):strings.Index(out, "tier L:")], out[strings.Index(out, "tier L:"):]
 	m, l := budgetSkipLine.FindStringSubmatch(tierM), budgetSkipLine.FindStringSubmatch(tierL)
 	if m == nil || l == nil {
@@ -196,11 +197,11 @@ func TestEstimateTierLPlansAtLeastMWithSamples(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raised := strings.Split(string(base), "budget:\n")[0] + fmt.Sprintf("budget:\n  max_tokens: %d\n  max_calls: %d\n", need[keyMaxTokens], need[keyMaxCalls])
+	raised := strings.Split(string(base), "budget:\n")[0] + fmt.Sprintf("budget:\n  max_tokens: %d\n  max_calls: %d\n", need[estimate.KeyMaxTokens], need[estimate.KeyMaxCalls])
 	if err := os.WriteFile(cfg, []byte(raised), 0o600); err != nil { //nolint:gosec // G703: the test's own file in t.TempDir()
 		t.Fatal(err)
 	}
-	out = estimate()
+	out = estimateOut()
 	if tierL = out[strings.Index(out, "tier L:"):]; strings.Contains(tierL, "to finish") || strings.Contains(tierL, "sinks not evaluated") {
 		t.Fatalf("at the advised %v tier L still leaves sinks out:\n%s", need, tierL)
 	}
@@ -227,9 +228,9 @@ func TestEstimatePricesTierLDepth(t *testing.T) {
 		want   []string       // the depth advice's keys, in print order; nil: only "to finish"
 	}{
 		// budget.max_calls (500 by default) already fits the 90 sinks' calls.
-		{"tokens only", map[string]int{keyMaxTokens: 700000}, []string{keyMaxTokens}},
-		{"the deadline stops it", map[string]int{keyMaxTokens: 700000, keyMaxSeconds: 600}, nil},
-		{"the calls stop it", map[string]int{keyMaxTokens: 700000, keyMaxCalls: 250}, nil},
+		{"tokens only", map[string]int{estimate.KeyMaxTokens: 700000}, []string{estimate.KeyMaxTokens}},
+		{"the deadline stops it", map[string]int{estimate.KeyMaxTokens: 700000, estimate.KeyMaxSeconds: 600}, nil},
+		{"the calls stop it", map[string]int{estimate.KeyMaxTokens: 700000, estimate.KeyMaxCalls: 250}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

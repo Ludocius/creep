@@ -8,13 +8,6 @@ import (
 	"github.com/Ludocius/creep/internal/report"
 )
 
-// The budget keys, as estimate's advice names them.
-const (
-	keyMaxCalls   = estimate.KeyMaxCalls
-	keyMaxTokens  = estimate.KeyMaxTokens
-	keyMaxSeconds = estimate.KeyMaxSeconds
-)
-
 // printIncomplete prints the incomplete mark and, when the run stopped
 // for its budget or the tier's step cap, what to change (#473).
 func printIncomplete(w io.Writer, rep *report.Report, l estimate.Limits) {
@@ -34,8 +27,8 @@ func incompleteHint(reason string, l estimate.Limits) string {
 	switch reason {
 	case reasonPlanBudget:
 		hint := fmt.Sprintf("the run ran out of %s (%d), %s (%d) or %s (%d); creep estimate prints the values this repository needs. Raise them in your user file (~/.creep/config.yaml) or the policy (the repository's creep.yaml can only lower them), %s",
-			keyMaxCalls, l.MaxCalls, keyMaxTokens, l.MaxTokens, keyMaxSeconds, l.MaxSeconds, estimate.ScanLessAdvice)
-		if note := l.ProjectNote([]string{keyMaxCalls, keyMaxTokens, keyMaxSeconds}); note != "" {
+			estimate.KeyMaxCalls, l.MaxCalls, estimate.KeyMaxTokens, l.MaxTokens, estimate.KeyMaxSeconds, l.MaxSeconds, estimate.ScanLessAdvice)
+		if note := l.ProjectNote([]string{estimate.KeyMaxCalls, estimate.KeyMaxTokens, estimate.KeyMaxSeconds}); note != "" {
 			hint += "\n" + note
 		}
 		return hint

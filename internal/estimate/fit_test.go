@@ -1,6 +1,8 @@
 package estimate
 
 import (
+	"errors"
+	"strings"
 	"testing"
 
 	"github.com/Ludocius/creep/internal/gateway"
@@ -16,32 +18,41 @@ func skips(reasons ...planner.SkipReason) []planner.Skipped {
 	return out
 }
 
-func TestRoom(t *testing.T) {
-	plan := planner.Plan{Hypotheses: make([]planner.Hypothesis, 2), Skipped: skips(planner.SkipBudget, planner.SkipBudget, planner.SkipBudget)}
+// RoomFor replans only when the token budget left sinks out: a plan with
+// no budget skip counts its step cap skips alone, since the planner marks
+// sinks past the cap budget when tokens run out first; a failed replan
+// fails the room, wrapped.
+func TestRoomFor(t *testing.T) {
+	errPlan := errors.New("planner refused")
+	budgetPlan := planner.Plan{Hypotheses: make([]planner.Hypothesis, 2), Skipped: skips(planner.SkipBudget, planner.SkipStepCap, planner.SkipBudget)}
 	full := planner.Plan{Hypotheses: make([]planner.Hypothesis, 4), Skipped: skips(planner.SkipStepCap)}
 	tests := []struct {
-		name  string
-		plan  planner.Plan
-		needs bool
-		room  Room
+		name    string
+		plan    planner.Plan
+		full    planner.Plan
+		err     error
+		replans int
+		room    Room
+		wantErr error
 	}{
-		{"nothing skipped", planner.Plan{}, false, Room{}},
-		// The planner marks sinks past the step cap budget when tokens run
-		// out first, so a plan with no budget skip counts its cap skips only.
-		{"step cap only", planner.Plan{Skipped: skips(planner.SkipStepCap, planner.SkipStepCap)}, false, Room{PastCap: 2}},
-		{"budget left sinks out", plan, true, Room{Unplanned: 2, StepTokens: 500, PlanTokens: 2000, PlanSteps: 4, PastCap: 1}},
+		{"nothing skipped", planner.Plan{}, full, nil, 0, Room{}, nil},
+		{"step cap only", planner.Plan{Skipped: skips(planner.SkipStepCap, planner.SkipStepCap, planner.SkipLowRisk)}, full, nil, 0, Room{PastCap: 2}, nil},
+		{"low risk only", planner.Plan{Skipped: skips(planner.SkipLowRisk)}, full, nil, 0, Room{}, nil},
+		{"budget left sinks out", budgetPlan, full, nil, 1, Room{Unplanned: 2, StepTokens: 500, PlanTokens: 2000, PlanSteps: 4, PastCap: 1}, nil},
+		{"replan fails", budgetPlan, planner.Plan{}, errPlan, 1, Room{}, errPlan},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := NeedsRoom(tt.plan); got != tt.needs {
-				t.Fatalf("NeedsRoom %v, want %v", got, tt.needs)
+			calls := 0
+			got, err := RoomFor(tt.plan, 500, func() (planner.Plan, error) {
+				calls++
+				return tt.full, tt.err
+			})
+			if !errors.Is(err, tt.wantErr) || (err != nil && !strings.HasPrefix(err.Error(), "plan without a token limit: ")) {
+				t.Fatalf("err %v, want %v wrapped", err, tt.wantErr)
 			}
-			got := CapOnly(tt.plan)
-			if tt.needs {
-				got = NewRoom(tt.plan, full, 500)
-			}
-			if got != tt.room {
-				t.Fatalf("room %+v, want %+v", got, tt.room)
+			if calls != tt.replans || got != tt.room {
+				t.Fatalf("room %+v after %d replans, want %+v after %d", got, calls, tt.room, tt.replans)
 			}
 		})
 	}

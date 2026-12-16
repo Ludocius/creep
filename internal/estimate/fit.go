@@ -1,6 +1,8 @@
 package estimate
 
 import (
+	"fmt"
+
 	"github.com/Ludocius/creep/internal/gateway"
 	"github.com/Ludocius/creep/internal/planner"
 	"github.com/Ludocius/creep/internal/reader"
@@ -18,33 +20,31 @@ type Room struct {
 	PastCap    int // sinks past the tier's step cap with no token limit
 }
 
-// NeedsRoom reports whether the token budget left sinks out of plan: only
-// then does a plan with no token limit (full) count more.
-func NeedsRoom(plan planner.Plan) bool {
-	return SkippedFor(plan, planner.SkipBudget) > 0
-}
-
-// CapOnly is the room of a plan the token budget left nothing out of: only
-// the sinks past the step cap, which no budget reaches.
-func CapOnly(plan planner.Plan) Room {
-	return Room{PastCap: SkippedFor(plan, planner.SkipStepCap)}
-}
-
-// NewRoom compares plan with full, the same tier planned with no token or
-// call limit at stepTokens per step. The planner marks the sinks past the
-// step cap budget when tokens run out first, so only full counts them.
-func NewRoom(plan, full planner.Plan, stepTokens int) Room {
+// RoomFor is the room of plan, planned at stepTokens per step. Only when
+// the token budget left sinks out of plan does it call replan, which must
+// plan the same tier again with no token or call limit on a copy of the
+// findings: the planner marks the sinks past the step cap budget when
+// tokens run out first, so only that plan counts them. Otherwise the room
+// is the sinks past the step cap alone, which no budget reaches.
+func RoomFor(plan planner.Plan, stepTokens int, replan func() (planner.Plan, error)) (Room, error) {
+	if skippedFor(plan, planner.SkipBudget) == 0 {
+		return Room{PastCap: skippedFor(plan, planner.SkipStepCap)}, nil
+	}
+	full, err := replan()
+	if err != nil {
+		return Room{}, fmt.Errorf("plan without a token limit: %w", err)
+	}
 	return Room{
 		Unplanned:  len(full.Hypotheses) - len(plan.Hypotheses),
 		StepTokens: stepTokens,
 		PlanTokens: len(full.Hypotheses) * stepTokens,
 		PlanSteps:  len(full.Hypotheses),
-		PastCap:    SkippedFor(full, planner.SkipStepCap),
-	}
+		PastCap:    skippedFor(full, planner.SkipStepCap),
+	}, nil
 }
 
-// SkippedFor counts the sinks plan skipped for reason.
-func SkippedFor(plan planner.Plan, reason planner.SkipReason) int {
+// skippedFor counts the sinks plan skipped for reason.
+func skippedFor(plan planner.Plan, reason planner.SkipReason) int {
 	n := 0
 	for _, s := range plan.Skipped {
 		if s.Reason == reason {

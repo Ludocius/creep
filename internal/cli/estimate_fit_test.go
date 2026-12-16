@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/estimate"
 	"github.com/Ludocius/creep/internal/exitcode"
 )
 
@@ -66,7 +67,7 @@ func TestEstimateAdviceCompletesTheRun(t *testing.T) {
 					t.Errorf("with %v the estimate still prints %q:\n%s", need, absent, out)
 				}
 			}
-			if n, ok := need[keyMaxSeconds]; ok && armed != time.Duration(n)*time.Second {
+			if n, ok := need[estimate.KeyMaxSeconds]; ok && armed != time.Duration(n)*time.Second {
 				t.Errorf("the second estimate armed a %v deadline, want the advised %d s", armed, n)
 			}
 		})
