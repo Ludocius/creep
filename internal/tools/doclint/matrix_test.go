@@ -9,52 +9,58 @@ import (
 	"testing/fstest"
 )
 
-// matrixDoc wraps rows in a §6 section between two others, so a row outside
-// the section can be tested too.
+// matrixDoc wraps rows in a three-column §6 table between two other
+// sections, so a row outside the section can be tested too.
 func matrixDoc(rows ...string) string {
-	return "## 5. Before\n\n| `before` | **Simplify.** |\n\n" + matrixHead + "\n\n| Component | Decision |\n|---|---|\n" +
-		strings.Join(rows, "\n") + "\n\n## 7. After\n\n| `after` | **Trim.** |\n"
+	return "## 5. Before\n\n| `before` | 1 | **Simplify.** |\n\n" + matrixHead + "\n\nMeasured by hand.\n\n| Component | Size | Decision |\n|---|---|---|\n" +
+		strings.Join(rows, "\n") + "\n\n## 7. After\n\n| `after` | 1 | **Trim.** |\n"
 }
 
 // A product package over the threshold needs a row, a tools package does
-// not; a Simplify or Trim row needs a cap its package stays under; Keep and
-// other rows need no cap; a row outside §6 does not count.
+// not; a Simplify or Trim row needs exactly one cap, in its decision cell,
+// that its package stays under; Keep and other rows need no cap; a row
+// outside §6 does not count; a row whose cell count is not the header's
+// (an escaped \| included) fails instead of being read.
 func TestMatrixProblems(t *testing.T) {
 	sizes := map[string]int64{
 		"redact": 600, "cli": largePackage + 1, "small": largePackage, "tools/budget": 5000,
 		"gateway/gatewaytest": largePackage + 1,
 	}
 	cliRow := "| `cli` | 1 / 2 | **Watch.** Stays split. |"
-	subRow := "| `gateway/gatewaytest` | **Keep.** |"
+	subRow := "| `gateway/gatewaytest` | 1 | **Keep.** |"
 	tests := []struct {
 		name string
 		doc  string
 		want []string
 	}{
-		{"every rule met", matrixDoc(cliRow, subRow, "| `redact` | **Simplify.** The cap is 600 source lines. |"), nil},
+		{"every rule met", matrixDoc(cliRow, subRow, "| `redact` | 600 | **Simplify.** The cap is 600 source lines. |"), nil},
 		{"large package without a row", matrixDoc(subRow), []string{"§6 has no row for `cli` (1501 source lines, over 1500)"}},
 		{"large subpackage without a row", matrixDoc(cliRow), []string{"no row for `gateway/gatewaytest`"}},
-		{"row only outside §6", "| `cli` | **Keep.** |\n" + matrixDoc(subRow), []string{"no row for `cli`"}},
-		{"suffixed name counts", matrixDoc("| `cli` templates | **Keep.** |", subRow), nil},
-		{"one over the cap", matrixDoc(cliRow, subRow, "| `redact` | **Simplify.** The cap is 599 source lines. |"), []string{"internal/redact is 600 source lines, over its §6 cap of 599"}},
-		{"Trim one over the cap", matrixDoc(cliRow, subRow, "| `redact` | **Trim.** cap is 599 source lines |"), []string{"over its §6 cap of 599"}},
-		{"Simplify without a cap", matrixDoc(cliRow, subRow, "| `redact` | **Simplify.** Features frozen. |"), []string{`row "redact" decides Simplify but states no`}},
+		{"row only outside §6", "| `cli` | 1 | **Keep.** |\n" + matrixDoc(subRow), []string{"no row for `cli`"}},
+		{"suffixed name counts", matrixDoc("| `cli` templates | 1 | **Keep.** |", subRow), nil},
+		{"one over the cap", matrixDoc(cliRow, subRow, "| `redact` | 600 | **Simplify.** The cap is 599 source lines. |"), []string{"internal/redact is 600 source lines, over its §6 cap of 599"}},
+		{"Trim one over the cap", matrixDoc(cliRow, subRow, "| `redact` | 600 | **Trim.** cap is 599 source lines |"), []string{"over its §6 cap of 599"}},
+		{"Simplify without a cap", matrixDoc(cliRow, subRow, "| `redact` | 600 | **Simplify.** Features frozen. |"), []string{`row "redact" decides Simplify but states no`}},
 		{"cap outside the decision cell", matrixDoc(cliRow, subRow, "| `redact` | cap is 900 source lines | **Trim.** |"), []string{`row "redact" decides Trim but states no`}},
-		{"cap in another row", matrixDoc("| `cli` | **Keep.** The cap is 900 source lines. |", subRow, "| `redact` | **Simplify.** |"), []string{`row "redact" decides Simplify`}},
-		{"capped package does not exist", matrixDoc(cliRow, subRow, "| `gone` | **Trim.** The cap is 10 source lines. |"), []string{`row "gone" caps a package that has no source`}},
-		{"cap too large to read", matrixDoc(cliRow, subRow, "| `redact` | **Trim.** cap is 99999999999999999999 source lines |"), []string{"unreadable cap"}},
-		{"Keep needs no cap", matrixDoc(cliRow, subRow, "| `redact` | **Keep.** |"), nil},
-		{"Simplify mid-cell is not the decision", matrixDoc(cliRow, subRow, "| `redact` | **Keep.** Do not **Simplify** yet. |"), nil},
-		{"rows without a package", matrixDoc(cliRow, subRow, "| presets (#7) | **Trim.** |", "| Agent loop | **Simplify.** |", "| `` | **Trim.** |"), nil},
-		{"control bytes are quoted", matrixDoc(cliRow, subRow, "| `x\x1b[2J` | **Trim.** |"), []string{`row "x\x1b[2J"`}},
+		{"cap in another row", matrixDoc("| `cli` | 1 | **Keep.** The cap is 900 source lines. |", subRow, "| `redact` | 600 | **Simplify.** |"), []string{`row "redact" decides Simplify`}},
+		{"two caps", matrixDoc(cliRow, subRow, "| `redact` | 600 | **Trim.** The cap is 900 source lines; the old cap is 500 source lines. |"), []string{`row "redact" states 2 caps, want one`}},
+		{"two equal caps", matrixDoc(cliRow, subRow, "| `redact` | 600 | **Trim.** cap is 900 source lines, cap is 900 source lines |"), []string{"states 2 caps"}},
+		{"escaped pipe hides the cap", matrixDoc(cliRow, subRow, "| `redact` | 600 | **Trim.** a \\| b. The cap is 599 source lines. |"), []string{`table line (row "` + "`redact`" + `") has 4 cells, the header has 3`}},
+		{"missing cell", matrixDoc(cliRow, subRow, "| `redact` | **Trim.** The cap is 599 source lines. |"), []string{"has 2 cells, the header has 3"}},
+		{"capped package does not exist", matrixDoc(cliRow, subRow, "| `gone` | 1 | **Trim.** The cap is 10 source lines. |"), []string{`row "gone" caps a package that has no source`}},
+		{"cap too large to read", matrixDoc(cliRow, subRow, "| `redact` | 600 | **Trim.** cap is 99999999999999999999 source lines |"), []string{"unreadable cap"}},
+		{"Keep needs no cap", matrixDoc(cliRow, subRow, "| `redact` | 600 | **Keep.** |"), nil},
+		{"Simplify mid-cell is not the decision", matrixDoc(cliRow, subRow, "| `redact` | 600 | **Keep.** Do not **Simplify** yet. |"), nil},
+		{"rows without a package", matrixDoc(cliRow, subRow, "| presets (#7) | — | **Trim.** |", "| Agent loop | — | **Simplify.** |", "| `` | — | **Trim.** |"), nil},
+		{"control bytes are quoted", matrixDoc(cliRow, subRow, "| `x\x1b[2J` | 1 | **Trim.** |"), []string{`row "x\x1b[2J"`}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			rows, problem := matrixRows(tt.doc)
-			if problem != "" {
-				t.Fatal(problem)
+			rows, problems, found := matrixRows(tt.doc)
+			if !found {
+				t.Fatal(problems)
 			}
-			assertProblems(t, matrixProblems(rows, sizes), tt.want...)
+			assertProblems(t, append(problems, matrixProblems(rows, sizes)...), tt.want...)
 		})
 	}
 }
@@ -62,8 +68,9 @@ func TestMatrixProblems(t *testing.T) {
 // A renamed or missing §6 heading fails rather than passes.
 func TestMatrixRowsNeedsSection(t *testing.T) {
 	for _, doc := range []string{"", "## 6. Maintainability\n| `cli` | **Keep.** |\n"} {
-		if _, problem := matrixRows(doc); !strings.Contains(problem, "has no "+matrixHead) {
-			t.Errorf("matrixRows(%q) problem = %q", doc, problem)
+		_, problems, found := matrixRows(doc)
+		if found || len(problems) != 1 || !strings.Contains(problems[0], "has no "+matrixHead) {
+			t.Errorf("matrixRows(%q) = %q, found %v", doc, problems, found)
 		}
 	}
 }
@@ -132,24 +139,31 @@ func TestPackageSourceLinesRefusesSymlink(t *testing.T) {
 	}
 }
 
-// The live matrix meets both rules (TestRepoPasses runs every check), and
-// redact's §6 row keeps a cap, so the ratchet cannot be dropped silently.
-func TestRedactRowIsCapped(t *testing.T) {
+// The live matrix meets every rule (TestRepoPasses runs every check), and
+// the §6 rows of redact (#674) and tools/budget (#677) keep one cap each:
+// matrixCheck is the only place that holds either, so neither ratchet can
+// be dropped by rewording its decision.
+func TestCappedRowsKeepTheirCap(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(matrixFile)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows, problem := matrixRows(string(data))
-	if problem != "" {
-		t.Fatal(problem)
+	rows, problems, found := matrixRows(string(data))
+	if !found || len(problems) > 0 {
+		t.Fatal(problems)
 	}
+	decisions := map[string]string{}
 	for _, r := range rows {
-		if r.name == "redact" {
-			if !cappedVerdict.MatchString(r.decision) || !capStated.MatchString(r.decision) {
-				t.Errorf("§6 redact row %q has no Simplify or Trim cap", r.decision)
-			}
-			return
+		decisions[r.name] = r.decision
+	}
+	for _, name := range []string{"redact", "tools/budget"} {
+		d, ok := decisions[name]
+		if !ok {
+			t.Errorf("§6 has no %s row", name)
+			continue
+		}
+		if !cappedVerdict.MatchString(d) || len(capStated.FindAllString(d, -1)) != 1 {
+			t.Errorf("§6 %s row %q has no Simplify or Trim decision with one cap", name, d)
 		}
 	}
-	t.Error("§6 has no redact row")
 }

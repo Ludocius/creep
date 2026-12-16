@@ -17,8 +17,9 @@
 // #584) passes 2,000 characters. The maintainability matrix of
 // docs/architecture.md §6 has a row for every product package (internal/,
 // not internal/tools/) over 1,500 source lines (#678), and every row that
-// decides Simplify or Trim states a "cap is N source lines" its package
-// stays under (#674).
+// decides Simplify or Trim states one "cap is N source lines" its package
+// stays under (#674); this is also the only check on tools/budget's own
+// cap (#677).
 //
 // It lives apart from internal/tools/budget, which is over its size cap
 // (architecture §6), and is the home for further doc-consistency rules: each

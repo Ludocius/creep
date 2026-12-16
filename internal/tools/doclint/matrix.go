@@ -35,29 +35,44 @@ type matrixRow struct {
 }
 
 func matrixCheck(fsys fs.FS, docs map[string]string) ([]string, error) {
-	rows, problem := matrixRows(docs[matrixFile])
-	if problem != "" {
-		return []string{problem}, nil
+	rows, problems, found := matrixRows(docs[matrixFile])
+	if !found {
+		return problems, nil
 	}
 	sizes, err := packageSourceLines(fsys)
 	if err != nil {
 		return nil, err
 	}
-	return matrixProblems(rows, sizes), nil
+	return append(problems, matrixProblems(rows, sizes)...), nil
 }
 
-// matrixRows returns the package rows of §6, or the problem that stops the
-// section from being read; a renamed heading fails rather than passes.
-func matrixRows(doc string) ([]matrixRow, string) {
+// matrixRows returns the package rows of §6 and the problems that make a
+// row unreadable; found is false when the section is missing, so a renamed
+// heading fails rather than passes. Every table line must have the header's
+// cell count: an escaped \| splits a cell in two, which would move the
+// decision and hide a cap, so such a row fails instead of being read.
+func matrixRows(doc string) (rows []matrixRow, problems []string, found bool) {
 	lines, found := sectionLines(doc, matrixHead)
 	if !found {
-		return nil, matrixFile + ": has no " + matrixHead + " section"
+		return nil, []string{matrixFile + ": has no " + matrixHead + " section"}, false
 	}
-	var rows []matrixRow
+	header := 0
 	for _, line := range lines {
-		cells := strings.Split(strings.Trim(strings.TrimSpace(line), "|"), "|")
+		trimmed := strings.TrimSpace(line)
+		if !strings.HasPrefix(trimmed, "|") {
+			continue
+		}
+		cells := strings.Split(strings.Trim(trimmed, "|"), "|")
+		if header == 0 {
+			header = len(cells)
+			continue
+		}
+		if len(cells) != header {
+			problems = append(problems, fmt.Sprintf("%s: §6 table line%s has %d cells, the header has %d", matrixFile, rowName(line), len(cells), header))
+			continue
+		}
 		first := strings.TrimSpace(cells[0])
-		if len(cells) < 2 || !strings.HasPrefix(first, "`") {
+		if !strings.HasPrefix(first, "`") {
 			continue
 		}
 		name, _, ok := strings.Cut(first[1:], "`")
@@ -66,7 +81,7 @@ func matrixRows(doc string) ([]matrixRow, string) {
 		}
 		rows = append(rows, matrixRow{name: name, decision: strings.TrimSpace(cells[len(cells)-1])})
 	}
-	return rows, ""
+	return rows, problems, true
 }
 
 // matrixProblems reports each product package over largePackage source
@@ -94,10 +109,15 @@ func capProblems(r matrixRow, sizes map[string]int64) []string {
 	if verdict == nil {
 		return nil
 	}
-	m := capStated.FindStringSubmatch(r.decision)
-	if m == nil {
+	caps := capStated.FindAllStringSubmatch(r.decision, -1)
+	switch {
+	case len(caps) == 0:
 		return []string{fmt.Sprintf("%s: §6 row %q decides %s but states no \"cap is N source lines\"", matrixFile, r.name, verdict[1])}
+	case len(caps) > 1:
+		// Two caps leave a reader to guess which one holds.
+		return []string{fmt.Sprintf("%s: §6 row %q states %d caps, want one", matrixFile, r.name, len(caps))}
 	}
+	m := caps[0]
 	limit, err := strconv.ParseInt(m[1], 10, 64)
 	if err != nil {
 		return []string{fmt.Sprintf("%s: §6 row %q states an unreadable cap %q", matrixFile, r.name, m[1])}
