@@ -30,7 +30,7 @@ func writeTree(t *testing.T, files map[string]string) string {
 func TestRun(t *testing.T) {
 	good := map[string]string{
 		"README.md": "[a](AGENTS.md)\n", "AGENTS.md": "13 required CI jobs\n\n## Current state\n", "CONTRIBUTING.md": "",
-		"SECURITY.md": "", "GOVERNANCE.md": "", "docs/architecture.md": "## 9. Fitness functions\n\n## ADR index\n",
+		"SECURITY.md": "", "GOVERNANCE.md": "", "docs/architecture.md": "## 6. Maintainability matrix\n\n## 9. Fitness functions\n\n## ADR index\n",
 		"docs/threat-model.md":       "```trust-boundary-packages\ninternal/gateway\n```\n\n## 4. Threats and mitigations\n",
 		".github/rulesets/main.json": rulesetWith(13),
 		".github/CODEOWNERS":         "* @o\n# Security-sensitive: start\n/internal/gateway/ @o\n# Security-sensitive: end\n",
@@ -49,6 +49,8 @@ func TestRun(t *testing.T) {
 		{"oversized doc", func(f map[string]string) { f["docs/big.md"] = strings.Repeat("x", maxDocBytes+1) }, "over 1048576 bytes", 2},
 		{"missing ruleset", func(f map[string]string) { delete(f, ".github/rulesets/main.json") }, "main.json", 2},
 		{"unlisted trust-boundary package", func(f map[string]string) { f[".github/CODEOWNERS"] = "* @o\n" }, "needs one", 1},
+		{"large package without a row", func(f map[string]string) { f["internal/big/a.go"] = strings.Repeat("//\n", largePackage+1) }, "§6 has no row for `big`", 1},
+		{"no matrix section", func(f map[string]string) { f["docs/architecture.md"] = "## 9. Fitness functions\n\n## ADR index\n" }, "has no ## 6. Maintainability matrix section", 1},
 		{"missing CODEOWNERS", func(f map[string]string) { delete(f, ".github/CODEOWNERS") }, "doclint: read .github/CODEOWNERS", 2},
 	}
 	for _, tt := range tests {

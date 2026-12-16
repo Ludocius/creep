@@ -27,6 +27,7 @@ var checks = []check{
 	},
 	func(_ fs.FS, docs map[string]string) ([]string, error) { return docLineProblems(docs), nil },
 	securityPathCheck,
+	matrixCheck,
 }
 
 func main() {
