@@ -86,6 +86,7 @@ internal/recipe       TB10
 internal/recipestore  TB10
 internal/mcp          TB11
 internal/baseline     TB1 (a committed baseline can hide findings, R24)
+internal/filerole     TB1 (path names order a partial budget, R31)
 ```
 
 ## 3. Attackers
