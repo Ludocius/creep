@@ -34,7 +34,7 @@ func TestMatrixProblems(t *testing.T) {
 		want []string
 	}{
 		{"every rule met", matrixDoc(cliRow, subRow, "| `redact` | 600 | **Simplify.** The cap is 600 source lines. |"), nil},
-		{"large package without a row", matrixDoc(subRow), []string{"§6 has no row for `cli` (1501 source lines, over 1500)"}},
+		{"large package without a row", matrixDoc(subRow), []string{"§6 has no row for `cli` (1001 source lines, over 1000)"}},
 		{"large subpackage without a row", matrixDoc(cliRow), []string{"no row for `gateway/gatewaytest`"}},
 		{"row only outside §6", "| `cli` | 1 | **Keep.** |\n" + matrixDoc(subRow), []string{"no row for `cli`"}},
 		{"suffixed name counts", matrixDoc("| `cli` templates | 1 | **Keep.** |", subRow), nil},
@@ -75,20 +75,21 @@ func TestMatrixRowsNeedsSection(t *testing.T) {
 	}
 }
 
-// Lines are counted per package as §6 measures them: own non-test .go files
-// only, a missing final newline counts a line; tests, testdata, hidden
-// directories and other files do not count; a subpackage is its own entry.
+// Lines are counted per package as §6 measures them: code lines of own
+// non-test .go files only, a missing final newline counts a line; tests,
+// testdata, hidden directories and other files do not count; a subpackage
+// is its own entry.
 func TestPackageSourceLines(t *testing.T) {
-	lines := func(n int) *fstest.MapFile { return &fstest.MapFile{Data: []byte(strings.Repeat("//\n", n))} }
+	lines := func(n int) *fstest.MapFile { return &fstest.MapFile{Data: []byte(strings.Repeat("var x = 1\n", n))} }
 	fsys := fstest.MapFS{
 		"internal/a/a.go":               lines(4),
-		"internal/a/b_windows.go":       {Data: []byte("//\n//")},
+		"internal/a/b_windows.go":       {Data: []byte("var x = 1\nvar y = 2")},
 		"internal/a/a_test.go":          lines(900),
 		"internal/a/testdata/x.go":      lines(900),
 		"internal/a/notes.md":           lines(900),
 		"internal/a/sub/c.go":           lines(3),
 		"internal/a/.wt/d.go":           lines(900),
-		"internal/tools/budget/main.go": {Data: []byte("//\r\n//\r\n")},
+		"internal/tools/budget/main.go": {Data: []byte("var x = 1\r\nvar y = 2\r\n")},
 		"internal/only/x_test.go":       lines(9),
 	}
 	got, err := packageSourceLines(fsys)
@@ -106,10 +107,44 @@ func TestPackageSourceLines(t *testing.T) {
 	}
 }
 
+// A code line holds a token as go/scanner reads it (v0.11 review A1):
+// blank lines, line comments, block comments and doc comments do not
+// count, so prose never pushes a package over its cap; code before a
+// comment, every line of a multi-line raw string and a line a block
+// comment ends on with code after it do.
+func TestCodeLines(t *testing.T) {
+	tests := []struct {
+		name, src string
+		want      int
+	}{
+		{"empty", "", 0},
+		{"blank lines", "\n\n  \t\n", 0},
+		{"line comments", "// Package a does x.\n//\n// more prose\n", 0},
+		{"block comment", "/*\nprose\nprose\n*/\n", 0},
+		{"doc comment above code", "// F does x.\nfunc F() {}\n", 1},
+		{"code before a comment", "var x = 1 // why\n", 1},
+		{"code after a block comment", "/* a\nb */ var x = 1\n", 1},
+		{"multi-line raw string", "var s = `a\n\n// not a comment\nb`\n", 4},
+		{"CRLF and no final newline", "package a\r\n\r\nvar x = 1", 2},
+		{"function", "package a\n\n// F is f.\nfunc F() int {\n\t// inside\n\treturn 1\n}\n", 4},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := codeLines("a.go", []byte(tt.src))
+			if err != nil || got != tt.want {
+				t.Errorf("codeLines = %d, %v; want %d", got, err, tt.want)
+			}
+		})
+	}
+	if _, err := codeLines("bad.go", []byte("var s = `unterminated\n")); err == nil {
+		t.Error("codeLines counted a file the Go scanner cannot read")
+	}
+}
+
 // A .go entry that is not a plain file, or a missing internal/, is an
 // error, never a smaller count that could pass a cap.
 func TestPackageSourceLinesFailsClosed(t *testing.T) {
-	ok := &fstest.MapFile{Data: []byte("//\n")}
+	ok := &fstest.MapFile{Data: []byte("var x = 1\n")}
 	tests := []struct {
 		name string
 		fsys fstest.MapFS
@@ -118,6 +153,7 @@ func TestPackageSourceLinesFailsClosed(t *testing.T) {
 		{"named pipe", fstest.MapFS{"internal/a/a.go": ok, "internal/a/p.go": {Mode: fs.ModeNamedPipe}}},
 		{"symlink", fstest.MapFS{"internal/a/a.go": ok, "internal/a/l.go": {Mode: fs.ModeSymlink, Data: []byte("a.go")}}},
 		{"oversized", fstest.MapFS{"internal/a/a.go": {Data: make([]byte, maxDocBytes+1)}}},
+		{"unscannable", fstest.MapFS{"internal/a/a.go": {Data: []byte("var s = `open\n")}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

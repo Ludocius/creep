@@ -33,7 +33,7 @@ func meterOn(cache *state.Store) *estimate.Meter {
 // request with answer, a JSON object, in the measured contract's format.
 func (est *estimateRun) answering(answer string) *estimate.Meter {
 	m := meterOn(est.cache)
-	body := estimate.CannedReply(estimate.Contract(est.cfg.Model), answer)
+	body := models.CannedReply(measureOptions(est.cfg.Model, nil), answer)
 	m.Reply = &gateway.Reply{ID: "estimate", Status: 200, Body: body}
 	return m
 }

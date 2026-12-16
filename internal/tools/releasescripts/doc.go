@@ -32,6 +32,12 @@
 // never builds after a failed preflight and the App key is never read before
 // package-verify succeeded.
 //
+// It also tests .github/scripts/release-checksums.sh (v0.11 release pentest
+// P1), which takes checksums.txt from the published release for the job
+// that reads the App key: it fails closed, leaving no file, unless the
+// release reports immutable and the download's sha256 equals the asset
+// digest GitHub reports, so the file is the one package-verify checked.
+//
 // It also holds .goreleaser.yaml to shipping NOTICE and THIRD_PARTY_NOTICES,
 // with the commit's mtime, in every release archive beside LICENSE: the
 // binary embeds the MIT-licensed gitleaks rules (#636) and links Go code

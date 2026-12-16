@@ -7,13 +7,6 @@ import (
 	"github.com/Ludocius/creep/internal/config"
 )
 
-// The budget keys the advice names.
-const (
-	KeyMaxCalls   = "budget.max_calls"
-	KeyMaxTokens  = "budget.max_tokens"
-	KeyMaxSeconds = "budget.max_seconds"
-)
-
 // ScanLessAdvice is the other way to finish: a smaller scan, which needs no
 // larger budget and suits a repository past the tier's step cap.
 const ScanLessAdvice = "or scan less: run creep from a subdirectory (its own creep.yaml applies), or scan with --changed"
@@ -29,7 +22,7 @@ type Limits struct {
 // NewLimits reads the budget of r and which of its keys creep.yaml set.
 func NewLimits(r *config.Resolved) Limits {
 	l := Limits{Budget: r.Config.Budget, FromProject: map[string]bool{}}
-	for _, k := range []string{KeyMaxCalls, KeyMaxTokens, KeyMaxSeconds} {
+	for _, k := range []string{config.KeyMaxCalls, config.KeyMaxTokens, config.KeyMaxSeconds} {
 		l.FromProject[k] = r.FromProject(k)
 	}
 	return l
@@ -81,13 +74,13 @@ func raiseAdvice(why string, f Fit, l Limits) []string {
 	}
 	b := l.Budget
 	if b.MaxCalls > 0 && f.Calls > b.MaxCalls {
-		add(KeyMaxCalls, fmt.Sprintf("%s: %d (now %d)", KeyMaxCalls, f.Calls, b.MaxCalls))
+		add(config.KeyMaxCalls, fmt.Sprintf("%s: %d (now %d)", config.KeyMaxCalls, f.Calls, b.MaxCalls))
 	}
 	if b.MaxTokens > 0 && f.Tokens > b.MaxTokens {
-		add(KeyMaxTokens, fmt.Sprintf("%s: %d (now %d)", KeyMaxTokens, f.Tokens, b.MaxTokens))
+		add(config.KeyMaxTokens, fmt.Sprintf("%s: %d (now %d)", config.KeyMaxTokens, f.Tokens, b.MaxTokens))
 	}
 	if b.MaxSeconds > 0 && f.Seconds > b.MaxSeconds {
-		add(KeyMaxSeconds, secondsAdvice(f.Seconds, b.MaxSeconds))
+		add(config.KeyMaxSeconds, secondsAdvice(f.Seconds, b.MaxSeconds))
 	}
 	if len(over) == 0 {
 		return nil

@@ -16,10 +16,12 @@
 // docs/architecture.md §9 or of docs/threat-model.md (the whole file,
 // #584) passes 2,000 characters. The maintainability matrix of
 // docs/architecture.md §6 has a row for every product package (internal/,
-// not internal/tools/) over 1,500 source lines (#678), and every row that
+// not internal/tools/) over 1,000 source lines (#678), and every row that
 // decides Simplify or Trim states one "cap is N source lines" its package
 // stays under (#674); this is also the only check on tools/budget's own
-// cap (#677).
+// cap (#677). A source line is a code line: a line of a non-test .go file
+// that holds a Go token, so blank lines and comments never count (v0.11
+// review A1).
 //
 // It lives apart from internal/tools/budget, which is over its size cap
 // (architecture §6), and is the home for further doc-consistency rules: each

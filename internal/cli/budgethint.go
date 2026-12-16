@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/Ludocius/creep/internal/config"
 	"github.com/Ludocius/creep/internal/estimate"
 	"github.com/Ludocius/creep/internal/report"
 )
@@ -27,8 +28,8 @@ func incompleteHint(reason string, l estimate.Limits) string {
 	switch reason {
 	case reasonPlanBudget:
 		hint := fmt.Sprintf("the run ran out of %s (%d), %s (%d) or %s (%d); creep estimate prints the values this repository needs. Raise them in your user file (~/.creep/config.yaml) or the policy (the repository's creep.yaml can only lower them), %s",
-			estimate.KeyMaxCalls, l.MaxCalls, estimate.KeyMaxTokens, l.MaxTokens, estimate.KeyMaxSeconds, l.MaxSeconds, estimate.ScanLessAdvice)
-		if note := l.ProjectNote([]string{estimate.KeyMaxCalls, estimate.KeyMaxTokens, estimate.KeyMaxSeconds}); note != "" {
+			config.KeyMaxCalls, l.MaxCalls, config.KeyMaxTokens, l.MaxTokens, config.KeyMaxSeconds, l.MaxSeconds, estimate.ScanLessAdvice)
+		if note := l.ProjectNote([]string{config.KeyMaxCalls, config.KeyMaxTokens, config.KeyMaxSeconds}); note != "" {
 			hint += "\n" + note
 		}
 		return hint

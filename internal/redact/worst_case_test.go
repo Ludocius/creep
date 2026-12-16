@@ -68,30 +68,39 @@ func slowKeywordLines(tb testing.TB) string {
 
 // budgetFiles are the costliest admitted shapes measured (#673; not a
 // proven bound): the shapes of worstCaseFiles with only the slow rules'
-// keywords, each cut to the longest that fits MaxFileWork. Counting the work
-// picks the length, so no clock is read.
+// keywords, and lines packed with the literal prefixes of the weight-1
+// rules under every keyword (v0.11 release pentest P2), so each prefixed
+// regex starts a match at every prefix instead of skipping to the next.
+// Each is cut to the longest that fits MaxFileWork. Counting the work picks
+// the length, so no clock is read.
 func budgetFiles(tb testing.TB) map[string]string {
 	r := newRedactor(tb)
-	head := slowKeywordLines(tb) + gateLines()
+	slow := slowKeywordLines(tb) + gateLines()
+	words := func(sizes ...int) func(int) string {
+		return func(n int) string { return encodedLines(n, sizes...) }
+	}
+	prefixes := literalPrefixes(r)
 	shapes := map[string]struct {
-		sizes  []int
+		head   string
+		fill   func(n int) string
 		format bool
 	}{
-		"short lines":              {sizes: []int{100}},
-		"long lines":               {sizes: []int{1000, 21379}},
-		"short lines, format char": {sizes: []int{100}, format: true},
-		"long lines, format char":  {sizes: []int{1000, 21379}, format: true},
+		"short lines":              {head: slow, fill: words(100)},
+		"long lines":               {head: slow, fill: words(1000, 21379)},
+		"short lines, format char": {head: slow, fill: words(100), format: true},
+		"long lines, format char":  {head: slow, fill: words(1000, 21379), format: true},
+		"prefixed rules' literals": {head: worstCaseHead(tb), fill: func(n int) string { return prefixLines(n, prefixes) }},
 	}
 	out := map[string]string{}
 	for name, s := range shapes {
 		build := func(n int) string {
-			text := head + encodedLines(n-len(head), s.sizes...)
+			text := s.head + s.fill(n-len(s.head))
 			if s.format {
 				text = withFormatChar(text)
 			}
 			return text
 		}
-		lo, hi := len(head)+1, MaxFileBytes
+		lo, hi := len(s.head)+1, MaxFileBytes
 		for lo < hi {
 			mid := (lo + hi + 1) / 2
 			if r.fileWork(build(mid)) <= MaxFileWork {
@@ -103,6 +112,33 @@ func budgetFiles(tb testing.TB) map[string]string {
 		out[name] = build(lo)
 	}
 	return out
+}
+
+// literalPrefixes returns the distinct literal prefixes of the rules whose
+// regex has one, the rules regexWeight counts as 1.
+func literalPrefixes(r *Redactor) []string {
+	var out []string
+	for _, rule := range r.rules {
+		if prefix, _ := rule.re.LiteralPrefix(); prefix != "" && !slices.Contains(out, prefix) {
+			out = append(out, prefix)
+		}
+	}
+	return out
+}
+
+// prefixLines is n bytes of lines of about 100 bytes, each the prefixes
+// joined by blanks and ending in "%2F", so the encoded pass runs on every
+// chunk too.
+func prefixLines(n int, prefixes []string) string {
+	var b, line strings.Builder
+	for i := 0; b.Len() < n; i++ {
+		line.WriteString(prefixes[i%len(prefixes)] + " ")
+		if line.Len() >= 100 {
+			b.WriteString(line.String() + "%2F\n")
+			line.Reset()
+		}
+	}
+	return b.String()[:n]
 }
 
 // encodedLines is wordLines with every line ending in "%2F". File gates the

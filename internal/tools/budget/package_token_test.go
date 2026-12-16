@@ -42,7 +42,12 @@ const (
 		"        run: bash .github/scripts/wait-job.sh package-verify 10800\n"
 	packageManifests = "      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2\n        with:\n" +
 		"          name: package-manifests\n          path: dist\n"
-	packageChecksums = "      - name: Take checksums.txt from the published release\n        env:\n          GH_TOKEN: ${{ github.token }}\n" +
+	// The script fails closed unless the release is immutable and the file
+	// matches the asset digest GitHub reports (v0.11 release pentest P1);
+	// rawChecksums is the unchecked download it replaced.
+	packageChecksums = "      - name: Take checksums.txt from the immutable published release\n        env:\n          GH_TOKEN: ${{ github.token }}\n" +
+		"        run: bash .github/scripts/release-checksums.sh \"$GITHUB_REF_NAME\" dist\n"
+	rawChecksums = "      - name: Take checksums.txt from the immutable published release\n        env:\n          GH_TOKEN: ${{ github.token }}\n" +
 		"        run: gh release download \"$GITHUB_REF_NAME\" --repo \"$GITHUB_REPOSITORY\" --dir dist --pattern checksums.txt\n"
 	// cosignStep is the third-party installer the key's job must never run.
 	cosignStep      = "      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4\n"
@@ -135,6 +140,7 @@ func TestPackageReposTokenOnlyInPushStep(t *testing.T) {
 		{"push job runs a tag-pinned action", "release.yml", "          name: package-manifests\n          path: dist\n", "          name: package-manifests\n          path: dist\n      - uses: actions/cache@v4\n", "only GitHub's own actions"},
 		{"push job runs cosign", "release.yml", "          name: package-manifests\n          path: dist\n", "          name: package-manifests\n          path: dist\n      - run: cosign version\n", "must not run cosign"},
 		{"push job takes an artifact's checksums", "release.yml", packageChecksums, "      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2\n        with:\n          name: package-checksums\n          path: dist\n", "published release before the mint"},
+		{"push job skips the immutable digest check", "release.yml", packageChecksums, rawChecksums, "published release before the mint"},
 		{"push job takes checksums after the mint", "release.yml", packageChecksums + mintStep, mintStep + packageChecksums, "published release before the mint"},
 		{"verify job before the release", "release.yml", verifyNeeds, "\n  package-verify:\n    needs: ancestry\n", "package-verify job must need release"},
 		{"verify job holds a secret", "release.yml", verifyNeeds, verifyNeeds + "    environment: release\n", "package-verify job must hold no secret"},

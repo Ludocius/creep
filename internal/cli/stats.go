@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Ludocius/creep/internal/estimate"
+	"github.com/Ludocius/creep/internal/config"
 	"github.com/Ludocius/creep/internal/gateway"
 	"github.com/Ludocius/creep/internal/models"
 )
@@ -257,7 +257,7 @@ func (st *runStats) print(w io.Writer, p pricing) {
 	fmt.Fprintf(w, "\n  tokens served from cache: %d in, %d out\n", st.cacheUse.InputTokens, st.cacheUse.OutputTokens)
 	if over := st.overrunLocked(); over > 0 {
 		fmt.Fprintf(w, "  %s (%d) passed by %d tokens: a call is counted in full after its reply, so the calls that fill the run can pass it (#546)\n",
-			estimate.KeyMaxTokens, st.maxTokens, over)
+			config.KeyMaxTokens, st.maxTokens, over)
 	}
 	cost := p.cost(st.usage.InputTokens, st.usage.OutputTokens)
 	if st.estimated > 0 && !p.quota && (p.in != 0 || p.out != 0) {

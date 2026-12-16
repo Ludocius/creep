@@ -2,6 +2,7 @@ package estimate
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -30,8 +31,8 @@ func TestFitAdvice(t *testing.T) {
 		{"seconds past the largest deadline", Fit{Calls: 1, Tokens: 1, Seconds: config.MaxScanSeconds + 1}, limits, []string{fmt.Sprintf("past its maximum %d, so scan less", config.MaxScanSeconds)}, nil, nil},
 		{"seconds at the largest deadline", Fit{Seconds: config.MaxScanSeconds}, config.Budget{MaxSeconds: config.MaxScanSeconds - 1}, []string{fmt.Sprintf("budget.max_seconds: %d at", config.MaxScanSeconds)}, []string{"past its maximum"}, nil},
 		{"all three over", Fit{Calls: 1310, Tokens: 12_500_000, Seconds: 7300}, limits, []string{"budget.max_calls: 1310", "budget.max_tokens: 12500000", "budget.max_seconds: 7300"}, nil, nil},
-		{"over a key creep.yaml lowered", Fit{Calls: 501, Tokens: 2_000_001}, limits, []string{"the repository's creep.yaml lowered budget.max_calls, so neither the user file nor the policy's defaults raise it", "raise it in that creep.yaml, or pass --config <file>"}, []string{"lowered budget.max_calls and budget.max_tokens", "budget.max_seconds"}, map[string]bool{KeyMaxCalls: true}},
-		{"creep.yaml lowered a key that fits", Fit{Tokens: 2_000_001}, limits, []string{"budget.max_tokens: 2000001"}, []string{"creep.yaml lowered"}, map[string]bool{KeyMaxCalls: true, KeyMaxSeconds: true}},
+		{"over a key creep.yaml lowered", Fit{Calls: 501, Tokens: 2_000_001}, limits, []string{"the repository's creep.yaml lowered budget.max_calls, so neither the user file nor the policy's defaults raise it", "raise it in that creep.yaml, or pass --config <file>"}, []string{"lowered budget.max_calls and budget.max_tokens", "budget.max_seconds"}, map[string]bool{config.KeyMaxCalls: true}},
+		{"creep.yaml lowered a key that fits", Fit{Tokens: 2_000_001}, limits, []string{"budget.max_tokens: 2000001"}, []string{"creep.yaml lowered"}, map[string]bool{config.KeyMaxCalls: true, config.KeyMaxSeconds: true}},
 		{"unset limits cap nothing", Fit{Calls: 1 << 20, Tokens: 1 << 30, Seconds: 1 << 20}, config.Budget{}, nil, nil, nil},
 	}
 	for _, tt := range tests {
@@ -75,16 +76,16 @@ func TestDepthAdvice(t *testing.T) {
 		note    bool // a second line names the keys creep.yaml lowered
 	}{
 		{"tokens only", Fit{Calls: 300, Tokens: 900000, Seconds: 1500}, b, nil,
-			[]string{"budget.max_tokens: 900000 (now 700000)", where}, []string{KeyMaxCalls, KeyMaxSeconds}, false},
+			[]string{"budget.max_tokens: 900000 (now 700000)", where}, []string{config.KeyMaxCalls, config.KeyMaxSeconds}, false},
 		{"calls at the limit fit", Fit{Calls: 500, Tokens: 900000, Seconds: 2500}, b, nil,
-			[]string{"budget.max_tokens: 900000 (now 700000)"}, []string{KeyMaxCalls}, false},
+			[]string{"budget.max_tokens: 900000 (now 700000)"}, []string{config.KeyMaxCalls}, false},
 		{"every key", Fit{Calls: 1600, Tokens: 900000, Seconds: 8000}, b, nil,
 			[]string{"budget.max_calls: 1600 (now 500), budget.max_tokens: 900000 (now 700000), budget.max_seconds: 8000 at 5s per call (now 7200)"}, nil, false},
 		{"deadline past its maximum", Fit{Calls: 400, Tokens: 1, Seconds: config.MaxScanSeconds + 5}, b, nil,
-			[]string{"past its maximum 86400, so scan less (now 7200)"}, []string{KeyMaxCalls, KeyMaxTokens}, false},
+			[]string{"past its maximum 86400, so scan less (now 7200)"}, []string{config.KeyMaxCalls, config.KeyMaxTokens}, false},
 		{"unset limits cap nothing", Fit{Calls: 1600, Tokens: 900000, Seconds: 8000}, config.Budget{MaxTokens: 700000}, nil,
-			[]string{"budget.max_tokens: 900000 (now 700000)"}, []string{KeyMaxCalls, KeyMaxSeconds}, false},
-		{"lowered by creep.yaml", Fit{Calls: 300, Tokens: 900000, Seconds: 1500}, b, map[string]bool{KeyMaxTokens: true, KeyMaxCalls: true},
+			[]string{"budget.max_tokens: 900000 (now 700000)"}, []string{config.KeyMaxCalls, config.KeyMaxSeconds}, false},
+		{"lowered by creep.yaml", Fit{Calls: 300, Tokens: 900000, Seconds: 1500}, b, map[string]bool{config.KeyMaxTokens: true, config.KeyMaxCalls: true},
 			[]string{"budget.max_tokens: 900000 (now 700000)"}, nil, true},
 		{"everything fits", Fit{Calls: 500, Tokens: 700000, Seconds: 7200}, b, nil, nil, nil, false},
 	}
@@ -115,6 +116,49 @@ func TestDepthAdvice(t *testing.T) {
 			}
 			if hasNote := len(got) == 2 && strings.Contains(got[1], "the repository's creep.yaml lowered budget.max_tokens,"); hasNote != tt.note || len(got) > 2 {
 				t.Errorf("creep.yaml note %v, want %v: %q", hasNote, tt.note, got)
+			}
+		})
+	}
+}
+
+// NewLimits asks config by config's own key names (v0.11 review A7): each
+// key a project creep.yaml lowered is marked and named in the note, and a
+// key only the user file set is not, so a renamed key cannot leave the
+// note silently empty.
+func TestNewLimitsFromProject(t *testing.T) {
+	user := &config.File{Name: "user", Data: []byte("budget:\n  max_calls: 400\n")}
+	keys := []string{config.KeyMaxCalls, config.KeyMaxTokens, config.KeyMaxSeconds}
+	tests := []struct {
+		name    string
+		project string
+		want    []string // keys creep.yaml lowered
+	}{
+		{"no project file", "", nil},
+		{"creep.yaml sets another key", "calibration:\n  cache_days: 7\n", nil},
+		{"max_calls lowered", "budget:\n  max_calls: 10\n", []string{config.KeyMaxCalls}},
+		{"max_tokens lowered", "budget:\n  max_tokens: 1000\n", []string{config.KeyMaxTokens}},
+		{"max_seconds lowered", "budget:\n  max_seconds: 600\n", []string{config.KeyMaxSeconds}},
+		{"every key lowered", "budget:\n  max_calls: 10\n  max_tokens: 1000\n  max_seconds: 600\n", keys},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			in := config.Inputs{User: user}
+			if tt.project != "" {
+				in.Project = &config.File{Name: "creep.yaml", Data: []byte(tt.project)}
+			}
+			r, err := config.Load(in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			l := NewLimits(r)
+			for _, k := range keys {
+				if want := slices.Contains(tt.want, k); l.FromProject[k] != want {
+					t.Errorf("FromProject[%s] = %v, want %v", k, l.FromProject[k], want)
+				}
+			}
+			note := l.ProjectNote(keys)
+			if (note != "") != (len(tt.want) > 0) || !strings.Contains(note, strings.Join(tt.want, " and ")) {
+				t.Errorf("ProjectNote = %q, want it to name %v", note, tt.want)
 			}
 		})
 	}

@@ -301,8 +301,10 @@ jobs:
   # never goreleaser, syft, the Go toolchain or cosign, so nothing they wrote
   # to $GITHUB_ENV or $GITHUB_PATH or left running can reach the App key.
   # Approved with package-token and release, it waits until package-verify
-  # succeeded, takes checksums.txt from the published release (immutable, the
-  # file package-verify checked) and mints the token for the script, which
+  # succeeded, takes checksums.txt from the published release, failing closed
+  # unless the release is immutable and the file matches the asset digest
+  # GitHub reports (release-checksums.sh, the file package-verify checked),
+  # and mints the token for the script, which
   # checks every pin first and opens a pull request
   # moving Casks/creep.rb and bucket/creep.json to this release; the install
   # check runs on that pull request and the maintainer merges it. GITHUB_TOKEN
@@ -331,10 +333,10 @@ jobs:
         with:
           name: package-manifests
           path: dist
-      - name: Take checksums.txt from the published release
+      - name: Take checksums.txt from the immutable published release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir dist --pattern checksums.txt
+        run: bash .github/scripts/release-checksums.sh "$GITHUB_REF_NAME" dist
       - name: Mint the package token
         id: package-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
