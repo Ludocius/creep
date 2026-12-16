@@ -54,6 +54,9 @@
 # the -timeout fails the shard (#607), so a package that grows towards its
 # timeout fails with a clear message before it times out like a flake:
 # split it here or move heavy single-goroutine tests behind skipUnderRace.
+# In CI, where GITHUB_STEP_SUMMARY names the job summary, every package's
+# share of the -timeout is appended to it, largest first, so the trend shows
+# before a shard fails (#682).
 # The share follows the -timeout, so a machine slower than CI's runners
 # passes a longer one (make check TEST_TIMEOUT=20m).
 #
@@ -265,6 +268,47 @@ over_share() {
   done <"$1"
   return "$over"
 }
+
+# share_rows prints, for each package of log $1 (run as $2), its time's share
+# of the -timeout in tenths of a percent, a tab and a job summary table row.
+# Only a plain package path makes a row, so no name can break the table.
+share_rows() {
+  local line tenths re='^(ok|FAIL)[[:space:]]+([A-Za-z0-9._/~-]+)[[:space:]]+([0-9]{1,9})\.([0-9]{3})s'
+  while IFS= read -r line; do
+    [[ $line =~ $re ]] || continue
+    tenths=$(((10#${BASH_REMATCH[3]} * 1000 + 10#${BASH_REMATCH[4]}) / limit))
+    printf '%d\t| `%s` | %s | %s.%s s | %d.%d %% |\n' "$tenths" "${BASH_REMATCH[2]#"$module"/}" "$2" \
+      "${BASH_REMATCH[3]}" "${BASH_REMATCH[4]}" $((tenths / 10)) $((tenths % 10))
+  done <"$1"
+}
+
+# write_summary appends every package's share of the -timeout, largest
+# first, to the job summary (#682).
+write_summary() {
+  local entry log name i n
+  {
+    echo "### Test time, shard $shard: share of the ${limit}s -timeout per package (over $TIME_SHARE % fails, #607)"
+    echo
+    if [ "$limit" = 0 ]; then
+      echo "-timeout 0: no limit, so no share."
+      return 0
+    fi
+    echo "| Package | Process | Time | Share |"
+    echo "| --- | --- | --- | --- |"
+    {
+      share_rows "$logs/pkgs" shared
+      for entry in "${parts[@]}"; do
+        read -r log name i n <<<"$entry"
+        share_rows "$logs/$log" "part $i of $n"
+      done
+    } | sort -k1,1nr | cut -f2-
+  } >>"$GITHUB_STEP_SUMMARY"
+}
+
+if [ -n "${GITHUB_STEP_SUMMARY-}" ] && ! write_summary; then
+  echo "test-shard.sh: cannot write the job summary" >&2
+  rc=1
+fi
 
 if [ "$limit" -gt 0 ]; then
   for f in "$logs"/*; do
