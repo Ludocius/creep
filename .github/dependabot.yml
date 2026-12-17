@@ -31,6 +31,11 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    # CodeQL refuses to run when its init, analyze and upload-sarif steps differ
+    # in version, so they move together in one PR (#722).
+    groups:
+      codeql-action:
+        patterns: ["github/codeql-action*"]
     labels: [type/chore, area/ci]
     commit-message:
       prefix: "ci(deps)"
