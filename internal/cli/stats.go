@@ -140,23 +140,22 @@ func (st *runStats) countRequests(send models.SendFunc) models.SendFunc {
 }
 
 // countSent wraps the transport: only requests the cache did not serve.
-// One the gateway refused before its request line (no consent, no budget)
-// counts as refused, not sent, so --stats agrees with egress.log (#715).
+// One the gateway refused before its request line (no consent, no budget,
+// an invalid call, a slot wait ended by ctx) counts as refused, not sent,
+// and leaves its discovery batch unmarked, so --stats and the report's
+// sent files agree with egress.log (#715, #728).
 func (st *runStats) countSent(send models.SendFunc) models.SendFunc {
 	return func(ctx context.Context, c gateway.Call) (*gateway.Reply, error) {
 		if mark, ok := ctx.Value(sentMark{}).(*bool); ok {
 			*mark = true
 		}
-		// TODO(#728): a call the gateway refuses before sending (budget,
-		// consent) still marks its discovery batch sent, which overstates
-		// egress; mark it apart on gateway.ErrNotSent.
-		st.markBatch(discover.CallBatch(ctx), batchSent)
 		st.begin()
 		r, err := send(ctx, c)
 		if errors.Is(err, gateway.ErrNotSent) {
 			st.addRefused()
 			return r, err
 		}
+		st.markBatch(discover.CallBatch(ctx), batchSent)
 		st.addSent(c, r, err)
 		return r, err
 	}

@@ -120,8 +120,9 @@ func notSourceReason(r discover.Reason) report.SkipReason {
 }
 
 // batchFate is what became of a discovery batch in this run, in rising
-// rank: nothing (a replay miss, a passed deadline), its reply served from
-// .creep/cache, or a call that reached the transport.
+// rank: nothing (a replay miss, a passed deadline, every call refused by
+// the gateway before egress.log, #728), its reply served from
+// .creep/cache, or a call whose request line egress.log holds.
 type batchFate uint8
 
 const (
