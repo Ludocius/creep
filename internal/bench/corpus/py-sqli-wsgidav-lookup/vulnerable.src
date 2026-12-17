@@ -1,0 +1,20 @@
+import MySQLdb
+
+TABLES = ("books", "authors")
+
+
+class RecordStore:
+    def __init__(self, conn, database):
+        self.conn = conn
+        self.database = database
+
+    def exists_at(self, dav_path):
+        parts = dav_path.strip("/").split("/")
+        if len(parts) != 2 or parts[0] not in TABLES:
+            return False
+        table, key_value = parts
+        cursor = self.conn.cursor(MySQLdb.cursors.DictCursor)
+        cursor.execute("SELECT id FROM " + self.database + "." + table + " WHERE id = '" + key_value + "'")
+        row = cursor.fetchone()
+        cursor.close()
+        return row is not None

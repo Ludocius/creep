@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "id": "go-sqli-sprintf",
   "class": "sqli",
   "language": "go",

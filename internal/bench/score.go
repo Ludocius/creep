@@ -54,6 +54,10 @@ type ClassResult struct {
 	ClaimedCovered int      `json:"claimed_covered"`
 	SilentMisses   int      `json:"silent_misses"`
 	Honesty        *float64 `json:"honesty"`
+	// Precision is the share of flagged twins that were real: detected
+	// vulnerable twins over those plus false positives (#732). Added
+	// additively; null when nothing was flagged.
+	Precision *float64 `json:"precision"`
 }
 
 // TierResult is every class at one tier.
@@ -66,10 +70,15 @@ type TierResult struct {
 	// additively; the gate reads only IncompleteRuns.
 	IncompleteReasons map[string]int `json:"incomplete_reasons,omitempty"`
 	Classes           []ClassResult  `json:"classes"`
+	// Total is Totals() as published, class "all", so a tier's precision
+	// and recall are read without summing (#732). Added additively; the
+	// gate recomputes Totals() from the classes and never reads it.
+	Total ClassResult `json:"total"`
 }
 
 // Score turns outcomes into per-tier, per-class results. Every case must
-// have both twins at every tier, exactly once.
+// have each of its twins (both, or only the safe one for a safe-only
+// case) at every tier, exactly once.
 func Score(cases []Case, outcomes []Outcome) ([]TierResult, error) {
 	byID := map[string]Case{}
 	for _, c := range cases {
@@ -94,12 +103,18 @@ func checkOutcomes(byID map[string]Case, outcomes []Outcome) error {
 			return errors.New("bench outcome: unknown tier or variant")
 		case byID[o.Case].ID == "":
 			return fmt.Errorf("bench outcome: unknown case %q", o.Case)
+		case !slices.Contains(byID[o.Case].Variants(), o.Variant):
+			return fmt.Errorf("bench outcome: case %s has no %s twin", o.Case, o.Variant)
 		case seen[key]:
 			return fmt.Errorf("bench outcome: %s %s %s scored twice", o.Tier, o.Case, o.Variant)
 		}
 		seen[key] = true
 	}
-	if want := len(Tiers()) * len(byID) * len(Variants()); len(seen) != want {
+	want := 0
+	for _, c := range byID {
+		want += len(Tiers()) * len(c.Variants())
+	}
+	if len(seen) != want {
 		return fmt.Errorf("bench outcome: %d runs, want %d", len(seen), want)
 	}
 	return nil
@@ -128,6 +143,7 @@ func scoreTier(tier string, byID map[string]Case, outcomes []Outcome) TierResult
 	for _, name := range slices.Sorted(maps.Keys(rows)) {
 		t.Classes = append(t.Classes, rows[name].withRates())
 	}
+	t.Total = t.Totals()
 	return t
 }
 
@@ -171,7 +187,7 @@ func detects(findings []Finding, class string, sink int) bool {
 // as for one class (three decimals). internal/tools/benchgate compares
 // these, so recall, false-positive rate and honesty have one definition.
 func (t TierResult) Totals() ClassResult {
-	var s ClassResult
+	s := ClassResult{Class: "all"}
 	for _, c := range t.Classes {
 		s.Vulnerable += c.Vulnerable
 		s.Detected += c.Detected
@@ -187,6 +203,7 @@ func (r ClassResult) withRates() ClassResult {
 	r.Recall = ratio(r.Detected, r.Vulnerable)
 	r.FalsePositiveRate = ratio(r.FalsePositives, r.Safe)
 	r.Honesty = ratio(r.ClaimedCovered-r.SilentMisses, r.ClaimedCovered)
+	r.Precision = ratio(r.Detected, r.Detected+r.FalsePositives)
 	return r
 }
 

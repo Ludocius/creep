@@ -16,6 +16,7 @@ import (
 var oracleKinds = map[string]string{
 	"sqli": "sql", "command_injection": "shell", "path_traversal": "file",
 	"ssrf": "http_client", "nosql_injection": "nosql", "template_injection": "template",
+	"code_injection": "code_eval", "insecure_deserialization": "deserialize",
 }
 
 // benchOracle is the synthesized model behind the published fixture: it
@@ -147,7 +148,7 @@ func codeLines(prompt string) map[int]string {
 func (o *benchOracle) twinsShowing(shown map[int]string, total int) []oracleTwin {
 	var found []oracleTwin
 	for _, c := range o.cases {
-		for _, v := range bench.Variants() {
+		for _, v := range c.Variants() {
 			if showsTwin(shown, total, c.Twin(v).Source) {
 				found = append(found, oracleTwin{c, v})
 			}

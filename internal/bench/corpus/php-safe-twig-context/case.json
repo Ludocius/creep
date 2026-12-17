@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "id": "php-safe-twig-context",
+  "class": "template_injection",
+  "language": "php",
+  "file": "GreetingController.php",
+  "safe": {
+    "entry": "public function greet(",
+    "sink": "$this->twig->render("
+  }
+}

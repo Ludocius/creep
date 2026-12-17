@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "id": "php-path-concat",
   "class": "path_traversal",
   "language": "php",

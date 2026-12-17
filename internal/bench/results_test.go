@@ -17,7 +17,7 @@ func TestMarkdownStaysPlain(t *testing.T) {
 	if strings.Contains(md, "evil|") || strings.Contains(md, "\n# heading") || !strings.Contains(md, "`evilnameheading`") {
 		t.Fatalf("model name not made plain:\n%s", md)
 	}
-	if !strings.Contains(md, "| idor | 0/1 (none) | 0/0 (none) | 0/0 (none) | 0 |") {
+	if !strings.Contains(md, "| idor | 0/1 (none) | 0/0 (none) | 0/0 (none) | 0/0 (none) | 0 |") {
 		t.Fatalf("unmeasured rates:\n%s", md)
 	}
 	for _, s := range r.Smoke {

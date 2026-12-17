@@ -1,0 +1,14 @@
+import express from "express";
+import { collection } from "./mongo";
+
+export const router = express.Router();
+
+router.post("/chat/history", async (req, res) => {
+  const sessionId = req.body.sessionId;
+  if (typeof sessionId !== "string" || sessionId.length === 0) {
+    res.status(400).json({ error: "sessionId must be a string" });
+    return;
+  }
+  const doc = await collection.findOne({ sessionId: { $eq: sessionId } });
+  res.json({ messages: doc?.messages ?? [] });
+});

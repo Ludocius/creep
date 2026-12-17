@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "id": "go-ssrf-pipeline-spec",
+  "class": "ssrf",
+  "language": "go",
+  "file": "pipelines.go",
+  "source": {
+    "repo": "kubeflow/pipelines",
+    "commit": "504d7797c1e061327ddb2bcb8bc1c5dd4940cfc3",
+    "license": "Apache-2.0",
+    "advisory": "GHSA-f7vj-6669-qvv4"
+  },
+  "vulnerable": {
+    "entry": "func Import(",
+    "sink": "fetcher.Get("
+  },
+  "safe": {
+    "entry": "func Import(",
+    "sink": "fetcher.Get("
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "id": "py-idor-course-view",
+  "class": "idor",
+  "language": "python",
+  "file": "courses.py",
+  "source": {
+    "repo": "AvaCodeSolutions/django-email-learning",
+    "commit": "184c6d5529a5f46eb11ef6c1a9ac6cde292fc561",
+    "license": "BSD-3-Clause",
+    "advisory": "GHSA-6w35-hmhh-pv63"
+  },
+  "vulnerable": {
+    "entry": "def course_detail(",
+    "sink": "get_object_or_404(Course"
+  },
+  "safe": {
+    "entry": "def course_detail(",
+    "sink": "get_object_or_404(Course"
+  }
+}

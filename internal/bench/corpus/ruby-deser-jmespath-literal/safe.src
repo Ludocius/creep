@@ -1,0 +1,10 @@
+require 'sinatra'
+require 'json'
+
+post '/reports/filter' do
+  literal = request.body.read.to_s
+  halt 413, 'too long' if literal.bytesize > 4096
+  value = JSON.parse(literal)
+  content_type :json
+  { filter: value }.to_json
+end

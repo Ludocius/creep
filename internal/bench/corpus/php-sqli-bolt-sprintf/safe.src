@@ -1,0 +1,23 @@
+<?php
+
+namespace App\Controller;
+
+use Doctrine\DBAL\Connection;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+
+class RelatedController
+{
+    public function __construct(private Connection $connection)
+    {
+    }
+
+    public function related(Request $request): JsonResponse
+    {
+        $type = (string) $request->query->get('type', 'page');
+        $amount = min(50, max(1, (int) $request->query->get('amount', 10)));
+        $rows = $this->connection->fetchAllAssociative('SELECT id, title FROM content WHERE content_type = :type ORDER BY id LIMIT ' . $amount, ['type' => $type]);
+
+        return new JsonResponse($rows);
+    }
+}

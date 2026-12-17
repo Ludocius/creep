@@ -1,0 +1,32 @@
+package orders
+
+import (
+	"database/sql"
+	"encoding/json"
+	"net/http"
+	"strconv"
+)
+
+type Orders struct{ DB *sql.DB }
+
+func (h Orders) List(w http.ResponseWriter, r *http.Request) {
+	status := r.URL.Query().Get("status")
+	limit, err := strconv.Atoi(r.URL.Query().Get("limit"))
+	if err != nil || limit < 1 || limit > 100 {
+		limit = 20
+	}
+	rows, err := h.DB.QueryContext(r.Context(), "SELECT id, total FROM orders WHERE status = $1 ORDER BY id LIMIT $2", status, limit)
+	if err != nil {
+		http.Error(w, "query failed", http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id, total int64
+		if rows.Scan(&id, &total) == nil {
+			ids = append(ids, id)
+		}
+	}
+	_ = json.NewEncoder(w).Encode(ids)
+}

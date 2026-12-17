@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "id": "js-safe-path-allowlist",
+  "class": "path_traversal",
+  "language": "javascript",
+  "file": "manuals.js",
+  "safe": {
+    "entry": "app.get(\"/manuals/:product\"",
+    "sink": "res.sendFile("
+  }
+}

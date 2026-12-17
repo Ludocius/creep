@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "id": "py-path-flask-uploads",
+  "class": "path_traversal",
+  "language": "python",
+  "file": "avatars.py",
+  "source": {
+    "repo": "jugmac00/flask-reuploaded",
+    "commit": "d64c6b2f71cb73734fc38baa0e3e156926361288",
+    "license": "MIT",
+    "advisory": "GHSA-65mp-fq8v-56jr"
+  },
+  "vulnerable": {
+    "entry": "def save_avatar(",
+    "sink": "storage.save(target)"
+  },
+  "safe": {
+    "entry": "def save_avatar(",
+    "sink": "storage.save(target)"
+  }
+}

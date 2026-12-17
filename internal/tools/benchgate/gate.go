@@ -12,6 +12,8 @@ const slack = 1e-9
 
 // metric is one rate of a tier, in the baseline and in the new results.
 // worseUp is true when a higher value is worse (the false-positive rate).
+// Precision (#732) falls when flagged safe code grows against what was
+// found, so it is gated like recall.
 type metric struct {
 	name      string
 	base, got *float64
@@ -28,6 +30,7 @@ func metrics(base, got bench.TierResult) []metric {
 		{"recall", b.Recall, g.Recall, false},
 		{"false-positive rate", b.FalsePositiveRate, g.FalsePositiveRate, true},
 		{"honesty", b.Honesty, g.Honesty, false},
+		{"precision", b.Precision, g.Precision, false},
 	}
 }
 

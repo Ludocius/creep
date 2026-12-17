@@ -127,6 +127,99 @@ func TestScoreRates(t *testing.T) {
 	}
 }
 
+// Acceptance (#732): a safe-only case runs only its safe code, and any
+// flagged finding on it, of any class, is a false positive of its class;
+// precision is found vulnerable twins over those plus false positives.
+func TestScoreSafeOnlyAndPrecision(t *testing.T) {
+	cases := append(scoreCases(), Case{ID: "clean", Class: "sqli", twins: map[Variant]Twin{Safe: {Entry: 1, Sink: 5}}})
+	runs := func(edit func(*Outcome)) []Outcome {
+		out := allRuns(edit)
+		for _, tier := range Tiers() {
+			o := Outcome{Tier: tier, Case: "clean", Variant: Safe}
+			edit(&o)
+			out = append(out, o)
+		}
+		return out
+	}
+	f := func(v float64) *float64 { return &v }
+	tests := []struct {
+		name      string
+		edit      func(*Outcome)
+		safe, fps int
+		precision *float64
+	}{
+		{"nothing flagged: precision unmeasured", func(*Outcome) {}, 3, 0, nil},
+		{"both sinks found, clean code left alone", func(o *Outcome) {
+			if o.Variant == Vulnerable {
+				o.Findings = flagged("sqli", 10)
+			}
+		}, 3, 0, f(1)},
+		{"clean code flagged in another class", func(o *Outcome) {
+			if o.Variant == Vulnerable {
+				o.Findings = flagged("sqli", 10)
+			}
+			if o.Case == "clean" {
+				o.Findings = flagged("ssrf", 5)
+			}
+		}, 3, 1, f(0.667)},
+		{"only false positives: precision 0", func(o *Outcome) {
+			if o.Variant == Safe {
+				o.Findings = flagged("sqli", 5)
+			}
+		}, 3, 3, f(0)},
+		{"discarded finding on clean code is not a false positive", func(o *Outcome) {
+			if o.Case == "clean" {
+				o.Findings = []Finding{{Class: "sqli", Line: 5}}
+			}
+		}, 3, 0, nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			tiers, err := Score(cases, runs(tc.edit))
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := tiers[0].Classes[0]
+			if tiers[0].Runs != 5 || r.Vulnerable != 2 || r.Safe != tc.safe || r.FalsePositives != tc.fps {
+				t.Fatalf("tier %+v, class %+v", tiers[0], r)
+			}
+			if deref(r.Precision) != deref(tc.precision) {
+				t.Fatalf("precision %v, want %v", deref(r.Precision), deref(tc.precision))
+			}
+			if total := tiers[0].Total; total.Class != "all" || deref(total.Precision) != deref(tc.precision) {
+				t.Fatalf("tier total %+v", total)
+			}
+		})
+	}
+	// A safe-only case has no vulnerable run to score.
+	extra := append(runs(func(*Outcome) {}), Outcome{Tier: "S", Case: "clean", Variant: Vulnerable})
+	if _, err := Score(cases, extra); err == nil || !strings.Contains(err.Error(), "has no vulnerable twin") {
+		t.Fatalf("a vulnerable run of a safe-only case: %v", err)
+	}
+	// ...and its safe run is still required.
+	if _, err := Score(cases, allRuns(func(*Outcome) {})); err == nil || !strings.Contains(err.Error(), "runs") {
+		t.Fatalf("missing safe-only runs: %v", err)
+	}
+}
+
+// The page shows precision per class and a per-tier "all" row (#732).
+func TestMarkdownShowsPrecision(t *testing.T) {
+	tiers, err := Score(scoreCases(), allRuns(func(o *Outcome) {
+		if o.Case == "a" {
+			o.Findings = flagged("sqli", 10)
+		}
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	md := Results{Tiers: tiers}.Markdown()
+	for _, want := range []string{"| Class | Recall | Precision | False positives |", "| sqli | 1/2 (0.500) | 1/2 (0.500) | 1/2 (0.500) |", "| all | 1/2 (0.500) | 1/2 (0.500) |"} {
+		if !strings.Contains(md, want) {
+			t.Errorf("markdown lacks %q:\n%s", want, md)
+		}
+	}
+}
+
 // An empty corpus scores every tier with no run and no class, and its
 // page renders with empty tables instead of dividing by zero.
 func TestScoreEmptyCorpus(t *testing.T) {

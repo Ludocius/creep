@@ -1,0 +1,24 @@
+package pipelines
+
+import (
+	"io"
+	"net/http"
+	"net/url"
+)
+
+var fetcher = http.DefaultClient
+
+func Import(w http.ResponseWriter, r *http.Request) {
+	spec, err := url.Parse(r.FormValue("pipeline_url"))
+	if err != nil {
+		http.Error(w, "invalid pipeline spec URL", http.StatusBadRequest)
+		return
+	}
+	resp, err := fetcher.Get(spec.String())
+	if err != nil {
+		http.Error(w, "download failed", http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(w, io.LimitReader(resp.Body, 1<<20))
+}

@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "id": "py-safe-cmd-argv",
+  "class": "command_injection",
+  "language": "python",
+  "file": "thumbs.py",
+  "safe": {
+    "entry": "def make_thumbnail(",
+    "sink": "subprocess.run("
+  }
+}

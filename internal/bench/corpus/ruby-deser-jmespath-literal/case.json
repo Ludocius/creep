@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "id": "ruby-deser-jmespath-literal",
+  "class": "insecure_deserialization",
+  "language": "ruby",
+  "file": "filters.rb",
+  "source": {
+    "repo": "jmespath/jmespath.rb",
+    "commit": "e8841280053a9d9a0c90f36223f926c8b9e4ec49",
+    "license": "Apache-2.0",
+    "advisory": "GHSA-5c5f-7vfq-3732"
+  },
+  "vulnerable": {
+    "entry": "post '/reports/filter' do",
+    "sink": "JSON.load(literal)"
+  },
+  "safe": {
+    "entry": "post '/reports/filter' do",
+    "sink": "JSON.parse(literal)"
+  }
+}

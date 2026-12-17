@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "id": "ruby-template-erb",
   "class": "template_injection",
   "language": "ruby",

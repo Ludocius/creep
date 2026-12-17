@@ -1,0 +1,11 @@
+require 'sinatra'
+require 'json'
+require_relative 'db'
+
+get '/stores/within' do
+  south, west, north, east = params.values_at('south', 'west', 'north', 'east')
+  box = "latitude BETWEEN #{south} AND #{north} AND longitude BETWEEN #{west} AND #{east}"
+  rows = DB.fetch("SELECT id, name FROM stores WHERE #{box}").all
+  content_type :json
+  rows.to_json
+end

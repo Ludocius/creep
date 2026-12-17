@@ -1,0 +1,15 @@
+import os
+
+from flask import Flask, request
+
+app = Flask(__name__)
+UPLOAD_ROOT = "/srv/uploads"
+
+
+@app.post("/avatars")
+def save_avatar():
+    storage = request.files["file"]
+    name = request.form.get("name") or storage.filename
+    target = os.path.join(UPLOAD_ROOT, name)
+    storage.save(target)
+    return {"saved": name}

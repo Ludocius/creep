@@ -50,7 +50,7 @@ func TestCompare(t *testing.T) {
 		{"recall drops", results(baseTier),
 			results(tier("S", class("sqli", 6, 3, 6, 1, 5, 0), class("xss", 4, 3, 4, 0, 3, 1))), []string{"tier S: recall 0.600, baseline 0.800"}},
 		{"false positives rise", results(baseTier),
-			results(tier("S", class("sqli", 6, 5, 6, 3, 5, 0), class("xss", 4, 3, 4, 0, 3, 1))), []string{"false-positive rate 0.300, baseline 0.100"}},
+			results(tier("S", class("sqli", 6, 5, 6, 3, 5, 0), class("xss", 4, 3, 4, 0, 3, 1))), []string{"false-positive rate 0.300, baseline 0.100", "precision 0.727, baseline 0.889"}},
 		{"honesty drops", results(baseTier),
 			results(tier("S", class("sqli", 6, 5, 6, 1, 5, 2), class("xss", 4, 3, 4, 0, 3, 1))), []string{"honesty 0.625, baseline 0.875"}},
 		{"honesty becomes unmeasured", results(baseTier),
@@ -77,6 +77,46 @@ func TestCompare(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Acceptance (#732): the gate fails a tier whose precision (found
+// vulnerable twins over those plus flagged safe code) drops by more than
+// the threshold, even when the false-positive rate alone stays inside it,
+// as it does once safe-only cases make the safe side large.
+func TestComparePrecision(t *testing.T) {
+	// 10 vulnerable twins, 9 found; 20 safe, 1 flagged: precision 0.900.
+	base := results(tier("S", class("sqli", 10, 9, 20, 1, 0, 0)))
+	tests := []struct {
+		name string
+		got  bench.Results
+		want bool // a precision problem is reported
+	}{
+		{"equal", results(tier("S", class("sqli", 10, 9, 20, 1, 0, 0))), false},
+		{"improvement", results(tier("S", class("sqli", 10, 10, 20, 0, 0, 0))), false},
+		{"drop of exactly the threshold", results(tier("S", class("sqli", 10, 8, 20, 2, 0, 0))), false},
+		{"drop over the threshold, false-positive rate inside it", results(tier("S", class("sqli", 10, 9, 20, 3, 0, 0))), true},
+		{"nothing flagged any more", results(tier("S", class("sqli", 10, 0, 20, 0, 0, 0))), true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			problems, err := compare(base, tt.got, DefaultMaxDrop)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := slices.ContainsFunc(problems, func(p string) bool { return strings.Contains(p, "precision") })
+			if got != tt.want {
+				t.Fatalf("precision problem %t, want %t: %q", got, tt.want, problems)
+			}
+			if tt.want && slices.ContainsFunc(problems, func(p string) bool { return strings.Contains(p, "false-positive rate") }) {
+				t.Errorf("the false-positive rate failed too, so this case does not isolate precision: %q", problems)
+			}
+		})
+	}
+	// A baseline that flagged nothing has no precision to lose.
+	unflagged := results(tier("S", class("sqli", 10, 0, 20, 0, 0, 0)))
+	if problems, _ := compare(unflagged, results(tier("S", class("sqli", 10, 0, 20, 2, 0, 0))), DefaultMaxDrop); slices.ContainsFunc(problems, func(p string) bool { return strings.Contains(p, "precision") }) {
+		t.Errorf("unmeasured baseline precision was compared: %q", problems)
 	}
 }
 

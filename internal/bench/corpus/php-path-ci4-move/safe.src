@@ -1,0 +1,22 @@
+<?php
+
+namespace App\Controllers;
+
+class Documents extends BaseController
+{
+    public function store()
+    {
+        $file = $this->request->getFile('document');
+        if ($file === null || ! $file->isValid()) {
+            return $this->response->setStatusCode(400);
+        }
+        helper('security');
+        $name = sanitize_filename(basename($file->getClientName()));
+        if ($name === '' || $name === '.' || $name === '..') {
+            return $this->response->setStatusCode(400);
+        }
+        $file->move(WRITEPATH . 'uploads/', $name);
+
+        return $this->response->setJSON(['stored' => $name]);
+    }
+}

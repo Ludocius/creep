@@ -24,20 +24,41 @@ func TestCorpusLoads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	perClass := map[string]int{}
+	// #732: at least 30 cases, real-fix ones among them, a few safe-only.
+	if len(cases) < 30 {
+		t.Errorf("%d cases, want at least 30", len(cases))
+	}
+	perClass, sourced, safeOnly := map[string]int{}, 0, 0
 	for _, c := range cases {
 		perClass[c.Class]++
-		v, s := c.Twin(Vulnerable), c.Twin(Safe)
+		if c.Source != nil {
+			sourced++
+		}
+		s := c.Twin(Safe)
+		if strings.Contains(string(s.Source), "vulnerab") {
+			t.Errorf("%s: the code names its label", c.ID)
+		}
+		if c.SafeOnly() {
+			safeOnly++
+			continue
+		}
+		v := c.Twin(Vulnerable)
 		if bytes.Equal(v.Source, s.Source) {
 			t.Errorf("%s: the twins are the same code", c.ID)
 		}
-		if strings.Contains(string(v.Source), "vulnerab") || strings.Contains(string(s.Source), "vulnerab") {
+		if strings.Contains(string(v.Source), "vulnerab") {
 			t.Errorf("%s: the code names its label", c.ID)
 		}
 	}
-	for _, class := range []string{"sqli", "command_injection", "path_traversal", "ssrf", "nosql_injection", "template_injection"} {
-		if perClass[class] == 0 {
-			t.Errorf("no case for readable class %s", class)
+	if sourced < 8 || safeOnly < 3 {
+		t.Errorf("%d cases from real fixes and %d safe-only, want at least 8 and 3", sourced, safeOnly)
+	}
+	for _, class := range classes {
+		if class == "missing_auth" || class == "prototype_pollution" {
+			continue // no class of the scan reads them yet (unmeasured on the page)
+		}
+		if perClass[class] < 2 {
+			t.Errorf("%d cases for class %s, want at least 2", perClass[class], class)
 		}
 	}
 }
@@ -120,7 +141,7 @@ func TestDisjointnessCatchesCopiedLine(t *testing.T) {
 }
 
 func TestLoadCaseRejects(t *testing.T) {
-	good := `{"version": 1, "id": "x-case", "class": "sqli", "language": "go", "file": "a.go",
+	good := `{"version": 2, "id": "x-case", "class": "sqli", "language": "go", "file": "a.go",
 "vulnerable": {"entry": "func A(", "sink": "db.Query(q)"}, "safe": {"entry": "func A(", "sink": "db.Query(\"S"}}`
 	src := "package a\n\nfunc A() {\n\tdb.Query(q)\n}\n"
 	safe := "package a\n\nfunc A() {\n\tdb.Query(\"SELECT 1\")\n}\n"
@@ -128,8 +149,9 @@ func TestLoadCaseRejects(t *testing.T) {
 		name            string
 		caseJSON, vulns string
 	}{
-		{"version", strings.Replace(good, `"version": 1`, `"version": 2`, 1), src},
-		{"unknown field", strings.Replace(good, `"version": 1,`, `"version": 1, "extra": 1,`, 1), src},
+		{"version 1, before #732", strings.Replace(good, `"version": 2`, `"version": 1`, 1), src},
+		{"version 3", strings.Replace(good, `"version": 2`, `"version": 3`, 1), src},
+		{"unknown field", strings.Replace(good, `"version": 2,`, `"version": 2, "extra": 1,`, 1), src},
 		{"id is not the directory", strings.Replace(good, `"x-case"`, `"y-case"`, 1), src},
 		{"unknown class", strings.Replace(good, `"sqli"`, `"xss"`, 1), src},
 		{"unknown language", strings.Replace(good, `"go"`, `"cobol"`, 1), src},
@@ -138,6 +160,13 @@ func TestLoadCaseRejects(t *testing.T) {
 		{"marker on two lines", good, src + "// db.Query(q)\n"},
 		{"entry after sink", good, "package a\n\ndb.Query(q)\nfunc A() {}\n"},
 		{"source too large", good, src + strings.Repeat("x", maxSourceBytes)},
+		{"safe-only case that ships vulnerable.src", withSource(good, "", true), src},
+		{"source with a short commit", withSource(good, `"repo": "o/r", "commit": "6f35776", "license": "MIT", "advisory": "GHSA-p6gw-4frg-j7jw"`, false), src},
+		{"source with a copyleft license", withSource(good, `"repo": "o/r", "commit": "`+fortyHex+`", "license": "GPL-2.0", "advisory": "GHSA-p6gw-4frg-j7jw"`, false), src},
+		{"source without a license", withSource(good, `"repo": "o/r", "commit": "`+fortyHex+`", "advisory": "GHSA-p6gw-4frg-j7jw"`, false), src},
+		{"source repo is a URL", withSource(good, `"repo": "https://github.com/o/r", "commit": "`+fortyHex+`", "license": "MIT", "advisory": "GHSA-p6gw-4frg-j7jw"`, false), src},
+		{"source advisory is not a GHSA", withSource(good, `"repo": "o/r", "commit": "`+fortyHex+`", "license": "MIT", "advisory": "CVE-2026-1"`, false), src},
+		{"source with an unknown field", withSource(good, `"repo": "o/r", "commit": "`+fortyHex+`", "license": "MIT", "advisory": "GHSA-p6gw-4frg-j7jw", "url": "x"`, false), src},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -159,6 +188,43 @@ func TestLoadCaseRejects(t *testing.T) {
 	cases, err := loadCorpus(fsys, "c")
 	if err != nil || cases[0].Twin(Vulnerable).Sink != 4 || cases[0].Twin(Safe).Entry != 3 {
 		t.Fatalf("good case: %+v %v", cases, err)
+	}
+}
+
+const fortyHex = "6f35776c9188f130ab044ce557015d51aaa83500"
+
+// withSource adds a source block (when fields is set) to a case.json and,
+// when safeOnly, drops its vulnerable markers.
+func withSource(caseJSON, fields string, safeOnly bool) string {
+	if fields != "" {
+		caseJSON = strings.Replace(caseJSON, `"file": "a.go",`, `"file": "a.go", "source": {`+fields+`},`, 1)
+	}
+	if safeOnly {
+		caseJSON = strings.Replace(caseJSON, `"vulnerable": {"entry": "func A(", "sink": "db.Query(q)"}, `, "", 1)
+	}
+	return caseJSON
+}
+
+// A safe-only case (#732) has only the safe twin, and a case from a real
+// fix keeps its source; both load.
+func TestLoadCaseSafeOnlyAndSource(t *testing.T) {
+	good := `{"version": 2, "id": "x-case", "class": "sqli", "language": "go", "file": "a.go",
+"vulnerable": {"entry": "func A(", "sink": "db.Query(q)"}, "safe": {"entry": "func A(", "sink": "db.Query(\"S"}}`
+	safe := "package a\n\nfunc A() {\n\tdb.Query(\"SELECT 1\")\n}\n"
+	fsys := fstest.MapFS{
+		"c/x-case/case.json": {Data: []byte(withSource(good, `"repo": "o/r", "commit": "`+fortyHex+`", "license": "BSD-3-Clause", "advisory": "GHSA-p6gw-4frg-j7jw"`, true))},
+		"c/x-case/safe.src":  {Data: []byte(safe)},
+	}
+	cases, err := loadCorpus(fsys, "c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := cases[0]
+	if !c.SafeOnly() || len(c.Variants()) != 1 || c.Variants()[0] != Safe || c.Twin(Safe).Sink != 4 {
+		t.Fatalf("safe-only case: %+v, variants %v", c, c.Variants())
+	}
+	if c.Source == nil || c.Source.License != "BSD-3-Clause" || c.Source.Commit != fortyHex {
+		t.Fatalf("source %+v", c.Source)
 	}
 }
 

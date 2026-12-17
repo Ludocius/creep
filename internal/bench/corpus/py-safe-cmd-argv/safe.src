@@ -1,0 +1,17 @@
+import re
+import subprocess
+
+from flask import Flask, abort, request
+
+app = Flask(__name__)
+NAME = re.compile(r"\A[a-z0-9_-]{1,64}\.(png|jpg)\Z")
+
+
+@app.post("/thumbs")
+def make_thumbnail():
+    name = request.form.get("image", "")
+    if not NAME.match(name):
+        abort(400)
+    size = min(512, max(16, int(request.form.get("size", "128"))))
+    subprocess.run(["convert", "/srv/images/" + name, "-resize", f"{size}x{size}", "/srv/thumbs/" + name], check=True, shell=False)
+    return {"thumb": name}

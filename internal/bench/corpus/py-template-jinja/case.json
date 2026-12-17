@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "id": "py-template-jinja",
   "class": "template_injection",
   "language": "python",

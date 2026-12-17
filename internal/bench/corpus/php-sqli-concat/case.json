@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "id": "php-sqli-concat",
   "class": "sqli",
   "language": "php",

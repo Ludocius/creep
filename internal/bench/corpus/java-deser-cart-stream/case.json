@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "id": "java-deser-cart-stream",
+  "class": "insecure_deserialization",
+  "language": "java",
+  "file": "CartServlet.java",
+  "vulnerable": {
+    "entry": "protected void doPost(",
+    "sink": "in.readObject()"
+  },
+  "safe": {
+    "entry": "protected void doPost(",
+    "sink": "in.readUTF()"
+  }
+}

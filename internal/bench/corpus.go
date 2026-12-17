@@ -29,6 +29,10 @@ const (
 // Variants are the twins in the order the bench runs them.
 func Variants() []Variant { return []Variant{Vulnerable, Safe} }
 
+// caseVersion is the case.json version the corpus is written in; any
+// change to the file's fields bumps it (architecture.md §5).
+const caseVersion = 2
+
 // maxSourceBytes bounds one twin: the corpus is small hand-written code.
 const maxSourceBytes = 64 << 10
 
@@ -41,20 +45,44 @@ var classes = []string{
 	"code_injection", "insecure_deserialization",
 }
 
-var languages = []string{"go", "java", "javascript", "php", "python", "ruby"}
+var languages = []string{"csharp", "go", "java", "javascript", "php", "python", "ruby", "typescript"}
+
+// licenses are the upstream licenses a case derived from a real fix may
+// come from (#732): permissive ones whose terms an attribution in
+// case.json meets for a rewritten, reduced file.
+var licenses = []string{"Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "MIT"}
 
 var (
-	idPattern   = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
-	filePattern = regexp.MustCompile(`^[A-Za-z0-9_]+\.[a-z]+$`)
+	idPattern       = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+	filePattern     = regexp.MustCompile(`^[A-Za-z0-9_]+\.[a-z]+$`)
+	repoPattern     = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
+	commitPattern   = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	advisoryPattern = regexp.MustCompile(`^GHSA(-[23456789cfghjmpqrvwx]{4}){3}$`)
 )
 
-// Case is one bench case: a planted vulnerability and its safe twin.
+// Case is one bench case: a planted vulnerability and its safe twin, or,
+// for a safe-only case (#732), only the safe code: sanitized,
+// parameterized or allowlisted, so any flagged finding on it is a false
+// positive.
 type Case struct {
 	ID       string
 	Class    string
 	Language string
 	File     string // the name the scan sees for either twin
-	twins    map[Variant]Twin
+	// Source names the upstream fix a case was derived from; nil for a
+	// case written for the bench.
+	Source *Source
+	twins  map[Variant]Twin
+}
+
+// Source is the real fixed vulnerability a case was reduced from: the
+// repository, its fix commit, its license and the advisory. The case's
+// files are rewritten minimal code, not copies of the upstream files.
+type Source struct {
+	Repo     string `json:"repo"`
+	Commit   string `json:"commit"`
+	License  string `json:"license"`
+	Advisory string `json:"advisory"`
 }
 
 // Twin is one variant's code and the lines that matter to scoring.
@@ -67,15 +95,37 @@ type Twin struct {
 // Twin returns the case's v variant.
 func (c Case) Twin(v Variant) Twin { return c.twins[v] }
 
-// caseFile is case.json, version 1, decoded strictly.
+// Variants are the twins this case has, in the order the bench runs them:
+// both, or only Safe for a safe-only case.
+func (c Case) Variants() []Variant {
+	var out []Variant
+	for _, v := range Variants() {
+		if _, ok := c.twins[v]; ok {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// SafeOnly reports a case with no vulnerable twin.
+func (c Case) SafeOnly() bool {
+	_, ok := c.twins[Vulnerable]
+	return !ok
+}
+
+// caseFile is case.json, version 2, decoded strictly. Version 2 (#732)
+// added source and made vulnerable optional: a case without vulnerable
+// markers is safe-only and has no vulnerable.src; source is set only on a
+// case derived from a real fix.
 type caseFile struct {
-	Version    int     `json:"version"`
-	ID         string  `json:"id"`
-	Class      string  `json:"class"`
-	Language   string  `json:"language"`
-	File       string  `json:"file"`
-	Vulnerable markers `json:"vulnerable"`
-	Safe       markers `json:"safe"`
+	Version    int      `json:"version"`
+	ID         string   `json:"id"`
+	Class      string   `json:"class"`
+	Language   string   `json:"language"`
+	File       string   `json:"file"`
+	Source     *Source  `json:"source"`
+	Vulnerable *markers `json:"vulnerable"`
+	Safe       markers  `json:"safe"`
 }
 
 type markers struct {
@@ -121,8 +171,12 @@ func loadCase(fsys fs.FS, dir, name string) (Case, error) {
 	if err := cf.check(name); err != nil {
 		return Case{}, err
 	}
-	c := Case{ID: cf.ID, Class: cf.Class, Language: cf.Language, File: cf.File, twins: map[Variant]Twin{}}
-	for v, m := range map[Variant]markers{Vulnerable: cf.Vulnerable, Safe: cf.Safe} {
+	marks, err := twinMarkers(fsys, dir, cf)
+	if err != nil {
+		return Case{}, err
+	}
+	c := Case{ID: cf.ID, Class: cf.Class, Language: cf.Language, File: cf.File, Source: cf.Source, twins: map[Variant]Twin{}}
+	for v, m := range marks {
 		if c.twins[v], err = loadTwin(fsys, path.Join(dir, string(v)+".src"), m); err != nil {
 			return Case{}, fmt.Errorf("%s: %w", v, err)
 		}
@@ -132,8 +186,8 @@ func loadCase(fsys fs.FS, dir, name string) (Case, error) {
 
 func (cf caseFile) check(dir string) error {
 	switch {
-	case cf.Version != 1:
-		return errors.New("case.json: version must be 1")
+	case cf.Version != caseVersion:
+		return fmt.Errorf("case.json: version must be %d", caseVersion)
 	case cf.ID != dir || !idPattern.MatchString(cf.ID):
 		return errors.New("case.json: id must be the directory name, lowercase words joined by '-'")
 	case !slices.Contains(classes, cf.Class):
@@ -143,7 +197,39 @@ func (cf caseFile) check(dir string) error {
 	case !filePattern.MatchString(cf.File):
 		return errors.New("case.json: file must be a plain file name with an extension")
 	}
+	return cf.Source.check()
+}
+
+// check accepts no source, or one naming a repository, a full fix commit,
+// a permissive license and a GitHub advisory.
+func (s *Source) check() error {
+	switch {
+	case s == nil:
+		return nil
+	case !repoPattern.MatchString(s.Repo):
+		return errors.New("case.json: source.repo must be owner/name")
+	case !commitPattern.MatchString(s.Commit):
+		return errors.New("case.json: source.commit must be the fix commit's 40 lowercase hex digits")
+	case !slices.Contains(licenses, s.License):
+		return fmt.Errorf("case.json: source.license must be one of %s", strings.Join(licenses, ", "))
+	case !advisoryPattern.MatchString(s.Advisory):
+		return errors.New("case.json: source.advisory must be a GHSA identifier")
+	}
 	return nil
+}
+
+// twinMarkers are the markers of each twin the case has. A safe-only case
+// must not ship a vulnerable.src the bench would never run.
+func twinMarkers(fsys fs.FS, dir string, cf caseFile) (map[Variant]markers, error) {
+	marks := map[Variant]markers{Safe: cf.Safe}
+	if cf.Vulnerable != nil {
+		marks[Vulnerable] = *cf.Vulnerable
+		return marks, nil
+	}
+	if _, err := fs.Stat(fsys, path.Join(dir, string(Vulnerable)+".src")); err == nil {
+		return nil, errors.New("case.json: a safe-only case has no vulnerable markers, so it must have no vulnerable.src")
+	}
+	return marks, nil
 }
 
 func loadTwin(fsys fs.FS, name string, m markers) (Twin, error) {

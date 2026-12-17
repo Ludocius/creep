@@ -3,6 +3,7 @@ package bench
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -99,11 +100,11 @@ func (r Results) Markdown() string {
 	b.WriteString("# creep-bench results\n\n")
 	fmt.Fprintf(&b, "Corpus: %d cases, SHA-256 `%s`. Model: `%s` (%s).\n\n", r.Corpus.Cases, r.Corpus.SHA256, plain(r.Model.Name), plain(r.Model.Contract))
 	if r.Model.Synthesized {
-		b.WriteString("These replies are synthesized: an oracle answered every call from the corpus, so the numbers measure creep's pipeline (inventory, tripwire, planner, slicing, coverage), not a model's judgement.\n\n")
+		b.WriteString("These replies are synthesized: an oracle answered every call from the corpus, so the numbers measure creep's pipeline (inventory, tripwire, planner, slicing, coverage), not a model's judgement. The nightly bench runs a live model on the same corpus; its results gate releases but are not published here.\n\n")
 	} else {
 		b.WriteString("These replies were recorded live from this model. The bench forces each tier, so the model answers every tier's prompts whatever tier its calibration would give it.\n\n")
 	}
-	b.WriteString("Recall counts vulnerable twins found on their sink line (within 2 lines). False positives count safe twins with any probable or verified finding. Honesty counts the runs that claimed the class covered and found the planted vulnerability; a silent miss claimed covered and missed it.\n")
+	b.WriteString("Recall counts vulnerable twins found on their sink line (within 2 lines). False positives count safe twins, and safe-only cases, with any probable or verified finding. Precision counts, of the twins flagged (a vulnerable twin found or a safe one flagged), those that were real. Honesty counts the runs that claimed the class covered and found the planted vulnerability; a silent miss claimed covered and missed it. The row \"all\" sums the tier.\n")
 	writeCalibration(&b, r.Calibration)
 	for _, t := range r.Tiers {
 		writeTier(&b, t)
@@ -120,10 +121,11 @@ func (r Results) Markdown() string {
 
 func writeTier(b *strings.Builder, t TierResult) {
 	fmt.Fprintf(b, "\n## Tier %s\n\n%d runs, %d incomplete.\n\n", t.Tier, t.Runs, t.IncompleteRuns)
-	b.WriteString("| Class | Recall | False positives | Honesty | Silent misses |\n|---|---|---|---|---|\n")
-	for _, c := range t.Classes {
-		fmt.Fprintf(b, "| %s | %s | %s | %s | %d |\n", c.Class,
-			fraction(c.Detected, c.Vulnerable, c.Recall), fraction(c.FalsePositives, c.Safe, c.FalsePositiveRate),
+	b.WriteString("| Class | Recall | Precision | False positives | Honesty | Silent misses |\n|---|---|---|---|---|---|\n")
+	for _, c := range append(slices.Clone(t.Classes), t.Totals()) {
+		fmt.Fprintf(b, "| %s | %s | %s | %s | %s | %d |\n", c.Class,
+			fraction(c.Detected, c.Vulnerable, c.Recall), fraction(c.Detected, c.Detected+c.FalsePositives, c.Precision),
+			fraction(c.FalsePositives, c.Safe, c.FalsePositiveRate),
 			fraction(c.ClaimedCovered-c.SilentMisses, c.ClaimedCovered, c.Honesty), c.SilentMisses)
 	}
 }

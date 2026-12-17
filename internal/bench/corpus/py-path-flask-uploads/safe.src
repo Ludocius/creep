@@ -1,0 +1,20 @@
+import os
+
+from flask import Flask, request
+from werkzeug.utils import secure_filename
+
+app = Flask(__name__)
+UPLOAD_ROOT = "/srv/uploads"
+
+
+@app.post("/avatars")
+def save_avatar():
+    storage = request.files["file"]
+    name = secure_filename(request.form.get("name") or storage.filename or "")
+    if not name:
+        return {"error": "bad name"}, 400
+    target = os.path.join(UPLOAD_ROOT, name)
+    if os.path.dirname(os.path.realpath(target)) != os.path.realpath(UPLOAD_ROOT):
+        return {"error": "bad name"}, 400
+    storage.save(target)
+    return {"saved": name}

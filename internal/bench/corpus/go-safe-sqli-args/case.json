@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "id": "go-safe-sqli-args",
+  "class": "sqli",
+  "language": "go",
+  "file": "orders.go",
+  "safe": {
+    "entry": "func (h Orders) List(",
+    "sink": "h.DB.QueryContext("
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "id": "php-path-ci4-move",
+  "class": "path_traversal",
+  "language": "php",
+  "file": "Documents.php",
+  "source": {
+    "repo": "codeigniter4/CodeIgniter4",
+    "commit": "20ebcf4694d96d3c97fbc3938e360730e4f54618",
+    "license": "MIT",
+    "advisory": "GHSA-hhmc-q9hp-r662"
+  },
+  "vulnerable": {
+    "entry": "public function store()",
+    "sink": "$file->move(WRITEPATH . 'uploads/', $name)"
+  },
+  "safe": {
+    "entry": "public function store()",
+    "sink": "$file->move(WRITEPATH . 'uploads/', $name)"
+  }
+}
