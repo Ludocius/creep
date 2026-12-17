@@ -136,7 +136,7 @@ func (st *runStats) countSent(send models.SendFunc) models.SendFunc {
 		if mark, ok := ctx.Value(sentMark{}).(*bool); ok {
 			*mark = true
 		}
-		// TODO(#715): a call the gateway refuses before sending (budget) is
+		// TODO(#728): a call the gateway refuses before sending (budget) is
 		// marked sent too, which overstates egress; mark it apart once the
 		// gateway says nothing was sent (gateway.ErrNotSent, PR #725).
 		st.markBatch(discover.CallBatch(ctx), batchSent)
