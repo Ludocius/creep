@@ -71,7 +71,7 @@ creep looks for `sqli`, `nosql_injection`, `command_injection`, `code_injection`
 
 ## Install
 
-Homebrew (macOS, Linux), Scoop (Windows), `go install`, or a release archive verified with cosign and `gh attestation verify`: every step is on the **[Install](https://ludocius.github.io/creep/install/)** page of the [documentation site](https://ludocius.github.io/creep/). Then check it with `creep version`.
+Homebrew (macOS, Linux), Scoop (Windows), `go install`, or a release archive verified with cosign and `gh attestation verify`: every step is on the **[Install](https://ludocius.github.io/creep/install/)** page of the [documentation site](https://ludocius.github.io/creep/). Then check it with `creep version`; `scan`, `doctor` and `version` print a notice when the binary is a source build, has no build date (`go install`) or is over 60 days old, with no network call.
 
 ## Quick start
 

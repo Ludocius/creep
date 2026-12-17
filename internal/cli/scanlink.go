@@ -54,6 +54,9 @@ type scanDeps struct {
 	connectNoPrompt func(r *config.Resolved, runDir string, stderr io.Writer) (modelLink, error)
 	// stdin is creep mcp's protocol input; nil is os.Stdin.
 	stdin io.ReadCloser
+	// build stamps the running binary for the staleness notice (#730);
+	// nil prints none.
+	build func() buildStamp
 }
 
 // scannerRunner is runScanner, or scanrun.Run when none is set.
@@ -87,7 +90,7 @@ type modelLink struct {
 func productionDeps() scanDeps {
 	return scanDeps{
 		connect: connectGateway, connectNoPrompt: connectWithoutPrompt, calibrate: calibrateWithUserCache, recordStability: recordStabilityInUserCache,
-		now: time.Now, getenv: os.Getenv,
+		now: time.Now, getenv: os.Getenv, build: currentBuild,
 		sandbox: sandboxDeps{detect: sandbox.Detect, clean: sandbox.Clean, images: sandbox.Images, open: openSandbox},
 	}
 }

@@ -1,0 +1,59 @@
+# ADR 0047: Tell the user when creep may be out of date, and how creep updates itself
+
+- **Status:** Proposed
+- **Date:** 2026-12-17
+- **Deciders:** @Ludocius
+- **Amends:** AGENTS.md invariant 5 and [architecture.md](../architecture.md) (only once Accepted, and only parts 2 and 3 below)
+- **Fitness function:** part 1: `cli/stalenotice_test.go:TestStaleNotice`, `TestStaleNoticeOnVersion`, `TestStaleNoticeOnScan`, `TestStaleNoticeProjectCannotSilence`, `buildinfo/date_test.go:TestBuiltAt`, `TestTagged`, and the existing `TestNetImportFailsBudget` and reach checks; parts 2 and 3: the threat-model rows below, added with their tests by the pull request that implements them
+
+## Context
+
+On 2026-12-17 a scan of an open-source repository ran with `creep` v0.9.0 from `~/go/bin` while v0.11.0 was out (#730). The results looked current but came from a binary two releases old, and nothing said so. The maintainer asked for a notice, and for creep to update itself, manually or automatically.
+
+Invariant 5 says creep makes no network call except to configured model endpoints, and invariant 1 says only `internal/gateway` opens connections. A silent version check would break both: it is the "phone home" the invariants exist to forbid. An update also crosses the supply-chain boundary: a binary that replaces itself runs whatever it downloaded on the next command.
+
+## Options
+
+| Option | Pros | Cons |
+|---|---|---|
+| A. Offline notice only: the binary compares its own build date with the clock | No network, no new trust boundary, works on air-gapped hosts | Says "may be out of date", never "v0.12.0 is out"; a `go install` build carries no date |
+| B. A + `creep update`, run only when the user types it, verified before it replaces anything | The user asks for every connection; verification matches the documented install steps | New network path to GitHub Releases; needs an invariant 5 amendment and supply-chain rows |
+| C. B + opt-in automatic update (user-level, off by default) | Users who opt in stay current | A connection the user did not type at that moment; needs the strictest scoping |
+| D. Automatic check on every run, on by default | Always current | Telemetry-shaped traffic by default; breaks invariant 5's intent; refused |
+
+## Decision
+
+All three parts in this order; part 1 ships now, parts 2 and 3 only after this ADR is Accepted by the maintainer.
+
+**1. Offline staleness notice (no network; ships with this ADR as Proposed, since it changes no invariant).** The release and `make build` link the commit time into `internal/buildinfo` (`-X .../buildinfo.date=<Unix seconds>`: GoReleaser's `CommitTimestamp`, `git log -1 --format=%ct`), falling back to the toolchain's `vcs.time`. `scan`, `doctor` and `version` print one escaped stderr line, `<command>: notice: ...`, with `https://github.com/Ludocius/creep/releases`, when the build is not a release tag (`dev`, `git describe` past a tag, `-dirty`, a pseudo-version), carries no date (`go install` from the module proxy), or is more than 60 days older than the clock. It is an info line: `--log-level warn` or `error`, or `log.level` in the user file, `--config` or the policy, hides it; a repository's `creep.yaml` cannot, since it may only make `log.level` louder (ADR 0001, #714). It never changes an exit code and opens nothing. A commit time, not the build time, keeps release builds reproducible.
+
+**2. `creep update` (manual; needs Accepted).** Only when the user types it, and never from `creep mcp`. Every request goes through `internal/gateway` with a fixed allowlist of the GitHub release hosts (`api.github.com` for the latest release tag, `github.com` and its release download host for assets), recorded in a user-level `egress.log`, with no repository text, path, user name or identifier in any request beyond a fixed User-Agent. It:
+
+- refuses, and prints the manager's own command instead, when the running binary was installed by a package manager: a Homebrew cask path, a Scoop `apps\\creep` path, or `go install` (`buildinfo` from the module proxy, or a binary under `GOBIN`/`GOPATH/bin`); it never overwrites them;
+- refuses a release that is not newer than the running version (no downgrade, no same-version reinstall) and any tag that is not `vMAJOR.MINOR.PATCH`; release candidates only with an explicit flag;
+- downloads the archive for `GOOS/GOARCH` and `checksums.txt` with a size cap, and verifies, before anything is written beside the binary: the archive's SHA-256 against `checksums.txt`; the cosign signature of `checksums.txt` against the release workflow's identity (`https://github.com/Ludocius/creep/.github/workflows/release.yml@refs/tags/<tag>`, issuer `https://token.actions.githubusercontent.com`); and the SLSA provenance attestation where the release has one. Any failure, a truncated or oversized download, or a tag mismatch between the API answer and the asset names stops the update with exit 3 and changes nothing;
+- extracts only the `creep` binary to a temporary file in the same directory (same filesystem), checks it runs `version` and reports the expected tag, then replaces the old binary atomically, keeping it as `creep.bak` (`creep.exe.bak`): on Unix a `rename`, on Windows rename the running `.exe` aside, then rename the new one into place, rolling back on error.
+
+If verifying the cosign signature needs a new direct dependency, that is its own ADR (invariant 6); until then `creep update` verifies the digest and attestation and prints the cosign command for the user to run, or calls a `cosign` binary found on the host through `gateway.EgressLog.Exec`.
+
+**3. Automatic update (opt-in; needs Accepted).** A user-level key `update.mode: off | notify | auto`, default `off`; the project `creep.yaml` cannot set it (ADR 0001), nor raise it. `notify` checks for a newer tag at most once every `update.every_days` (default 7, minimum 1) through the same gateway path and prints one line; `auto` also runs part 2's verified update. Neither runs when `CI` or `GITHUB_ACTIONS` is set, inside `creep mcp`, or during a scan: the check runs before the command starts, never in the middle of a run, and a failure is a warning, never an exit code. Every check is in `egress.log`.
+
+**Invariant 5, amended on acceptance:** "No telemetry. No network calls except to configured model endpoints, and to the GitHub release hosts when the user runs `creep update` or has set `update.mode` in their user config (ADR 0047); these send nothing about the user or the repository." Invariant 1 is unchanged: those calls go through `internal/gateway`.
+
+**Threat-model rows, added by the pull request that implements parts 2 and 3:**
+
+| ID | Threat | Mitigation |
+|---|---|---|
+| U1 | A compromised or substituted release (stolen token, poisoned asset, a look-alike repository) | Digest from `checksums.txt`, cosign signature bound to the release workflow identity and tag, SLSA attestation; refuse on any mismatch; host allowlist pinned in the gateway; immutable releases (#705) |
+| U2 | Downgrade or replay: an attacker serves an older, vulnerable but validly signed release | Refuse a tag not newer than the running version; the tag must match the signed identity's ref and the asset names |
+| U3 | TOCTOU on replace: the downloaded file is swapped between verification and replace, or the target path is a link | Verify and extract in a temporary file creep created in the binary's directory with exclusive create; refuse a link as the target; rename (atomic) rather than copy; keep `.bak` and roll back |
+| U4 | The update path leaks who runs creep on what | Fixed requests with no repository text, path or identifier; logged in `egress.log`; off by default; skipped in CI |
+| U5 | A repository turns on auto-update or points it elsewhere | User-level key only; the project file refuses `update.*`; the hosts are code, not config |
+
+## Consequences
+
+- Part 1 adds no network path, so `TestNetImportFailsBudget` and the reach checks hold; the threat model's "no update check exists" stays true until part 2 merges.
+- A `go install` user sees a "no build date" notice on every `scan`, `doctor` and `version`; `--log-level warn` or `log.level: warn` in the user file hides it. Release archives, Homebrew and Scoop carry the date.
+- Developers see the notice on their own `make build` binaries (`git describe` past a tag); that is intended.
+- Parts 2 and 3 wait for the maintainer to mark this ADR Accepted (only the maintainer can), then amend AGENTS.md invariant 5, architecture.md and threat-model.md in the pull request that implements them, with table tests against a fake release server through the gateway's test transport (tampered checksum, wrong signer identity, truncated download, downgrade, package-manager install).
+- If part 2 or 3 is rejected, #730 records it as rejected and part 1 stands alone.

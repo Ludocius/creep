@@ -20,6 +20,7 @@ builds:
       - -s -w -buildid=
       - -X github.com/Ludocius/creep/internal/buildinfo.version={{ .Tag }}
       - -X github.com/Ludocius/creep/internal/buildinfo.commit={{ .FullCommit }}
+      - -X github.com/Ludocius/creep/internal/buildinfo.date={{ .CommitTimestamp }}
     mod_timestamp: "{{ .CommitTimestamp }}"
 
 archives:

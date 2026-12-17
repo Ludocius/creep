@@ -30,6 +30,7 @@ func runDoctor(e env, args []string) int {
 		printError(e.stderr, "creep doctor", err)
 		return exitcode.ConfigError
 	}
+	noticeStale(e, newStderrLog(e.stderr, r.Config.Log.Level), "creep doctor")
 	if code := doctorRun(e, r); code != exitcode.OK {
 		return code
 	}

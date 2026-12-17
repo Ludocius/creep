@@ -11,6 +11,9 @@ TESTFLAGS ?=
 MODULE  := github.com/Ludocius/creep
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
+# DATE is the HEAD commit time in Unix seconds, for the staleness notice (#730);
+# a commit time, not the build time, keeps the build reproducible.
+DATE    ?= $(shell git log -1 --format=%ct 2>/dev/null)
 BUILDINFO := $(MODULE)/internal/buildinfo
 # Characters allowed in version and commit; anything else is dropped so a tag
 # name can never break out of the -ldflags quoting.
@@ -27,10 +30,12 @@ BIN := bin/creep$(EXE)
 # text, and are filtered to SAFE_CHARS before use.
 build: export CREEP_VERSION = $(VERSION)
 build: export CREEP_COMMIT = $(COMMIT)
+build: export CREEP_DATE = $(DATE)
 build:
 	@v="$$(printf '%s' "$$CREEP_VERSION" | tr -cd '$(SAFE_CHARS)')"; \
 	c="$$(printf '%s' "$$CREEP_COMMIT" | tr -cd '$(SAFE_CHARS)')"; \
-	set -x; go build -trimpath -ldflags "-s -w -X $(BUILDINFO).version=$${v:-dev} -X $(BUILDINFO).commit=$${c:-unknown}" -o $(BIN) ./cmd/creep
+	d="$$(printf '%s' "$$CREEP_DATE" | tr -cd '0-9')"; \
+	set -x; go build -trimpath -ldflags "-s -w -X $(BUILDINFO).version=$${v:-dev} -X $(BUILDINFO).commit=$${c:-unknown} -X $(BUILDINFO).date=$${d}" -o $(BIN) ./cmd/creep
 
 test:
 	go test -timeout $(TEST_TIMEOUT) $(PKG)
@@ -237,12 +242,14 @@ VHS_IMAGE := ghcr.io/charmbracelet/vhs@sha256:7aeb3b71e4bb872e0177b6945a622c252e
 TAPES ?= $(filter-out website/tapes/common.tape,$(wildcard website/tapes/*.tape))
 gifs: export CREEP_VERSION = $(VERSION)
 gifs: export CREEP_COMMIT = $(COMMIT)
+gifs: export CREEP_DATE = $(DATE)
 gifs:
 	@v="$$(printf '%s' "$$CREEP_VERSION" | tr -cd '$(SAFE_CHARS)')"; \
 	c="$$(printf '%s' "$$CREEP_COMMIT" | tr -cd '$(SAFE_CHARS)')"; \
+	d="$$(printf '%s' "$$CREEP_DATE" | tr -cd '0-9')"; \
 	arch="$$(docker version --format '{{.Server.Arch}}')" || exit 1; \
 	set -x; \
-	CGO_ENABLED=0 GOOS=linux GOARCH="$$arch" go build -trimpath -ldflags "-s -w -X $(BUILDINFO).version=$${v:-dev} -X $(BUILDINFO).commit=$${c:-unknown}" -o website/tapes/.bin/creep ./cmd/creep && \
+	CGO_ENABLED=0 GOOS=linux GOARCH="$$arch" go build -trimpath -ldflags "-s -w -X $(BUILDINFO).version=$${v:-dev} -X $(BUILDINFO).commit=$${c:-unknown} -X $(BUILDINFO).date=$${d}" -o website/tapes/.bin/creep ./cmd/creep && \
 	CGO_ENABLED=0 GOOS=linux GOARCH="$$arch" go build -trimpath -o website/tapes/.bin/stubmodel ./internal/tools/stubmodel
 	@for t in $(TAPES); do \
 		echo "vhs $$t"; \

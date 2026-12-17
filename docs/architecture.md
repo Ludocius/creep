@@ -391,3 +391,4 @@ Not adopted, one line each:
 | [0043](adr/0043-scan-lists-vendor-trees-once.md) | creep scan lists each proven vendor tree once | Accepted |
 | [0044](adr/0044-one-release-approval.md) | One maintainer approval per release run | Accepted |
 | [0045](adr/0045-release-prep-docs.md) | Release docs updated before the final tag, checked by the release run | Accepted |
+| [0047](adr/0047-release-updates.md) | Tell the user when creep may be out of date, and how creep updates itself | Proposed |
