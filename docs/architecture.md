@@ -391,4 +391,4 @@ Not adopted, one line each:
 | [0043](adr/0043-scan-lists-vendor-trees-once.md) | creep scan lists each proven vendor tree once | Accepted |
 | [0044](adr/0044-one-release-approval.md) | One maintainer approval per release run | Accepted |
 | [0045](adr/0045-release-prep-docs.md) | Release docs updated before the final tag, checked by the release run | Accepted |
-| [0046](adr/0046-severity-rubric.md) | A severity rubric anchors the tester's and auditor's ratings | Proposed |
+| [0046](adr/0046-severity-rubric.md) | A severity rubric anchors the tester's and auditor's ratings | Accepted |

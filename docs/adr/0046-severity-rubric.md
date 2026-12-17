@@ -1,6 +1,6 @@
 # ADR 0046: A severity rubric anchors the tester's and auditor's ratings
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-17, maintainer)
 - **Date:** 2026-12-17
 - **Deciders:** @Ludocius
 - **Amends:** [ADR 0041](0041-agent-definitions.md) (the tester and auditor definitions and the review template)
