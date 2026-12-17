@@ -35,7 +35,7 @@ func WriteMarkdown(w io.Writer, r *Report) error {
 	writeDiscovery(bw, r.Discovery)
 	writeScanners(bw, r.Coverage.Scanners)
 	writeVerification(bw, r.Verification)
-	writeDataHandling(bw, r.DataHandling, r.Discovery.WholeFiles)
+	writeDataHandling(bw, r.DataHandling, r.Discovery)
 	if err := bw.Flush(); err != nil {
 		return fmt.Errorf("write Markdown report: %w", err)
 	}
@@ -151,9 +151,9 @@ func writeScanners(w io.Writer, scanners []ScannerCoverage) {
 	fmt.Fprint(w, "\n")
 }
 
-func writeDataHandling(w io.Writer, d DataHandling, wholeFiles int) {
+func writeDataHandling(w io.Writer, d DataHandling, disc Discovery) {
 	fmt.Fprint(w, "## Data handling\n\n")
-	fmt.Fprint(w, wholeFilesLine(wholeFiles))
+	fmt.Fprint(w, wholeFilesLine(disc))
 	if d.Requests == 0 {
 		fmt.Fprint(w, "No data left the machine: `egress.log` records no request.\n")
 		return

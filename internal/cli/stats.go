@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/discover"
 	"github.com/Ludocius/creep/internal/gateway"
 	"github.com/Ludocius/creep/internal/models"
 )
@@ -52,6 +53,9 @@ type runStats struct {
 	progress  *phaseProgress  // terminal phase lines (#572); nil prints nothing
 	log       stderrLog       // debug phase lines at log.level debug (#714)
 	cmd       string          // the command those lines name
+	// batches holds what became of each discovery batch this run: a call
+	// reached the transport, the cache served it, or neither (#716).
+	batches map[uint32]batchFate
 }
 
 // setReadNote records the reader-depth line (planStep.readNote), "" for none.
@@ -114,12 +118,23 @@ func (st *runStats) planRead(hypotheses int) {
 // that this request reached the transport (it was not served from cache).
 type sentMark struct{}
 
+// cacheHitMark is the context key respondingSend uses to tell the outer
+// wrapper that the run-state cache served this request's reply.
+type cacheHitMark struct{}
+
 // countRequests wraps the cached send: every request the pipeline makes.
+// A discovery batch whose reply the cache served is marked cached; one
+// that was neither sent nor served (a replay miss, a passed deadline) is
+// marked nothing, so the report never claims the cache served it (#716).
 func (st *runStats) countRequests(send models.SendFunc) models.SendFunc {
 	return func(ctx context.Context, c gateway.Call) (*gateway.Reply, error) {
-		sent := new(bool)
-		r, err := send(context.WithValue(ctx, sentMark{}, sent), c)
+		sent, hit := new(bool), new(bool)
+		ctx = context.WithValue(context.WithValue(ctx, sentMark{}, sent), cacheHitMark{}, hit)
+		r, err := send(ctx, c)
 		st.addRequest(c, r, err, *sent)
+		if *hit && !*sent {
+			st.markBatch(discover.CallBatch(ctx), batchCached)
+		}
 		return r, err
 	}
 }
@@ -132,6 +147,10 @@ func (st *runStats) countSent(send models.SendFunc) models.SendFunc {
 		if mark, ok := ctx.Value(sentMark{}).(*bool); ok {
 			*mark = true
 		}
+		// TODO(#728): a call the gateway refuses before sending (budget,
+		// consent) still marks its discovery batch sent, which overstates
+		// egress; mark it apart on gateway.ErrNotSent.
+		st.markBatch(discover.CallBatch(ctx), batchSent)
 		st.begin()
 		r, err := send(ctx, c)
 		if errors.Is(err, gateway.ErrNotSent) {
@@ -169,6 +188,29 @@ func (st *runStats) addRequest(c gateway.Call, r *gateway.Reply, err error, sent
 			st.cacheUse = addUsage(st.cacheUse, u)
 		}
 	}
+}
+
+// markBatch records what became of a call of discovery batch b; 0 is a
+// call discovery did not make. Sent outranks cached: a batch with any call
+// at the transport counts as sent.
+func (st *runStats) markBatch(b uint32, fate batchFate) {
+	if b == 0 {
+		return
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.batches == nil {
+		st.batches = map[uint32]batchFate{}
+	}
+	st.batches[b] = max(st.batches[b], fate)
+}
+
+// batchOrigin is what became of discovery batch b this run, so the report
+// counts its files as sent, served from the cache, or neither (#716).
+func (st *runStats) batchOrigin(b uint32) batchFate {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.batches[b]
 }
 
 // begin counts a request the transport is about to send as in flight.

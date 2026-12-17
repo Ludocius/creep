@@ -140,6 +140,43 @@ func TestDiscoverTierMapping(t *testing.T) {
 	}
 }
 
+// Acceptance (#716): only the files of batches that reached the transport
+// count as sent; the files of batches the cache served are counted apart,
+// whatever their coverage, and every file of a batch lands in one bucket.
+func TestDiscoverySummaryCountsCachedApart(t *testing.T) {
+	res := discover.Result{Files: []discover.File{
+		{Language: 4, Coverage: discover.CoverageReadFull, Batch: 1},
+		{Language: 4, Coverage: discover.CoverageReadFull, Batch: 1},
+		{Language: 4, Coverage: discover.CoverageCanaryMissed, Reason: discover.ReasonParseFailed, Batch: 2},
+		{Language: 1, Coverage: discover.CoverageSendFailed, Reason: discover.ReasonParseFailed, Batch: 3},
+		{Language: 1, Coverage: discover.CoverageNotRead, Reason: discover.ReasonTooLarge},
+	}}
+	tests := []struct {
+		name         string
+		origin       batchOrigin
+		whole, cache int
+	}{
+		{"every batch sent", everyBatchSent, 4, 0},
+		{"every batch cached", func(uint32) batchFate { return batchCached }, 0, 4},
+		{"mixed", func(b uint32) batchFate { return []batchFate{1: batchCached, 2: batchSent, 3: batchCached}[b] }, 1, 3},
+		// A replay miss or a passed deadline: neither sent nor served, so
+		// neither count; the files are listed as gaps (#716 T1).
+		{"neither sent nor served", func(uint32) batchFate { return batchNeither }, 0, 0},
+		{"one batch neither", func(b uint32) batchFate { return []batchFate{1: batchSent, 2: batchNeither, 3: batchCached}[b] }, 2, 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d := discoverySummary(res, tt.origin)
+			if d.WholeFiles != tt.whole || d.CachedFiles != tt.cache {
+				t.Errorf("sent %d, cached %d; want %d, %d", d.WholeFiles, d.CachedFiles, tt.whole, tt.cache)
+			}
+			if len(d.Batches) != 2 {
+				t.Errorf("batch notes %+v: a cached batch's cause must still be named", d.Batches)
+			}
+		})
+	}
+}
+
 // The summary counts whole-file egress, the inventory and each failed
 // batch with its cause, and report.New accepts it.
 func TestDiscoverySummary(t *testing.T) {
@@ -151,7 +188,7 @@ func TestDiscoverySummary(t *testing.T) {
 		{Manifest: 2, Coverage: discover.CoverageNotSource},
 		{Language: 1, Coverage: discover.CoverageNotRead, Reason: discover.ReasonTooLarge},
 	}}
-	d := discoverySummary(res)
+	d := discoverySummary(res, everyBatchSent)
 	if d.WholeFiles != 4 {
 		t.Errorf("whole files %d, want 4", d.WholeFiles)
 	}

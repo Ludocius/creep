@@ -163,7 +163,10 @@ func TestResumeMatchesUninterruptedRun(t *testing.T) {
 			rest := newCutModel(sqliVulnerable, "", 0)
 			rest.bodies, rest.maxCalls = cut.bodies, maxCalls
 			code, out, errOut := runScanWith(cutDeps(rest, calibrate.TierM), append([]string{"resume", onlyRun(t), "--config", cfg}, tt.again...)...)
-			if code != wantCode || out != wantOut {
+			// The split asIfSent folds: discovery cut or not yet run is sent
+			// again; a finished discovery is served from its recording.
+			checkDiscoverySplit(t, out, wantOut, tt.purpose == "calibrate" || tt.purpose == "discover")
+			if code != wantCode || asIfSent(out) != wantOut {
 				t.Fatalf("resume: exit %d, want %d\nstdout:\n%s\nwant:\n%s\nstderr: %s", code, wantCode, out, wantOut, errOut)
 			}
 			for name, want := range wantReports {

@@ -182,9 +182,9 @@ func htmlVerificationSection(v Verification) htmlSection {
 	return htmlSection{Heading: "Verification", Before: []htmlPara{{Text: strings.ToUpper(text[:1]) + text[1:] + ".", Strong: strong}}}
 }
 
-func htmlDataHandlingSection(d DataHandling, wholeFiles int) htmlSection {
+func htmlDataHandlingSection(d DataHandling, disc Discovery) htmlSection {
 	s := htmlSection{Heading: "Data handling"}
-	if line := strings.TrimSpace(wholeFilesLine(wholeFiles)); line != "" {
+	if line := strings.TrimSpace(wholeFilesLine(disc)); line != "" {
 		s.Before = append(s.Before, htmlPara{Text: line})
 	}
 	if d.Requests == 0 {

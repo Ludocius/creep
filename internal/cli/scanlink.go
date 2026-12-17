@@ -224,6 +224,11 @@ func respondingSend(respond responder, send models.SendFunc) models.SendFunc {
 		case live != nil:
 			return live, nil
 		}
+		// Only here did the cache serve the reply: a miss, a refusal or a
+		// passed deadline returned above with an error (#716).
+		if hit, ok := ctx.Value(cacheHitMark{}).(*bool); ok {
+			*hit = true
+		}
 		return &gateway.Reply{ID: "replay", Status: 200, Body: body}, nil
 	}
 }

@@ -292,7 +292,7 @@ func printDiscovery(w io.Writer, d report.Discovery) {
 		}
 		fmt.Fprintf(w, "inventory: %s\n", strings.Join(parts, ", "))
 	}
-	fmt.Fprintf(w, "discovery: %d whole source files sent, redacted\n", d.WholeFiles)
+	fmt.Fprintln(w, d.WholeFilesText())
 	for _, b := range d.Batches {
 		fmt.Fprintf(w, "  %s\n", b.Text())
 	}

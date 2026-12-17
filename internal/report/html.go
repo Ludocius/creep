@@ -112,7 +112,7 @@ func htmlReportView(r *Report) htmlView {
 			htmlDiscoverySection(r.Discovery),
 			htmlScannersSection(r.Coverage.Scanners),
 			htmlVerificationSection(r.Verification),
-			htmlDataHandlingSection(r.DataHandling, r.Discovery.WholeFiles),
+			htmlDataHandlingSection(r.DataHandling, r.Discovery),
 		},
 	}
 	view.Sections = slices.DeleteFunc(view.Sections, htmlSection.empty)
