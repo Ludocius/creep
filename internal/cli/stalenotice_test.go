@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -54,28 +53,45 @@ func TestStaleNotice(t *testing.T) {
 }
 
 // Acceptance (#730): version prints the notice on stderr only, at info;
-// --log-level warn and error hide it; the exit code and stdout never
-// change; the version text is escaped.
+// --log-level warn and error hide it, and so does log.level in the user
+// file (tester T1); a project file cannot, and a config that does not load
+// never fails version. The exit code and stdout never change; the version
+// text is escaped.
 func TestStaleNoticeOnVersion(t *testing.T) {
 	stale := stamp("v0.9.0", 120*24*time.Hour, true)
 	tests := []struct {
-		name  string
-		build func() buildStamp
-		args  []string
-		want  string // "" means no notice
+		name          string
+		build         func() buildStamp
+		user, project string
+		args          []string
+		want          string // "" means no notice
 	}{
-		{"stale at the default level", stale, nil, "creep version: notice: creep v0.9.0 is 120 days old"},
-		{"stale at debug", stale, []string{"--log-level", "debug"}, "creep version: notice: "},
-		{"warn hides it", stale, []string{"--log-level", "warn"}, ""},
-		{"error hides it", stale, []string{"--log-level", "error"}, ""},
-		{"fresh release", stamp("v0.11.0", time.Hour, true), nil, ""},
-		{"dev build", stamp("dev", 0, true), nil, "creep version: notice: creep dev is not a tagged release"},
-		{"control characters escaped", stamp("v1\x1b[2Jx", 0, true), nil, "creep v1\\x1b[2Jx is not"},
-		{"no stamp prints nothing", nil, nil, ""},
+		{"stale at the default level", stale, "", "", nil, "creep version: notice: creep v0.9.0 is 120 days old"},
+		{"stale at debug", stale, "", "", []string{"--log-level", "debug"}, "creep version: notice: "},
+		{"warn hides it", stale, "", "", []string{"--log-level", "warn"}, ""},
+		{"error hides it", stale, "", "", []string{"--log-level", "error"}, ""},
+		{"user log.level warn hides it", stale, "log:\n  level: warn\n", "", nil, ""},
+		{"flag debug wins over the user file", stale, "log:\n  level: error\n", "", []string{"--log-level", "debug"}, "creep version: notice: "},
+		{"project cannot quiet it", stale, "", "log:\n  level: error\n", nil, "creep version: notice: "},
+		{"project louder keeps it", stale, "", "log:\n  level: debug\n", nil, "creep version: notice: "},
+		{"unreadable user file falls back to the flag", stale, "log: [unclosed\n", "", nil, "creep version: notice: "},
+		{"unreadable user file, flag warn", stale, "log: [unclosed\n", "", []string{"--log-level", "warn"}, ""},
+		{"fresh release", stamp("v0.11.0", time.Hour, true), "", "", nil, ""},
+		{"dev build", stamp("dev", 0, true), "", "", nil, "creep version: notice: creep dev is not a tagged release"},
+		{"control characters escaped", stamp("v1\x1b[2Jx", 0, true), "", "", nil, "creep v1\\x1b[2Jx is not"},
+		{"no stamp prints nothing", nil, "", "", nil, ""},
 	}
 	var stdouts []string
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			isolateUserConfig(t)
+			if tt.user != "" {
+				writeUserConfig(t, tt.user)
+			}
+			t.Chdir(t.TempDir())
+			if tt.project != "" {
+				mustWrite(t, "creep.yaml", tt.project)
+			}
 			deps := noModelDeps
 			deps.build, deps.now = tt.build, func() time.Time { return noticeNow }
 			code, out, errOut := runScanWith(deps, append([]string{"version"}, tt.args...)...)
@@ -124,40 +140,65 @@ func TestStaleNoticeOnScan(t *testing.T) {
 	}
 }
 
-// Acceptance (#730, ADR 0001): a repository's creep.yaml cannot hide the
-// notice; quieting log.level there is refused before doctor runs, and a
-// louder level keeps it.
-func TestStaleNoticeProjectCannotSilence(t *testing.T) {
+// Acceptance (#730, ADR 0001): doctor prints the notice before any config
+// error, so a first run with no model sees it (tester T4); a repository's
+// creep.yaml cannot hide it, even when its quieter log.level is refused;
+// the user file and --log-level can.
+func TestStaleNoticeOnDoctor(t *testing.T) {
+	const model = "model:\n  contract: openai\n  endpoint: https://models.example.invalid/v1\n  name: test-model\n"
 	tests := []struct {
-		name     string
-		project  string
-		wantCode int
-		want     string
-		wantErr  string
+		name, user, project string
+		args                []string
+		want, wantErr       string
 	}{
-		{"project quieter is refused", "log:\n  level: error\n", exitcode.ConfigError, "", "cannot quiet"},
-		{"project louder keeps it", "log:\n  level: debug\n", exitcode.ConfigError, "creep doctor: notice: ", "tests never connect"},
-		{"no project file", "", exitcode.ConfigError, "creep doctor: notice: ", "tests never connect"},
+		{"project quieter is refused, notice kept", model, "log:\n  level: error\n", nil, "creep doctor: notice: ", "cannot quiet"},
+		{"project louder keeps it", model, "log:\n  level: debug\n", nil, "creep doctor: notice: ", "tests never connect"},
+		{"no project file", model, "", nil, "creep doctor: notice: ", "tests never connect"},
+		{"user log.level warn hides it", model + "log:\n  level: warn\n", "", nil, "", "tests never connect"},
+		{"first run without a model", "", "", nil, "creep doctor: notice: ", "model"},
+		{"first run, flag error hides it", "", "", []string{"--log-level", "error"}, "", "model"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			isolateUserConfig(t)
-			writeUserConfig(t, "model:\n  contract: openai\n  endpoint: https://models.example.invalid/v1\n  name: test-model\n")
+			if tt.user != "" {
+				writeUserConfig(t, tt.user)
+			}
 			t.Chdir(t.TempDir())
 			if tt.project != "" {
-				if err := os.WriteFile("creep.yaml", []byte(tt.project), 0o600); err != nil {
-					t.Fatal(err)
-				}
+				mustWrite(t, "creep.yaml", tt.project)
 			}
 			deps := noModelDeps
 			deps.build, deps.now = stamp("dev", 0, true), func() time.Time { return noticeNow }
-			code, _, errOut := runScanWith(deps, "doctor")
-			if code != tt.wantCode {
-				t.Fatalf("exit %d, want %d\n%s", code, tt.wantCode, errOut)
+			code, _, errOut := runScanWith(deps, append([]string{"doctor"}, tt.args...)...)
+			if code != exitcode.ConfigError {
+				t.Fatalf("exit %d, want %d\n%s", code, exitcode.ConfigError, errOut)
 			}
 			checkNotice(t, errOut, tt.want)
 			if !strings.Contains(errOut, tt.wantErr) {
 				t.Errorf("stderr lacks %q:\n%s", tt.wantErr, errOut)
+			}
+		})
+	}
+}
+
+// Tester T3 (#730): an MCP scan never carries the notice into the log the
+// client reads, whatever the server's deps hold.
+func TestForMCPDropsStaleNotice(t *testing.T) {
+	tests := []struct {
+		name  string
+		build func() buildStamp
+	}{
+		{"production stamp", currentBuild},
+		{"stale stamp", stamp("v0.9.0", 120*24*time.Hour, true)},
+		{"none", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d := noModelDeps
+			d.build = tt.build
+			if d.forMCP().build != nil {
+				t.Error("forMCP kept the staleness stamp")
 			}
 		})
 	}

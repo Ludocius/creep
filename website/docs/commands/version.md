@@ -23,7 +23,7 @@ On stderr, `version`, `scan` and `doctor` print one notice when this build may b
 creep version: notice: creep v0.9.0 is 120 days old; newer releases may exist: https://github.com/Ludocius/creep/releases
 ```
 
-The notice never changes the exit code. `--log-level warn` or `error` hides it, as does `log.level: warn` in your own config file; a repository's `creep.yaml` cannot hide it.
+The notice never changes the exit code. `--log-level warn` or `error` hides it, as does `log.level: warn` in your own config file; a repository's `creep.yaml` cannot hide it. Scans run through [`creep mcp`](mcp.md) do not print it.
 
 Compare the version with the release you [verified](../install.md#release-archive-verified).
 

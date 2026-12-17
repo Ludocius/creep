@@ -70,6 +70,8 @@ func runVersion(e env, args []string) int {
 	}
 	info := buildinfo.Get()
 	fmt.Fprintf(e.stdout, "creep %s\ncommit: %s\ngo: %s\n", info.Version, info.Commit, info.GoVersion)
-	noticeStale(e, newStderrLog(e.stderr, e.opts.logLevel), "creep version")
+	// version reads config only for log.level; a load error is ignored.
+	r, err := loadConfig(e.opts)
+	noticeStale(e, newStderrLog(e.stderr, noticeLevel(r, err, e.opts.logLevel)), "creep version")
 	return exitcode.OK
 }

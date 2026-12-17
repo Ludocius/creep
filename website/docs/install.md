@@ -58,6 +58,8 @@ The module path has a capital `L`. The old path `github.com/sneakercreepers/cree
 
 `go install` puts `creep` in `$(go env GOPATH)/bin`. A Homebrew or Scoop copy can sit earlier or later on your `PATH`, so one install can shadow the other: check which one runs with `which -a creep` (Windows: `where.exe creep`) and `creep version`, and remove the copy you do not use. A `go install` build prints `commit: not embedded (go install, module h1:…)`: the module proxy embeds no commit, so the module checksum identifies the build.
 
+A `go install` build carries no build date either, so `scan`, `doctor` and `version` print `notice: creep vX.Y.Z carries no build date (go install embeds none), so it cannot tell its age; newer releases may exist` on every run. The release archive, Homebrew and Scoop builds carry the date and print it only when they are over 60 days old. To hide it, pass `--log-level warn` or set `log.level: warn` in `~/.creep/config.yaml`; that also hides creep's other info lines (see [Troubleshooting](troubleshooting.md#creep-says-it-may-be-out-of-date)).
+
 ## Release archive (verified)
 
 Download, from [GitHub Releases](https://github.com/Ludocius/creep/releases/latest), the archive for your system (`linux`, `darwin` or `windows`, `amd64` or `arm64`), `checksums.txt` and `checksums.txt.sigstore.json`. Then verify before you run anything. You need [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) v3 or later and the [GitHub CLI](https://cli.github.com/). For release `vX.Y.Z` (v0.7.0 or later) on linux/amd64:

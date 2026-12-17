@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/Ludocius/creep/internal/buildinfo"
+	"github.com/Ludocius/creep/internal/config"
 )
 
 const (
@@ -45,6 +46,17 @@ func staleNotice(b buildStamp, now time.Time) string {
 		return ""
 	}
 	return fmt.Sprintf("creep %s is %d days old; newer releases may exist: %s", b.version, int(age/(24*time.Hour)), releasesURL)
+}
+
+// noticeLevel is the log.level the notice obeys: the resolved one (flag,
+// policy, --config or user file; a project file only louder), or the
+// flag's alone when the config did not load, so a broken or refused config
+// never hides the notice and never fails a command that ignores config.
+func noticeLevel(r *config.Resolved, err error, flag string) string {
+	if err != nil || r == nil {
+		return flag
+	}
+	return r.Config.Log.Level
 }
 
 // noticeStale prints the staleness notice for cmd at info, escaped, so
