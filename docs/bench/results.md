@@ -2,7 +2,7 @@
 
 Corpus: 30 cases, SHA-256 `08f3639b5260c4a522f3d880d6dad72a94b7d80eca988d5673ff2492d7cada08`. Model: `replay-model` (openai).
 
-These replies are synthesized: an oracle that knows the corpus answered every call. It always finds the planted sink and never flags safe code, so the precision and false positives below hold by construction: they measure creep's pipeline (inventory, tripwire, planner, slicing, coverage), not any model's judgement.
+These replies are synthesized: an oracle that knows the corpus answered every call. It never flags safe code and finds every planted sink except idor's: it proposes no sink for idor, which no scan looks for, so idor's recall is 0 and the all row misses those twins. The precision and false positives below hold by construction: they measure creep's pipeline (inventory, tripwire, planner, slicing, coverage), not any model's judgement.
 
 Live models flag far more safe code. The last live numbers, on the earlier 12-case corpus: qwen2.5-coder:1.5b flagged 12/12, 12/12 and 11/12 safe twins at tiers S, M and L (the published recording of #356), and qwen2.5-coder:7b flagged 9/12, 5/12 and 8/12 (the nightly baseline of #504). Compare a live run of your model with a live baseline, never with these numbers.
 

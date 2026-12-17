@@ -10,7 +10,7 @@ import (
 // sends readers to a live baseline and says the gate is inactive without
 // one; a live page says none of that.
 func TestSynthesizedPageSaysWhatItMeasures(t *testing.T) {
-	want := []string{"never flags safe code", "by construction", "not any model's judgement",
+	want := []string{"never flags safe code", "finds every planted sink except idor's", "proposes no sink for idor", "by construction", "not any model's judgement",
 		"12/12, 12/12 and 11/12", "9/12, 5/12 and 8/12", "never with these numbers", "compares nothing while the baseline holds no tiers"}
 	synth := Results{Model: ModelInfo{Contract: "openai", Name: "replay-model", Synthesized: true}}.Markdown()
 	live := Results{Model: ModelInfo{Contract: "openai", Name: "m"}}.Markdown()
@@ -21,6 +21,10 @@ func TestSynthesizedPageSaysWhatItMeasures(t *testing.T) {
 		if strings.Contains(live, w) {
 			t.Errorf("live page says %q", w)
 		}
+	}
+	// #737 auditor A1: the oracle is not claimed to find every sink.
+	if strings.Contains(synth, "always finds") {
+		t.Error("synthesized page claims the oracle always finds the planted sink")
 	}
 }
 

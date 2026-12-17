@@ -52,6 +52,17 @@ func TestBenchPageMatchesCorpus(t *testing.T) {
 	if want := countWords[len(langs)] + " languages"; !strings.Contains(page, want) {
 		t.Errorf("%s does not say %q", benchPage, want)
 	}
+	// #737 auditor A3: the page cannot know whether the published replies
+	// are live or synthesized, so it states the condition and quotes no
+	// published total that a live recording would change.
+	for _, figure := range []string{"23/23", "0/30", "23/25"} {
+		if strings.Contains(page, figure) {
+			t.Errorf("%s hard-codes the published figure %s", benchPage, figure)
+		}
+	}
+	if !strings.Contains(page, "When they are synthesized") {
+		t.Errorf("%s states the oracle's behavior unconditionally", benchPage)
+	}
 	for i, w := range countWords {
 		if i != len(langs) && strings.Contains(page, w+" languages") {
 			t.Errorf("%s says %q", benchPage, w+" languages")
