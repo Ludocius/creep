@@ -116,7 +116,7 @@ func discoverWithin(t *testing.T, ctx context.Context, m *fakeModel, tier calibr
 		t.Fatal(err)
 	}
 	d := discover.Discoverer{Redactor: red, Model: model, Tier: dtier, Seed: testSeed, Read: readRepoFile(root)}
-	rs, err := discoverRepo(ctx, d, files)
+	rs, err := discoverRepo(ctx, d, files, everyBatchSent)
 	if err != nil {
 		t.Fatal(err)
 	}

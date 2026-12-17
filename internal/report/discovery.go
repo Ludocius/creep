@@ -11,8 +11,12 @@ import (
 // report read back has none.
 type Discovery struct {
 	// WholeFiles is how many source files discovery sent whole, redacted
-	// (D1): the files of every batch it sent.
+	// (D1): the files of every batch with a call that reached the
+	// transport in this run.
 	WholeFiles int
+	// CachedFiles is how many source files were in batches whose replies
+	// .creep/cache served: not sent again by this run (#716).
+	CachedFiles int
 	// Inventory counts files per kind and ID, such as language go.
 	Inventory []InventoryCount
 	// Batches names, per discovery call, why its files are parse_failed:
@@ -63,8 +67,8 @@ func (n BatchNote) Text() string {
 }
 
 func checkDiscovery(d Discovery) error {
-	if d.WholeFiles < 0 {
-		return fmt.Errorf("%w: discovery whole files %d", ErrInvalid, d.WholeFiles)
+	if d.WholeFiles < 0 || d.CachedFiles < 0 {
+		return fmt.Errorf("%w: discovery whole files %d, cached %d", ErrInvalid, d.WholeFiles, d.CachedFiles)
 	}
 	for _, c := range d.Inventory {
 		kindOK := c.Kind == InventoryLanguage || c.Kind == InventoryManifest || c.Kind == InventoryContainer
@@ -103,10 +107,31 @@ func writeDiscovery(w io.Writer, d Discovery) {
 }
 
 // wholeFilesLine states discovery's whole-file egress in the data-handling
-// section (ADR 0017 D1).
-func wholeFilesLine(n int) string {
-	if n == 0 {
+// section (ADR 0017 D1). Files whose replies the cache served are named
+// apart and never counted as sent, so the line agrees with egress.log
+// (#716).
+func wholeFilesLine(d Discovery) string {
+	switch {
+	case d.WholeFiles == 0 && d.CachedFiles == 0:
 		return ""
+	case d.WholeFiles == 0:
+		return fmt.Sprintf("Discovery sent no source files in this run: the replies for its %d whole source files were served from .creep/cache.\n\n", d.CachedFiles)
+	case d.CachedFiles == 0:
+		return fmt.Sprintf("Discovery sent %d whole source files, each redacted, to the model; reader requests sent slices.\n\n", d.WholeFiles)
 	}
-	return fmt.Sprintf("Discovery sent %d whole source files, each redacted, to the model; reader requests sent slices.\n\n", n)
+	return fmt.Sprintf("Discovery sent %d whole source files, each redacted, to the model; %d more were served from .creep/cache and not sent again; reader requests sent slices.\n\n",
+		d.WholeFiles, d.CachedFiles)
+}
+
+// WholeFilesText is the text summary's discovery egress line, with the
+// same counts as the report's data-handling section.
+func (d Discovery) WholeFilesText() string {
+	if d.CachedFiles == 0 {
+		return fmt.Sprintf("discovery: %d whole source files sent, redacted", d.WholeFiles)
+	}
+	sent := "no whole source files sent"
+	if d.WholeFiles > 0 {
+		sent = fmt.Sprintf("%d whole source files sent, redacted", d.WholeFiles)
+	}
+	return fmt.Sprintf("discovery: %s; %d served from .creep/cache, not sent again", sent, d.CachedFiles)
 }

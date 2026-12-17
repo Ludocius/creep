@@ -249,7 +249,7 @@ func TestStabilityReplayIsDeterministic(t *testing.T) {
 	offline := newSampledModel("not_vulnerable", "not_vulnerable", "not_vulnerable")
 	for range 2 {
 		code, replayed, errOut := runScanWith(sampledDeps(offline, cache), "scan", "--stability", "3", "--replay", "--config", cfg)
-		if code != exitcode.GateExceeded || replayed != recorded || offline.calls != 0 {
+		if code != exitcode.GateExceeded || asIfSent(replayed) != recorded || offline.calls != 0 {
 			t.Fatalf("replay: exit %d after %d calls\nrecorded:\n%s\nreplayed:\n%s\n%s", code, offline.calls, recorded, replayed, errOut)
 		}
 		for name, data := range readReports(t) {
@@ -271,7 +271,7 @@ func readReports(t *testing.T) map[string]string {
 		if err != nil {
 			t.Fatal(err)
 		}
-		out[name] = string(data)
+		out[name] = asIfSent(string(data)) // a replay's report.md names cached discovery files (#716)
 	}
 	return out
 }

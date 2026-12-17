@@ -49,7 +49,7 @@ func (est *estimateRun) measureDiscovery(ctx context.Context, tier calibrate.Tie
 		return repoScan{}, err
 	}
 	assumeCanaryFound(res.Files)
-	rs := discoverRepoResult(res, est.files, marks)
+	rs := discoverRepoResult(res, est.files, marks, everyBatchSent)
 	t.discovery, t.requests = m.Measure, m.Measure
 	t.wholeFiles, t.candidates = rs.disc.WholeFiles, len(rs.res.Sinks)
 	return rs, nil

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/discover"
 	"github.com/Ludocius/creep/internal/gateway"
 	"github.com/Ludocius/creep/internal/models"
 )
@@ -48,6 +49,9 @@ type runStats struct {
 	maxTokens int             // budget.max_tokens; 0 prints no overrun line
 	readNote  string          // tier L read at tier M's step (#545): counts and tier names only
 	progress  *phaseProgress  // terminal phase lines (#572); nil prints nothing
+	// batches holds the discovery batches with a call that reached the
+	// transport this run; a batch not in it was served from the cache (#716).
+	batches map[uint32]bool
 }
 
 // setReadNote records the reader-depth line (planStep.readNote), "" for none.
@@ -121,6 +125,7 @@ func (st *runStats) countSent(send models.SendFunc) models.SendFunc {
 		if mark, ok := ctx.Value(sentMark{}).(*bool); ok {
 			*mark = true
 		}
+		st.markBatch(discover.CallBatch(ctx))
 		st.begin()
 		r, err := send(ctx, c)
 		st.addSent(c, r, err)
@@ -145,6 +150,28 @@ func (st *runStats) addRequest(c gateway.Call, r *gateway.Reply, err error, sent
 			st.cacheUse = addUsage(st.cacheUse, u)
 		}
 	}
+}
+
+// markBatch records that a call of discovery batch b reached the
+// transport; 0 is a call discovery did not make.
+func (st *runStats) markBatch(b uint32) {
+	if b == 0 {
+		return
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.batches == nil {
+		st.batches = map[uint32]bool{}
+	}
+	st.batches[b] = true
+}
+
+// batchSent says whether any call of discovery batch b reached the
+// transport this run, so the report counts its files as sent (#716).
+func (st *runStats) batchSent(b uint32) bool {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.batches[b]
 }
 
 // begin counts a request the transport is about to send as in flight.

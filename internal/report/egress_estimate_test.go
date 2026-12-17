@@ -46,8 +46,8 @@ func TestEstimatedTokensInReport(t *testing.T) {
 				t.Fatalf("estimated %d, counts %q; want %d, %q", ep.Estimated, ep.TokenCounts(), tt.wantEstimated, tt.wantCounts)
 			}
 			var md bytes.Buffer
-			writeDataHandling(&md, dh, 0)
-			html := sectionText(htmlDataHandlingSection(dh, 0))
+			writeDataHandling(&md, dh, Discovery{})
+			html := sectionText(htmlDataHandlingSection(dh, Discovery{}))
 			for format, out := range map[string]string{"markdown": md.String(), "html": html} {
 				if !strings.Contains(out, tt.wantCounts) {
 					t.Errorf("%s does not show %q:\n%s", format, tt.wantCounts, out)

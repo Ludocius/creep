@@ -160,6 +160,40 @@ func TestScanNoticeAndWholeFileCount(t *testing.T) {
 	}
 }
 
+// Acceptance (#716): a re-scan whose discovery replies are all served
+// from .creep/cache never says discovery sent files: the text summary and
+// Data handling count them as served from the cache and agree with
+// egress.log, which logs no discovery call. The scan-start notice stays an
+// upper bound, printed before the cache is known.
+func TestCachedRescanSendsNoWholeFiles(t *testing.T) {
+	cfg := scanRepo(t, map[string]string{"app.py": "@flask", "lib/util.go": "package lib\n"}, "")
+	m := &fakeModel{}
+	if code, out, errOut := runScanWith(fakeDeps(m, calibrate.TierM), "scan", "--config", cfg); code != exitcode.OK {
+		t.Fatalf("first scan: exit %d\n%s\n%s", code, out, errOut)
+	}
+	first := m.discovered
+	code, out, errOut := runScanWith(fakeDeps(m, calibrate.TierM), "scan", "--config", cfg)
+	if code != exitcode.OK || m.discovered != first {
+		t.Fatalf("re-scan: exit %d, %d discovery calls sent again\n%s\n%s", code, m.discovered-first, out, errOut)
+	}
+	md, err := os.ReadFile(filepath.Join(stateDir, "report.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	checks := []struct {
+		name, text, want, forbid string
+	}{
+		{"notice", errOut, "discovery sends up to 2 whole source files", ""},
+		{"text summary", out, "discovery: no whole source files sent; 2 served from .creep/cache, not sent again", "2 whole source files sent"},
+		{"Data handling", string(md), "Discovery sent no source files in this run: the replies for its 2 whole source files were served from .creep/cache.", "Discovery sent 2"},
+	}
+	for _, c := range checks {
+		if !strings.Contains(c.text, c.want) || c.forbid != "" && strings.Contains(c.text, c.forbid) {
+			t.Errorf("%s: want %q, not %q:\n%s", c.name, c.want, c.forbid, c.text)
+		}
+	}
+}
+
 // The notice names where whole files go: the endpoint over HTTP, and for
 // a model CLI its program, preset and the consent key egress.log uses.
 func TestWholeFileTargetNamesTheModel(t *testing.T) {

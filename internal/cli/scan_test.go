@@ -187,7 +187,7 @@ func TestScanExpressApp(t *testing.T) {
 	}
 	offline := &fakeModel{fail: map[string]error{"nosql_injection": errors.New("replay must not call the model"), "command_injection": errors.New("replay must not call the model")}}
 	code, replayed, _ := runScanWith(fakeDeps(offline, calibrate.TierM), "scan", "--replay", "--config", cfg)
-	if code != exitcode.GateExceeded || offline.calls != 0 || replayed != out {
+	if code != exitcode.GateExceeded || offline.calls != 0 || asIfSent(replayed) != out || !strings.Contains(replayed, "discovery: no whole source files sent") {
 		t.Fatalf("replay: exit %d after %d calls\n%s", code, offline.calls, replayed)
 	}
 	for _, want := range []string{"probable  command_injection  app.js:52", "probable  nosql_injection  app.js:43"} {

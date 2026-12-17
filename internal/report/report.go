@@ -312,8 +312,8 @@ func New(in Input) (*Report, error) {
 		Coverage:      coverage,
 		DataHandling:  in.DataHandling.normalized(),
 		Discovery: Discovery{
-			WholeFiles: in.Discovery.WholeFiles,
-			Inventory:  slices.Clone(in.Discovery.Inventory), Batches: slices.Clone(in.Discovery.Batches),
+			WholeFiles: in.Discovery.WholeFiles, CachedFiles: in.Discovery.CachedFiles,
+			Inventory: slices.Clone(in.Discovery.Inventory), Batches: slices.Clone(in.Discovery.Batches),
 		},
 		Verification: in.Verification,
 		Incremental:  in.Incremental,

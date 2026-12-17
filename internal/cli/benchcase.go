@@ -38,7 +38,7 @@ func benchCase(ctx context.Context, m *models.HTTP, tier calibrate.Tier, c bench
 		return bench.Outcome{}, err
 	}
 	d := discover.Discoverer{Redactor: red, Model: m, Tier: dtier, Seed: benchSeed, Read: read}
-	rs, err := discoverRepo(ctx, d, repoFiles{paths: []string{c.File}})
+	rs, err := discoverRepo(ctx, d, repoFiles{paths: []string{c.File}}, everyBatchSent)
 	if err != nil {
 		return bench.Outcome{}, err
 	}

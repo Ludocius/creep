@@ -146,7 +146,7 @@ func TestHolisticReplayProtections(t *testing.T) {
 				t.Fatalf("record reached the endpoint over %d connections without the masked sink line; the check would be vacuous\n%s", conns, bodies)
 			}
 			code, replayed, errOut := runScanWith(deps, "scan", "--replay", "--config", run.cfg)
-			if code != tt.wantCode || replayed != recorded {
+			if code != tt.wantCode || asIfSent(replayed) != recorded {
 				t.Fatalf("replay: exit %d, want %d\nrecorded:\n%s\nreplayed:\n%s\n%s", code, tt.wantCode, recorded, replayed, errOut)
 			}
 			problems := replayConns(conns, run.endpoint.Conns())

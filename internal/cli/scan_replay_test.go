@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/Ludocius/creep/internal/calibrate"
@@ -37,7 +38,7 @@ func TestScanReplay(t *testing.T) {
 			if offline.calls != 0 {
 				t.Fatalf("replay made %d model calls", offline.calls)
 			}
-			if code != tt.wantCode || replayed != recorded {
+			if code != tt.wantCode || asIfSent(replayed) != recorded || !strings.Contains(replayed, "served from .creep/cache, not sent again") {
 				t.Fatalf("replay: exit %d, want %d\nrecorded:\n%s\nreplayed:\n%s\nstderr: %s", code, tt.wantCode, recorded, replayed, errOut)
 			}
 		})

@@ -34,13 +34,14 @@ type repoScan struct {
 // discoverRepo runs the inventory, the tripwire and model discovery over
 // the walked files. An error that stopped the model path (budget,
 // run_full, a failed call) is not fatal: the files say why, and the run is
-// incomplete. Only a Discoverer that could not start is.
-func discoverRepo(ctx context.Context, d discover.Discoverer, files repoFiles) (repoScan, error) {
+// incomplete. Only a Discoverer that could not start is. sent says which
+// batches reached the transport (discoverySummary).
+func discoverRepo(ctx context.Context, d discover.Discoverer, files repoFiles, sent batchSent) (repoScan, error) {
 	res, marks, err := runDiscovery(ctx, d, files)
 	if err != nil {
 		return repoScan{}, err
 	}
-	return discoverRepoResult(res, files, marks), nil
+	return discoverRepoResult(res, files, marks, sent), nil
 }
 
 // runDiscovery runs d over the walked files under the scan deadline: past
@@ -60,10 +61,10 @@ func runDiscovery(ctx context.Context, d discover.Discoverer, files repoFiles) (
 
 // discoverRepoResult builds the scan's view from a discovery Result: the
 // walk's gaps, then discovery's, and the Markdown summary.
-func discoverRepoResult(res discover.Result, files repoFiles, marks map[string]repofile.Ignored) repoScan {
+func discoverRepoResult(res discover.Result, files repoFiles, marks map[string]repofile.Ignored, sent batchSent) repoScan {
 	gaps := slices.Clone(files.gaps)
 	gaps = append(gaps, discoveryGaps(res, files.paths, marks)...)
-	return repoScan{res: res, paths: files.paths, gaps: gaps, disc: discoverySummary(res)}
+	return repoScan{res: res, paths: files.paths, gaps: gaps, disc: discoverySummary(res, sent)}
 }
 
 // fileMarks records the vendor, generated or minified mark of every file
@@ -173,7 +174,7 @@ func (s *session) discover(ctx context.Context, tier calibrate.Tier, files repoF
 	d := discover.Discoverer{Redactor: s.red, Model: s.model, Reruns: s.reruns, Tier: dtier, Seed: seed, Read: readRepoFile(s.repo)}
 	done := s.stats.start(phaseDiscover)
 	defer done()
-	return discoverRepo(ctx, d, files)
+	return discoverRepo(ctx, d, files, s.stats.batchSent)
 }
 
 // seedKey names the discovery seed in the run-state cache. The seed is a

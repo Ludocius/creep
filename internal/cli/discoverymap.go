@@ -119,16 +119,30 @@ func notSourceReason(r discover.Reason) report.SkipReason {
 	return report.SkipSendFailed
 }
 
+// batchSent says whether any call of a discovery batch reached the
+// transport in this run, rather than being served from .creep/cache.
+type batchSent func(batch uint32) bool
+
+// everyBatchSent counts every batch as sent: what creep estimate predicts
+// a scan sends, and bench, which has no run-state cache.
+func everyBatchSent(uint32) bool { return true }
+
 // discoverySummary is what Markdown and the text summary say about
-// discovery: whole-file egress, the inventory and each failed batch.
-func discoverySummary(res discover.Result) report.Discovery {
+// discovery: whole-file egress, the inventory and each failed batch. A
+// file whose batch sent nothing this run is counted as served from the
+// cache, never as sent, so the report agrees with egress.log (#716).
+func discoverySummary(res discover.Result, sent batchSent) report.Discovery {
 	d := report.Discovery{Inventory: inventoryCounts(res.Files)}
 	batches := map[uint32]*report.BatchNote{}
 	for _, f := range res.Files {
 		if f.Batch == 0 {
 			continue
 		}
-		d.WholeFiles++
+		if sent(f.Batch) {
+			d.WholeFiles++
+		} else {
+			d.CachedFiles++
+		}
 		cause, failed := batchCause(f)
 		if !failed {
 			continue
