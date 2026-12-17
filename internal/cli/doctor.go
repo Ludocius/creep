@@ -72,7 +72,7 @@ func doctorCommand(ctx context.Context, e env, r *config.Resolved, link modelLin
 		printError(e.stderr, "creep doctor", errors.New("contract command: the model command is not open"))
 		return exitcode.ConfigError
 	}
-	warnPreset(e.stderr, r.Config.Model)
+	warnPreset(newStderrLog(e.stderr, r.Config.Log.Level).warn(), r.Config.Model)
 	if err := checkTools(ctx, models.NewCanary(), r.Config.Model, link); err != nil {
 		printError(e.stderr, "creep doctor: tool canary", explainCLIExit(link.command.Program(), err))
 		return failureCode(err)

@@ -38,7 +38,7 @@ func (s *session) finish(e env, cal calibrate.Calibration, res scanResult) int {
 	if err := printScan(e, s.cfg.Output.Format, s.limits, cal, rep, written, res.readNote); err != nil {
 		return s.fail(e, "creep scan", err, exitcode.ConfigError)
 	}
-	if err := s.baseline.save(e.stderr, rep); err != nil {
+	if err := s.baseline.save(s.log.info(), rep); err != nil {
 		unwritten = append(unwritten, err)
 	}
 	s.printStats(e)

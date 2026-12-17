@@ -20,7 +20,7 @@ func TestFromProject(t *testing.T) {
 		{"default, untouched by the project", Inputs{User: user, Project: project}, "budget.max_seconds", false},
 		{"no project file", Inputs{User: user}, "budget.max_calls", false},
 		{"--config replaces the project file", Inputs{Explicit: project}, "budget.max_calls", false},
-		{"a flag after the project wins", Inputs{User: user, Project: &File{Name: "creep.yaml", Data: []byte("log:\n  level: warn\n")}, Flags: []Flag{{Name: "--log-level", Key: "log.level", Value: "debug"}}}, "log.level", false},
+		{"a flag after the project wins", Inputs{User: user, Project: &File{Name: "creep.yaml", Data: []byte("log:\n  level: debug\n")}, Flags: []Flag{{Name: "--log-level", Key: "log.level", Value: "warn"}}}, "log.level", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

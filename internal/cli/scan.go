@@ -46,8 +46,9 @@ type session struct {
 	stats  *runStats
 	// stopProgress ends the in-flight progress ticker (#605).
 	stopProgress func()
-	cmd          string  // "creep scan" or "creep resume", the prefix of its notices
-	gate         runGate // the mode and the gate that judges the run (#28)
+	cmd          string    // "creep scan" or "creep resume", the prefix of its notices
+	log          stderrLog // stderr by log.level (#714): warnings, notices, debug lines
+	gate         runGate   // the mode and the gate that judges the run (#28)
 	// changed is the --changed list, nil for a full scan, and incremental
 	// the scope the walk applied it with (#26).
 	changed     *changedList
@@ -104,8 +105,10 @@ func openSession(ctx context.Context, e env, in scanInputs, cmd string, open fun
 	}
 	s := &session{cfg: r.Config, limits: estimate.NewLimits(r), opts: e.opts, deps: e.deps, stats: newRunStats(e.deps.now),
 		gate: in.gate, changed: in.changed, baseline: in.baseline, installed: in.recipes, cmd: cmd}
+	s.log = newStderrLog(e.stderr, r.Config.Log.Level)
 	s.stats.maxTokens = r.Config.Budget.MaxTokens
-	s.stats.progress = newPhaseProgress(e.stderr, cmd, e.deps.now)
+	s.stats.log, s.stats.cmd = s.log, cmd
+	s.stats.progress = newPhaseProgress(s.log.info(), cmd, e.deps.now)
 	s.stopProgress = s.stats.watchProgress(ctx)
 	if err := open(s); err != nil {
 		s.close()

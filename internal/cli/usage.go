@@ -35,7 +35,8 @@ func globalFlagsHelp() string {
 		"  --mode <mode>       scan: pr or nightly, which gate judges it (default pr, nightly\n"+
 		"                      on a GitHub Actions schedule event); only nightly verifies\n"+
 		"  --format <format>   output format: %s (default %q)\n"+
-		"  --log-level <level> log level: %s (default %q)\n"+
+		"  --log-level <level> what stderr shows: %s (default %q); warn hides\n"+
+		"                      notices, error also warnings; debug adds phase lines\n"+
 		"  --record            call every model and record the responses for replay;\n"+
 		"                      bench also writes the run's fixture file\n"+
 		"  --replay            serve recorded responses only; never use the network;\n"+

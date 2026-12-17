@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -34,7 +35,8 @@ type runStats struct {
 	mu        sync.Mutex
 	phases    []phaseTime
 	requests  int // model requests the pipeline made
-	sent      int // requests that reached the transport (the gateway)
+	sent      int // requests the gateway sent: egress.log holds their request line
+	refused   int // requests the gateway refused with nothing sent (gateway.ErrNotSent, #715)
 	inFlight  int // requests at the transport that have not returned (#605)
 	cached    int // requests served from the run-state cache
 	failed    int // requests that ended in an error or a reply other than 200
@@ -48,6 +50,8 @@ type runStats struct {
 	maxTokens int             // budget.max_tokens; 0 prints no overrun line
 	readNote  string          // tier L read at tier M's step (#545): counts and tier names only
 	progress  *phaseProgress  // terminal phase lines (#572); nil prints nothing
+	log       stderrLog       // debug phase lines at log.level debug (#714)
+	cmd       string          // the command those lines name
 }
 
 // setReadNote records the reader-depth line (planStep.readNote), "" for none.
@@ -76,10 +80,15 @@ func (st *runStats) start(name string) func() {
 	began := st.now()
 	return func() {
 		took := st.now().Sub(began)
-		st.mu.Lock()
-		defer st.mu.Unlock()
-		st.progress.leave()
-		st.phases = append(st.phases, phaseTime{name: name, took: took})
+		// emit holds the progress writer's lock, so the debug line never
+		// lands inside a terminal progress line.
+		st.emit(func() string {
+			st.progress.leave()
+			st.phases = append(st.phases, phaseTime{name: name, took: took})
+			st.log.debugf(st.cmd, "phase %s took %s; requests so far: %d, %d sent, %d refused, %d from cache, %d failed",
+				name, took.Round(time.Millisecond), st.requests, st.sent, st.refused, st.cached, st.failed)
+			return ""
+		})
 	}
 }
 
@@ -116,6 +125,8 @@ func (st *runStats) countRequests(send models.SendFunc) models.SendFunc {
 }
 
 // countSent wraps the transport: only requests the cache did not serve.
+// One the gateway refused before its request line (no consent, no budget)
+// counts as refused, not sent, so --stats agrees with egress.log (#715).
 func (st *runStats) countSent(send models.SendFunc) models.SendFunc {
 	return func(ctx context.Context, c gateway.Call) (*gateway.Reply, error) {
 		if mark, ok := ctx.Value(sentMark{}).(*bool); ok {
@@ -123,9 +134,22 @@ func (st *runStats) countSent(send models.SendFunc) models.SendFunc {
 		}
 		st.begin()
 		r, err := send(ctx, c)
+		if errors.Is(err, gateway.ErrNotSent) {
+			st.addRefused()
+			return r, err
+		}
 		st.addSent(c, r, err)
 		return r, err
 	}
+}
+
+// addRefused counts a request the gateway refused with nothing sent.
+func (st *runStats) addRefused() {
+	st.emit(func() string {
+		st.inFlight = max(st.inFlight-1, 0)
+		st.refused++
+		return ""
+	})
 }
 
 func (st *runStats) addRequest(c gateway.Call, r *gateway.Reply, err error, sent bool) {
@@ -244,6 +268,11 @@ func (st *runStats) print(w io.Writer, p pricing) {
 	}
 	fmt.Fprintf(w, "  model requests: %d (%d sent, %d from cache, %d failed; cache hit rate %s)\n",
 		st.requests, st.sent, st.cached, st.failed, percent(st.cached, st.requests))
+	if st.refused > 0 {
+		// The tool canary is sent outside the pipeline's requests, so a
+		// refused canary is counted here only (#715).
+		fmt.Fprintf(w, "  refused by the gateway before sending: %d (consent, budget or an invalid call; egress.log has no request for them)\n", st.refused)
+	}
 	if len(st.byPurpose) > 0 {
 		fmt.Fprintf(w, "  by purpose: %s\n", st.purposeList())
 	}

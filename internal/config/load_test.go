@@ -32,7 +32,7 @@ func TestLayerOrder(t *testing.T) {
 	in := Inputs{
 		Policy:  file("policy.yaml", "defaults:\n  model:\n    tier: small\n    name: p\n  budget:\n    max_calls: 10\n"),
 		User:    file("~/.creep/config.yaml", "model:\n  name: u\n  endpoint: https://user.example\noutput:\n  format: json\n"),
-		Project: file("creep.yaml", "log:\n  level: warn\n"),
+		Project: file("creep.yaml", "log:\n  level: debug\n"),
 		Flags:   []Flag{{Name: "--format", Key: "output.format", Value: "sarif"}},
 	}
 	r, err := Load(in)
@@ -53,7 +53,7 @@ func TestLayerOrder(t *testing.T) {
 			t.Errorf("source of %s = %s, want %s", tt.key, got, tt.source)
 		}
 	}
-	if r.Config.Model.Name != "u" || r.Config.Log.Level != "warn" || r.Config.Output.Format != "sarif" || r.Config.Budget.MaxCalls != 10 {
+	if r.Config.Model.Name != "u" || r.Config.Log.Level != "debug" || r.Config.Output.Format != "sarif" || r.Config.Budget.MaxCalls != 10 {
 		t.Errorf("unexpected config: %+v", r.Config)
 	}
 }

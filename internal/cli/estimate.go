@@ -97,10 +97,12 @@ func runEstimate(e env, args []string) int {
 	ctx, cancel := context.WithCancelCause(context.Background())
 	defer cancel(nil)
 	stop := startDeadline(ctx, cancel, e.deps.estimateDeadline(time.Duration(est.cfg.Budget.MaxSeconds)*time.Second))
-	noteNotRepository(e.stderr, "creep estimate", est.repo)
-	est.progress = newWalkProgress(e.stderr, "creep estimate", est.repo)
+	log := newStderrLog(e.stderr, est.cfg.Log.Level)
+	noteNotRepository(log.info(), "creep estimate", est.repo)
+	est.progress = newWalkProgress(log.info(), "creep estimate", est.repo)
 	err = est.run(ctx, e.deps)
 	cut := stop()
+	log.debugf("creep estimate", "walked %d files; measured %d tiers; deadline passed %t", len(est.files.paths), len(est.tiers), cut)
 	if err != nil {
 		printError(e.stderr, "creep estimate", err)
 		return exitcode.ConfigError
