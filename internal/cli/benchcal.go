@@ -24,7 +24,7 @@ func (b *benchLive) optionalCalibration(e env, cfg config.Model, limit time.Dura
 	if !e.opts.recalibrate {
 		return nil, nil
 	}
-	fmt.Fprintf(e.stderr, "creep bench: calibrates the model first (--recalibrate): %d tasks and the tool and context probes, redacted, to endpoint %s\n",
+	fmt.Fprintf(b.log.info(), "creep bench: calibrates the model first (--recalibrate): %d tasks and the tool and context probes, redacted, to endpoint %s\n",
 		calibrate.TaskCount, escapeControl(cfg.Endpoint))
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()

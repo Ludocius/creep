@@ -151,7 +151,8 @@ type resultLine struct {
 // Send checks consent for the endpoint's origin, reserves the call in the
 // log's Budget and waits for a concurrency slot, records call in the log,
 // then POSTs it with client and records the result. A refusal by consent or
-// budget, or a wait ended by ctx, writes and sends nothing. Write-ahead: the
+// budget, or a wait ended by ctx, writes and sends nothing, and its error
+// carries ErrNotSent. Write-ahead: the
 // payload file and the request line are written and synced first, and any
 // failure there returns before the request is built,
 // so nothing is sent that egress.log does not show. A failure to write the
@@ -165,19 +166,19 @@ type resultLine struct {
 // userinfo or query string.
 func (l *EgressLog) Send(ctx context.Context, client *Client, call Call) (*Reply, error) {
 	if client == nil {
-		return nil, errors.New("gateway call: nil client")
+		return nil, notSent(errors.New("gateway call: nil client"))
 	}
 	call.Payload = bytes.Clone(call.Payload)
 	endpoint, err := checkCall(call)
 	if err != nil {
-		return nil, err
+		return nil, notSent(err)
 	}
 	if err := l.checkConsent(call.Endpoint, endpoint); err != nil {
-		return nil, err
+		return nil, notSent(err)
 	}
 	t, err := l.admit(ctx, call)
 	if err != nil {
-		return nil, err
+		return nil, notSent(err)
 	}
 	return l.exchange(ctx, client, call, endpoint, t)
 }
@@ -188,7 +189,7 @@ func (l *EgressLog) exchange(ctx context.Context, client *Client, call Call, end
 	id, err := l.logRequest(call, endpoint)
 	if err != nil {
 		t.cancel()
-		return nil, err
+		return nil, notSent(err)
 	}
 	status, body, sendErr := post(ctx, withoutRedirects(client.hc), call)
 	used := reportedUsage(call, body, sendErr)

@@ -25,6 +25,7 @@ type benchLive struct {
 	store *state.Store
 	run   *state.Run
 	link  modelLink
+	log   stderrLog // stderr by log.level (#714)
 }
 
 func (b *benchLive) close() {
@@ -99,6 +100,7 @@ func (b *benchLive) open(e env, r *config.Resolved) error {
 	if b.run, err = b.store.NewRun(mode); err != nil {
 		return err
 	}
+	b.log = newStderrLog(e.stderr, r.Config.Log.Level)
 	b.link, err = e.deps.connect(r, b.run.Dir(), e.stderr)
 	return err
 }
@@ -117,7 +119,7 @@ func (b *benchLive) measure(ctx context.Context, e env, cfg config.Model, cases 
 		printError(e.stderr, "creep bench", err)
 		return exitcode.ConfigError
 	}
-	fmt.Fprintf(e.stderr, "creep bench: sends %d corpus files, each redacted, to endpoint %s, once per tier\n",
+	fmt.Fprintf(b.log.info(), "creep bench: sends %d corpus files, each redacted, to endpoint %s, once per tier\n",
 		len(cases)*len(bench.Variants()), escapeControl(cfg.Endpoint))
 	outcomes, err := benchAll(ctx, m, cases)
 	if err != nil {
@@ -158,7 +160,7 @@ func (b *benchLive) finish(e env, fix bench.Fixture, outcomes []bench.Outcome) e
 	if err := root.WriteFile(benchFixtureFile, data, 0o600); err != nil {
 		return fmt.Errorf("bench fixture: %w", err)
 	}
-	fmt.Fprintf(e.stderr, "creep bench: recorded %d replies in %s; review it before publishing it as internal/bench/fixtures/published.json\n",
+	fmt.Fprintf(b.log.info(), "creep bench: recorded %d replies in %s; review it before publishing it as internal/bench/fixtures/published.json\n",
 		len(fix.Replies), escapeControl(b.run.Dir()+string(os.PathSeparator)+benchFixtureFile))
 	return nil
 }

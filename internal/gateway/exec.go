@@ -20,7 +20,8 @@ const (
 // env names). The order and guarantees are Send's: consent for the command
 // endpoint, the budget and a concurrency slot, then the payload file and
 // the request line written and synced before the program starts, then the
-// result line. The payload goes to the program's stdin byte for byte, and
+// result line; a call refused before its request line carries ErrNotSent.
+// The payload goes to the program's stdin byte for byte, and
 // its stdout is the reply body, with Status 200 when it exited 0 and left
 // its working directory empty.
 //
@@ -34,25 +35,25 @@ const (
 // ones. A failed call keeps its reservation spent.
 func (l *EgressLog) Exec(ctx context.Context, cmd *Command, call Call) (*Reply, error) {
 	if cmd == nil {
-		return nil, errors.New("gateway exec: nil command")
+		return nil, notSent(errors.New("gateway exec: nil command"))
 	}
 	if call.Endpoint != cmd.endpoint {
-		return nil, errors.New("gateway exec: call endpoint is not the command's endpoint")
+		return nil, notSent(errors.New("gateway exec: call endpoint is not the command's endpoint"))
 	}
 	call.Payload = bytes.Clone(call.Payload)
 	if _, err := checkCall(call); err != nil {
-		return nil, err
+		return nil, notSent(err)
 	}
 	if l.consent == nil {
-		return nil, fmt.Errorf("gateway call: %w", &ConsentError{Endpoint: cmd.endpoint, Err: errors.New("no consent configured")})
+		return nil, notSent(fmt.Errorf("gateway call: %w", &ConsentError{Endpoint: cmd.endpoint, Err: errors.New("no consent configured")}))
 	}
 	if err := l.consent.checkKey(cmd.endpoint); err != nil {
-		return nil, fmt.Errorf("gateway call: %w", err)
+		return nil, notSent(fmt.Errorf("gateway call: %w", err))
 	}
 	call.ReserveTokens = ReservedTokens(PriceCommandBound, call.ReserveTokens) // logged on the request line, so a resume charges it
 	t, err := l.admitKey(ctx, cmd.endpoint, call.ReserveTokens)
 	if err != nil {
-		return nil, err
+		return nil, notSent(err)
 	}
 	return l.execAdmitted(ctx, cmd, call, t)
 }
@@ -61,7 +62,7 @@ func (l *EgressLog) execAdmitted(ctx context.Context, cmd *Command, call Call, t
 	id, err := l.logRequest(call, cmd.endpoint)
 	if err != nil {
 		t.cancel()
-		return nil, err
+		return nil, notSent(err)
 	}
 	body, runErr := cmd.run(ctx, call.Payload)
 	status := 0

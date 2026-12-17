@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"fmt"
-	"io"
 
 	"github.com/Ludocius/creep/internal/calibrate"
 	"github.com/Ludocius/creep/internal/gateway"
@@ -17,7 +16,7 @@ import (
 // recipe whose fixtures fail is refused and fails the scan (exit 2), a
 // model failure exits as the model's, and none is skipped, so a scan never
 // runs with fewer recipes than the lock lists.
-func (s *session) checkRecipes(ctx context.Context, tier calibrate.Tier, stderr io.Writer) error {
+func (s *session) checkRecipes(ctx context.Context, tier calibrate.Tier) error {
 	if len(s.installed) == 0 {
 		return nil
 	}
@@ -25,7 +24,7 @@ func (s *session) checkRecipes(ctx context.Context, tier calibrate.Tier, stderr 
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(stderr, "recipes: checking the fixtures of %d installed recipe files from ~/%s/%s, redacted, with the model before the scan uses their hints\n", len(s.installed), recipeStore, recipe.LockFile)
+	fmt.Fprintf(s.log.info(), "recipes: checking the fixtures of %d installed recipe files from ~/%s/%s, redacted, with the model before the scan uses their hints\n", len(s.installed), recipeStore, recipe.LockFile)
 	checker := recipe.Checker{Model: s.model, Redactor: s.red, Tier: rtier}
 	for _, in := range s.installed {
 		r, _, err := checker.Load(ctx, in.Data, checkRecipePoC)
@@ -33,7 +32,7 @@ func (s *session) checkRecipes(ctx context.Context, tier calibrate.Tier, stderr 
 			return fmt.Errorf("installed recipe %s from %s: %w", in.Pin.File, in.Pin.Source, err)
 		}
 		// Advisory only (#371): the recipe still loads as pinned.
-		warnSplitClass(stderr, "installed recipe "+in.Pin.File+" from "+in.Pin.Source, r)
+		warnSplitClass(s.log.warn(), "installed recipe "+in.Pin.File+" from "+in.Pin.Source, r)
 		s.recipes = append(s.recipes, r)
 	}
 	return nil

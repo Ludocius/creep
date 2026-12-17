@@ -25,7 +25,14 @@ Every flag is global: it may come before or after the command (`creep --config m
 
 ## `--log-level`
 
-`--log-level <level>`: `debug`, `info` (default), `warn` or `error`.
+`--log-level <level>`: `debug`, `info` (default), `warn` or `error`: what creep prints on stderr. Same as `log.level` in a config file; the flag wins.
+
+- `info` prints warnings and notices: what a run sends and to where, the `no .git` note, progress on a terminal, the baseline file written.
+- `warn` hides the notices and keeps warnings, such as an unverified preset, an unfit model scanned with `--allow-unfit-model`, a failed scanner or sandbox step, a passed deadline.
+- `error` hides warnings too.
+- `debug` adds one line per scan phase (`creep scan: debug: phase read took 2.1s; requests so far: …`) and a summary line for `estimate`: phase IDs, durations and counts only, never text from your repository.
+
+At every level, errors, the consent prompt and the result always print: the gate, the incomplete mark, the `--stats` block and, in a format other than `text`, the notes that go beside the report. stdout never changes.
 
 ## `--record`
 
@@ -45,7 +52,7 @@ Calibrate the model again even if a calibration is cached (calibrations are kept
 
 ## `--stats`
 
-`scan`: print phase times, model calls, cache hits and tokens, what calibration spent and, when the tokens this invocation sent passed `budget.max_tokens`, by how much. With `--price-in` and `--price-out`, a cost. The block goes to stdout in `text`, and to stderr in any other format or when the run fails.
+`scan`: print phase times, model calls, cache hits and tokens, what calibration spent and, when the tokens this invocation sent passed `budget.max_tokens`, by how much. `sent` counts only the requests `egress.log` records; a request the gateway refused before sending anything (no consent, no budget left) is counted `failed` and on its own `refused by the gateway before sending` line, which also counts a refused tool canary. With `--price-in` and `--price-out`, a cost. The block goes to stdout in `text`, and to stderr in any other format or when the run fails.
 
 ## `--changed`
 

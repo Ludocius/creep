@@ -46,7 +46,7 @@ func runResume(e env, args []string) int {
 		return exitcode.ConfigError
 	}
 	defer s.close()
-	fmt.Fprintf(e.stderr, "creep resume: run %s: %d finished steps are served from .creep; what did not finish is sent again\n",
+	fmt.Fprintf(s.log.info(), "creep resume: run %s: %d finished steps are served from .creep; what did not finish is sent again\n",
 		sum.ID, s.resume.finished.Len())
 	return s.runPipeline(ctx, cancel, e)
 }
