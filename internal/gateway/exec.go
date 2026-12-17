@@ -20,7 +20,8 @@ const (
 // env names). The order and guarantees are Send's: consent for the command
 // endpoint, the budget and a concurrency slot, then the payload file and
 // the request line written and synced before the program starts, then the
-// result line; a call refused before its request line carries ErrNotSent.
+// result line; a call refused before egress.log confirmed its request line
+// carries ErrNotSent.
 // The payload goes to the program's stdin byte for byte, and
 // its stdout is the reply body, with Status 200 when it exited 0 and left
 // its working directory empty.
@@ -61,6 +62,7 @@ func (l *EgressLog) Exec(ctx context.Context, cmd *Command, call Call) (*Reply, 
 func (l *EgressLog) execAdmitted(ctx context.Context, cmd *Command, call Call, t *ticket) (*Reply, error) {
 	id, err := l.logRequest(call, cmd.endpoint)
 	if err != nil {
+		// Refused before egress.log confirmed its request line: nothing was sent.
 		t.cancel()
 		return nil, notSent(err)
 	}

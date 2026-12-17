@@ -2,12 +2,13 @@ package gateway
 
 import "errors"
 
-// ErrNotSent marks a call refused or failed before egress.log held its
-// request line (a consent or budget refusal, an invalid call, a wait
+// ErrNotSent marks a call refused or failed before egress.log confirmed
+// its request line (a consent or budget refusal, an invalid call, a wait
 // ended by ctx, a request line that could not be written): not a byte of
 // it left the host. Callers that count the requests sent test for it
 // with errors.Is, so their counts agree with egress.log (#715). A call
-// whose request line was written never carries it, even when it failed.
+// whose request line egress.log confirmed never carries it, even when it
+// failed.
 var ErrNotSent = errors.New("nothing was sent")
 
 // notSentError adds ErrNotSent to an error without changing its message,

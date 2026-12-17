@@ -151,8 +151,9 @@ type resultLine struct {
 // Send checks consent for the endpoint's origin, reserves the call in the
 // log's Budget and waits for a concurrency slot, records call in the log,
 // then POSTs it with client and records the result. A refusal by consent or
-// budget, or a wait ended by ctx, writes and sends nothing, and its error
-// carries ErrNotSent. Write-ahead: the
+// budget, or a wait ended by ctx, writes and sends nothing, and its error,
+// like any refusal before egress.log confirmed its request line, carries
+// ErrNotSent. Write-ahead: the
 // payload file and the request line are written and synced first, and any
 // failure there returns before the request is built,
 // so nothing is sent that egress.log does not show. A failure to write the
@@ -188,6 +189,7 @@ func (l *EgressLog) Send(ctx context.Context, client *Client, call Call) (*Reply
 func (l *EgressLog) exchange(ctx context.Context, client *Client, call Call, endpoint string, t *ticket) (*Reply, error) {
 	id, err := l.logRequest(call, endpoint)
 	if err != nil {
+		// Refused before egress.log confirmed its request line: nothing was sent.
 		t.cancel()
 		return nil, notSent(err)
 	}
