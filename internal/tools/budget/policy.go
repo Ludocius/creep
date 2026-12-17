@@ -102,7 +102,7 @@ var requiredPolicy = map[string][]string{
 	".claude/agents/tester.md":         testerRules,
 	".claude/agents/auditor.md":        append([]string{severityRubric}, reviewerRules...),
 	".claude/agents/pentester.md":      append([]string{pentestNoCtx, pentestStatic}, reviewerRules...),
-	"docs/review-template.md":          {"| ID | Severity | Where | Finding | Fix |", "A confirmed Critical or High blocks the merge.", "A severity floor is the least a confirmed defect of that kind is rated.", "\"It needs a crafted repository\": the scanned repository is the attacker", "\"It only happens on a slow or loaded machine\": CI runners and laptops are loaded; a result that changes with load is the defect.", "unless you name the test or check that stops this exact input"},
+	"docs/review-template.md":          {"| ID | Severity | Where | Finding | Fix |", "A confirmed Critical or High blocks the merge.", "A severity floor is the least a confirmed defect of that kind is rated.", "- \"It needs a crafted repository\": the scanned repository is the attacker (threat-model §3).", "- \"It only happens on a slow or loaded machine\": CI runners and laptops are loaded; a result that changes with load is the defect.", "- \"Another layer also bounds it\" (the scan deadline, the budget, a later check), unless you name the test or check that stops this exact input (`file:line`)."},
 }
 
 // htmlComment hides text from readers, so phrases inside it do not count. A
@@ -180,11 +180,13 @@ func checkPolicy(root string, read func(root, name string) ([]byte, error)) ([]s
 	return problems, nil
 }
 
-// hasPhrase reports whether text shows phrase; a checkbox phrase must be a
-// whole unindented line, so it stays a top-level task item, and so must a
-// tools line, so a reviewer cannot gain Edit or Write by appending them.
+// hasPhrase reports whether text shows phrase; a list-item phrase (a
+// checkbox, or a rubric argument that never lowers a floor) must be a whole
+// unindented line, so it stays a top-level item and no clause can be appended
+// to bend it, and so must a tools line, so a reviewer cannot gain Edit or
+// Write by appending them.
 func hasPhrase(text, phrase string) bool {
-	if !strings.HasPrefix(phrase, checkbox) && !strings.HasPrefix(phrase, "tools: ") {
+	if !strings.HasPrefix(phrase, "- ") && !strings.HasPrefix(phrase, "tools: ") {
 		return strings.Contains(text, phrase)
 	}
 	for _, line := range strings.Split(text, "\n") {

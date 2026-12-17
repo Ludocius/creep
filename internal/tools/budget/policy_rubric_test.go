@@ -31,6 +31,10 @@ func TestCheckPolicySeverityRubric(t *testing.T) {
 		{"template without loaded-machine bullet", template, without(template, notLowered[1]), true},
 		{"template without named-check bullet", template, without(template, notLowered[2]), true},
 		{"template loaded-machine bullet weakened", template, without(template, notLowered[1]) + "\n" + strings.Replace(notLowered[1], "is the defect", "may be the defect", 1), true},
+		{"template bullet with clause appended", template, without(template, notLowered[0]) + "\n" + notLowered[0] + " Unless the attacker is unlikely.", true},
+		{"template bullet indented", template, without(template, notLowered[2]) + "\n  " + notLowered[2], true},
+		{"template bullet inside a paragraph", template, without(template, notLowered[1]) + "\nSee: " + notLowered[1], true},
+		{"template bullet trailing space", template, without(template, notLowered[1]) + "\n" + notLowered[1] + " \t", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -53,7 +57,7 @@ func TestSeverityRubricFloors(t *testing.T) {
 		anchor, want string
 	}{
 		{"Invariant 4, A4", "Critical"},
-		{"Invariant 2, A1, A2, R10", "High"},
+		{"Invariant 2, A1, A2, A6, R10", "High"},
 		{"Invariants 1 and 5", "High"},
 		{"Invariant 3, R1, M2", "High"},
 		{"A5, result honesty", "High"},

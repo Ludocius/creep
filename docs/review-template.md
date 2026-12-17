@@ -30,7 +30,7 @@ Severity is real impact: exploitability, who can trigger it, existing mitigation
 | Confirmed defect | Floor | Anchor |
 |---|---|---|
 | Model output, or anything the scanned repository wrote, runs on the host or chooses what creep runs | Critical | Invariant 4, A4 |
-| Any path that can send repository text to a model endpoint, `egress.log` or `payloads/` unredacted, or a redaction change that stops masking a shape `main` masks (a bypass, not a residual R10 already lists) | High | Invariant 2, A1, A2, R10 |
+| Any path that can send repository text to a model endpoint, `egress.log` or `payloads/` unredacted, or a redaction change that stops masking a shape `main` masks (a bypass, not a residual R10 already lists) | High | Invariant 2, A1, A2, A6, R10 |
 | A network call or connection outside `internal/gateway`, or to a host the operator did not configure | High | Invariants 1 and 5 |
 | Repository or model text that can reach the planner | High | Invariant 3, R1, M2 |
 | A result, report or exit code that depends on machine speed or load, a wall clock, scheduling or map order, when it can flip a gate (exit 0 against 1 or 4) or decide whether a file is sent, refused or marked covered | High | A5, result honesty |
