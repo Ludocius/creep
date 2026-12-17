@@ -5,6 +5,25 @@ import (
 	"testing"
 )
 
+// #732 tester T1, T2: a synthesized page says its precision and false
+// positives hold by construction, names the last live false positives,
+// sends readers to a live baseline and says the gate is inactive without
+// one; a live page says none of that.
+func TestSynthesizedPageSaysWhatItMeasures(t *testing.T) {
+	want := []string{"never flags safe code", "by construction", "not any model's judgement",
+		"12/12, 12/12 and 11/12", "9/12, 5/12 and 8/12", "never with these numbers", "compares nothing while the baseline holds no tiers"}
+	synth := Results{Model: ModelInfo{Contract: "openai", Name: "replay-model", Synthesized: true}}.Markdown()
+	live := Results{Model: ModelInfo{Contract: "openai", Name: "m"}}.Markdown()
+	for _, w := range want {
+		if !strings.Contains(synth, w) {
+			t.Errorf("synthesized page lacks %q", w)
+		}
+		if strings.Contains(live, w) {
+			t.Errorf("live page says %q", w)
+		}
+	}
+}
+
 // A recorded model name cannot break the published Markdown, and a rate
 // over nothing prints as none, never as 0 or 1.
 func TestMarkdownStaysPlain(t *testing.T) {

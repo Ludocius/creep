@@ -84,7 +84,11 @@ jobs:
       # adds its calls, tokens and wall time to the results (#363); it never
       # changes the tier the bench forces, and the fixture keeps corpus
       # replies only.
+      # The step stops 30 minutes before the job does (#732 tester T4), so a
+      # run that outgrows its time still fails into "Collect the failed
+      # run" and uploads its partial run directory as bench-local-debug.
       - name: creep bench
+        timeout-minutes: 330
         working-directory: ${{ runner.temp }}
         env:
           CREEP_POLICY: ${{ runner.temp }}/policy.yaml

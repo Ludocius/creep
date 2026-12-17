@@ -66,6 +66,14 @@ type ModelInfo struct {
 	Synthesized bool   `json:"synthesized"`
 }
 
+// synthesizedNote heads a page whose replies no model gave (#732 tester
+// T1, T2): the oracle's precision and false positives hold by
+// construction, so the page names the last live false positives and the
+// live baseline as what to compare a live run with.
+const synthesizedNote = "These replies are synthesized: an oracle that knows the corpus answered every call. It always finds the planted sink and never flags safe code, so the precision and false positives below hold by construction: they measure creep's pipeline (inventory, tripwire, planner, slicing, coverage), not any model's judgement.\n\n" +
+	"Live models flag far more safe code. The last live numbers, on the earlier 12-case corpus: qwen2.5-coder:1.5b flagged 12/12, 12/12 and 11/12 safe twins at tiers S, M and L (the published recording of #356), and qwen2.5-coder:7b flagged 9/12, 5/12 and 8/12 (the nightly baseline of #504). Compare a live run of your model with a live baseline, never with these numbers.\n\n" +
+	"The nightly bench runs a live local model on this corpus. Its release gate compares that run with the committed baseline (internal/tools/benchgate/baseline.json) and compares nothing while the baseline holds no tiers, as it does after a corpus change until a maintainer commits a nightly result of the new corpus.\n\n"
+
 // SmokeRun is a real-world app the bench names but never fetches.
 type SmokeRun struct {
 	Target string `json:"target"`
@@ -100,7 +108,7 @@ func (r Results) Markdown() string {
 	b.WriteString("# creep-bench results\n\n")
 	fmt.Fprintf(&b, "Corpus: %d cases, SHA-256 `%s`. Model: `%s` (%s).\n\n", r.Corpus.Cases, r.Corpus.SHA256, plain(r.Model.Name), plain(r.Model.Contract))
 	if r.Model.Synthesized {
-		b.WriteString("These replies are synthesized: an oracle answered every call from the corpus, so the numbers measure creep's pipeline (inventory, tripwire, planner, slicing, coverage), not a model's judgement. The nightly bench runs a live model on the same corpus; its results gate releases but are not published here.\n\n")
+		b.WriteString(synthesizedNote)
 	} else {
 		b.WriteString("These replies were recorded live from this model. The bench forces each tier, so the model answers every tier's prompts whatever tier its calibration would give it.\n\n")
 	}

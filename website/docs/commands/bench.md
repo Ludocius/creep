@@ -20,7 +20,11 @@ It prints, per class and for each tier as a whole (the `all` row):
 
 Output is Markdown, or JSON with `--format json` ([ADR 0030](https://github.com/Ludocius/creep/blob/main/docs/adr/0030-creep-bench.md)).
 
-**Why run it.** Calibration tells you whether a model can follow data to a sink on pseudocode; bench tells you how creep as a whole does on real code in six languages, with the model you chose. Run it live before you trust a new model or provider with your CI gate, and compare its recall, precision and false positives with the published numbers. `--replay` lets you check those published numbers yourself. The published replies are synthesized by an oracle that knows the corpus, so they measure creep's pipeline, not a model; the nightly bench measures a live local model and fails a release when a tier's recall, precision or honesty falls, or its false-positive rate rises, by more than 0.10.
+**Why run it.** Calibration tells you whether a model can follow data to a sink on pseudocode; bench tells you how creep as a whole does on real code in eight languages, with the model you chose. Run it live before you trust a new model or provider with your CI gate.
+
+**Read the published numbers with care.** Their replies are synthesized by an oracle that knows the corpus: it always finds the planted sink and never flags safe code, so their precision (23/23) and false positives (0/30) hold by construction and measure creep's pipeline, not a model. Live models flag far more safe code: on the earlier 12-case corpus, `qwen2.5-coder:1.5b` flagged 12/12, 12/12 and 11/12 safe twins at tiers S, M and L, and `qwen2.5-coder:7b` 9/12, 5/12 and 8/12. Compare your live run with a live baseline, such as the nightly's, never with the oracle's numbers. `--replay` lets you check the published numbers yourself.
+
+The nightly bench runs a live local model and fails a release when a tier's recall, precision or honesty falls, or its false-positive rate rises, by more than 0.10 against the committed baseline. While that baseline holds no tiers, as after a corpus change until a maintainer commits a nightly result of the new corpus, the gate compares nothing.
 
 - `--replay` reproduces the [published numbers](https://github.com/Ludocius/creep/blob/main/docs/bench/results.md) from the embedded fixture, with no configuration, key or network.
 - Without it, your model answers through the gateway like a scan (HTTP contracts only); `--record` also writes the run's fixture.
