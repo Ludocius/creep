@@ -23,8 +23,26 @@ func (s *state) checkProjectKey(c *Config, k, src string) error {
 		return fmt.Errorf("%s: key %q cannot be set in the project file, because the scanned repository must not choose where its code is sent, which model reads it and how, whether the sandbox runs it, which scanners check it, or which reports creep writes and prints; set it in the user file, --config or policy", src, k)
 	case slices.Contains(projectLowerOnly, k):
 		return s.checkProjectCeiling(c, k, src)
+	case k == keyLogLevel:
+		return s.checkProjectLogLevel(c, src)
 	}
 	return nil
+}
+
+// keyLogLevel is the stderr level: debug, info, warn, error, from loudest.
+const keyLogLevel = "log.level"
+
+// checkProjectLogLevel rejects a project log.level quieter than the one the
+// layers before it set: the scanned repository must not hide the notices
+// and warnings the operator sees, such as what a run sends and where
+// (#714, ADR 0001). A louder level only shows more and is allowed.
+func (s *state) checkProjectLogLevel(c *Config, src string) error {
+	levels := Enum(keyLogLevel)
+	inherited, value := s.Config.Log.Level, c.Log.Level
+	if slices.Index(levels, value) <= slices.Index(levels, inherited) {
+		return nil
+	}
+	return fmt.Errorf("%s: key %q cannot quiet %q to %q in the project file, because the scanned repository must not hide the operator's notices and warnings; the project file may only make it louder, set a quieter level in the user file, --config, policy or --log-level (set by %s)", src, keyLogLevel, inherited, value, s.sources[keyLogLevel])
 }
 
 // checkProjectCeiling rejects a project value above the one the layers

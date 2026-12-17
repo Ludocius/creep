@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path"
 	"path/filepath"
@@ -69,7 +68,7 @@ func runRecipeLint(e env, name string) int {
 		printError(e.stderr, "creep recipe lint", err)
 		return exitcode.ConfigError
 	}
-	warnSplitClass(e.stderr, "recipe "+r.ID, r)
+	warnSplitClass(newStderrLog(e.stderr, e.opts.logLevel).warn(), "recipe "+r.ID, r)
 	fmt.Fprintf(e.stdout, "recipe %s: valid (%s); its fixtures are not checked yet: run creep recipe test %s\n", r.ID, r.Class, escapeControl(name))
 	return exitcode.OK
 }
@@ -90,7 +89,7 @@ func runRecipeTest(e env, name string) int {
 		return exitcode.ConfigError
 	}
 	defer s.close()
-	r, tier, err := s.loadRecipe(ctx, e.stderr, data)
+	r, tier, err := s.loadRecipe(ctx, data)
 	s.finishRecipeRun(err)
 	if err != nil {
 		printError(e.stderr, "creep recipe test", err)
@@ -110,7 +109,8 @@ func openRecipeSession(ctx context.Context, e env) (*session, error) {
 	if err := checkModelConfig(resolved.Config.Model); err != nil {
 		return nil, withConfigFile(err, e.opts.configPath)
 	}
-	s := &session{cfg: resolved.Config, limits: estimate.NewLimits(resolved), opts: e.opts, deps: e.deps, stats: newRunStats(e.deps.now)}
+	s := &session{cfg: resolved.Config, limits: estimate.NewLimits(resolved), opts: e.opts, deps: e.deps, stats: newRunStats(e.deps.now),
+		log: newStderrLog(e.stderr, resolved.Config.Log.Level)}
 	if err := s.openRun(); err != nil {
 		s.close()
 		return nil, err
@@ -124,9 +124,9 @@ func openRecipeSession(ctx context.Context, e env) (*session, error) {
 
 // loadRecipe runs the tool canary and calibration as scan does, then
 // recipe.Load at the calibrated tier.
-func (s *session) loadRecipe(ctx context.Context, stderr io.Writer, data []byte) (*recipe.Recipe, reader.Tier, error) {
-	warnPreset(stderr, s.cfg.Model)
-	fmt.Fprintf(stderr, "recipe test: sends the recipe's hint and its two fixtures, redacted, to %s\n", escapeControl(wholeFileTarget(s.cfg.Model, s.link.command)))
+func (s *session) loadRecipe(ctx context.Context, data []byte) (*recipe.Recipe, reader.Tier, error) {
+	warnPreset(s.log.warn(), s.cfg.Model)
+	fmt.Fprintf(s.log.info(), "recipe test: sends the recipe's hint and its two fixtures, redacted, to %s\n", escapeControl(wholeFileTarget(s.cfg.Model, s.link.command)))
 	if err := s.checkTools(ctx); err != nil {
 		return nil, "", fmt.Errorf("tool canary: %w", err)
 	}
@@ -134,7 +134,7 @@ func (s *session) loadRecipe(ctx context.Context, stderr io.Writer, data []byte)
 	if err == nil {
 		// An unfit model cannot vouch for a recipe's fixtures; recipe test
 		// takes no --allow-unfit-model.
-		err = s.fitOrAllowed(stderr, cal)
+		err = s.fitOrAllowed(s.log.warn(), cal)
 	}
 	if err != nil {
 		return nil, "", fmt.Errorf("calibration: %w", err)

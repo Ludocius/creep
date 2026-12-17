@@ -42,8 +42,8 @@ func runScan(e env, args []string) int {
 // uninterrupted run would.
 func (s *session) runPipeline(ctx context.Context, cancel context.CancelCauseFunc, e env) int {
 	s.resume.cancel = cancel
-	warnPreset(e.stderr, s.cfg.Model)
-	files, scanned, err := s.walk(ctx, e.stderr)
+	warnPreset(s.log.warn(), s.cfg.Model)
+	files, scanned, err := s.walk(ctx, s.log.info())
 	if err != nil {
 		return s.fail(e, "creep scan", err, exitcode.ConfigError)
 	}
@@ -55,19 +55,19 @@ func (s *session) runPipeline(ctx context.Context, cancel context.CancelCauseFun
 		// A resumed run passes the floor again: it got past calibration
 		// only fit or with the flag, so the flag needs no place in the
 		// resume header, and resuming without it refuses an unfit model.
-		prefix, err = "creep scan: calibration", s.fitOrAllowed(e.stderr, cal)
+		prefix, err = "creep scan: calibration", s.fitOrAllowed(s.log.warn(), cal)
 	}
 	if err != nil {
 		return s.failStage(e, prefix, err, failureCode(err))
 	}
-	if err := s.checkRecipes(ctx, cal.Tier, e.stderr); err != nil {
+	if err := s.checkRecipes(ctx, cal.Tier); err != nil {
 		return s.failStage(e, "creep scan: recipes", err, recipeFailureCode(err))
 	}
 	res, err := s.deadlinePhase(ctx, cancel, e, cal.Tier, files, scanned)
 	if err != nil || s.resume.refused != nil {
 		return s.failStage(e, "creep scan", err, exitcode.ConfigError)
 	}
-	cal = s.feedStability(e.stderr, cal, res.findings)
+	cal = s.feedStability(s.log.warn(), cal, res.findings)
 	return s.finish(e, cal, res)
 }
 
@@ -79,11 +79,11 @@ func (s *session) deadlinePhase(ctx context.Context, cancel context.CancelCauseF
 	deadline := s.resume.scanStart.Add(s.timeLeft())
 	stop := s.keepTime(s.deps.timeInterval())
 	defer stop()
-	res, err := s.scanWithin(ctx, cancel, tier, scanned, e.stderr)
+	res, err := s.scanWithin(ctx, cancel, tier, scanned, s.log.warn())
 	if err != nil || s.resume.refused != nil {
 		return res, err
 	}
-	res.verify = s.verifyApp(context.WithoutCancel(ctx), e.stderr, files, deadline, pocInput{tier: tier, res: &res})
+	res.verify = s.verifyApp(context.WithoutCancel(ctx), s.log.warn(), files, deadline, pocInput{tier: tier, res: &res})
 	return res, nil
 }
 

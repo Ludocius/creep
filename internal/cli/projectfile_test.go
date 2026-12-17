@@ -26,7 +26,7 @@ func TestProjectConfigSwapAfterCheck(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), projectFile)
-			mustWrite(t, path, "log:\n  level: warn\n")
+			mustWrite(t, path, "log:\n  level: debug\n")
 			before, err := lstatNoLink("project config", path)
 			if err != nil {
 				t.Fatal(err)
@@ -46,7 +46,7 @@ func TestProjectConfigRejectsHardLink(t *testing.T) {
 	}
 	dir := t.TempDir()
 	outside := filepath.Join(dir, "secret.yaml")
-	mustWrite(t, outside, "log:\n  level: warn\n")
+	mustWrite(t, outside, "log:\n  level: debug\n")
 	path := filepath.Join(dir, projectFile)
 	if err := os.Link(outside, path); err != nil {
 		t.Skipf("hard links unsupported here: %v", err)
@@ -75,7 +75,7 @@ func assertOpenResult(t *testing.T, f *os.File, err error, wantErr string) {
 
 func swapToSymlink(t *testing.T, path string) {
 	target := filepath.Join(t.TempDir(), "secret.yaml")
-	mustWrite(t, target, "log:\n  level: warn\n")
+	mustWrite(t, target, "log:\n  level: debug\n")
 	mustRemove(t, path)
 	if err := os.Symlink(target, path); err != nil {
 		t.Skipf("symlinks unsupported here: %v", err)
@@ -84,7 +84,7 @@ func swapToSymlink(t *testing.T, path string) {
 
 func swapToOtherFile(t *testing.T, path string) {
 	other := path + ".new"
-	mustWrite(t, other, "log:\n  level: warn\n")
+	mustWrite(t, other, "log:\n  level: debug\n")
 	if err := os.Rename(other, path); err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func swapToOtherFile(t *testing.T, path string) {
 // elsewhere; the file ID differs from the checked one on every OS.
 func swapToHardLink(t *testing.T, path string) {
 	target := filepath.Join(filepath.Dir(path), "secret.yaml")
-	mustWrite(t, target, "log:\n  level: warn\n")
+	mustWrite(t, target, "log:\n  level: debug\n")
 	mustRemove(t, path)
 	if err := os.Link(target, path); err != nil {
 		t.Skipf("hard links unsupported here: %v", err)

@@ -91,10 +91,9 @@ func runCanary(ctx context.Context, h *HTTP, cmd *gateway.Command) error {
 			RanCommand: slices.Contains(used.Created, ran), Fix: canaryFix(cmd.Program(), cmd.Args()),
 		}
 	}
-	if err != nil {
-		return fmt.Errorf("tool canary: %w", err)
-	}
-	return nil
+	// Every caller names the canary in its own prefix ("creep scan: tool
+	// canary"), so wrapping it here printed it twice (#715).
+	return err
 }
 
 // CanaryCall is the gateway call Check sends through h, built and not
