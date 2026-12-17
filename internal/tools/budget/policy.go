@@ -102,7 +102,7 @@ var requiredPolicy = map[string][]string{
 	".claude/agents/tester.md":         testerRules,
 	".claude/agents/auditor.md":        append([]string{severityRubric}, reviewerRules...),
 	".claude/agents/pentester.md":      append([]string{pentestNoCtx, pentestStatic}, reviewerRules...),
-	"docs/review-template.md":          {"| ID | Severity | Where | Finding | Fix |", "A confirmed Critical or High blocks the merge.", "A severity floor is the least a confirmed defect of that kind is rated."},
+	"docs/review-template.md":          {"| ID | Severity | Where | Finding | Fix |", "A confirmed Critical or High blocks the merge.", "A severity floor is the least a confirmed defect of that kind is rated.", "\"It needs a crafted repository\": the scanned repository is the attacker", "\"It only happens on a slow or loaded machine\": CI runners and laptops are loaded; a result that changes with load is the defect.", "unless you name the test or check that stops this exact input"},
 }
 
 // htmlComment hides text from readers, so phrases inside it do not count. A

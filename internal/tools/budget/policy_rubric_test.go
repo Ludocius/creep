@@ -27,6 +27,10 @@ func TestCheckPolicySeverityRubric(t *testing.T) {
 		{"pentester needs no rubric", pentester, policyContent(requiredPolicy[pentester]), false},
 		{"template without floor", template, without(template, floor), true},
 		{"template floor in comment", template, without(template, floor) + "\n<!-- " + floor + " -->", true},
+		{"template without crafted-repository bullet", template, without(template, notLowered[0]), true},
+		{"template without loaded-machine bullet", template, without(template, notLowered[1]), true},
+		{"template without named-check bullet", template, without(template, notLowered[2]), true},
+		{"template loaded-machine bullet weakened", template, without(template, notLowered[1]) + "\n" + strings.Replace(notLowered[1], "is the defect", "may be the defect", 1), true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -36,6 +40,10 @@ func TestCheckPolicySeverityRubric(t *testing.T) {
 		})
 	}
 }
+
+// notLowered are the template's arguments that never lower a floor, in the
+// order requiredPolicy pins them after the floor sentence.
+var notLowered = requiredPolicy["docs/review-template.md"][3:]
 
 // The committed rubric keeps a floor for each invariant and result honesty
 // (#727 acceptance criterion 1) and both worked examples from the #717 eval.
@@ -59,6 +67,14 @@ func TestSeverityRubricFloors(t *testing.T) {
 		}
 	}
 	rubric := readRepoFile(t, "docs/review-template.md")
+	if len(notLowered) != 3 {
+		t.Fatalf("requiredPolicy pins %d arguments that never lower a floor, want 3", len(notLowered))
+	}
+	for _, argument := range notLowered {
+		if !strings.Contains(rubric, argument) {
+			t.Errorf("rubric lacks the argument %q", argument)
+		}
+	}
 	for _, example := range []string{"**#702, wall-clock redaction cap: High.**", "**#591, blank literal: High.**"} {
 		if !strings.Contains(rubric, example) {
 			t.Errorf("rubric lacks the worked example %q", example)
