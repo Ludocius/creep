@@ -112,7 +112,9 @@ func TestScanStatsRefusedCanary(t *testing.T) {
 	if code != exitcode.ConfigError {
 		t.Fatalf("exit %d, want %d\n%s\n%s", code, exitcode.ConfigError, out, errOut)
 	}
-	for _, want := range []string{"creep scan: tool canary: gateway call: command://", "nothing was sent",
+	for _, want := range []string{"creep scan: tool canary: gateway call: command://",
+		// Shared by the local refusal and the CI one, which names the policy instead.
+		"no consent to send code to this endpoint",
 		"model requests: 0 (0 sent, 0 from cache, 0 failed;", "refused by the gateway before sending: 1"} {
 		if !strings.Contains(errOut, want) {
 			t.Errorf("stderr lacks %q:\n%s", want, errOut)

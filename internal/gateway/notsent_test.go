@@ -101,6 +101,68 @@ func TestNotSentKeepsMessage(t *testing.T) {
 	}
 }
 
+// Acceptance (#715): the two refusals that need their own setup also carry
+// ErrNotSent and leave no request line: a wait for a concurrency slot ended
+// by ctx, and a request line the log could not write (a closed log).
+func TestErrNotSentWaitAndLogWrite(t *testing.T) {
+	srv := newModelServer(t, "ok")
+	echo := fakeCommand(t, "echo", 10*time.Second)
+	busy := func(b *Budget, key string) {
+		if err := b.limiter(key).acquire(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tests := []struct {
+		name string
+		// prepare fills the slot or closes the log before the call.
+		prepare func(l *EgressLog, b *Budget)
+		call    func(ctx context.Context, l *EgressLog) error
+		want    error
+	}{
+		{"send wait ended by ctx", func(_ *EgressLog, b *Budget) { busy(b, "http://127.0.0.1:"+srv.port) },
+			func(ctx context.Context, l *EgressLog) error {
+				_, err := l.Send(ctx, srv.client(t), testCall(srv.url("/v1")))
+				return err
+			}, context.Canceled},
+		{"exec wait ended by ctx", func(_ *EgressLog, b *Budget) { busy(b, echo.Endpoint()) },
+			func(ctx context.Context, l *EgressLog) error {
+				_, err := l.Exec(ctx, echo, commandCall(echo, "{}"))
+				return err
+			}, context.Canceled},
+		{"send request line not written", func(l *EgressLog, _ *Budget) { _ = l.Close() },
+			func(_ context.Context, l *EgressLog) error {
+				_, err := l.Send(context.Background(), srv.client(t), testCall(srv.url("/v1")))
+				return err
+			}, nil},
+		{"exec request line not written", func(l *EgressLog, _ *Budget) { _ = l.Close() },
+			func(_ context.Context, l *EgressLog) error {
+				_, err := l.Exec(context.Background(), echo, commandCall(echo, "{}"))
+				return err
+			}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := runDir(t)
+			b := newBudget(t, BudgetOptions{MaxTokens: 1 << 20, MaxCalls: 10, MaxConcurrency: 1})
+			l, err := OpenEgressLog(dir, allowAllConsent(t), b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer l.Close()
+			tt.prepare(l, b)
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			err = tt.call(ctx, l)
+			if !errors.Is(err, ErrNotSent) || (tt.want != nil && !errors.Is(err, tt.want)) {
+				t.Fatalf("err = %v, want ErrNotSent (and %v)", err, tt.want)
+			}
+			if logged := requestLines(t, dir); logged != 0 {
+				t.Errorf("egress.log holds %d request lines, want none", logged)
+			}
+		})
+	}
+}
+
 func requestLines(t *testing.T, dir string) int {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(dir, egressLogName))

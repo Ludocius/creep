@@ -37,6 +37,6 @@ Run it again and it refuses with exit `2`:
 creep init: project file "creep.yaml" already exists; it was left unchanged
 ```
 
-The project file may only tighten: stricter gates, lower limits. See [Configure a model](../models.md#where-the-model-setting-goes).
+The project file may only tighten: stricter gates, lower limits, a louder `log.level`. See [Configure a model](../models.md#where-the-model-setting-goes).
 
 **Exit codes:** `0` written, `2` refused.

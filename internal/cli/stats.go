@@ -80,12 +80,15 @@ func (st *runStats) start(name string) func() {
 	began := st.now()
 	return func() {
 		took := st.now().Sub(began)
-		st.mu.Lock()
-		defer st.mu.Unlock()
-		st.progress.leave()
-		st.phases = append(st.phases, phaseTime{name: name, took: took})
-		st.log.debugf(st.cmd, "phase %s took %s; requests so far: %d, %d sent, %d refused, %d from cache, %d failed",
-			name, took.Round(time.Millisecond), st.requests, st.sent, st.refused, st.cached, st.failed)
+		// emit holds the progress writer's lock, so the debug line never
+		// lands inside a terminal progress line.
+		st.emit(func() string {
+			st.progress.leave()
+			st.phases = append(st.phases, phaseTime{name: name, took: took})
+			st.log.debugf(st.cmd, "phase %s took %s; requests so far: %d, %d sent, %d refused, %d from cache, %d failed",
+				name, took.Round(time.Millisecond), st.requests, st.sent, st.refused, st.cached, st.failed)
+			return ""
+		})
 	}
 }
 
