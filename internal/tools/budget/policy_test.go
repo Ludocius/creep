@@ -357,7 +357,7 @@ func TestTesterHostRule(t *testing.T) {
 		t.Error("testerHostRule must name the CODEOWNERS on main")
 	}
 	old := strings.Replace(testerHostRule, " on `main`", "", 1)
-	body := strings.Join(append(append([]string{}, reviewerRules[1:]...), old), "\n")
+	body := strings.Join(append(append([]string{}, reviewerRules[1:]...), severityRubric, old), "\n")
 	if !policyReports(t, ".claude/agents/tester.md", "---\n"+reviewerTools+"\n---\n"+body, ".claude/agents/tester.md") {
 		t.Error("a tester rule without \"on `main`\" passed the guard")
 	}

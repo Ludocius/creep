@@ -3,7 +3,7 @@
 - **Status:** Accepted (maintainer, 2026-12-04)
 - **Date:** 2026-12-04
 - **Deciders:** @Ludocius
-- **Amended by:** [ADR 0045](0045-release-prep-docs.md) (Accepted): the developer updates `website/docs` when a change affects it, and the auditor checks it
+- **Amended by:** [ADR 0045](0045-release-prep-docs.md) (Accepted): the developer updates `website/docs` when a change affects it, and the auditor checks it; [ADR 0046](0046-severity-rubric.md) (Proposed): the tester and auditor rate by the template's severity rubric
 - **Fitness function:** the row "Agent loop cannot erode" of [architecture.md §9](../architecture.md#9-fitness-functions) (`TestCheckPolicyEachPhrase`, `TestCheckPolicyReviewerTools`, `prcheck` `TestIsPolicyPath`)
 
 ## Context
