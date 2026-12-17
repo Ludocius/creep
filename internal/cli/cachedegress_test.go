@@ -34,6 +34,36 @@ var (
 	mdMixedLine    = regexp.MustCompile(`Discovery sent (\d+) whole source files, each redacted, to the model; (\d+) more were served from \.creep/cache and not sent again; reader requests sent slices\.`)
 )
 
+// discoveryLine is the text summary's discovery egress line, "" if none.
+func discoveryLine(out string) string {
+	return discoveryLineRe.FindString(out)
+}
+
+var discoveryLineRe = regexp.MustCompile(`(?m)^discovery: .*$`)
+
+// cachedLine is the discovery line of a run whose every batch the cache
+// served: what a replay, or a resume past discovery, must print.
+func cachedLine(total int) string {
+	return "discovery: no whole source files sent; " + strconv.Itoa(total) + " served from .creep/cache, not sent again"
+}
+
+// checkDiscoverySplit asserts the split asIfSent folds: got's discovery
+// line is want's (every file sent) when sent, else every file cached.
+func checkDiscoverySplit(t *testing.T, got, want string, sent bool) {
+	t.Helper()
+	line := discoveryLine(want)
+	if !sent {
+		total := 0
+		if m := regexp.MustCompile(`discovery: (\d+) whole`).FindStringSubmatch(line); m != nil {
+			total = atoiOr0(m[1])
+		}
+		line = cachedLine(total)
+	}
+	if g := discoveryLine(got); g != line || line == "" {
+		t.Errorf("discovery line %q, want %q", g, line)
+	}
+}
+
 func atoiOr0(s string) int {
 	n, _ := strconv.Atoi(s)
 	return n

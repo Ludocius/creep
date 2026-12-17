@@ -136,6 +136,7 @@ func TestResumeKeepsTierMStep(t *testing.T) {
 	rest := newCutModel(sqliVulnerable, "", 0)
 	rest.bodies = cut.bodies
 	code, out, errOut := runScanWith(cutDeps(rest, calibrate.TierL), append([]string{"resume", onlyRun(t), "--config", cfg}, flags...)...)
+	checkDiscoverySplit(t, out, wantOut, false) // cut at the reader: discovery finished
 	if code != wantCode || asIfSent(out) != wantOut {
 		t.Fatalf("resume: exit %d, want %d\nstdout:\n%s\nwant:\n%s\nstderr: %s", code, wantCode, out, wantOut, errOut)
 	}

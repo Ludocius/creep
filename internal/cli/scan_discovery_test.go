@@ -194,6 +194,30 @@ func TestCachedRescanSendsNoWholeFiles(t *testing.T) {
 	}
 }
 
+// #716 T1: a replay whose recordings are gone neither sends discovery nor
+// is served from the cache, so it claims neither: its files are listed
+// send_failed, and no line says the cache served them.
+func TestReplayMissIsNotCached(t *testing.T) {
+	cfg := scanRepo(t, map[string]string{"app.py": "@flask"}, "")
+	if code, out, errOut := runScanWith(fakeDeps(&fakeModel{}, calibrate.TierM), "scan", "--record", "--config", cfg); code != exitcode.OK {
+		t.Fatalf("record: exit %d\n%s\n%s", code, out, errOut)
+	}
+	if err := os.RemoveAll(filepath.Join(stateDir, "cache")); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errOut := runScanWith(fakeDeps(offlineModel(), calibrate.TierM), "scan", "--replay", "--config", cfg)
+	md, err := os.ReadFile(filepath.Join(stateDir, "report.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code != exitcode.Incomplete || discoveryLine(out) != "discovery: 0 whole source files sent, redacted" {
+		t.Fatalf("replay miss: exit %d, discovery line %q\n%s\n%s", code, discoveryLine(out), out, errOut)
+	}
+	if strings.Contains(out+string(md), ".creep/cache") || strings.Contains(string(md), "Discovery sent") {
+		t.Errorf("a replay miss claims cache or egress:\n%s\n%s", out, md)
+	}
+}
+
 // The notice names where whole files go: the endpoint over HTTP, and for
 // a model CLI its program, preset and the consent key egress.log uses.
 func TestWholeFileTargetNamesTheModel(t *testing.T) {

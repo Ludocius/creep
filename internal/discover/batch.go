@@ -25,7 +25,7 @@ func (r *run) flush(ctx context.Context) {
 		return
 	}
 	r.number(secs)
-	ctx = context.WithValue(ctx, batchKey{}, r.batches)
+	ctx = WithBatch(ctx, r.batches)
 	prompt := renderBatch(batch)
 	for i, m := range r.models() {
 		if r.stop != ReasonNone {
@@ -87,6 +87,12 @@ func (r *run) callFailed(secs []section, err error) {
 // number, so the caller's transport wrapper can tell which batches reached
 // the model and which the run-state cache served (#716).
 type batchKey struct{}
+
+// WithBatch tags ctx with batch n: every call discovery makes for that
+// batch carries it, and a caller's tests can build such a context.
+func WithBatch(ctx context.Context, n uint32) context.Context {
+	return context.WithValue(ctx, batchKey{}, n)
+}
 
 // CallBatch is the batch number a model call's context carries: the
 // File.Batch of the files it sends, or 0 for a call discovery did not make.

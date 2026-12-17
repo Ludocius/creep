@@ -119,28 +119,40 @@ func notSourceReason(r discover.Reason) report.SkipReason {
 	return report.SkipSendFailed
 }
 
-// batchSent says whether any call of a discovery batch reached the
-// transport in this run, rather than being served from .creep/cache.
-type batchSent func(batch uint32) bool
+// batchFate is what became of a discovery batch in this run, in rising
+// rank: nothing (a replay miss, a passed deadline), its reply served from
+// .creep/cache, or a call that reached the transport.
+type batchFate uint8
+
+const (
+	batchNeither batchFate = iota
+	batchCached
+	batchSent
+)
+
+// batchOrigin says what became of a discovery batch in this run.
+type batchOrigin func(batch uint32) batchFate
 
 // everyBatchSent counts every batch as sent: what creep estimate predicts
 // a scan sends, and bench, which has no run-state cache.
-func everyBatchSent(uint32) bool { return true }
+func everyBatchSent(uint32) batchFate { return batchSent }
 
 // discoverySummary is what Markdown and the text summary say about
 // discovery: whole-file egress, the inventory and each failed batch. A
-// file whose batch sent nothing this run is counted as served from the
-// cache, never as sent, so the report agrees with egress.log (#716).
-func discoverySummary(res discover.Result, sent batchSent) report.Discovery {
+// file counts as sent only when its batch reached the transport, as served
+// from the cache only when the cache served it, and otherwise as neither
+// (it is listed as a gap), so the report agrees with egress.log (#716).
+func discoverySummary(res discover.Result, origin batchOrigin) report.Discovery {
 	d := report.Discovery{Inventory: inventoryCounts(res.Files)}
 	batches := map[uint32]*report.BatchNote{}
 	for _, f := range res.Files {
 		if f.Batch == 0 {
 			continue
 		}
-		if sent(f.Batch) {
+		switch origin(f.Batch) {
+		case batchSent:
 			d.WholeFiles++
-		} else {
+		case batchCached:
 			d.CachedFiles++
 		}
 		cause, failed := batchCause(f)
