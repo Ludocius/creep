@@ -33,6 +33,7 @@ func runScan(e env, args []string) int {
 		return exitcode.ConfigError
 	}
 	defer s.close()
+	noticeStale(e, s.log, "creep scan")
 	return s.runPipeline(ctx, cancel, e)
 }
 

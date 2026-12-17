@@ -65,6 +65,10 @@ The default budget (`budget.max_tokens` 2,000,000, `budget.max_calls` 500, `budg
 
 4. If the numbers are too large to pay for, scan less instead: run creep from a subdirectory (a service or module; that directory's own `creep.yaml` applies), or scan only what changed with `--changed`. Sinks past the tier's step cap (`step_cap`) need this too: no budget reaches them.
 
+## creep says it may be out of date
+
+`creep scan`, `doctor` and `version` print `notice: ... newer releases may exist` when the binary is not a release (a `dev` or source build), carries no build date (installed with `go install`), or is more than 60 days old. creep makes no network call to find out: it compares its own build date with your clock. Check the [releases page](https://github.com/Ludocius/creep/releases) and update the way you [installed](install.md) it, for example `brew upgrade --cask Ludocius/creep/creep`, `scoop update creep` or `go install github.com/Ludocius/creep/cmd/creep@latest`. The notice never changes the exit code; `--log-level warn` or `log.level: warn` in `~/.creep/config.yaml` hides it. Results from an old binary miss the fixes and checks of newer releases.
+
 ## Do I need Docker?
 
 No. Docker or rootless Podman is needed only to **verify** findings in a nightly scan (`sandbox: { enabled: true }` in your config) and for `creep reproduce`. Without it, every finding the model confirms is `probable`. `creep clean` removes anything a killed run left behind. Setup, a scheduled workflow and the sandbox config: [Nightly scan with the sandbox](ci.md#nightly-scan-with-the-sandbox).

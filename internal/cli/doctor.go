@@ -23,6 +23,8 @@ func runDoctor(e env, args []string) int {
 		return exitcode.ConfigError
 	}
 	r, err := loadConfig(e.opts)
+	// Before any config error, so a first run with no model sees it too.
+	noticeStale(e, newStderrLog(e.stderr, noticeLevel(r, err, e.opts.logLevel)), "creep doctor")
 	if err == nil {
 		err = withConfigFile(checkModelConfig(r.Config.Model), e.opts.configPath)
 	}

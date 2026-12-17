@@ -105,8 +105,11 @@ func mcpScanOptions(o globalOptions) globalOptions {
 
 // forMCP is d without anything that writes outside .creep/ or starts a
 // container: no sandbox runtime, no optional scanner, no stability record,
-// a cache-only calibration and a model link that never prompts.
+// a cache-only calibration and a model link that never prompts. It prints
+// no staleness notice (#730): the client gets the scan's log, not advice
+// about the server's binary, which creep version on the host gives.
 func (d scanDeps) forMCP() scanDeps {
+	d.build = nil
 	d.sandbox = sandboxDeps{}
 	d.recordStability = nil
 	d.runScanner = func(context.Context, scanrun.Job) scanrun.Result { return scanrun.Result{Outcome: scanrun.NotRun} }
