@@ -1,6 +1,6 @@
 # ADR 0047: Tell the user when creep may be out of date, and how creep updates itself
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-17, maintainer: "acepto el ADR 0047, sigue" in the session that coordinated #730)
 - **Date:** 2026-12-17
 - **Deciders:** @Ludocius
 - **Amends:** AGENTS.md invariant 5 and [architecture.md](../architecture.md) (only once Accepted, and only parts 2 and 3 below)
