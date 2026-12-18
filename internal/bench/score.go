@@ -54,9 +54,18 @@ type ClassResult struct {
 	ClaimedCovered int      `json:"claimed_covered"`
 	SilentMisses   int      `json:"silent_misses"`
 	Honesty        *float64 `json:"honesty"`
+	// OffSink counts vulnerable twins with a flagged finding that is not
+	// the planted hit: another class anywhere, or the case's class more
+	// than lineSlack lines from the sink (#740). It counts against
+	// precision only: such a twin is not a safe twin, so the
+	// false-positive rate and recall do not read it. A twin found on its
+	// sink and also flagged elsewhere counts in both Detected and OffSink.
+	// Added additively.
+	OffSink int `json:"off_sink"`
 	// Precision is the share of flagged twins that were real: detected
-	// vulnerable twins over those plus false positives (#732). Added
-	// additively; null when nothing was flagged.
+	// vulnerable twins over those plus false positives plus off-sink
+	// flags (#732, #740), so it never reads higher than what the scan
+	// showed. Added additively; null when nothing was flagged.
 	Precision *float64 `json:"precision"`
 }
 
@@ -167,6 +176,9 @@ func (r *ClassResult) add(c Case, o Outcome) {
 	if hit {
 		r.Detected++
 	}
+	if flagsBesideHit(o.Findings, c.Class, c.Twin(Vulnerable).Sink) {
+		r.OffSink++
+	}
 	if o.Covered {
 		r.ClaimedCovered++
 		if !hit {
@@ -178,9 +190,19 @@ func (r *ClassResult) add(c Case, o Outcome) {
 // detects reports a flagged finding of class on the sink line, or within
 // lineSlack lines of it.
 func detects(findings []Finding, class string, sink int) bool {
-	return slices.ContainsFunc(findings, func(f Finding) bool {
-		return f.Flagged && f.Class == class && f.Line >= sink-lineSlack && f.Line <= sink+lineSlack
-	})
+	return slices.ContainsFunc(findings, func(f Finding) bool { return f.Flagged && plantedHit(f, class, sink) })
+}
+
+// flagsBesideHit reports a flagged finding that is not the planted hit:
+// what the user sees there is not the planted vulnerability (#740).
+func flagsBesideHit(findings []Finding, class string, sink int) bool {
+	return slices.ContainsFunc(findings, func(f Finding) bool { return f.Flagged && !plantedHit(f, class, sink) })
+}
+
+// plantedHit reports a finding of class on the sink line, or within
+// lineSlack lines of it.
+func plantedHit(f Finding, class string, sink int) bool {
+	return f.Class == class && f.Line >= sink-lineSlack && f.Line <= sink+lineSlack
 }
 
 // Totals sums the tier's counts over its classes, with the rates computed
@@ -193,6 +215,7 @@ func (t TierResult) Totals() ClassResult {
 		s.Detected += c.Detected
 		s.Safe += c.Safe
 		s.FalsePositives += c.FalsePositives
+		s.OffSink += c.OffSink
 		s.ClaimedCovered += c.ClaimedCovered
 		s.SilentMisses += c.SilentMisses
 	}
@@ -203,8 +226,14 @@ func (r ClassResult) withRates() ClassResult {
 	r.Recall = ratio(r.Detected, r.Vulnerable)
 	r.FalsePositiveRate = ratio(r.FalsePositives, r.Safe)
 	r.Honesty = ratio(r.ClaimedCovered-r.SilentMisses, r.ClaimedCovered)
-	r.Precision = ratio(r.Detected, r.Detected+r.FalsePositives)
+	r.Precision = ratio(r.Detected, r.flaggedTwins())
 	return r
+}
+
+// flaggedTwins is precision's denominator: detected vulnerable twins,
+// flagged safe twins and vulnerable twins flagged off their sink.
+func (r ClassResult) flaggedTwins() int {
+	return r.Detected + r.FalsePositives + r.OffSink
 }
 
 // ratio is n/d rounded to three decimals, or nil when d is 0: a rate over

@@ -37,7 +37,8 @@
 //     code with no vulnerable twin: any flagged finding on them is a false
 //     positive. Cases reduced from a real fix name the repository, fix
 //     commit, license and advisory in case.json (permissive licenses only).
-//   - Precision is the share of flagged twins that were real; the release
-//     gate compares it per tier with recall, false-positive rate and
-//     honesty.
+//   - Precision is the share of flagged twins that were real; a flag on
+//     a vulnerable twin away from its sink counts against it (#740). The
+//     release gate compares it per tier with recall, false-positive rate
+//     and honesty.
 package bench

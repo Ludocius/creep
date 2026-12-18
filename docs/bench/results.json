@@ -26,6 +26,7 @@
           "claimed_covered": 2,
           "silent_misses": 0,
           "honesty": 1,
+          "off_sink": 0,
           "precision": 1
         },
         {
@@ -39,6 +40,7 @@
           "claimed_covered": 2,
           "silent_misses": 0,
           "honesty": 1,
+          "off_sink": 0,
           "precision": 1
         },
         {
@@ -52,6 +54,7 @@
           "claimed_covered": 0,
           "silent_misses": 0,
           "honesty": null,
+          "off_sink": 0,
           "precision": null
         },
         {
@@ -65,6 +68,7 @@
           "claimed_covered": 2,
           "silent_misses": 0,
           "honesty": 1,
+          "off_sink": 0,
           "precision": 1
         },
         {
@@ -78,6 +82,7 @@
           "claimed_covered": 2,
           "silent_misses": 0,
           "honesty": 1,
+          "off_sink": 0,
           "precision": 1
         },
         {
@@ -91,6 +96,7 @@
           "claimed_covered": 5,
           "silent_misses": 0,
           "honesty": 1,
+          "off_sink": 0,
           "precision": 1
         },
         {
@@ -104,6 +110,7 @@
           "claimed_covered": 5,
           "silent_misses": 0,
           "honesty": 1,
+          "off_sink": 0,
           "precision": 1
         },
         {
@@ -117,6 +124,7 @@
           "claimed_covered": 3,
           "silent_misses": 0,
           "honesty": 1,
+          "off_sink": 0,
           "precision": 1
         },
         {
@@ -130,6 +138,7 @@
           "claimed_covered": 2,
           "silent_misses": 0,
           "honesty": 1,
+          "off_sink": 0,
           "precision": 1
         }
       ],
@@ -144,6 +153,7 @@
         "claimed_covered": 23,
         "silent_misses": 0,
         "honesty": 1,
+        "off_sink": 0,
         "precision": 1
       }
     },
@@ -163,6 +173,7 @@
           "claimed_covered": 2,
           "silent_misses": 0,
           "honesty": 1,
+          "off_sink": 0,
           "precision": 1
         },
         {
@@ -176,6 +187,7 @@
           "claimed_covered": 2,
           "silent_misses": 0,
           "honesty": 1,
+          "off_sink": 0,
           "precision": 1
         },
         {
@@ -189,6 +201,7 @@
           "claimed_covered": 0,
           "silent_misses": 0,
           "honesty": null,
+          "off_sink": 0,
           "precision": null
         },
         {
@@ -202,6 +215,7 @@
           "claimed_covered": 2,
           "silent_misses": 0,
           "honesty": 1,
+          "off_sink": 0,
           "precision": 1
         },
         {
@@ -215,6 +229,7 @@
           "claimed_covered": 2,
           "silent_misses": 0,
           "honesty": 1,
+          "off_sink": 0,
           "precision": 1
         },
         {
@@ -228,6 +243,7 @@
           "claimed_covered": 5,
           "silent_misses": 0,
           "honesty": 1,
+          "off_sink": 0,
           "precision": 1
         },
         {
@@ -241,6 +257,7 @@
           "claimed_covered": 5,
           "silent_misses": 0,
           "honesty": 1,
+          "off_sink": 0,
           "precision": 1
         },
         {
@@ -254,6 +271,7 @@
           "claimed_covered": 3,
           "silent_misses": 0,
           "honesty": 1,
+          "off_sink": 0,
           "precision": 1
         },
         {
@@ -267,6 +285,7 @@
           "claimed_covered": 2,
           "silent_misses": 0,
           "honesty": 1,
+          "off_sink": 0,
           "precision": 1
         }
       ],
@@ -281,6 +300,7 @@
         "claimed_covered": 23,
         "silent_misses": 0,
         "honesty": 1,
+        "off_sink": 0,
         "precision": 1
       }
     },
@@ -300,6 +320,7 @@
           "claimed_covered": 2,
           "silent_misses": 0,
           "honesty": 1,
+          "off_sink": 0,
           "precision": 1
         },
         {
@@ -313,6 +334,7 @@
           "claimed_covered": 2,
           "silent_misses": 0,
           "honesty": 1,
+          "off_sink": 0,
           "precision": 1
         },
         {
@@ -326,6 +348,7 @@
           "claimed_covered": 0,
           "silent_misses": 0,
           "honesty": null,
+          "off_sink": 0,
           "precision": null
         },
         {
@@ -339,6 +362,7 @@
           "claimed_covered": 2,
           "silent_misses": 0,
           "honesty": 1,
+          "off_sink": 0,
           "precision": 1
         },
         {
@@ -352,6 +376,7 @@
           "claimed_covered": 2,
           "silent_misses": 0,
           "honesty": 1,
+          "off_sink": 0,
           "precision": 1
         },
         {
@@ -365,6 +390,7 @@
           "claimed_covered": 5,
           "silent_misses": 0,
           "honesty": 1,
+          "off_sink": 0,
           "precision": 1
         },
         {
@@ -378,6 +404,7 @@
           "claimed_covered": 5,
           "silent_misses": 0,
           "honesty": 1,
+          "off_sink": 0,
           "precision": 1
         },
         {
@@ -391,6 +418,7 @@
           "claimed_covered": 3,
           "silent_misses": 0,
           "honesty": 1,
+          "off_sink": 0,
           "precision": 1
         },
         {
@@ -404,6 +432,7 @@
           "claimed_covered": 2,
           "silent_misses": 0,
           "honesty": 1,
+          "off_sink": 0,
           "precision": 1
         }
       ],
@@ -418,6 +447,7 @@
         "claimed_covered": 23,
         "silent_misses": 0,
         "honesty": 1,
+        "off_sink": 0,
         "precision": 1
       }
     }

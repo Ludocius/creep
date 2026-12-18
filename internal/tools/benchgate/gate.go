@@ -12,7 +12,8 @@ const slack = 1e-9
 
 // metric is one rate of a tier, in the baseline and in the new results.
 // worseUp is true when a higher value is worse (the false-positive rate).
-// Precision (#732) falls when flagged safe code grows against what was
+// Precision (#732) falls when flagged safe code, or (since #740) a flag on
+// a vulnerable twin that is not its planted hit, grows against what was
 // found, so it is gated like recall.
 type metric struct {
 	name      string
