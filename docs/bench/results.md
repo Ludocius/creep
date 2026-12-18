@@ -8,7 +8,7 @@ Live models flag far more safe code. The last live numbers, on the earlier 12-ca
 
 The nightly bench runs a live local model on this corpus. Its release gate compares that run with the committed baseline (internal/tools/benchgate/baseline.json) and compares nothing while the baseline holds no tiers, as it does after a corpus change until a maintainer commits a nightly result of the new corpus.
 
-Recall counts vulnerable twins found on their sink line (within 2 lines). False positives count safe twins, and safe-only cases, with any probable or verified finding. Precision counts, of the twins flagged (a vulnerable twin found or a safe one flagged), those that were real. Honesty counts the runs that claimed the class covered and found the planted vulnerability; a silent miss claimed covered and missed it. The row "all" sums the tier.
+Recall counts vulnerable twins found on their sink line (within 2 lines). False positives count safe twins, and safe-only cases, with any probable or verified finding. Precision counts, of the twins flagged (a vulnerable twin found, a safe one flagged, or a vulnerable one flagged more than 2 lines from its sink), those that were real; a vulnerable twin found on its sink and also flagged off it counts once as each. Honesty counts the runs that claimed the class covered and found the planted vulnerability; a silent miss claimed covered and missed it. The row "all" sums the tier.
 
 ## Tier S
 

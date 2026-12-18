@@ -202,6 +202,56 @@ func TestScoreSafeOnlyAndPrecision(t *testing.T) {
 	}
 }
 
+// Acceptance (#740): a flagged finding on a vulnerable twin more than
+// lineSlack lines from its sink counts against precision, so precision
+// never reads higher than what the scan showed; recall and the
+// false-positive rate do not move.
+func TestScoreOffSinkPrecision(t *testing.T) {
+	f := func(v float64) *float64 { return &v }
+	vuln := func(findings ...Finding) func(*Outcome) {
+		return func(o *Outcome) {
+			if o.Variant == Vulnerable {
+				o.Findings = findings
+			}
+		}
+	}
+	on := Finding{Class: "sqli", Line: 10, Flagged: true}
+	tests := []struct {
+		name              string
+		edit              func(*Outcome)
+		detected, offSink int
+		recall, precision *float64
+	}{
+		{"on-sink hit", vuln(on), 2, 0, f(1), f(1)},
+		{"off-sink only, below", vuln(Finding{Class: "sqli", Line: 13, Flagged: true}), 0, 2, f(0), f(0)},
+		{"off-sink only, above", vuln(Finding{Class: "sqli", Line: 7, Flagged: true}), 0, 2, f(0), f(0)},
+		{"off-sink in another class", vuln(Finding{Class: "ssrf", Line: 30, Flagged: true}), 0, 2, f(0), f(0)},
+		{"both on and off the sink", vuln(on, Finding{Class: "sqli", Line: 40, Flagged: true}), 2, 2, f(1), f(0.5)},
+		{"two flags off the sink count once per twin", vuln(Finding{Class: "sqli", Line: 1, Flagged: true}, Finding{Class: "xss", Line: 20, Flagged: true}), 0, 2, f(0), f(0)},
+		{"within the tolerance is not off-sink", vuln(Finding{Class: "sqli", Line: 12, Flagged: true}), 2, 0, f(1), f(1)},
+		{"wrong class within the tolerance is neither", vuln(Finding{Class: "ssrf", Line: 11, Flagged: true}), 0, 0, f(0), nil},
+		{"discarded off-sink finding is not counted", vuln(on, Finding{Class: "sqli", Line: 40}), 2, 0, f(1), f(1)},
+		{"only discarded findings: precision unmeasured", vuln(Finding{Class: "sqli", Line: 40}), 0, 0, f(0), nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			tiers, err := Score(scoreCases(), allRuns(tc.edit))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, r := range []ClassResult{tiers[0].Classes[0], tiers[0].Total} {
+				if r.Detected != tc.detected || r.OffSink != tc.offSink || r.FalsePositives != 0 {
+					t.Fatalf("%s: got %+v", r.Class, r)
+				}
+				if deref(r.Recall) != deref(tc.recall) || deref(r.Precision) != deref(tc.precision) || deref(r.FalsePositiveRate) != 0.0 {
+					t.Fatalf("%s: recall %v precision %v fpr %v, want %v %v 0", r.Class,
+						deref(r.Recall), deref(r.Precision), deref(r.FalsePositiveRate), deref(tc.recall), deref(tc.precision))
+				}
+			}
+		})
+	}
+}
+
 // The page shows precision per class and a per-tier "all" row (#732).
 func TestMarkdownShowsPrecision(t *testing.T) {
 	tiers, err := Score(scoreCases(), allRuns(func(o *Outcome) {
@@ -213,6 +263,17 @@ func TestMarkdownShowsPrecision(t *testing.T) {
 		t.Fatal(err)
 	}
 	md := Results{Tiers: tiers}.Markdown()
+	offSink, err := Score(scoreCases(), allRuns(func(o *Outcome) {
+		if o.Variant == Vulnerable {
+			o.Findings = []Finding{{Class: "sqli", Line: 10, Flagged: true}, {Class: "sqli", Line: 40, Flagged: true}}
+		}
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if md, want := (Results{Tiers: offSink}).Markdown(), "| sqli | 2/2 (1.000) | 2/4 (0.500) |"; !strings.Contains(md, want) {
+		t.Errorf("markdown lacks the off-sink denominator %q (#740):\n%s", want, md)
+	}
 	for _, want := range []string{"| Class | Recall | Precision | False positives |", "| sqli | 1/2 (0.500) | 1/2 (0.500) | 1/2 (0.500) |", "| all | 1/2 (0.500) | 1/2 (0.500) |"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("markdown lacks %q:\n%s", want, md)
