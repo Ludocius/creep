@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/Ludocius/creep/internal/gateway/sigstore"
+	"github.com/Ludocius/creep/internal/gateway/sigstore/sigstoretest"
+	"github.com/Ludocius/creep/internal/selfupdate"
 )
 
 const fixtures = "../../gateway/sigstore/testdata/"
@@ -59,6 +61,57 @@ func TestRun(t *testing.T) {
 			got := run(tt.args, root, &stdout, &stderr)
 			if got != tt.want || !strings.Contains(stdout.String()+stderr.String(), tt.msg) {
 				t.Fatalf("run = %d, out %q, err %q; want %d with %q", got, stdout.String(), stderr.String(), tt.want, tt.msg)
+			}
+		})
+	}
+}
+
+// TestRunNameRule fails a release whose checksums.txt is validly signed
+// but lists a name creep update refuses, with selfupdate's own rule
+// (pentester P4, #745): an extra artifact named otherwise, another
+// version's asset, a name twice, an empty list.
+func TestRunNameRule(t *testing.T) {
+	f := sigstoretest.New(t)
+	root, err := sigstore.ParseTrustedRoot(f.Root(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := strings.Repeat("ab", 32)
+	tests := []struct {
+		name string
+		tag  string
+		sums string
+		want int
+		msg  string
+	}{
+		{"assets of the version", "v1.2.0", sum + "  creep_1.2.0_linux_amd64.tar.gz\n" + sum + "  creep_1.2.0_windows_amd64.zip\n", 0, "verifies"},
+		{"release candidate", "v1.2.0-rc.1", sum + "  creep_1.2.0-rc.1_linux_amd64.tar.gz\n", 0, "verifies"},
+		{"an extra artifact named otherwise", "v1.2.0", sum + "  creep_1.2.0_linux_amd64.tar.gz\n" + sum + "  install.sh\n", 1, "not an asset of v1.2.0"},
+		{"another version's asset", "v1.2.0", sum + "  creep_1.1.0_linux_amd64.tar.gz\n", 1, "not an asset of"},
+		{"a name twice", "v1.2.0", sum + "  creep_1.2.0_linux_amd64.tar.gz\n" + sum + "  creep_1.2.0_linux_amd64.tar.gz\n", 1, "twice"},
+		{"a malformed line", "v1.2.0", "abcd  creep_1.2.0_linux_amd64.tar.gz\n", 1, "malformed"},
+		{"empty", "v1.2.0", "", 1, "lists no asset"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			id := selfupdate.Signer(tt.tag)
+			bundle := f.Sign(t, []byte(tt.sums), sigstoretest.Leaf{SAN: id.SAN, Issuer: id.Issuer}, sigstoretest.Tree{Index: 2, Size: 5})
+			sumsPath, bundlePath := filepath.Join(dir, "checksums.txt"), filepath.Join(dir, "bundle.json")
+			if err := os.WriteFile(sumsPath, []byte(tt.sums), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(bundlePath, bundle, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var stdout, stderr bytes.Buffer
+			got := run([]string{"-tag", tt.tag, "-bundle", bundlePath, sumsPath}, root, &stdout, &stderr)
+			out := stdout.String() + stderr.String()
+			if got != tt.want || !strings.Contains(out, tt.msg) {
+				t.Fatalf("run = %d, out %q; want %d with %q", got, out, tt.want, tt.msg)
+			}
+			if tt.want != 0 && !strings.Contains(out, "would refuse") {
+				t.Fatalf("out %q does not say creep update would refuse it", out)
 			}
 		})
 	}

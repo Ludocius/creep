@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Ludocius/creep/internal/config"
 	"github.com/Ludocius/creep/internal/exitcode"
@@ -18,14 +19,23 @@ type fakeUpdater struct {
 	dir     string
 	latest  string
 	fetched []string
+	// left is the time each URL's request had before its deadline; a
+	// request without one is absent.
+	left map[string]time.Duration
 }
 
 func (f *fakeUpdater) open() (updater, error) {
 	return updater{
 		dir: f.dir,
 		deps: selfupdate.Deps{
-			Fetch: func(_ context.Context, url string, _ int64) ([]byte, error) {
+			Fetch: func(ctx context.Context, url string, _ int64) ([]byte, error) {
 				f.fetched = append(f.fetched, url)
+				if deadline, ok := ctx.Deadline(); ok {
+					if f.left == nil {
+						f.left = map[string]time.Duration{}
+					}
+					f.left[url] = time.Until(deadline)
+				}
 				if f.latest == "" || !strings.HasSuffix(url, "/releases/latest") {
 					return nil, errors.New("offline")
 				}

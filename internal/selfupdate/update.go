@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"time"
 
 	"github.com/Ludocius/creep/internal/gateway/sigstore"
 )
@@ -44,6 +45,10 @@ type Options struct {
 	GOOS, GOARCH string
 	Getenv       func(string) string // GOBIN and GOPATH
 	Home         string
+	// CheckTimeout, when set, bounds the latest-release request alone, so
+	// update.mode auto waits no longer than notify on a GitHub that does
+	// not answer; only the download after a newer tag keeps ctx's bound.
+	CheckTimeout time.Duration
 }
 
 // Result says what Run did.
@@ -56,7 +61,7 @@ type Result struct {
 
 // Latest returns the latest final release tag, for the update check.
 func Latest(ctx context.Context, d Deps) (string, error) {
-	tag, _, err := latestRelease(ctx, d)
+	tag, _, err := latestRelease(ctx, d, 0)
 	return tag, err
 }
 
@@ -88,7 +93,7 @@ func Run(ctx context.Context, d Deps, o Options) (Result, error) {
 	if err := d.CheckTarget(real); err != nil {
 		return res, fmt.Errorf("%w: %w", ErrUnsafeTarget, err)
 	}
-	tag, latest, err := latestRelease(ctx, d)
+	tag, latest, err := latestRelease(ctx, d, o.CheckTimeout)
 	if err != nil {
 		return res, err
 	}
@@ -108,7 +113,13 @@ func Run(ctx context.Context, d Deps, o Options) (Result, error) {
 	return res, err
 }
 
-func latestRelease(ctx context.Context, d Deps) (string, version, error) {
+// latestRelease asks for the latest release, within timeout when it is set.
+func latestRelease(ctx context.Context, d Deps, timeout time.Duration) (string, version, error) {
+	if timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, timeout)
+		defer cancel()
+	}
 	body, err := d.Fetch(ctx, latestURL, maxLatestBytes)
 	if err != nil {
 		return "", version{}, err

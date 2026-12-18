@@ -68,11 +68,17 @@ func assetName(tag, goos, goarch string) string {
 	return fmt.Sprintf("creep_%s_%s_%s%s", strings.TrimPrefix(tag, "v"), goos, goarch, ext)
 }
 
-// checksumFor reads checksums.txt, which must name only this version's
-// assets, and returns the digest of name.
-func checksumFor(sums []byte, tag, name string) ([]byte, error) {
+// Checksums reads checksums.txt as creep update does and returns each
+// listed digest by name. Every line must be "<sha256 hex>  <name>", every
+// name must start with creep_<version>_ (an asset of tag, so a list signed
+// for one version names no other) and no name may repeat. The release
+// workflow applies the same rule before publishing
+// (internal/tools/releaseverify), so creep update refuses no name in a
+// release that passed. The rule covers the names listed, not that every
+// platform's archive is present: checksumFor refuses a missing one.
+func Checksums(sums []byte, tag string) (map[string][]byte, error) {
 	prefix := "creep_" + strings.TrimPrefix(tag, "v") + "_"
-	var found []byte
+	digests := map[string][]byte{}
 	sc := bufio.NewScanner(bytes.NewReader(sums))
 	for sc.Scan() {
 		sum, file, ok := strings.Cut(sc.Text(), "  ")
@@ -81,20 +87,34 @@ func checksumFor(sums []byte, tag, name string) ([]byte, error) {
 			return nil, fmt.Errorf("%w: malformed checksums.txt line", ErrRelease)
 		}
 		if !strings.HasPrefix(file, prefix) {
-			return nil, fmt.Errorf("%w: checksums.txt lists %q, not an asset of %s", ErrRelease, printable(file), tag)
+			return nil, fmt.Errorf("%w: checksums.txt lists %q, not an asset of %s", ErrRelease, printable(file), printable(tag))
 		}
-		if file != name {
-			continue
+		if _, dup := digests[file]; dup {
+			return nil, fmt.Errorf("%w: checksums.txt lists %s twice", ErrRelease, printable(file))
 		}
-		if found != nil {
-			return nil, fmt.Errorf("%w: checksums.txt lists %s twice", ErrRelease, name)
-		}
-		found = digest
+		digests[file] = digest
 	}
-	if found == nil {
+	if err := sc.Err(); err != nil {
+		return nil, fmt.Errorf("%w: checksums.txt: %w", ErrRelease, err)
+	}
+	if len(digests) == 0 {
+		return nil, fmt.Errorf("%w: checksums.txt lists no asset", ErrRelease)
+	}
+	return digests, nil
+}
+
+// checksumFor returns the digest checksums.txt lists for name, after
+// Checksums accepted the whole file.
+func checksumFor(sums []byte, tag, name string) ([]byte, error) {
+	digests, err := Checksums(sums, tag)
+	if err != nil {
+		return nil, err
+	}
+	want, ok := digests[name]
+	if !ok {
 		return nil, fmt.Errorf("%w: checksums.txt does not list %s", ErrRelease, name)
 	}
-	return found, nil
+	return want, nil
 }
 
 // binaryName is the file the archive must hold at its root.
