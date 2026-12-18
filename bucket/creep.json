@@ -1,19 +1,19 @@
 {
-    "version": "0.11.0",
+    "version": "0.12.0",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/Ludocius/creep/releases/download/v0.11.0/creep_0.11.0_windows_amd64.zip",
+            "url": "https://github.com/Ludocius/creep/releases/download/v0.12.0/creep_0.12.0_windows_amd64.zip",
             "bin": [
                 "creep.exe"
             ],
-            "hash": "07cea4310236bfd8f29759b27b382254a5178939cd626e2d49926b27a5693368"
+            "hash": "31ec059f6e0fa478ffe54a59599fbf2fd5712cdf0deab4c6b70cd22e13926b46"
         },
         "arm64": {
-            "url": "https://github.com/Ludocius/creep/releases/download/v0.11.0/creep_0.11.0_windows_arm64.zip",
+            "url": "https://github.com/Ludocius/creep/releases/download/v0.12.0/creep_0.12.0_windows_arm64.zip",
             "bin": [
                 "creep.exe"
             ],
-            "hash": "cd5a6d8902b8cd4526483099d965605fd48e3cfb39e31bbf46fff8ef8df2a4f1"
+            "hash": "30e3fbc246f2d046e81c94998d30f6c7c250a36a6111f2c9b1b13f5ab7f14bdb"
         }
     },
     "homepage": "https://github.com/Ludocius/creep",
