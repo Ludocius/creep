@@ -244,11 +244,13 @@ var dottedTokens = []struct {
 }
 
 // No random dotted token is spared as a config name (#738): at the start
-// of a config name in a note joined to another literal
-// (token = "see fit.ataebluz.max_tokens" + "now"), no token of each shape,
-// over each length from 10 to 40 bytes, is sent through File. Before
-// #738 one uncommon word-like word was allowed and 7 to 28 of 155,000
-// were sent per shape. It draws noteDraws() tokens of each length, 155,000
+// of a config name in a note joined to another literal under a key that
+// names text (tokenNote = "see fit.ataebluz.max_tokens" + "now", textKey:
+// a credential key such as token masks the note anyway, #683), no token of
+// each shape, over each length from 10 to 40 bytes, is sent through File,
+// each with a fresh Redactor so no earlier value is swept. Before #738 one
+// uncommon word-like word was allowed and 6 of 465,000 were sent (1, 5
+// and 0 per shape). It draws noteDraws() tokens of each length, 155,000
 // per shape, and skips under -race (skipUnderRace, #76): the job without
 // -race runs it in full.
 func TestConfigNameSparesNoDottedToken(t *testing.T) {
@@ -258,7 +260,6 @@ func TestConfigNameSparesNoDottedToken(t *testing.T) {
 		rng := rand.New(rand.NewPCG(608, uint64(1_000+i)))
 		t.Run(s.name, func(t *testing.T) {
 			t.Parallel()
-			r := newRedactor(t)
 			draws, judged := 0, 0
 			for n := 10; n <= 40; n++ {
 				for range noteDraws() {
@@ -268,8 +269,8 @@ func TestConfigNameSparesNoDottedToken(t *testing.T) {
 						continue
 					}
 					judged++
-					text := `token = "see ` + v + `.max_tokens" + "now"`
-					got, err := r.File([]byte(text))
+					text := `tokenNote = "see ` + v + `.max_tokens" + "now"`
+					got, err := newRedactor(t).File([]byte(text))
 					if err != nil {
 						t.Fatalf("File(%q): %v", text, err)
 					}
@@ -278,7 +279,7 @@ func TestConfigNameSparesNoDottedToken(t *testing.T) {
 					}
 				}
 			}
-			t.Logf("%s: %d of %d taken for a note, none sent", s.name, judged, draws)
+			t.Logf("%s: %d of %d taken for a note", s.name, judged, draws)
 		})
 	}
 }

@@ -55,9 +55,9 @@ package redact
 //     sent (TestConfigNameSparesNoDottedToken), but a word-like secret
 //     under 10 letters beside a note word is, as it is beside a common
 //     word. A name with one word outside them is masked, so the literal
-//     of report.estimatedTokensNote that names budget.max_tokens is no
-//     note ("budget" is no common word; it was already masked in this
-//     repository before #738): the one allowance that read it as a note
+//     of report.estimatedTokensNote that names budget.max_tokens is masked
+//     again, as before #631 ("budget" is no common word): the one
+//     allowance that read it as a note
 //     also sent a random dotted token (fit.ataebluz.max_tokens) that main
 //     masked (#738; AC1 of #608 allows a masked note). A note in a literal
 //     nothing joins keeps its verdict
