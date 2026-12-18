@@ -213,10 +213,14 @@ func TestCommittedBaseline(t *testing.T) {
 	if base.SchemaVersion != bench.SchemaVersion || base.Model.Synthesized {
 		t.Fatalf("baseline.json: schema_version %d, synthesized %t", base.SchemaVersion, base.Model.Synthesized)
 	}
+	// #751: the nightly and the release gate run the half.
+	if base.Corpus.Set != bench.SetHalf {
+		t.Fatalf("baseline.json: corpus set %q, want %q", base.Corpus.Set, bench.SetHalf)
+	}
 	if len(base.Tiers) == 0 {
 		return
 	}
-	digest, err := bench.Digest()
+	digest, err := bench.SetDigest(base.Corpus.Set)
 	if err != nil {
 		t.Fatal(err)
 	}

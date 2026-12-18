@@ -2,6 +2,7 @@
   "schema_version": 1,
   "corpus": {
     "cases": 30,
+    "set": "full",
     "sha256": "08f3639b5260c4a522f3d880d6dad72a94b7d80eca988d5673ff2492d7cada08"
   },
   "model": {

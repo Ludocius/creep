@@ -62,6 +62,8 @@ func globalFlagsHelp() string {
 		"  --expires <n>d      accept: days until the accepted risk expires (1d to 365d)\n"+
 		"  --reason <text>     accept: why the risk is accepted (required)\n"+
 		"  --from-untagged     update: replace a build that is not a release tag (dev, a\n"+
-		"                      source build); the release is still verified\n",
+		"                      source build); the release is still verified\n"+
+		"  --corpus <set>      bench: the corpus set, full or half (default full); the\n"+
+		"                      nightly bench and its release gate run half\n",
 		strings.Join(formats, ", "), d.format, strings.Join(logLevels, ", "), d.logLevel)
 }

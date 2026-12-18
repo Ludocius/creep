@@ -2,9 +2,7 @@ package bench
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"embed"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -279,21 +277,5 @@ func markerLine(src []byte, marker string) (int, error) {
 // Digest is the SHA-256 of every corpus file, by path, so published
 // numbers name the corpus they measured.
 func Digest() (string, error) {
-	h := sha256.New()
-	err := fs.WalkDir(corpusFS, "corpus", func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		data, err := corpusFS.ReadFile(p)
-		if err != nil {
-			return err
-		}
-		fmt.Fprintf(h, "%s\x00%d\x00", p, len(data))
-		h.Write(data)
-		return nil
-	})
-	if err != nil {
-		return "", fmt.Errorf("bench corpus digest: %w", err)
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
+	return digestOf(func(string) bool { return true })
 }

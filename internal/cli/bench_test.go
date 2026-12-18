@@ -88,7 +88,7 @@ func writePublishedBench(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeBenchFile(t, publishedFixturePath, string(fix))
-	res, err := benchResults(benchClients{fixture: publishedModel, synthesized: true}, cases, outcomes)
+	res, err := benchResults(benchClients{fixture: publishedModel, synthesized: true}, bench.SetFull, cases, outcomes)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -52,10 +52,21 @@ func writeCalibration(b *strings.Builder, c *CalibrationCost) {
 		c.Calls, c.InputTokens, c.OutputTokens, c.Seconds, plain(c.Tier), verdict)
 }
 
-// CorpusInfo names the corpus measured.
+// CorpusInfo names the corpus measured: the set of cases (#751, added
+// additively) and the SHA-256 of that set's files.
 type CorpusInfo struct {
 	Cases  int    `json:"cases"`
+	Set    string `json:"set"`
 	SHA256 string `json:"sha256"`
+}
+
+// SetName is the set the results measured. Results written before #751 do
+// not name one and measured the full corpus, the only set there was.
+func (c CorpusInfo) SetName() string {
+	if c.Set == "" {
+		return SetFull
+	}
+	return c.Set
 }
 
 // ModelInfo names the model the replies came from. Synthesized is true
@@ -72,7 +83,7 @@ type ModelInfo struct {
 // live baseline as what to compare a live run with.
 const synthesizedNote = "These replies are synthesized: an oracle that knows the corpus answered every call. It never flags safe code and finds every planted sink except idor's: it proposes no sink for idor, which no scan looks for, so idor's recall is 0 and the all row misses those twins. The precision and false positives below hold by construction: they measure creep's pipeline (inventory, tripwire, planner, slicing, coverage), not any model's judgement.\n\n" +
 	"Live models flag far more safe code. The last live numbers, on the earlier 12-case corpus: qwen2.5-coder:1.5b flagged 12/12, 12/12 and 11/12 safe twins at tiers S, M and L (the published recording of #356), and qwen2.5-coder:7b flagged 9/12, 5/12 and 8/12 (the nightly baseline of #504). Compare a live run of your model with a live baseline, never with these numbers.\n\n" +
-	"The nightly bench runs a live local model on this corpus. Its release gate compares that run with the committed baseline (internal/tools/benchgate/baseline.json) and compares nothing while the baseline holds no tiers, as it does after a corpus change until a maintainer commits a nightly result of the new corpus.\n\n"
+	"The nightly bench runs a live local model on a fixed half of this corpus (--corpus half). Its release gate compares that run with the committed baseline (internal/tools/benchgate/baseline.json) and compares nothing while the baseline holds no tiers, as it does after a corpus change until a maintainer commits a nightly result of the new corpus.\n\n"
 
 // SmokeRun is a real-world app the bench names but never fetches.
 type SmokeRun struct {
@@ -106,7 +117,7 @@ func (r Results) JSON() ([]byte, error) {
 func (r Results) Markdown() string {
 	var b strings.Builder
 	b.WriteString("# creep-bench results\n\n")
-	fmt.Fprintf(&b, "Corpus: %d cases, SHA-256 `%s`. Model: `%s` (%s).\n\n", r.Corpus.Cases, r.Corpus.SHA256, plain(r.Model.Name), plain(r.Model.Contract))
+	fmt.Fprintf(&b, "Corpus: %d cases (%s set), SHA-256 `%s`. Model: `%s` (%s).\n\n", r.Corpus.Cases, plain(r.Corpus.SetName()), r.Corpus.SHA256, plain(r.Model.Name), plain(r.Model.Contract))
 	if r.Model.Synthesized {
 		b.WriteString(synthesizedNote)
 	} else {
