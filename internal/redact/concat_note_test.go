@@ -42,7 +42,7 @@ var joinedForms = []struct {
 }
 
 // Regression (#608): a note of prose, a function word that proseWord
-// refuses (except) and a dotted config name (budget.max_tokens), joined
+// refuses (except) and a dotted config name (database.max_tokens), joined
 // to another literal under a key that names text, stays readable in
 // every form, but for the last literal in the subscript and comparison
 // forms (v0.10.0 release pentest P1); a token beside it, a lone literal
@@ -58,15 +58,17 @@ func TestRedactJoinedNote(t *testing.T) {
 		name, a, b string
 		masked     []string // the literals that must not be sent
 	}{
-		{"issue note", noteHead, noteTail, nil},
+		{"note of common words", noteHead, "a model CLI reports none, so creep charges database.max_tokens per byte", nil},
 		{"function words", "Work through the list, ", "except the last one, though.", nil},
-		{"config name at the end", "Raise the cap with ", "the setting budget.max_tokens.", nil},
-		{"credential config name", "Set it in ", "(server.auth_token) first", nil},
+		{"config name at the end", "Raise the cap with ", "the setting database.max_tokens.", nil},
+		{"credential config name", "Set it in ", "(server.api_token) first", nil},
 		{"token after the note", noteHead, noteTail + v, []string{v}},
 		{"token after a function word", "except ", v, []string{v}},
-		{"token beside a config name", "see budget.max_tokens ", "per " + v, []string{v}},
+		{"token beside a config name", "see database.max_tokens ", "per " + v, []string{v}},
+		{"issue note: budget is no common word", noteHead, noteTail, []string{noteTail}},
+		{"uncommon word in a long name", "see fit.ataebluz.max_tokens ", "now", []string{"ataebluz"}},
 		{"token as a config name's word", "see " + word + ".max_tokens ", "now", []string{word}},
-		{"config name with a digit", "see budget.max_tokens2 ", "to set it", []string{"budget.max_tokens2"}},
+		{"config name with a digit", "see database.max_tokens2 ", "to set it", []string{"database.max_tokens2"}},
 		{"short name of an uncommon word", "see budgt.max ", "to set it", []string{"budgt.max"}},
 	}
 	for _, f := range joinedForms {
@@ -103,10 +105,10 @@ func TestRedactJoinedNote(t *testing.T) {
 func TestRedactNoteOutsideItsClass(t *testing.T) {
 	t.Parallel()
 	tests := []struct{ name, text string }{
-		{"lone conversion call", `token = str("Set budget.max_tokens to raise the cap")`},
-		{"lone heredoc line", "$token = <<<EOT\nSet budget.max_tokens to raise it except here\nEOT;"},
+		{"lone conversion call", `token = str("Set database.max_tokens to raise the cap")`},
+		{"lone heredoc line", "$token = <<<EOT\nSet database.max_tokens to raise it except here\nEOT;"},
 		{"password word", "password = \"" + noteHead + "\" +\n\t\"" + noteTail + "\""},
-		{"blank joins nothing", "token = \"\" +\n\t\"Set budget.max_tokens to raise it\""},
+		{"blank joins nothing", "token = \"\" +\n\t\"Set database.max_tokens to raise it\""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -130,29 +132,33 @@ func TestJoinedProse(t *testing.T) {
 		want    bool
 	}{
 		{noteHead, true},
-		{noteTail, true},
+		{noteTail, false},           // budget is no common word (#738)
 		{"Enter to continue", true}, // proseOrURL's
 		{"api.example.com/v1", true},
 		{"EXCEPT where noted", true},
 		{"Except where noted", true},
 		{"ExCept where noted", false}, // no case prose writes
-		{"see budget.max_tokens", true},
-		{"see `budget.max_tokens`", false}, // backticks are no prose punctuation
+		{"see database.max_tokens", true},
+		{"see budget.max_tokens", false},       // budget is no common word (#738)
+		{"see fit.ataebluz.max_tokens", false}, // the issue's random word (#738)
+		{"see cli.bafxje.max_tokens", false},   // one word-like uncommon word under 10 letters (#738)
+		{"see `budget.max_tokens`", false},     // backticks are no prose punctuation
 		{"see database.host", true},
 		{"see model.api_key", false}, // "key" is no common word: an uncommon one under 16 bytes
-		{"see server.auth_token", true},
+		{"see server.api_token", true},
+		{"see server.auth_token", false},      // auth is a secret word, not a common one (#738)
 		{"budget.max_tokens", false},          // one field: no prose
 		{"except", false},                     // one word
-		{"see Budget.max_tokens", false},      // a capital in a name
-		{"see budget.max_tokens2", false},     // a digit
-		{"see budget_max_tokens", false},      // no dot
+		{"see Database.max_tokens", false},    // a capital in a name
+		{"see database.max_tokens2", false},   // a digit
+		{"see database_max_tokens", false},    // no dot
 		{"see dead.beef", false},              // hex letters only
 		{"see budgt.max", false},              // uncommon under 16 bytes
 		{"see budgt.qwrtx_tokens", false},     // two uncommon
 		{"see zzkq.max_tokens_value", false},  // uncommon and not a word
 		{"see bodegamento.max_tokens", false}, // uncommon of 10 bytes or more
 		{"except kQxZpLmWbTrQ", false},        // a token after a function word
-		{"see budget.max_tokens kQxZpLmWbTrQ", false},
+		{"see database.max_tokens kQxZpLmWbTrQ", false},
 		{"", false},
 	}
 	for _, tc := range tests {
@@ -165,20 +171,14 @@ func TestJoinedProse(t *testing.T) {
 // noteWraps put a random token {v} beside a function word or a config
 // name, or in a config name, and main's twin of each: the same sentence
 // with a common word in place of the note word, or with the token as a
-// word of prose, which proseOrURL judges. undotted marks a wrap a
-// lowercase token with "." can pass ("see bafxje.cli.max_tokens": a
-// config name of one uncommon word, limits.go), so its rate is bounded
-// instead (TestConfigNameSparesFewDottedTokens).
-var noteWraps = []struct {
-	note, twin string
-	undotted   bool
-}{
-	{"except {v}", "value {v}", false},
-	{"Token {v} though", "Token {v} value", false},
-	{"see budget.max_tokens {v}", "see value {v}", false},
-	{"see {v}", "see {v}", false},
-	{"see budget.{v}", "see {v}", false},
-	{"see {v}.max_tokens", "see {v}", true},
+// word of prose, which proseOrURL judges.
+var noteWraps = []struct{ note, twin string }{
+	{"except {v}", "value {v}"},
+	{"Token {v} though", "Token {v} value"},
+	{"see database.max_tokens {v}", "see value {v}"},
+	{"see {v}", "see {v}"},
+	{"see database.{v}", "see {v}"},
+	{"see {v}.max_tokens", "see {v}"},
 }
 
 // A function word or a config name beside a random token spares it no
@@ -203,9 +203,6 @@ func TestJoinedProseSparesNoRandomToken(t *testing.T) {
 				for range noteDraws() {
 					v := fakeToken(rng, a.alphabet, n)
 					for _, w := range noteWraps {
-						if w.undotted && a.name == "dotted" {
-							continue
-						}
 						s, twin := strings.ReplaceAll(w.note, "{v}", v), strings.ReplaceAll(w.twin, "{v}", v)
 						if joinedProse(s) && !proseOrURL(twin) {
 							t.Fatalf("joinedProse(%q) = true, want false: proseOrURL(%q) = false", s, twin)
@@ -229,11 +226,6 @@ func noteDraws() int {
 	return tokenDraws() / 40
 }
 
-// maxDottedSpared bounds the share of random dotted tokens a note sends
-// as the one uncommon word of a config name: 1 in 10,000 of each
-// alphabet. Fewer are (limits.go).
-const maxDottedSpared = 10_000
-
 // dottedTokens are the random token shapes a config name can take a piece
 // of: lowercase letters with "." and "_", with "." only, and with one ".".
 var dottedTokens = []struct {
@@ -251,20 +243,23 @@ var dottedTokens = []struct {
 	}},
 }
 
-// The residual of #608 stays rare: a random dotted token at the start of
-// a config name in a note joined to another literal
-// (token = "see bafxje.cli.max_tokens" + "now") is sent as the name's one
-// uncommon word far less often than once in maxDottedSpared draws of each
-// shape, over each length from 10 to 40 bytes. Each draw the note keeps
-// is confirmed through File. It draws noteDraws() tokens of each length,
-// 155,000 per shape, and 3,100 under -race, which then allows one (#607).
-func TestConfigNameSparesFewDottedTokens(t *testing.T) {
+// No random dotted token is spared as a config name (#738): at the start
+// of a config name in a note joined to another literal
+// (token = "see fit.ataebluz.max_tokens" + "now"), no token of each shape,
+// over each length from 10 to 40 bytes, is sent through File. Before
+// #738 one uncommon word-like word was allowed and 7 to 28 of 155,000
+// were sent per shape. It draws noteDraws() tokens of each length, 155,000
+// per shape, and skips under -race (skipUnderRace, #76): the job without
+// -race runs it in full.
+func TestConfigNameSparesNoDottedToken(t *testing.T) {
 	t.Parallel()
+	skipUnderRace(t)
 	for i, s := range dottedTokens {
 		rng := rand.New(rand.NewPCG(608, uint64(1_000+i)))
 		t.Run(s.name, func(t *testing.T) {
 			t.Parallel()
-			draws, spared := 0, 0
+			r := newRedactor(t)
+			draws, judged := 0, 0
 			for n := 10; n <= 40; n++ {
 				for range noteDraws() {
 					v := s.token(rng, n)
@@ -272,16 +267,18 @@ func TestConfigNameSparesFewDottedTokens(t *testing.T) {
 					if !joinedProse("see " + v + ".max_tokens") {
 						continue
 					}
+					judged++
 					text := `token = "see ` + v + `.max_tokens" + "now"`
-					if got, err := newRedactor(t).File([]byte(text)); err == nil && strings.Contains(got, v) {
-						spared++
+					got, err := r.File([]byte(text))
+					if err != nil {
+						t.Fatalf("File(%q): %v", text, err)
+					}
+					if strings.Contains(got, v) {
+						t.Errorf("File(%q) = %q, want %q masked", text, got, v)
 					}
 				}
 			}
-			t.Logf("%s: %d of %d sent", s.name, spared, draws)
-			if spared > max(draws/maxDottedSpared, 1) {
-				t.Errorf("%d of %d random tokens sent in a config name, want at most 1 in %d", spared, draws, maxDottedSpared)
-			}
+			t.Logf("%s: %d of %d taken for a note, none sent", s.name, judged, draws)
 		})
 	}
 }

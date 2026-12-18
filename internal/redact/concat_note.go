@@ -8,8 +8,9 @@ import (
 // joinedProse is the spare of the generic detectors (#547): a literal that
 // a concatenation joins to another one that is not blank, under a generic
 // word, is kept when it reads as prose or a URL (proseOrURL) or as a note
-// (noteLike), such as report.estimatedTokensNote ("…, except where marked
-// estimated: " + "… creep charges budget.max_tokens …", #608). A literal
+// (noteLike): prose with a function word ("…, except where marked
+// estimated: ", #608) or a config name of common words
+// ("… charges database.max_tokens …"). A literal
 // nothing joins keeps proseOrURL's verdict, as on main: a note word alone
 // there is no sign of prose.
 func joinedProse(v string) bool {
@@ -63,29 +64,24 @@ func configField(f string) bool {
 }
 
 // configFieldRe captures a dotted name of lowercase snake_case words, with
-// no digit: budget.max_tokens, server.auth_token.
+// no digit: database.max_tokens, server.api_token.
 var configFieldRe = regexp.MustCompile(`^[("'\[]*([a-z]+(?:_[a-z]+)*(?:\.[a-z]+(?:_[a-z]+)*)+)[)"'\].,;:!?]*$`)
 
 // configName reports a dotted name every word of which is common
 // (commonWord) or names a credential (credentialWord: max_tokens names a
-// setting in prose), all but one in a name of 16 bytes or more
-// (uncommonAllowed, as codeWords allows). That one must read as a word
-// (wordLike) and be shorter than minTokenRun, so no run the generic rule
-// masks alone (a random word-like token) is spared as a name's word. A
-// name of hex letters only (dead.beef) is a token (hexOnly).
+// setting in prose). No word outside them is allowed, not even one short
+// word-like word as codeWords allows a code name (#578): a random
+// lowercase token cut by "." or "_" reads as such a word often enough
+// (fit.ataebluz.max_tokens) that the allowance sent tokens main masked
+// (#738). A name of hex letters only (dead.beef) is a token (hexOnly).
 func configName(name string) bool {
 	if hexOnly(name) {
 		return false
 	}
-	uncommon := uncommonAllowed(name)
 	for _, w := range strings.FieldsFunc(name, func(r rune) bool { return r == '.' || r == '_' }) {
-		if commonWord(w) || credentialWord(w) {
-			continue
-		}
-		if uncommon == 0 || len(w) >= minTokenRun || !wordLike(w) {
+		if !commonWord(w) && !credentialWord(w) {
 			return false
 		}
-		uncommon--
 	}
 	return true
 }

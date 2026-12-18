@@ -39,7 +39,7 @@ func TestRedactLastJoinedLiteralJudged(t *testing.T) {
 		{"text key, prose before a short tail and a period", `cfg['token_hint'] = "Set the token in the config " + "now" + "."`, ""},
 		{"harmless subscript key", `cfg['api_version'] = "team-" + "` + phrase + `"`, ""},
 		{"harmless compared key", `if token_type != "team-" + "` + phrase + `" {`, ""},
-		{"plain assignment keeps its spare", `const estimatedTokensNote = "Raise the cap with " + "the setting budget.max_tokens."`, ""},
+		{"plain assignment keeps its spare", `const estimatedTokensNote = "Raise the cap with " + "the setting database.max_tokens."`, ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
