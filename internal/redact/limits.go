@@ -51,8 +51,11 @@ package redact
 //     prose whose other words are English function words the common words
 //     miss (except, though) or dotted names of lowercase words with no
 //     digit (database.max_tokens), every word of which is common or a
-//     credential word (#738): no random token of 10 bytes or more is newly
-//     sent (TestConfigNameSparesNoDottedToken), but a word-like secret
+//     credential word (#738). That bound is measured, not proven: 0 of
+//     465,000 random dotted tokens of 10 to 40 bytes were sent
+//     (TestConfigNameSparesNoDottedToken). A name made only of common
+//     words is still spared, as on main (the.and.max_tokens), as a
+//     passphrase of common words is in prose; and a word-like secret
 //     under 10 letters beside a note word is, as it is beside a common
 //     word. A name with one word outside them is masked, so the literal
 //     of report.estimatedTokensNote that names budget.max_tokens is masked
