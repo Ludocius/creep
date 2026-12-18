@@ -60,7 +60,7 @@ func TestRedactJoinedPassphraseUnderCredentialKey(t *testing.T) {
 		{"message key", `error_message_for_key = "Invalid " + "configuration value"`, ""},
 		{"label key", `keyLabel = "Press " + "Enter to continue"`, ""},
 		{"url key", `apiBaseUrl = "https://" + "api.example.com/v1"`, ""},
-		{"note key", `const estimatedTokensNote = "Raise the cap with " + "the setting budget.max_tokens."`, ""},
+		{"note key", `const estimatedTokensNote = "Raise the cap with " + "the setting database.max_tokens."`, ""},
 		{"compared message key", `if apiErrorMessage != "Invalid configuration value " + "now" {`, ""},
 		{"capitals", `API_TOKEN_HELP = "Set it in " + "the config file first"`, ""},
 		{"subscript label key", `cfg['token_label'] = "Press Enter to continue " + "now"`, ""},

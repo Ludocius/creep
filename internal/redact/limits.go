@@ -50,19 +50,23 @@ package redact
 //     that names text only:
 //     prose whose other words are English function words the common words
 //     miss (except, though) or dotted names of lowercase words with no
-//     digit (budget.max_tokens), each word common or a credential word, but
-//     for one word-like word under 10 letters in a name of 16 bytes or
-//     more, as in a code name (#578). So a random token of lowercase
-//     letters with "." or "_" at the start of such a name in a note
-//     (tokenNote = "see bafxje.cli.max_tokens" + "now") is sent: up to about 1
-//     in 22,000 (1 to 28 of 620,000 per shape over two seeds;
-//     TestConfigNameSparesFewDottedTokens). No other random token shape
-//     is newly sent, but a word-like secret under 10 letters beside a
-//     note word is, as it is beside a common word. A note in a literal
-//     nothing joins keeps its verdict (str("Set budget.max_tokens …")
-//     stays masked), and so does the first literal of a compound
-//     assignment continued on the next line, which the assignment
-//     detectors read alone.
+//     digit (database.max_tokens), every word of which is common or a
+//     credential word (#738). That bound is measured, not proven: 0 of
+//     465,000 random dotted tokens of 10 to 40 bytes were sent
+//     (TestConfigNameSparesNoDottedToken). A name made only of common
+//     words is still spared, as on main (the.and.max_tokens), as a
+//     passphrase of common words is in prose; and a word-like secret
+//     under 10 letters beside a note word is, as it is beside a common
+//     word. A name with one word outside them is masked, so the literal
+//     of report.estimatedTokensNote that names budget.max_tokens is masked
+//     again, as before #631 ("budget" is no common word): the one
+//     allowance that read it as a note
+//     also sent a random dotted token (fit.ataebluz.max_tokens) that main
+//     masked (#738; AC1 of #608 allows a masked note). A note in a literal
+//     nothing joins keeps its verdict
+//     (str("Set database.max_tokens …") stays masked), and so does the
+//     first literal of a compound assignment continued on the next line,
+//     which the assignment detectors read alone.
 //   - Assignment forms (#556): after a credential key, the literals of a
 //     T-SQL or Visual Basic declaration with a size or "As"
 //     (DECLARE @token NVARCHAR(100) = '...'), a compound assignment (+=,
