@@ -30,6 +30,6 @@ All flags are global: they may come before or after the command, and `--` ends t
 | [`creep recipe`](recipe.md) | Write, check, test or install recipes: data that adds sources, sinks and hints. |
 | [`creep help`](help.md) | Show the help. |
 
-Every command exits with one of the [five exit codes](../exit-codes.md): `0` nothing blocking, `1` gate exceeded, `2` usage or configuration error, `3` model or sandbox error, `4` incomplete run.
+Every command exits with one of the [five exit codes](../exit-codes.md): `0` nothing blocking, `1` gate exceeded, `2` usage or configuration error, `3` model or sandbox error (or a `creep update` that was stopped), `4` incomplete run.
 
 A test in the repository (`internal/tools/sitedocs`) fails when `creep help` lists a command or flag that has no page here, or when a page shows a flag creep does not have.

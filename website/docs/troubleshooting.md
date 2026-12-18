@@ -11,7 +11,7 @@ description: Common errors, what each exit code asks of you, and answers to freq
 A usage, configuration or consent error. The message names the flag, the key or the file. Common causes:
 
 - **Consent declined or missing.** Locally, answer `y` at a terminal; piped input always declines. In CI, add the endpoint printed by `creep doctor` to the policy's `consent` list.
-- **The repository's `creep.yaml` tried to set the model, the endpoint, `egress.allow`, the sandbox, the scanners or the report formats, or to loosen a gate or raise a limit.** Move those settings to `~/.creep/config.yaml` or the policy.
+- **The repository's `creep.yaml` tried to set the model, the endpoint, `egress.allow`, the sandbox, the scanners, the report formats or an `update` key, or to loosen a gate, raise a limit or make `log.level` quieter.** Move those settings to `~/.creep/config.yaml` or the policy.
 - **`no model is set` while your user file sets one: you passed `--config`.** A `--config` file replaces `~/.creep/config.yaml` and `./creep.yaml`; it is not layered on them, so a file with only `budget:` has no model. The hint after the error names that `--config` file. Copy the `model:` block into it (see [Where does creep keep its files?](#where-does-creep-keep-its-files)).
 - **A bad flag value**, such as `--stability 9` (1 to 5) or an unknown `--mode`.
 - **A bad `--changed` list**: use `git diff --name-only -z`; creep refuses quoted names, absolute paths, `..` and backslashes.
