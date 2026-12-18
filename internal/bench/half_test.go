@@ -1,7 +1,10 @@
 package bench
 
 import (
+	"crypto/sha256"
 	"fmt"
+	"io/fs"
+	"path"
 	"slices"
 	"strings"
 	"testing"
@@ -193,22 +196,49 @@ func TestSelect(t *testing.T) {
 	}
 }
 
-// Each set has its own digest: the full one is Digest, the half's differs
-// and is stable, and an unknown set has none.
+// digestOfCases recomputes a set's digest from the case directories alone:
+// every file of every listed case, by path, with its length.
+func digestOfCases(t *testing.T, ids []string) string {
+	t.Helper()
+	h := sha256.New()
+	for _, id := range ids {
+		dir := path.Join("corpus", id)
+		files, err := fs.ReadDir(corpusFS, dir)
+		if err != nil || len(files) == 0 {
+			t.Fatalf("%s: %d files, error %v", dir, len(files), err)
+		}
+		for _, f := range files {
+			name := path.Join(dir, f.Name())
+			data, err := corpusFS.ReadFile(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			fmt.Fprintf(h, "%s\x00%d\x00%s", name, len(data), data)
+		}
+	}
+	return fmt.Sprintf("%x", h.Sum(nil))
+}
+
+// Each set's digest covers every file of its cases, so a changed case is
+// another corpus to the gate; an unknown set has no digest.
 func TestSetDigest(t *testing.T) {
-	full, err := Digest()
+	full, err := Corpus()
 	if err != nil {
 		t.Fatal(err)
 	}
+	var fullIDs []string
+	for _, c := range full {
+		fullIDs = append(fullIDs, c.ID)
+	}
 	tests := []struct {
 		set     string
-		same    bool // equal to the full digest
+		ids     []string // the cases the digest must cover
 		refused bool
 	}{
-		{SetFull, true, false},
-		{SetHalf, false, false},
-		{"", false, true},
-		{"quarter", false, true},
+		{SetFull, fullIDs, false},
+		{SetHalf, halfIDs, false},
+		{"", nil, true},
+		{"quarter", nil, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.set, func(t *testing.T) {
@@ -219,12 +249,8 @@ func TestSetDigest(t *testing.T) {
 				}
 				return
 			}
-			again, _ := SetDigest(tt.set)
-			if err != nil || len(got) != 64 || got != again {
-				t.Fatalf("digest %q, again %q, error %v", got, again, err)
-			}
-			if (got == full) != tt.same {
-				t.Fatalf("digest %q equal to the full digest: %t, want %t", got, got == full, tt.same)
+			if want := digestOfCases(t, tt.ids); err != nil || got != want {
+				t.Fatalf("digest %q, error %v; want %q over every file of %d cases", got, err, want, len(tt.ids))
 			}
 		})
 	}
