@@ -38,8 +38,9 @@ func managedBy(real string, goInstalled bool, gobins []string) *ManagedError {
 
 // scoopApp is Scoop's layout under any root ($SCOOP, root_path, a global
 // install), matched on the lower-case slash path:
-// <root>/apps/creep/<version or current>/creep.exe.
-var scoopApp = regexp.MustCompile(`/apps/creep/[^/]+/creep(\.exe)?$`)
+// <root>/apps/creep/<version or current>/creep.exe. A version starts with a
+// digit, so a hand-placed apps/creep/bin/creep is not taken for Scoop.
+var scoopApp = regexp.MustCompile(`/apps/creep/(current|v?[0-9][^/]*)/creep(\.exe)?$`)
 
 // scoopRecords reports Scoop's own files beside the binary: every app
 // version directory Scoop installs holds manifest.json and install.json,

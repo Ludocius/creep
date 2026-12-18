@@ -78,19 +78,56 @@ func Lock(dir string, now time.Time) (func(), error) {
 }
 
 // takeOverStale removes a stale lock file and reports whether the caller
-// may try to create it again (also when it is already gone).
+// may try to create it again (also when it is already gone). Only the
+// holder of the takeover guard, itself an O_EXCL file, removes a lock, and
+// only after looking at it again under the guard: two takers that both saw
+// the old lock stale cannot both remove it, nor can the second remove the
+// fresh lock the first created (tester T7). A taker that finds the guard
+// held gives up, as when the lock is held.
 func takeOverStale(path string, now time.Time) bool {
-	info, err := os.Lstat(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return true
+	if !lockIsStale(path, now) {
+		return lockGone(path)
 	}
+	if staleSeen != nil {
+		staleSeen()
+	}
+	guard := path + ".takeover"
+	f, err := os.OpenFile(guard, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		// A guard left by a crash is cleared for the next run.
+		if lockIsStale(guard, now) {
+			_ = os.Remove(guard)
+		}
+		return false
+	}
+	defer func() { _ = os.Remove(guard) }()
+	if err := errors.Join(f.Close(), os.Chtimes(guard, now, now)); err != nil {
+		return false
+	}
+	if !lockIsStale(path, now) {
+		return lockGone(path)
+	}
+	err = os.Remove(path)
+	return err == nil || errors.Is(err, fs.ErrNotExist)
+}
+
+// staleSeen, set only by tests, runs between seeing a lock stale and
+// taking it over: the window in which another taker can win.
+var staleSeen func()
+
+// lockIsStale reports a regular lock file dated staleLock or more away
+// from now; anything else (missing, fresh, not a regular file) is not.
+func lockIsStale(path string, now time.Time) bool {
+	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() {
 		return false
 	}
 	age := now.Sub(info.ModTime())
-	if age > -staleLock && age < staleLock {
-		return false
-	}
-	err = os.Remove(path)
-	return err == nil || errors.Is(err, fs.ErrNotExist)
+	return age <= -staleLock || age >= staleLock
+}
+
+// lockGone reports that nothing is at path, so creating it may be retried.
+func lockGone(path string) bool {
+	_, err := os.Lstat(path)
+	return errors.Is(err, fs.ErrNotExist)
 }

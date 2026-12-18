@@ -165,6 +165,8 @@ func TestRunRedirectsPackageManagers(t *testing.T) {
 		{"go install from the proxy", "tools/creep", true, false, nil, "go install"},
 		{"in GOBIN", "gobin/creep", false, true, nil, "go install"},
 		{"release archive", "tools/creep", false, false, nil, ""},
+		{"hand-placed under an apps folder", "home/apps/creep/bin/creep", false, false, nil, ""},
+		{"Scoop version with a v prefix", "pkgs/apps/creep/v1.1.0/creep.exe", false, false, nil, "Scoop"},
 		{"apps folder of another tool", "pkgs/apps/creep/1.1.0/bin/other", false, false, nil, ""},
 	}
 	for _, tt := range tests {

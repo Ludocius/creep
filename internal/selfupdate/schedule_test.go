@@ -128,6 +128,72 @@ func TestLockOneWinner(t *testing.T) {
 	}
 }
 
+// TestLockStaleTakeoverOneWinner races takers over an hour-old lock, each
+// seeing it stale: exactly one may win every round (tester T7 saw two, 3
+// times in 300 rounds; TestLockStaleTakeoverRace replays that order exactly).
+func TestLockStaleTakeoverOneWinner(t *testing.T) {
+	// The real clock, as in use: a lock is dated by the file system the
+	// instant before Lock stamps it with now.
+	now := time.Now()
+	for round := range 100 {
+		dir := t.TempDir()
+		writeLock(t, dir, now.Add(-time.Hour))
+		var won atomic.Int32
+		var start, done sync.WaitGroup
+		start.Add(1)
+		for range 8 {
+			done.Add(1)
+			go func() {
+				defer done.Done()
+				start.Wait()
+				if _, err := Lock(dir, now); err == nil {
+					won.Add(1)
+				}
+			}()
+		}
+		start.Done()
+		done.Wait()
+		if won.Load() != 1 {
+			t.Fatalf("round %d: %d takers won a stale lock, want 1", round, won.Load())
+		}
+	}
+}
+
+// TestLockStaleTakeoverRace replays tester T7 step by step: B sees the
+// lock stale and stops; A takes it over and holds it; B goes on. B must
+// not remove A's fresh lock (before the guard, B removed it and both held
+// the lock).
+func TestLockStaleTakeoverRace(t *testing.T) {
+	now := time.Now()
+	dir := t.TempDir()
+	writeLock(t, dir, now.Add(-time.Hour))
+	seen, resume := make(chan struct{}), make(chan struct{})
+	var first atomic.Bool
+	staleSeen = func() {
+		if first.CompareAndSwap(false, true) {
+			close(seen)
+			<-resume
+		}
+	}
+	t.Cleanup(func() { staleSeen = nil })
+	errB := make(chan error, 1)
+	go func() {
+		_, err := Lock(dir, now)
+		errB <- err
+	}()
+	<-seen
+	if _, err := Lock(dir, now); err != nil {
+		t.Fatalf("A: Lock = %v, want the stale lock", err)
+	}
+	close(resume)
+	if err := <-errB; !errors.Is(err, ErrLocked) {
+		t.Fatalf("B: Lock = %v after A took the lock, want ErrLocked", err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, lockName)); err != nil {
+		t.Fatalf("A's lock is gone: %v", err)
+	}
+}
+
 func writeLock(t *testing.T, dir string, at time.Time) {
 	t.Helper()
 	path := filepath.Join(dir, lockName)
