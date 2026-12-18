@@ -12,21 +12,29 @@ import (
 	"github.com/Ludocius/creep/internal/selfupdate"
 )
 
-// fakeUpdater counts the requests creep update would send.
-type fakeUpdater struct{ fetched []string }
+// fakeUpdater counts the requests creep update would send and answers
+// the latest-release request with latest ("" fails it).
+type fakeUpdater struct {
+	dir     string
+	latest  string
+	fetched []string
+}
 
 func (f *fakeUpdater) open() (updater, error) {
 	return updater{
+		dir: f.dir,
 		deps: selfupdate.Deps{
 			Fetch: func(_ context.Context, url string, _ int64) ([]byte, error) {
 				f.fetched = append(f.fetched, url)
-				return nil, errors.New("offline")
+				if f.latest == "" || !strings.HasSuffix(url, "/releases/latest") {
+					return nil, errors.New("offline")
+				}
+				return []byte(`{"tag_name":"` + f.latest + `"}`), nil
 			},
 			Probe:       func(context.Context, string) (string, error) { return "", errors.New("not run") },
 			CheckTarget: func(string) error { return nil },
 		},
-		logged: "egress.log",
-		close:  func() {},
+		close: func() {},
 	}, nil
 }
 
@@ -45,7 +53,7 @@ func TestUpdateCommand(t *testing.T) {
 		{"--from-untagged elsewhere", []string{"scan", "--from-untagged"}, nil, exitcode.ConfigError, "--from-untagged changes only update"},
 		{"no updater", []string{"update"}, nil, exitcode.ModelOrSandbox, "not available"},
 		{"updater fails to open", []string{"update"}, func() (updater, error) { return updater{}, errors.New("unsafe egress log path") }, exitcode.ModelOrSandbox, "unsafe egress log path"},
-		{"untagged test build", []string{"update"}, (&fakeUpdater{}).open, exitcode.ModelOrSandbox, "not a release tag"},
+		{"untagged test build", []string{"update"}, (&fakeUpdater{dir: t.TempDir()}).open, exitcode.ModelOrSandbox, "not a release tag"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -59,7 +67,7 @@ func TestUpdateCommand(t *testing.T) {
 			}
 		})
 	}
-	fake := &fakeUpdater{}
+	fake := &fakeUpdater{dir: t.TempDir()}
 	var stdout, stderr bytes.Buffer
 	runWith([]string{"update"}, &stdout, &stderr, scanDeps{updater: fake.open})
 	if len(fake.fetched) != 0 {

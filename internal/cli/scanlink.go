@@ -62,6 +62,9 @@ type scanDeps struct {
 	// 0047). nil refuses creep update and skips the update check, so a test
 	// never reaches the network unless it sets one.
 	updater func() (updater, error)
+	// updateDir is where the update check keeps its lock and stamp; nil
+	// skips the check.
+	updateDir func() (string, error)
 }
 
 // scannerRunner is runScanner, or scanrun.Run when none is set.
@@ -95,7 +98,7 @@ type modelLink struct {
 func productionDeps() scanDeps {
 	return scanDeps{
 		connect: connectGateway, connectNoPrompt: connectWithoutPrompt, calibrate: calibrateWithUserCache, recordStability: recordStabilityInUserCache,
-		now: time.Now, getenv: os.Getenv, build: currentBuild, updater: openUpdater,
+		now: time.Now, getenv: os.Getenv, build: currentBuild, updater: openUpdater, updateDir: updateDir,
 		sandbox: sandboxDeps{detect: sandbox.Detect, clean: sandbox.Clean, images: sandbox.Images, open: openSandbox},
 	}
 }

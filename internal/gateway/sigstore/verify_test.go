@@ -97,6 +97,10 @@ func TestVerifyRefuses(t *testing.T) {
 		{"no issuer", f.Sign(t, artifact, sigstoretest.Leaf{SAN: testSAN}, sigstoretest.Tree{}), id, ErrIdentity},
 		{"a second SAN", f.Sign(t, artifact, sigstoretest.Leaf{SAN: testSAN, Issuer: sigstoretest.Issuer, ExtraDNS: "evil.example"}, sigstoretest.Tree{}), id, ErrIdentity},
 		{"no identity asked", good, Identity{}, ErrSignature},
+		{"SAN differing only in scheme case", f.Sign(t, artifact, sigstoretest.Leaf{RawSAN: "HTTPS://github.com/Ludocius/creep/.github/workflows/release.yml@refs/tags/v9.9.9", Issuer: sigstoretest.Issuer}, sigstoretest.Tree{}), id, ErrIdentity},
+		{"SAN with a trailing slash", f.Sign(t, artifact, sigstoretest.Leaf{RawSAN: testSAN + "/", Issuer: sigstoretest.Issuer}, sigstoretest.Tree{}), id, ErrIdentity},
+		{"raw SAN equal to the identity", f.Sign(t, artifact, sigstoretest.Leaf{RawSAN: testSAN, Issuer: sigstoretest.Issuer}, sigstoretest.Tree{}), id, nil},
+		{"no SAN", f.Sign(t, artifact, sigstoretest.Leaf{Issuer: sigstoretest.Issuer}, sigstoretest.Tree{}), id, ErrIdentity},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

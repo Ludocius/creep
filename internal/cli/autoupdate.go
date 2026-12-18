@@ -38,7 +38,7 @@ func updateMode(cmd string, r *config.Resolved, err error, getenv func(string) s
 // one line when a newer release exists, auto also runs creep update. A
 // failure is a warning; the command's exit code never changes.
 func checkForUpdate(cmd string, e env) {
-	if e.deps.updater == nil {
+	if e.deps.updater == nil || e.deps.updateDir == nil {
 		return
 	}
 	r, err := loadConfig(e.opts)
@@ -47,13 +47,22 @@ func checkForUpdate(cmd string, e env) {
 		return
 	}
 	log := newStderrLog(e.stderr, r.Config.Log.Level)
-	dir, err := updateDir()
+	dir, err := e.deps.updateDir()
 	if err != nil {
 		warnUpdate(log.warn(), err)
 		return
 	}
+	now := e.clock()
+	// Another creep process checking or updating now: this one skips.
+	unlock, err := selfupdate.Lock(dir, now)
+	if err != nil {
+		if !errors.Is(err, selfupdate.ErrLocked) {
+			warnUpdate(log.warn(), err)
+		}
+		return
+	}
+	defer unlock()
 	stamp := filepath.Join(dir, "last-check")
-	now := time.Now()
 	if !selfupdate.Due(stamp, now, time.Duration(r.Config.Update.EveryDays)*24*time.Hour) {
 		return
 	}
@@ -73,7 +82,7 @@ func checkForUpdate(cmd string, e env) {
 }
 
 func runUpdateCheck(e env, log stderrLog, u updater, mode string) {
-	current := updateOptions(false).Current
+	current := runningVersion(e)
 	if mode == "notify" {
 		ctx, cancel := context.WithTimeout(e.parent(), checkTimeout)
 		defer cancel()
@@ -89,7 +98,9 @@ func runUpdateCheck(e env, log stderrLog, u updater, mode string) {
 	}
 	ctx, cancel := context.WithTimeout(e.parent(), updateTimeout)
 	defer cancel()
-	res, err := selfupdate.Run(ctx, u.deps, updateOptions(false))
+	opts := updateOptions(false)
+	opts.Current = current
+	res, err := selfupdate.Run(ctx, u.deps, opts)
 	var managed *selfupdate.ManagedError
 	switch {
 	case errors.As(err, &managed):
@@ -103,4 +114,21 @@ func runUpdateCheck(e env, log stderrLog, u updater, mode string) {
 
 func warnUpdate(w io.Writer, err error) {
 	fmt.Fprintf(w, "creep: warning: update check: %s\n", escapeControl(err.Error()))
+}
+
+// clock is the injected clock (deps.now), else time.Now.
+func (e env) clock() time.Time {
+	if e.deps.now != nil {
+		return e.deps.now()
+	}
+	return time.Now()
+}
+
+// runningVersion is the version of the running build: the stamp a test
+// injects (deps.build), else buildinfo's.
+func runningVersion(e env) string {
+	if e.deps.build != nil {
+		return e.deps.build().version
+	}
+	return updateOptions(false).Current
 }

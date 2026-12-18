@@ -1,11 +1,6 @@
 package selfupdate
 
-import (
-	"os"
-	"path/filepath"
-	"testing"
-	"time"
-)
+import "testing"
 
 // TestNewer orders tags, refusing anything that is not a release tag.
 func TestNewer(t *testing.T) {
@@ -34,46 +29,6 @@ func TestNewer(t *testing.T) {
 		if got := Newer(tt.tag, tt.current); got != tt.want {
 			t.Errorf("Newer(%q, %q) = %v, want %v", tt.tag, tt.current, got, tt.want)
 		}
-	}
-}
-
-// TestDue spaces update checks: at most once per period, and a stamp dated
-// in the future (a clock set back) does not stop checks for good.
-func TestDue(t *testing.T) {
-	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
-	every := 7 * 24 * time.Hour
-	stamp := filepath.Join(t.TempDir(), "last-check")
-	if !Due(stamp, now, every) {
-		t.Fatal("no stamp: want due")
-	}
-	tests := []struct {
-		name    string
-		checked time.Time
-		want    bool
-	}{
-		{"just checked", now, false},
-		{"a day ago", now.Add(-24 * time.Hour), false},
-		{"a period ago", now.Add(-every), true},
-		{"in the future", now.Add(time.Hour), true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if err := Touch(stamp, tt.checked); err != nil {
-				t.Fatal(err)
-			}
-			if got := Due(stamp, now, every); got != tt.want {
-				t.Fatalf("Due = %v, want %v", got, tt.want)
-			}
-		})
-	}
-	if err := os.Remove(stamp); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Mkdir(stamp, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if !Due(stamp, now, every) {
-		t.Fatal("a directory as stamp: want due")
 	}
 }
 

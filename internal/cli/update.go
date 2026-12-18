@@ -22,9 +22,14 @@ const updateTimeout = 10 * time.Minute
 
 // updater is creep update's network side, opened per run.
 type updater struct {
-	deps   selfupdate.Deps
-	logged string // the egress.log the requests are recorded in
-	close  func()
+	deps  selfupdate.Deps
+	dir   string // the update directory: egress.log, the lock, the stamp
+	close func()
+}
+
+// logged is the egress.log the requests are recorded in.
+func (u updater) logged() string {
+	return filepath.Join(u.dir, "egress.log")
 }
 
 // updateDir is <user cache>/creep/update: the user-level egress.log of
@@ -65,9 +70,9 @@ func openUpdater() (updater, error) {
 		return log.FetchRelease(ctx, client, url, "update", max)
 	}
 	return updater{
-		deps:   selfupdate.Deps{Fetch: fetch, Root: root, Probe: gateway.ProbeRelease, CheckTarget: gateway.CheckReleaseTarget},
-		logged: filepath.Join(dir, "egress.log"),
-		close:  func() { client.CloseIdleConnections(); _ = log.Close() },
+		deps:  selfupdate.Deps{Fetch: fetch, Root: root, Probe: gateway.ProbeRelease, CheckTarget: gateway.CheckReleaseTarget},
+		dir:   dir,
+		close: func() { client.CloseIdleConnections(); _ = log.Close() },
 	}, nil
 }
 
@@ -97,15 +102,21 @@ func runUpdate(e env, args []string) int {
 		return exitcode.ModelOrSandbox
 	}
 	defer u.close()
+	unlock, err := selfupdate.Lock(u.dir, e.clock())
+	if err != nil {
+		printError(e.stderr, "creep update", err)
+		return exitcode.ModelOrSandbox
+	}
+	defer unlock()
 	ctx, cancel := context.WithTimeout(e.parent(), updateTimeout)
 	defer cancel()
 	res, err := selfupdate.Run(ctx, u.deps, updateOptions(e.opts.fromUntagged))
 	if err != nil {
 		printError(e.stderr, "creep update", err)
-		fmt.Fprintf(e.stderr, "creep update: nothing was replaced; requests are in %s\n", escapeControl(u.logged))
+		fmt.Fprintf(e.stderr, "creep update: nothing was replaced; requests are in %s\n", escapeControl(u.logged()))
 		return exitcode.ModelOrSandbox
 	}
-	printUpdated(e, res, u.logged)
+	printUpdated(e, res, u.logged())
 	return exitcode.OK
 }
 

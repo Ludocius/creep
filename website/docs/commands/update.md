@@ -22,13 +22,15 @@ If you already run the latest release it says so and changes nothing.
 
 ## What it checks, in order
 
-1. **How you installed it.** creep follows the binary's path through every link first. A Homebrew, Scoop or `go install` copy is never overwritten; creep prints that manager's command instead: `brew upgrade --cask Ludocius/creep/creep`, `scoop update creep` or `go install github.com/Ludocius/creep/cmd/creep@latest`.
+1. **How you installed it.** creep follows the binary's path through every link first. A Homebrew, Scoop (under any Scoop root, found by its `apps/creep/<version>` layout or the `manifest.json` and `install.json` beside the binary) or `go install` copy is never overwritten; creep prints that manager's command instead: `brew upgrade --cask Ludocius/creep/creep`, `scoop update creep` or `go install github.com/Ludocius/creep/cmd/creep@latest`.
 2. **Which version you run.** A build that is not a release tag (`dev`, a source build past a tag, `-dirty`) cannot rule out a downgrade, so it is refused unless you pass `--from-untagged`. The release still has to verify.
 3. **Where the binary sits.** The binary and its folder must be yours and not writable by group or others, and no folder above it (up to your home folder) may be a link or writable by others. Otherwise another user on the machine could swap the file between the check and the replace. On Windows only links and junctions are checked.
 4. **The latest release.** Only a final `vMAJOR.MINOR.PATCH` tag that is newer than yours: no draft, no prerelease, no downgrade.
 5. **The signature.** `checksums.txt.sigstore.json` must prove, offline, that the release workflow `https://github.com/Ludocius/creep/.github/workflows/release.yml@refs/tags/<tag>` signed `checksums.txt` through `https://token.actions.githubusercontent.com`: the certificate chain, the transparency-log entry, its signed timestamp and its inclusion proof are checked against the Sigstore root built into creep. A missing or unverifiable bundle stops the update; there is no flag to skip it. This is the same check as `cosign verify-blob` on the [install page](../install.md#release-archive-verified), done by creep itself with no cosign, no `gh` and no call to Sigstore.
 6. **The archive.** Its SHA-256 must be the one `checksums.txt` lists, every name in `checksums.txt` must belong to that version, and the archive must hold one `creep` (`creep.exe`) at its root.
 7. **The new binary.** It is written to a new file beside the old one and run with `version`; it must report the tag it was signed as.
+
+Only one `creep update`, or automatic check, runs at a time: a second one exits 3 (the check just skips) while `update.lock` in the update folder is held; a lock left by a crash is taken over after 30 minutes.
 
 Then the old binary is renamed to `creep.bak` (`creep.exe.bak`) and the new one renamed into place. If the second rename fails, the old binary is put back. The command you typed keeps running the old version; the next one runs the new.
 

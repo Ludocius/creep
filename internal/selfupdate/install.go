@@ -2,7 +2,9 @@ package selfupdate
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -25,13 +27,31 @@ func managedBy(real string, goInstalled bool, gobins []string) *ManagedError {
 	switch {
 	case strings.Contains(p, "/caskroom/"), strings.Contains(p, "/cellar/"), strings.Contains(p, "/homebrew/"), strings.Contains(p, "/linuxbrew/"):
 		return &ManagedError{Manager: "Homebrew", Command: "brew upgrade --cask Ludocius/creep/creep"}
-	case strings.Contains(p, "/scoop/apps/creep/"):
+	case strings.Contains(p, "/scoop/apps/creep/"), scoopApp.MatchString(p), scoopRecords(filepath.Dir(real)):
 		return &ManagedError{Manager: "Scoop", Command: "scoop update creep"}
 	}
 	if goInstalled || inGoBin(real, gobins) {
 		return &ManagedError{Manager: "go install", Command: "go install github.com/Ludocius/creep/cmd/creep@latest"}
 	}
 	return nil
+}
+
+// scoopApp is Scoop's layout under any root ($SCOOP, root_path, a global
+// install), matched on the lower-case slash path:
+// <root>/apps/creep/<version or current>/creep.exe.
+var scoopApp = regexp.MustCompile(`/apps/creep/[^/]+/creep(\.exe)?$`)
+
+// scoopRecords reports Scoop's own files beside the binary: every app
+// version directory Scoop installs holds manifest.json and install.json,
+// whatever its root is called.
+func scoopRecords(dir string) bool {
+	for _, name := range []string{"manifest.json", "install.json"} {
+		info, err := os.Lstat(filepath.Join(dir, name))
+		if err != nil || !info.Mode().IsRegular() {
+			return false
+		}
+	}
+	return true
 }
 
 func inGoBin(real string, gobins []string) bool {

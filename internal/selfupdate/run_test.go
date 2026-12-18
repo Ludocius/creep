@@ -150,19 +150,33 @@ func TestRunRedirectsPackageManagers(t *testing.T) {
 		path    string // under a temp dir
 		goInst  bool
 		gobin   bool
+		records []string // files beside the binary
 		manager string
 	}{
-		{"Homebrew cask", "homebrew/Caskroom/creep/1.1.0/creep", false, false, "Homebrew"},
-		{"Homebrew cellar", "Cellar/creep/1.1.0/bin/creep", false, false, "Homebrew"},
-		{"Scoop", "scoop/apps/creep/1.1.0/creep.exe", false, false, "Scoop"},
-		{"go install from the proxy", "tools/creep", true, false, "go install"},
-		{"in GOBIN", "gobin/creep", false, true, "go install"},
-		{"release archive", "tools/creep", false, false, ""},
+		{"Homebrew cask", "homebrew/Caskroom/creep/1.1.0/creep", false, false, nil, "Homebrew"},
+		{"Homebrew cellar", "Cellar/creep/1.1.0/bin/creep", false, false, nil, "Homebrew"},
+		{"Scoop", "scoop/apps/creep/1.1.0/creep.exe", false, false, nil, "Scoop"},
+		{"Scoop under a moved root", "pkgs/apps/creep/1.1.0/creep.exe", false, false, nil, "Scoop"},
+		{"Scoop current under a moved root", "pkgs/apps/creep/current/creep.exe", false, false, nil, "Scoop"},
+		{"Scoop records beside the binary", "tools/creep-1.1.0/creep.exe", false, false, []string{"manifest.json", "install.json"}, "Scoop"},
+		{"only one Scoop record", "tools/creep-1.1.0/creep.exe", false, false, []string{"manifest.json"}, ""},
+		{"go install from the proxy", "tools/creep", true, false, nil, "go install"},
+		{"in GOBIN", "gobin/creep", false, true, nil, "go install"},
+		{"release archive", "tools/creep", false, false, nil, ""},
+		{"apps folder of another tool", "pkgs/apps/creep/1.1.0/bin/other", false, false, nil, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			base := t.TempDir()
 			real := filepath.Join(base, filepath.FromSlash(tt.path))
+			for _, name := range tt.records {
+				if err := os.MkdirAll(filepath.Dir(real), 0o750); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(filepath.Dir(real), name), []byte("{}"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
 			gobin := ""
 			if tt.gobin {
 				gobin = filepath.Dir(real)

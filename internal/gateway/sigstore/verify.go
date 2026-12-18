@@ -144,11 +144,15 @@ func verifyChain(root *TrustedRoot, leaf *x509.Certificate, at time.Time) error 
 	return fmt.Errorf("%w: certificate does not chain to the trusted root at %s: %w", ErrSignature, at, errors.Join(errs...))
 }
 
-// checkIdentity wants exactly one SAN, the wanted URI, and the wanted
-// issuer.
+// checkIdentity wants exactly one SAN, a URI whose bytes are the wanted
+// identity (compared raw, with no URL parsing or normalization), and the
+// wanted issuer.
 func checkIdentity(leaf *x509.Certificate, want Identity) error {
-	others := len(leaf.DNSNames) + len(leaf.EmailAddresses) + len(leaf.IPAddresses)
-	if len(leaf.URIs) != 1 || others != 0 || leaf.URIs[0].String() != want.SAN {
+	sans, err := subjectAltNames(leaf)
+	if err != nil {
+		return err
+	}
+	if len(sans) != 1 || sans[0].Class != asn1.ClassContextSpecific || sans[0].Tag != sanURITag || string(sans[0].Bytes) != want.SAN {
 		return fmt.Errorf("%w: certificate does not name %s", ErrIdentity, want.SAN)
 	}
 	issuer, err := certIssuer(leaf)
@@ -159,6 +163,35 @@ func checkIdentity(leaf *x509.Certificate, want Identity) error {
 		return fmt.Errorf("%w: issuer %q, want %q", ErrIdentity, issuer, want.Issuer)
 	}
 	return nil
+}
+
+// sanURITag is the GeneralName tag of a uniformResourceIdentifier.
+const sanURITag = 6
+
+var oidSubjectAltName = asn1.ObjectIdentifier{2, 5, 29, 17}
+
+// subjectAltNames returns the raw GeneralNames of the leaf's SAN extension.
+func subjectAltNames(leaf *x509.Certificate) ([]asn1.RawValue, error) {
+	for _, ext := range leaf.Extensions {
+		if !ext.Id.Equal(oidSubjectAltName) {
+			continue
+		}
+		var seq asn1.RawValue
+		rest, err := asn1.Unmarshal(ext.Value, &seq)
+		if err != nil || len(rest) != 0 || seq.Tag != asn1.TagSequence {
+			return nil, fmt.Errorf("%w: malformed SAN extension", ErrIdentity)
+		}
+		var names []asn1.RawValue
+		for b := seq.Bytes; len(b) > 0; {
+			var name asn1.RawValue
+			if b, err = asn1.Unmarshal(b, &name); err != nil {
+				return nil, fmt.Errorf("%w: malformed SAN extension", ErrIdentity)
+			}
+			names = append(names, name)
+		}
+		return names, nil
+	}
+	return nil, fmt.Errorf("%w: certificate has no SAN", ErrIdentity)
 }
 
 func certIssuer(leaf *x509.Certificate) (string, error) {

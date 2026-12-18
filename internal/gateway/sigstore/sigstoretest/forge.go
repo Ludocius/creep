@@ -96,7 +96,9 @@ func (f *Forge) Root(tb testing.TB) []byte {
 
 // Leaf shapes the signing certificate Sign makes.
 type Leaf struct {
-	SAN      string // the URI SAN; "" leaves none
+	SAN string // the URI SAN; "" leaves none
+	// RawSAN writes the URI SAN bytes as given, unparsed (instead of SAN).
+	RawSAN   string
 	Issuer   string // the issuer extension; "" leaves none
 	ExtraDNS string // a second SAN, a DNS name
 	Expired  bool   // the leaf expired before the integrated time
@@ -161,12 +163,15 @@ func (f *Forge) leafCert(tb testing.TB, key *ecdsa.PrivateKey, leaf Leaf) []byte
 	if leaf.ExtraDNS != "" {
 		tmpl.DNSNames = []string{leaf.ExtraDNS}
 	}
+	if leaf.RawSAN != "" {
+		tmpl.ExtraExtensions = append(tmpl.ExtraExtensions, rawSANExtension(tb, leaf.RawSAN))
+	}
 	if leaf.Issuer != "" {
 		v, err := asn1.MarshalWithParams(leaf.Issuer, "utf8")
 		if err != nil {
 			tb.Fatal(err)
 		}
-		tmpl.ExtraExtensions = []pkix.Extension{{Id: oidIssuer, Value: v}}
+		tmpl.ExtraExtensions = append(tmpl.ExtraExtensions, pkix.Extension{Id: oidIssuer, Value: v})
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, issuer.caCert, &key.PublicKey, issuer.caKey)
 	if err != nil {
@@ -285,4 +290,14 @@ func inclusionPath(leaves [][]byte, m int64) [][]byte {
 		return append(inclusionPath(leaves[:k], m), subtreeHash(leaves[k:]))
 	}
 	return append(inclusionPath(leaves[k:], m-k), subtreeHash(leaves[:k]))
+}
+
+// rawSANExtension is a SAN extension holding one URI, byte for byte.
+func rawSANExtension(tb testing.TB, uri string) pkix.Extension {
+	tb.Helper()
+	v, err := asn1.Marshal([]asn1.RawValue{{Class: asn1.ClassContextSpecific, Tag: 6, Bytes: []byte(uri)}})
+	if err != nil {
+		tb.Fatal(err)
+	}
+	return pkix.Extension{Id: asn1.ObjectIdentifier{2, 5, 29, 17}, Critical: true, Value: v}
 }
