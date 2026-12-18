@@ -73,8 +73,9 @@ func assetName(tag, goos, goarch string) string {
 // name must start with creep_<version>_ (an asset of tag, so a list signed
 // for one version names no other) and no name may repeat. The release
 // workflow applies the same rule before publishing
-// (internal/tools/releaseverify), so a release it passes is one creep
-// update accepts.
+// (internal/tools/releaseverify), so creep update refuses no name in a
+// release that passed. The rule covers the names listed, not that every
+// platform's archive is present: checksumFor refuses a missing one.
 func Checksums(sums []byte, tag string) (map[string][]byte, error) {
 	prefix := "creep_" + strings.TrimPrefix(tag, "v") + "_"
 	digests := map[string][]byte{}

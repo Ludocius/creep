@@ -27,8 +27,9 @@ func main() {
 }
 
 // run verifies -bundle over the checksums file argument for -tag, then the
-// names the file lists; 0 when
-// creep update would accept it, 1 when it would not, 2 on bad usage.
+// names the file lists; 0 when creep update would accept both, 1 when it
+// would not, 2 on bad usage. It does not check that every platform's
+// archive is listed.
 func run(args []string, root *sigstore.TrustedRoot, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("releaseverify", flag.ContinueOnError)
 	fs.SetOutput(stderr)
