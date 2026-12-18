@@ -14,6 +14,7 @@ Commands:
   clean    remove the containers, app images and networks creep left on local docker or podman, from any run
   resume   resume <run>: continue an interrupted scan with the same settings; finished steps are served from .creep, never sent again
   version  print version, commit and Go version
+  update   replace this binary with the latest release, only after its signature verifies offline (ADR 0047); Homebrew, Scoop and go install installs get their own command
   config   explain: show each effective config value and the layer it came from
   bench    run creep-bench: the embedded corpus and its safe twins at tiers S, M and L, scored for recall, false positives and honesty per class; --replay reproduces the published numbers with no network (ADR 0030)
   mcp      serve the read-only MCP tools scan (changed files only), findings and why over stdio, for a coding agent (ADR 0027)
@@ -52,6 +53,8 @@ Global flags (before or after the command; "--" ends flags):
                       run only); accepted risks are kept
   --expires <n>d      accept: days until the accepted risk expires (1d to 365d)
   --reason <text>     accept: why the risk is accepted (required)
+  --from-untagged     update: replace a build that is not a release tag (dev, a
+                      source build); the release is still verified
 
 Exit codes:
   0  nothing blocking

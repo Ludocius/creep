@@ -23,6 +23,8 @@ sandbox.mirror.proxy    ""                                default
 calibration.cache_days  7                                 project "creep.yaml"
 output.format           "text"                            default
 log.level               "debug"                           flag --log-level
+update.mode             "off"                             default
+update.every_days       7                                 default
 mode                    "pr"                              default
 gate                    "probable:medium"                 gates.pr, project "creep.yaml"
 

@@ -254,6 +254,28 @@
         }
       },
       "type": "object"
+    },
+    "update": {
+      "additionalProperties": false,
+      "properties": {
+        "every_days": {
+          "default": 7,
+          "description": "Days between two update checks, 1 to 365. Cannot be set in the project file.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "mode": {
+          "default": "off",
+          "description": "Update check before a command: off (the default) checks nothing; notify prints one line when a newer release exists; auto also runs creep update, which replaces the binary only after its signature verifies. At most once every update.every_days, never in CI, in creep mcp or during a scan. Cannot be set in the project file.",
+          "enum": [
+            "off",
+            "notify",
+            "auto"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
     }
   },
   "title": "creep project and user configuration",

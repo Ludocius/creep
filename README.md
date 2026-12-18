@@ -41,7 +41,7 @@ https://github.com/user-attachments/assets/db3a7f26-b582-4652-8848-0f59b64d9989
 - **`egress.log`.** Every request is written and fsynced before a byte is sent, then its result.
 - **The planner never reads code**, so text in the scanned repository cannot steer it.
 - **Honest incompleteness.** Anything not evaluated is listed and the run exits `4`, never `0`.
-- **Model output is never executed** on your machine. No telemetry; no network except the model endpoints you configure.
+- **Model output is never executed** on your machine. No telemetry; no network except the model endpoints you configure, and GitHub's release hosts when you run `creep update`.
 
 ### Limits
 
@@ -71,7 +71,7 @@ creep looks for `sqli`, `nosql_injection`, `command_injection`, `code_injection`
 
 ## Install
 
-Homebrew (macOS, Linux), Scoop (Windows), `go install`, or a release archive verified with cosign and `gh attestation verify`: every step is on the **[Install](https://ludocius.github.io/creep/install/)** page of the [documentation site](https://ludocius.github.io/creep/). Then check it with `creep version`; `scan`, `doctor` and `version` print a notice when the binary is a source build, has no build date (`go install`) or is over 60 days old, with no network call.
+Homebrew (macOS, Linux), Scoop (Windows), `go install`, or a release archive verified with cosign and `gh attestation verify`: every step is on the **[Install](https://ludocius.github.io/creep/install/)** page of the [documentation site](https://ludocius.github.io/creep/). Then check it with `creep version`; `scan`, `doctor` and `version` print a notice when the binary is a source build, has no build date (`go install`) or is over 60 days old, with no network call. `creep update` replaces a release-archive install only after it verifies the release's signature offline; automatic checks are off unless you set `update.mode`.
 
 ## Quick start
 

@@ -21,6 +21,9 @@ func TestMain(m *testing.M) {
 	if mode := os.Getenv(fakeCLIEnv); mode != "" {
 		os.Exit(fakeCLI(mode))
 	}
+	if mode, ok := probeMode(os.Args[0]); ok {
+		os.Exit(fakeProbe(mode))
+	}
 	os.Exit(runWithPrivateCache(m))
 }
 

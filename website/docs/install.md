@@ -113,6 +113,10 @@ Open a new terminal so it picks up the new `PATH`, then run `creep version`.
 
 Releases v0.1.0 to v0.6.0 were signed while the repository belonged to the `sneakercreepers` organization; their commands differ. See [Verifying a release](https://github.com/Ludocius/creep/blob/main/SECURITY.md#verifying-a-release) in SECURITY.md.
 
+## Update
+
+`creep update` replaces a release-archive install with the latest release, after the same checks as above: it verifies the signature of `checksums.txt` offline against the Sigstore root built into creep, the archive's SHA-256 and the new binary's version, and keeps the old binary as `creep.bak`. A Homebrew, Scoop or `go install` copy is left to its manager: `brew upgrade --cask Ludocius/creep/creep`, `scoop update creep` or `go install github.com/Ludocius/creep/cmd/creep@latest`. creep never checks for updates on its own unless you set `update.mode` in your own config file. See [`creep update`](commands/update.md).
+
 ## Check the install
 
 ```sh

@@ -60,6 +60,8 @@ func globalFlagsHelp() string {
 		"  --baseline-write    scan: rewrite --baseline from this run's findings (a complete\n"+
 		"                      run only); accepted risks are kept\n"+
 		"  --expires <n>d      accept: days until the accepted risk expires (1d to 365d)\n"+
-		"  --reason <text>     accept: why the risk is accepted (required)\n",
+		"  --reason <text>     accept: why the risk is accepted (required)\n"+
+		"  --from-untagged     update: replace a build that is not a release tag (dev, a\n"+
+		"                      source build); the release is still verified\n",
 		strings.Join(formats, ", "), d.format, strings.Join(logLevels, ", "), d.logLevel)
 }

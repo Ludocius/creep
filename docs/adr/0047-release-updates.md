@@ -4,7 +4,7 @@
 - **Date:** 2026-12-17
 - **Deciders:** @Ludocius
 - **Amends:** AGENTS.md invariant 5 and [architecture.md](../architecture.md) (only once Accepted, and only parts 2 and 3 below)
-- **Fitness function:** part 1: `cli/stalenotice_test.go:TestStaleNotice`, `TestStaleNoticeOnVersion`, `TestStaleNoticeOnScan`, `TestStaleNoticeOnDoctor`, `TestForMCPDropsStaleNotice`, `buildinfo/date_test.go:TestBuiltAt`, `TestTagged`, and the existing `TestNetImportFailsBudget` and reach checks; parts 2 and 3: the threat-model rows below, added with their tests by the pull request that implements them
+- **Fitness function:** part 1: `cli/stalenotice_test.go:TestStaleNotice`, `TestStaleNoticeOnVersion`, `TestStaleNoticeOnScan`, `TestStaleNoticeOnDoctor`, `TestForMCPDropsStaleNotice`, `buildinfo/date_test.go:TestBuiltAt`, `TestTagged`, and the existing `TestNetImportFailsBudget` and reach checks; parts 2 and 3 (threat model U1 to U5): `gateway/sigstore/release_test.go:TestVerifyPublishedRelease`, `gateway/sigstore/verify_test.go:TestVerifyRefuses`, `gateway/release_test.go:TestFetchRelease`, `TestFetchReleaseSendsNothingAboutTheUser`, `TestReleaseHostsArePinned`, `gateway/release_target_test.go:TestCheckReleaseTarget`, `TestProbeRelease`, `selfupdate/run_test.go:TestRun`, `TestRunRedirectsPackageManagers`, `config/update_test.go:TestProjectCannotSetUpdate`, `cli/update_test.go:TestUpdateCommand`, `TestUpdateMode`
 
 ## Context
 

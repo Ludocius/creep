@@ -57,6 +57,11 @@ type scanDeps struct {
 	// build stamps the running binary for the staleness notice (#730);
 	// nil prints none.
 	build func() buildStamp
+	// updater opens creep update's network side: the gateway's release
+	// client, the user-level egress.log and the pinned Sigstore root (ADR
+	// 0047). nil refuses creep update and skips the update check, so a test
+	// never reaches the network unless it sets one.
+	updater func() (updater, error)
 }
 
 // scannerRunner is runScanner, or scanrun.Run when none is set.
@@ -90,7 +95,7 @@ type modelLink struct {
 func productionDeps() scanDeps {
 	return scanDeps{
 		connect: connectGateway, connectNoPrompt: connectWithoutPrompt, calibrate: calibrateWithUserCache, recordStability: recordStabilityInUserCache,
-		now: time.Now, getenv: os.Getenv, build: currentBuild,
+		now: time.Now, getenv: os.Getenv, build: currentBuild, updater: openUpdater,
 		sandbox: sandboxDeps{detect: sandbox.Detect, clean: sandbox.Clean, images: sandbox.Images, open: openSandbox},
 	}
 }

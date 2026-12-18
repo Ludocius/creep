@@ -93,6 +93,10 @@ Every other source file is listed `unchanged` and not evaluated, and the reports
 
 `--reason <text>`: `accept`: why the risk is accepted, one printable line of at most 200 bytes. Required.
 
+## `--from-untagged`
+
+`update`: replace a build that is not a release tag (`dev`, a source build past a tag, `-dirty`). Without it [`creep update`](update.md) refuses such a build, since it cannot tell a newer release from a downgrade. Every signature, digest and version check still runs. Any other command exits `2` with it.
+
 ## `-h`, `--help`
 
 Print the usage of creep, or of one command: `creep scan --help`.

@@ -39,6 +39,8 @@ func validateKey(c *Config, key string) error {
 		return checkPositive(field(c, key).Int())
 	case "calibration.cache_days":
 		return checkRange(c.Calibration.CacheDays, minCacheDays, maxCacheDays)
+	case "update.every_days":
+		return checkRange(c.Update.EveryDays, minUpdateDays, maxUpdateDays)
 	case "model.preset":
 		return checkPreset(c.Model.Preset)
 	case "model.run":

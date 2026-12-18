@@ -167,7 +167,7 @@ func TestStubsFailClosed(t *testing.T) {
 		if c.name == "resume" { // checks its run first; TestResumeFailsClosed covers it
 			continue
 		}
-		if c.name == "init" || c.name == "scan" || c.name == "why" || c.name == "reproduce" || c.name == "estimate" || c.name == "doctor" || c.name == "clean" || c.name == "accept" || c.name == "recipe" || c.name == "mcp" || c.name == "bench" { // built; their own tests cover their failures
+		if c.name == "init" || c.name == "scan" || c.name == "why" || c.name == "reproduce" || c.name == "estimate" || c.name == "doctor" || c.name == "clean" || c.name == "accept" || c.name == "recipe" || c.name == "mcp" || c.name == "bench" || c.name == "update" { // built; their own tests cover their failures
 			continue
 		}
 		t.Run(c.name, func(t *testing.T) {

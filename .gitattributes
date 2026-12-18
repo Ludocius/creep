@@ -2,6 +2,8 @@
 **/testdata/replay/** linguist-generated=true -diff
 docs/map.md linguist-generated=true
 *.wasm binary
+# Signed release bytes: any line-ending change would break their signature.
+internal/gateway/sigstore/testdata/** -text
 *.whl binary
 testdata/apps/** linguist-vendored=true
 internal/bench/corpus/** linguist-vendored=true

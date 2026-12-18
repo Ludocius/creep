@@ -23,6 +23,7 @@ All flags are global: they may come before or after the command, and `--` ends t
 | [`creep clean`](clean.md) | Remove the containers, app images and networks creep left on Docker or Podman. |
 | [`creep resume`](resume.md) | Continue an interrupted scan with the same settings. |
 | [`creep version`](version.md) | Print the version, commit and Go version. |
+| [`creep update`](update.md) | Replace the binary with the latest release, only after its signature verifies offline. |
 | [`creep config`](config.md) | `explain`: show each effective config value and the layer it came from. |
 | [`creep bench`](bench.md) | Run creep-bench, the embedded corpus of vulnerable code and safe twins. |
 | [`creep mcp`](mcp.md) | Serve the read-only MCP tools `scan`, `findings` and `why` over stdio. |

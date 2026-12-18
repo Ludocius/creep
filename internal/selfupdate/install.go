@@ -1,0 +1,71 @@
+package selfupdate
+
+import (
+	"fmt"
+	"path/filepath"
+	"strings"
+)
+
+// ManagedError means a package manager installed the binary; creep update
+// never overwrites it and names the manager's own command instead.
+type ManagedError struct {
+	Manager string
+	Command string
+}
+
+func (e *ManagedError) Error() string {
+	return fmt.Sprintf("this creep was installed by %s; update it with: %s", e.Manager, e.Command)
+}
+
+// managedBy returns the manager that owns the real path of the binary, or
+// nil. goInstalled is true for a build from the module proxy; gobins are
+// the directories go install writes to (GOBIN, each GOPATH's bin).
+func managedBy(real string, goInstalled bool, gobins []string) *ManagedError {
+	p := "/" + strings.ToLower(filepath.ToSlash(real))
+	switch {
+	case strings.Contains(p, "/caskroom/"), strings.Contains(p, "/cellar/"), strings.Contains(p, "/homebrew/"), strings.Contains(p, "/linuxbrew/"):
+		return &ManagedError{Manager: "Homebrew", Command: "brew upgrade --cask Ludocius/creep/creep"}
+	case strings.Contains(p, "/scoop/apps/creep/"):
+		return &ManagedError{Manager: "Scoop", Command: "scoop update creep"}
+	}
+	if goInstalled || inGoBin(real, gobins) {
+		return &ManagedError{Manager: "go install", Command: "go install github.com/Ludocius/creep/cmd/creep@latest"}
+	}
+	return nil
+}
+
+func inGoBin(real string, gobins []string) bool {
+	dir := filepath.Dir(real)
+	for _, b := range gobins {
+		if b != "" && samePath(dir, filepath.Clean(b)) {
+			return true
+		}
+	}
+	return false
+}
+
+func samePath(a, b string) bool {
+	if filepath.Separator == '\\' {
+		return strings.EqualFold(a, b)
+	}
+	return a == b
+}
+
+// goBins lists where go install writes, from the environment: GOBIN, else
+// the bin directory of each GOPATH entry, else ~/go/bin.
+func goBins(getenv func(string) string, home string) []string {
+	if b := getenv("GOBIN"); b != "" {
+		return []string{b}
+	}
+	gopath := getenv("GOPATH")
+	if gopath == "" && home != "" {
+		gopath = filepath.Join(home, "go")
+	}
+	var bins []string
+	for _, p := range filepath.SplitList(gopath) {
+		if p != "" {
+			bins = append(bins, filepath.Join(p, "bin"))
+		}
+	}
+	return bins
+}

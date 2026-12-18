@@ -95,3 +95,27 @@ func TestGetIsNeverEmpty(t *testing.T) {
 		})
 	}
 }
+
+// TestFromModuleProxy tells a go install build from the module proxy, which
+// creep update leaves to go install, from a build of a checkout (ADR 0047).
+func TestFromModuleProxy(t *testing.T) {
+	tests := []struct {
+		name string
+		bi   *debug.BuildInfo
+		ok   bool
+		want bool
+	}{
+		{"module proxy", &debug.BuildInfo{Main: debug.Module{Version: "v0.11.0", Sum: "h1:abc="}}, true, true},
+		{"checkout with a tag", &debug.BuildInfo{Main: debug.Module{Version: "v0.11.0"}}, true, false},
+		{"devel", &debug.BuildInfo{Main: debug.Module{Version: "(devel)"}}, true, false},
+		{"no build info", nil, false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			read := func() (*debug.BuildInfo, bool) { return tt.bi, tt.ok }
+			if got := fromModuleProxy(read); got != tt.want {
+				t.Fatalf("fromModuleProxy = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

@@ -86,7 +86,7 @@ func runCommand(cmd command, args []string, opts globalOptions, e env) int {
 	if invalidOptions(opts, stderr) {
 		return exitcode.ConfigError
 	}
-	if err := errors.Join(checkChangedFlag(cmd.name, opts), checkBaselineFlags(cmd.name, opts), checkStabilityFlag(cmd.name, opts), checkUnfitFlag(cmd.name, opts), checkMCPFlags(cmd.name, opts)); err != nil {
+	if err := errors.Join(checkChangedFlag(cmd.name, opts), checkBaselineFlags(cmd.name, opts), checkStabilityFlag(cmd.name, opts), checkUnfitFlag(cmd.name, opts), checkMCPFlags(cmd.name, opts), checkUpdateFlag(cmd.name, opts)); err != nil {
 		printError(stderr, "creep "+cmd.name, err)
 		return exitcode.ConfigError
 	}
@@ -95,6 +95,7 @@ func runCommand(cmd command, args []string, opts globalOptions, e env) int {
 		return exitcode.OK
 	}
 	e.opts = opts
+	checkForUpdate(cmd.name, e)
 	return cmd.run(e, positional)
 }
 
