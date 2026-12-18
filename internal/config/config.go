@@ -14,6 +14,7 @@ type Config struct {
 	Calibration Calibration `yaml:"calibration"`
 	Output      Output      `yaml:"output"`
 	Log         Log         `yaml:"log"`
+	Update      Update      `yaml:"update"`
 }
 
 type Model struct {
@@ -80,6 +81,13 @@ type Log struct {
 	Level string `yaml:"level" desc:"Log level (flag --log-level)."`
 }
 
+// Update is the opt-in update check (ADR 0047): off by default, set only by
+// the operator, never by the scanned repository.
+type Update struct {
+	Mode      string `yaml:"mode" desc:"Update check before a command: off (the default) checks nothing; notify prints one line when a newer release exists; auto also runs creep update, which replaces the binary only after its signature verifies. At most once every update.every_days, never in CI, in creep mcp or during a scan. Cannot be set in the project file."`
+	EveryDays int    `yaml:"every_days" desc:"Days between two update checks, 1 to 365. Cannot be set in the project file."`
+}
+
 // MaxScanSeconds is the largest budget.max_seconds accepted: estimate
 // says when a repository needs more, so its guidance never names a value
 // the config would refuse (#473).
@@ -95,6 +103,8 @@ const (
 	maxScanSeconds    = MaxScanSeconds
 	minOutputBytes    = 1 << 10
 	maxOutputBytes    = 8 << 20
+	minUpdateDays     = 1
+	maxUpdateDays     = 365
 )
 
 // enums lists the allowed values of each enumerated key; for list keys it
@@ -107,6 +117,7 @@ var enums = map[string][]string{
 	"sandbox.runtime":  {"docker", "podman"},
 	"output.format":    {"text", "json", "sarif", "markdown", "html"},
 	"log.level":        {"debug", "info", "warn", "error"},
+	"update.mode":      {"off", "notify", "auto"},
 }
 
 // projectForbidden keys decide where scanned code is sent; a hostile repo
@@ -125,7 +136,9 @@ var enums = map[string][]string{
 // the prompt variant and step caps, can never take it from the repository
 // (#250). report.formats and output.format decide what a CI step uploads
 // or parses (SARIF, report.json, stdout); a repository dropping them would
-// leave that step without its input (#250).
+// leave that step without its input (#250). update.* would let a repository
+// turn on a connection to GitHub, or space it out, for the operator
+// (ADR 0047, threat model U5).
 var projectForbidden = map[string]bool{
 	"model.contract":        true,
 	"model.endpoint":        true,
@@ -142,6 +155,8 @@ var projectForbidden = map[string]bool{
 	"scanners.enabled":      true,
 	"report.formats":        true,
 	"output.format":         true,
+	"update.mode":           true,
+	"update.every_days":     true,
 }
 
 // The budget keys, named once here for the packages that print them or ask
@@ -190,5 +205,6 @@ func Defaults() Config {
 		Calibration: Calibration{CacheDays: 30},
 		Output:      Output{Format: "text"},
 		Log:         Log{Level: "info"},
+		Update:      Update{Mode: "off", EveryDays: 7},
 	}
 }

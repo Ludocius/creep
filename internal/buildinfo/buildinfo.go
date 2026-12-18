@@ -60,6 +60,19 @@ func fillFromBuildInfo(info *Info, bi *debug.BuildInfo) {
 	}
 }
 
+// FromModuleProxy reports whether the running binary was built by go
+// install from the module proxy: the main module then carries a checksum,
+// which a build from a checkout never does. creep update leaves such a
+// binary to go install (ADR 0047).
+func FromModuleProxy() bool {
+	return fromModuleProxy(debug.ReadBuildInfo)
+}
+
+func fromModuleProxy(read func() (*debug.BuildInfo, bool)) bool {
+	bi, ok := read()
+	return ok && bi != nil && bi.Main.Sum != ""
+}
+
 // moduleCommit describes a build from the module proxy (go install
 // pkg@version), which embeds no vcs.revision but does carry the module
 // checksum, so a user can still tell which build they run.

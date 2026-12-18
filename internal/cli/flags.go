@@ -46,6 +46,9 @@ type globalOptions struct {
 	baselineWrite bool
 	expires       string
 	reason        string
+	// fromUntagged is --from-untagged: creep update may replace a build
+	// that is not a release tag (ADR 0047). A flag only, never a key.
+	fromUntagged bool
 	// explicit holds the names of flags the user passed, so only those
 	// become the flags config layer; defaults must not override files.
 	explicit map[string]bool
@@ -99,6 +102,7 @@ func newFlagSet(name string, opts *globalOptions) *flag.FlagSet {
 	fs.BoolVar(&opts.baselineWrite, "baseline-write", opts.baselineWrite, "")
 	fs.StringVar(&opts.expires, "expires", opts.expires, "")
 	fs.StringVar(&opts.reason, "reason", opts.reason, "")
+	fs.BoolVar(&opts.fromUntagged, "from-untagged", opts.fromUntagged, "")
 	return fs
 }
 

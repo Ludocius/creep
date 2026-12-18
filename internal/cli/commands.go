@@ -48,6 +48,7 @@ var commands = []command{
 	{"clean", "remove the containers, app images and networks creep left on local docker or podman, from any run", runClean},
 	{"resume", "resume <run>: continue an interrupted scan with the same settings; finished steps are served from .creep, never sent again", runResume},
 	{"version", "print version, commit and Go version", runVersion},
+	{"update", "replace this binary with the latest release, only after its signature verifies offline (ADR 0047); Homebrew, Scoop and go install installs get their own command", runUpdate},
 	{"config", "explain: show each effective config value and the layer it came from", runConfig},
 	{"bench", "run creep-bench: the embedded corpus and its safe twins at tiers S, M and L, scored for recall, false positives and honesty per class; --replay reproduces the published numbers with no network (ADR 0030)", runBench},
 	{"mcp", "serve the read-only MCP tools scan (changed files only), findings and why over stdio, for a coding agent (ADR 0027)", runMCP},

@@ -38,6 +38,8 @@
 # Recipes are third-party data that reach the reader prompt (ADR 0025, 0028).
 /internal/recipe/        @Ludocius
 /internal/recipestore/   @Ludocius
+# creep update replaces the running binary after verifying the release (ADR 0047).
+/internal/selfupdate/    @Ludocius
 # The MCP server takes arguments from a calling agent (ADR 0027).
 /internal/mcp/           @Ludocius
 # A committed baseline can hide findings (threat model R24).

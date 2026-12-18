@@ -69,6 +69,19 @@ The default budget (`budget.max_tokens` 2,000,000, `budget.max_calls` 500, `budg
 
 `creep scan`, `doctor` and `version` print `notice: ... newer releases may exist` when the binary is not a release (a `dev` or source build), carries no build date (installed with `go install`), or is more than 60 days old. creep makes no network call to find out: it compares its own build date with your clock. Check the [releases page](https://github.com/Ludocius/creep/releases) and update the way you [installed](install.md) it, for example `brew upgrade --cask Ludocius/creep/creep`, `scoop update creep` or `go install github.com/Ludocius/creep/cmd/creep@latest`. The notice never changes the exit code; `--log-level warn` or `log.level: warn` in `~/.creep/config.yaml` hides it. Results from an old binary miss the fixes and checks of newer releases.
 
+A release-archive install can run [`creep update`](commands/update.md), which verifies the new release before it replaces anything. To be told when a release is out, set `update.mode: notify` in `~/.creep/config.yaml`; that check goes to GitHub at most once a week and never in CI.
+
+## `creep update` exits 3
+
+Nothing was replaced; the line before `nothing was replaced` says why, and `egress.log` in `creep/update/` under your user cache folder lists each request.
+
+- **installed by Homebrew, Scoop or go install**: run the command it prints.
+- **not a release tag**: a `dev` or source build; pass `--from-untagged` if you mean to replace it.
+- **not private to this user**: the binary, its folder or a folder above it is a link, someone else's, or writable by others (`chmod go-w`, or reinstall in a folder you own, such as `~/.local/bin`).
+- **signature not verified** or **release refused**: the download did not match what the release workflow signed. Do not install it by hand; report it as in [SECURITY.md](https://github.com/Ludocius/creep/blob/main/SECURITY.md).
+- **older than this build**: the latest release is older than yours; creep never downgrades.
+- A network error: creep reaches only `api.github.com`, `github.com` and GitHub's download hosts, with no proxy.
+
 ## Do I need Docker?
 
 No. Docker or rootless Podman is needed only to **verify** findings in a nightly scan (`sandbox: { enabled: true }` in your config) and for `creep reproduce`. Without it, every finding the model confirms is `probable`. `creep clean` removes anything a killed run left behind. Setup, a scheduled workflow and the sandbox config: [Nightly scan with the sandbox](ci.md#nightly-scan-with-the-sandbox).
@@ -114,6 +127,7 @@ In three folders outside the repository, and they are not the same folder. Your 
 | State key, `state.key` (mode `0600`, created on first use) | same folder as `consent.json` | same folder as `consent.json` | same folder as `consent.json` |
 | Calibrations and stability records | `$XDG_CACHE_HOME/creep/`, else `~/.cache/creep/` | `~/Library/Caches/creep/` | `%LOCALAPPDATA%\creep\` |
 | Working folder of each model CLI call (presets, `contract: command`), removed after the call | `model/run-*` in the cache folder above | same | same |
+| [`creep update`](commands/update.md): its `egress.log` and the time of the last update check | `update/` in the cache folder above | same | same |
 | Organization policy | the absolute path in `CREEP_POLICY` | same | same |
 | Project file | `./creep.yaml` in the scanned repository | same | same |
 | Reports, runs (`egress.log`, payloads), call cache, reproduction bundles | `./.creep/` in the scanned repository | same | same |

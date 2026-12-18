@@ -13,7 +13,7 @@ A vulnerability scanner that uses a model has to send code somewhere. creep is b
 - **Only model requests**, only to the model endpoint you configured, through one package (the gateway), which is the only code in creep allowed to open a network connection or start a model CLI.
 - **Discovery sends whole source files**, redacted, to your model; the reader sends redacted slices. `creep scan` says on stderr how many files may go out before the first call (an upper bound: replies already in `.creep/cache` are not sent again), the report's Data handling section counts only the files this run sent (those `egress.log` records: a batch the gateway refused before sending, for consent, budget or a passed deadline, is not counted) and names those served from `.creep/cache` apart, and [`creep estimate`](commands/estimate.md) shows the volume without sending anything. For sensitive code, use a local model.
 - **Calibration and `creep doctor` probes** send synthetic text only, never your repository.
-- **No telemetry**, no update checks, no other network calls. An HTTP endpoint must also be listed in `egress.allow`.
+- **No telemetry** and no other network calls, except to GitHub's release hosts when you run [`creep update`](commands/update.md) or set `update.mode` in your own config file; those requests carry nothing about you or your repository and are logged in `egress.log` under `creep/update/` in your user cache folder. An HTTP endpoint must also be listed in `egress.allow`.
 
 ## Redaction
 
