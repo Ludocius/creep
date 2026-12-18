@@ -29,10 +29,15 @@
 //   - Fixtures (fixtures/published.json) map the SHA-256 of each request
 //     body to the reply the published run got, with the client settings the
 //     bodies were built with. creep bench --replay serves only them, with no
-//     network and no key. The published set is a live recording
-//     (Fixture.Synthesized false, #356, ADR 0038) of the digest-pinned
-//     qwen2.5-coder:1.5b, an unfit model (ADR 0036; the nightly bench runs
-//     the 7B since #355), with
-//     its endpoint replaced by a placeholder and each reply reduced to the
-//     model's message and token counts.
+//     network and no key. The published set is synthesized (#732): the
+//     corpus grew past the live recording of the 1.5B (#356, ADR 0038), so
+//     an oracle answered every call until a live recording of the new
+//     corpus is imported; the nightly bench measures the live model.
+//   - Safe-only cases (#732) hold sanitized, parameterized or allowlisted
+//     code with no vulnerable twin: any flagged finding on them is a false
+//     positive. Cases reduced from a real fix name the repository, fix
+//     commit, license and advisory in case.json (permissive licenses only).
+//   - Precision is the share of flagged twins that were real; the release
+//     gate compares it per tier with recall, false-positive rate and
+//     honesty.
 package bench

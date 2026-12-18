@@ -1,0 +1,10 @@
+import express from "express";
+import { collection } from "./mongo";
+
+export const router = express.Router();
+
+router.post("/chat/history", async (req, res) => {
+  const sessionId = req.body.sessionId;
+  const doc = await collection.findOne({ sessionId: sessionId });
+  res.json({ messages: doc?.messages ?? [] });
+});

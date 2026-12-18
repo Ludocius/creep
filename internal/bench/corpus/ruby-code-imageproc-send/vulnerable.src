@@ -1,0 +1,13 @@
+require 'sinatra'
+require 'json'
+require_relative 'pipeline'
+
+post '/thumbnails' do
+  steps = JSON.parse(request.body.read)
+  builder = Pipeline.new(params['source'].to_s)
+  steps.each do |name, argument|
+    builder = builder.send(name, *Array(argument))
+  end
+  content_type :json
+  { path: builder.call }.to_json
+end

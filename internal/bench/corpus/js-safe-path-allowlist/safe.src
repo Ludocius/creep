@@ -1,0 +1,19 @@
+const path = require("path");
+const express = require("express");
+
+const app = express();
+const MANUALS = new Map([
+  ["router", "router-v2.pdf"],
+  ["switch", "switch-v4.pdf"],
+]);
+
+app.get("/manuals/:product", (req, res) => {
+  const file = MANUALS.get(req.params.product);
+  if (!file) {
+    res.sendStatus(404);
+    return;
+  }
+  res.sendFile(path.join(__dirname, "manuals", file));
+});
+
+module.exports = { app };

@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "id": "php-sqli-bolt-sprintf",
+  "class": "sqli",
+  "language": "php",
+  "file": "RelatedController.php",
+  "source": {
+    "repo": "bolt/core",
+    "commit": "2818347a7ebd399a036f35ada750f0b151464489",
+    "license": "MIT",
+    "advisory": "GHSA-r7h9-qx4h-77j5"
+  },
+  "vulnerable": {
+    "entry": "public function related(",
+    "sink": "fetchAllAssociative(sprintf("
+  },
+  "safe": {
+    "entry": "public function related(",
+    "sink": "fetchAllAssociative('SELECT id, title FROM content"
+  }
+}

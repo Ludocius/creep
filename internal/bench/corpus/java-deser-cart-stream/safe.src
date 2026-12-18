@@ -1,0 +1,19 @@
+package shop;
+
+import java.io.DataInputStream;
+import java.io.IOException;
+import javax.servlet.http.HttpServlet;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+
+public class CartServlet extends HttpServlet {
+    @Override
+    protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        try (DataInputStream in = new DataInputStream(req.getInputStream())) {
+            Cart cart = Cart.ofSku(in.readUTF(), in.readInt());
+            resp.getWriter().print(cart.itemCount());
+        } catch (IllegalArgumentException e) {
+            resp.sendError(400);
+        }
+    }
+}

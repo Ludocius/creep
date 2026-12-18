@@ -30,7 +30,7 @@ type benchClients struct {
 	calibration *bench.CalibrationCost
 }
 
-// runBench runs creep-bench (ADR 0030): every corpus case, both twins, at
+// runBench runs creep-bench (ADR 0030): every corpus case, each twin, at
 // tiers S, M and L, through the scan pipeline, then prints recall, false
 // positives and honesty per class. --replay serves the published fixture
 // only; without it the configured model answers through the gateway.
@@ -197,7 +197,7 @@ func benchAll(ctx context.Context, m *models.HTTP, cases []bench.Case) ([]bench.
 	var out []bench.Outcome
 	for _, tier := range bench.Tiers() {
 		for _, c := range cases {
-			for _, v := range bench.Variants() {
+			for _, v := range c.Variants() {
 				o, err := benchCase(ctx, m, calibrate.Tier(tier), c, v)
 				if err != nil {
 					return nil, fmt.Errorf("case %s %s tier %s: %w", c.ID, v, tier, err)

@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "id": "ruby-ssrf-nethttp",
   "class": "ssrf",
   "language": "ruby",

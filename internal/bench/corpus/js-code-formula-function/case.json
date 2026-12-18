@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "id": "js-code-formula-function",
+  "class": "code_injection",
+  "language": "javascript",
+  "file": "formulas.js",
+  "vulnerable": {
+    "entry": "app.get(\"/api/formula\"",
+    "sink": "new Function("
+  },
+  "safe": {
+    "entry": "app.get(\"/api/formula\"",
+    "sink": "const result = op("
+  }
+}

@@ -37,10 +37,11 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || inputs.model == 'local'
     runs-on: ubuntu-latest
     # A real calibration (16 to 21 minutes for the 7B on the 4-core runner),
-    # then 72 case runs: the bench step took 60 to 125 minutes over six
-    # runs (#355; the slowest job 127). 300 keeps about 58% headroom on the
-    # slowest, under GitHub's 360-minute cap for a hosted job.
-    timeout-minutes: 300
+    # then the case runs: 72 took 60 to 125 minutes over six runs (#355; the
+    # slowest job 127). #732 grew them to 165, about 140 to 290 minutes, so
+    # the job gets GitHub's 360-minute cap for a hosted job (ADR 0030
+    # amendment #732).
+    timeout-minutes: 360
     permissions:
       contents: read
     services:
@@ -83,7 +84,11 @@ jobs:
       # adds its calls, tokens and wall time to the results (#363); it never
       # changes the tier the bench forces, and the fixture keeps corpus
       # replies only.
+      # The step stops 30 minutes before the job does (#732 tester T4), so a
+      # run that outgrows its time still fails into "Collect the failed
+      # run" and uploads its partial run directory as bench-local-debug.
       - name: creep bench
+        timeout-minutes: 330
         working-directory: ${{ runner.temp }}
         env:
           CREEP_POLICY: ${{ runner.temp }}/policy.yaml

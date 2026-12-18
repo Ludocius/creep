@@ -1,0 +1,21 @@
+const express = require("express");
+
+const app = express();
+
+const OPERATIONS = {
+  add: (a, b) => a + b,
+  sub: (a, b) => a - b,
+  mul: (a, b) => a * b,
+};
+
+app.get("/api/formula", (req, res) => {
+  const op = OPERATIONS[String(req.query.op)];
+  if (!Object.hasOwn(OPERATIONS, String(req.query.op))) {
+    res.status(400).json({ error: "unknown operation" });
+    return;
+  }
+  const result = op(Number(req.query.a), Number(req.query.b));
+  res.json({ result });
+});
+
+module.exports = { app };

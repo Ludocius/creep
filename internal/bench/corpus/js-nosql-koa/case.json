@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "id": "js-nosql-koa",
   "class": "nosql_injection",
   "language": "javascript",

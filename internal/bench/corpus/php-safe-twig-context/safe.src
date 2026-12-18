@@ -1,0 +1,22 @@
+<?php
+
+namespace App\Controller;
+
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Twig\Environment;
+
+class GreetingController
+{
+    public function __construct(private Environment $twig)
+    {
+    }
+
+    public function greet(Request $request): Response
+    {
+        $name = (string) $request->query->get('name', 'friend');
+        $html = $this->twig->render('greeting.html.twig', ['name' => $name]);
+
+        return new Response($html);
+    }
+}

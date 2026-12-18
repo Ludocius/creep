@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "id": "java-safe-ssrf-fixed-host",
+  "class": "ssrf",
+  "language": "java",
+  "file": "WeatherClient.java",
+  "safe": {
+    "entry": "public String forecast(",
+    "sink": "client.send("
+  }
+}

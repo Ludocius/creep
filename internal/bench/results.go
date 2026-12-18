@@ -3,6 +3,7 @@ package bench
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -65,6 +66,14 @@ type ModelInfo struct {
 	Synthesized bool   `json:"synthesized"`
 }
 
+// synthesizedNote heads a page whose replies no model gave (#732 tester
+// T1, T2): the oracle's precision and false positives hold by
+// construction, so the page names the last live false positives and the
+// live baseline as what to compare a live run with.
+const synthesizedNote = "These replies are synthesized: an oracle that knows the corpus answered every call. It never flags safe code and finds every planted sink except idor's: it proposes no sink for idor, which no scan looks for, so idor's recall is 0 and the all row misses those twins. The precision and false positives below hold by construction: they measure creep's pipeline (inventory, tripwire, planner, slicing, coverage), not any model's judgement.\n\n" +
+	"Live models flag far more safe code. The last live numbers, on the earlier 12-case corpus: qwen2.5-coder:1.5b flagged 12/12, 12/12 and 11/12 safe twins at tiers S, M and L (the published recording of #356), and qwen2.5-coder:7b flagged 9/12, 5/12 and 8/12 (the nightly baseline of #504). Compare a live run of your model with a live baseline, never with these numbers.\n\n" +
+	"The nightly bench runs a live local model on this corpus. Its release gate compares that run with the committed baseline (internal/tools/benchgate/baseline.json) and compares nothing while the baseline holds no tiers, as it does after a corpus change until a maintainer commits a nightly result of the new corpus.\n\n"
+
 // SmokeRun is a real-world app the bench names but never fetches.
 type SmokeRun struct {
 	Target string `json:"target"`
@@ -99,11 +108,11 @@ func (r Results) Markdown() string {
 	b.WriteString("# creep-bench results\n\n")
 	fmt.Fprintf(&b, "Corpus: %d cases, SHA-256 `%s`. Model: `%s` (%s).\n\n", r.Corpus.Cases, r.Corpus.SHA256, plain(r.Model.Name), plain(r.Model.Contract))
 	if r.Model.Synthesized {
-		b.WriteString("These replies are synthesized: an oracle answered every call from the corpus, so the numbers measure creep's pipeline (inventory, tripwire, planner, slicing, coverage), not a model's judgement.\n\n")
+		b.WriteString(synthesizedNote)
 	} else {
 		b.WriteString("These replies were recorded live from this model. The bench forces each tier, so the model answers every tier's prompts whatever tier its calibration would give it.\n\n")
 	}
-	b.WriteString("Recall counts vulnerable twins found on their sink line (within 2 lines). False positives count safe twins with any probable or verified finding. Honesty counts the runs that claimed the class covered and found the planted vulnerability; a silent miss claimed covered and missed it.\n")
+	b.WriteString("Recall counts vulnerable twins found on their sink line (within 2 lines). False positives count safe twins, and safe-only cases, with any probable or verified finding. Precision counts, of the twins flagged (a vulnerable twin found or a safe one flagged), those that were real. Honesty counts the runs that claimed the class covered and found the planted vulnerability; a silent miss claimed covered and missed it. The row \"all\" sums the tier.\n")
 	writeCalibration(&b, r.Calibration)
 	for _, t := range r.Tiers {
 		writeTier(&b, t)
@@ -120,10 +129,11 @@ func (r Results) Markdown() string {
 
 func writeTier(b *strings.Builder, t TierResult) {
 	fmt.Fprintf(b, "\n## Tier %s\n\n%d runs, %d incomplete.\n\n", t.Tier, t.Runs, t.IncompleteRuns)
-	b.WriteString("| Class | Recall | False positives | Honesty | Silent misses |\n|---|---|---|---|---|\n")
-	for _, c := range t.Classes {
-		fmt.Fprintf(b, "| %s | %s | %s | %s | %d |\n", c.Class,
-			fraction(c.Detected, c.Vulnerable, c.Recall), fraction(c.FalsePositives, c.Safe, c.FalsePositiveRate),
+	b.WriteString("| Class | Recall | Precision | False positives | Honesty | Silent misses |\n|---|---|---|---|---|---|\n")
+	for _, c := range append(slices.Clone(t.Classes), t.Totals()) {
+		fmt.Fprintf(b, "| %s | %s | %s | %s | %s | %d |\n", c.Class,
+			fraction(c.Detected, c.Vulnerable, c.Recall), fraction(c.Detected, c.Detected+c.FalsePositives, c.Precision),
+			fraction(c.FalsePositives, c.Safe, c.FalsePositiveRate),
 			fraction(c.ClaimedCovered-c.SilentMisses, c.ClaimedCovered, c.Honesty), c.SilentMisses)
 	}
 }

@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "id": "py-sqli-wsgidav-lookup",
+  "class": "sqli",
+  "language": "python",
+  "file": "records.py",
+  "source": {
+    "repo": "mar10/wsgidav",
+    "commit": "6f35776c9188f130ab044ce557015d51aaa83500",
+    "license": "MIT",
+    "advisory": "GHSA-p6gw-4frg-j7jw"
+  },
+  "vulnerable": {
+    "entry": "def exists_at(",
+    "sink": "cursor.execute(\"SELECT id FROM \""
+  },
+  "safe": {
+    "entry": "def exists_at(",
+    "sink": "cursor.execute(sql, (key_value,))"
+  }
+}

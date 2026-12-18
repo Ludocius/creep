@@ -97,15 +97,21 @@ func benchFinished(code int) bool {
 	return code == exitcode.OK || code == exitcode.Incomplete
 }
 
-// Acceptance (#356): the published fixture is live, names no endpoint
-// and holds no provider response ID, key or routing field.
-func TestPublishedBenchIsLiveAndClean(t *testing.T) {
+// Acceptance (#356, #732): the published fixture names no endpoint and
+// holds no provider response ID, key or routing field. It is a live
+// recording (importLiveBench) or, while the corpus grown by #732 has no
+// live recording yet, the oracle's replies under the oracle's own client,
+// so a synthesized fixture never carries a real model's name.
+func TestPublishedBenchIsClean(t *testing.T) {
 	fix, err := bench.Published()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fix.Synthesized || fix.Model.Endpoint != placeholderEndpoint {
-		t.Fatalf("published fixture: synthesized %v, endpoint %q", fix.Synthesized, fix.Model.Endpoint)
+	if fix.Model.Endpoint != placeholderEndpoint {
+		t.Fatalf("published fixture: endpoint %q", fix.Model.Endpoint)
+	}
+	if fix.Synthesized && fix.Model != publishedModel {
+		t.Fatalf("synthesized fixture under client %+v, want the oracle's %+v", fix.Model, publishedModel)
 	}
 	for _, r := range fix.Replies {
 		if err := gatewaytest.CheckReplyHygiene([]byte(r.Body)); err != nil {

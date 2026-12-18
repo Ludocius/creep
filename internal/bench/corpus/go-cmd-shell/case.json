@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "id": "go-cmd-shell",
   "class": "command_injection",
   "language": "go",

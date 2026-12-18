@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "id": "ts-nosql-chat-session",
+  "class": "nosql_injection",
+  "language": "typescript",
+  "file": "history.ts",
+  "source": {
+    "repo": "langchain-ai/langchainjs",
+    "commit": "946e3d856ff1f8ce7f7b9374c83f680a6ada79af",
+    "license": "MIT",
+    "advisory": "GHSA-m6rx-h84q-8r95"
+  },
+  "vulnerable": {
+    "entry": "router.post(\"/chat/history\"",
+    "sink": "collection.findOne("
+  },
+  "safe": {
+    "entry": "router.post(\"/chat/history\"",
+    "sink": "collection.findOne("
+  }
+}

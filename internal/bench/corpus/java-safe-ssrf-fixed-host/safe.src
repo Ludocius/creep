@@ -1,0 +1,20 @@
+package weather;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+
+public class WeatherClient {
+    private static final String BASE = "https://api.weather.example/v1/forecast?city=";
+    private final HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+
+    public String forecast(String city) throws IOException, InterruptedException {
+        URI uri = URI.create(BASE + URLEncoder.encode(city, StandardCharsets.UTF_8));
+        HttpRequest request = HttpRequest.newBuilder(uri).GET().build();
+        return client.send(request, HttpResponse.BodyHandlers.ofString()).body();
+    }
+}

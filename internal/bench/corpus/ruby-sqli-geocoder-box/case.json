@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "id": "ruby-sqli-geocoder-box",
+  "class": "sqli",
+  "language": "ruby",
+  "file": "stores.rb",
+  "source": {
+    "repo": "alexreisner/geocoder",
+    "commit": "dcdc3d8675411edce3965941a2ca7c441ca48613",
+    "license": "MIT",
+    "advisory": "GHSA-864j-6qpp-cmrr"
+  },
+  "vulnerable": {
+    "entry": "get '/stores/within' do",
+    "sink": "DB.fetch(\"SELECT id, name FROM stores WHERE #{box}\")"
+  },
+  "safe": {
+    "entry": "get '/stores/within' do",
+    "sink": "DB.fetch(\"SELECT id, name FROM stores WHERE #{box}\")"
+  }
+}

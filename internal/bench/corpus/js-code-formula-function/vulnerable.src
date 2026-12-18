@@ -1,0 +1,11 @@
+const express = require("express");
+
+const app = express();
+
+app.get("/api/formula", (req, res) => {
+  const formula = String(req.query.formula || "0");
+  const result = new Function("return (" + formula + ");")();
+  res.json({ result });
+});
+
+module.exports = { app };

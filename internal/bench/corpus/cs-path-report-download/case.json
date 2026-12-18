@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "id": "cs-path-report-download",
+  "class": "path_traversal",
+  "language": "csharp",
+  "file": "ReportsController.cs",
+  "vulnerable": {
+    "entry": "public IActionResult Download(",
+    "sink": "System.IO.File.ReadAllBytes("
+  },
+  "safe": {
+    "entry": "public IActionResult Download(",
+    "sink": "System.IO.File.ReadAllBytes("
+  }
+}

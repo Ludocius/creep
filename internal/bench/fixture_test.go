@@ -11,9 +11,10 @@ func TestPublishedFixtureParses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The published replies are a live recording (#356).
-	if f.Synthesized || len(f.Replies) == 0 {
-		t.Fatalf("published fixture: synthesized %v, %d replies", f.Synthesized, len(f.Replies))
+	// The published replies answer the whole corpus; they are synthesized
+	// until a live recording of the corpus #732 grew is imported (#356).
+	if len(f.Replies) == 0 {
+		t.Fatalf("published fixture: synthesized %v, no replies", f.Synthesized)
 	}
 }
 

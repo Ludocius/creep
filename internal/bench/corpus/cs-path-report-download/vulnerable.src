@@ -1,0 +1,15 @@
+using System.IO;
+using Microsoft.AspNetCore.Mvc;
+
+public class ReportsController : Controller
+{
+    private const string ReportRoot = "/var/app/reports";
+
+    [HttpGet("/reports/{name}")]
+    public IActionResult Download(string name)
+    {
+        var path = Path.Combine(ReportRoot, name);
+        var bytes = System.IO.File.ReadAllBytes(path);
+        return File(bytes, "application/pdf");
+    }
+}

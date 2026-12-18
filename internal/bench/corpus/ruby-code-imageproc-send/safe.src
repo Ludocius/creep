@@ -1,0 +1,16 @@
+require 'sinatra'
+require 'json'
+require_relative 'pipeline'
+
+STEPS = %w[resize_to_limit resize_to_fill rotate crop].freeze
+
+post '/thumbnails' do
+  steps = JSON.parse(request.body.read)
+  builder = Pipeline.new(params['source'].to_s)
+  steps.each do |name, argument|
+    halt 400, 'unknown step' unless STEPS.include?(name)
+    builder = builder.public_send(name, *Array(argument))
+  end
+  content_type :json
+  { path: builder.call }.to_json
+end

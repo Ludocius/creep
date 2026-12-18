@@ -1,0 +1,26 @@
+package pipelines
+
+import (
+	"io"
+	"net/http"
+	"net/url"
+)
+
+var specHosts = map[string]bool{"raw.githubusercontent.com": true, "storage.googleapis.com": true}
+
+var fetcher = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+func Import(w http.ResponseWriter, r *http.Request) {
+	spec, err := url.Parse(r.FormValue("pipeline_url"))
+	if err != nil || spec.Scheme != "https" || !specHosts[spec.Hostname()] {
+		http.Error(w, "pipeline spec URL not allowed", http.StatusBadRequest)
+		return
+	}
+	resp, err := fetcher.Get(spec.String())
+	if err != nil {
+		http.Error(w, "download failed", http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(w, io.LimitReader(resp.Body, 1<<20))
+}

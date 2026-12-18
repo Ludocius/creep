@@ -16,7 +16,7 @@ import (
 const maxResultsBytes = 8 << 20
 
 // DefaultMaxDrop is the regression threshold (ADR 0030 amendment): a
-// tier's recall or honesty may fall, or its false-positive rate rise, by
+// tier's recall, honesty or precision may fall, or its false-positive rate rise, by
 // at most this much against the baseline.
 const DefaultMaxDrop = 0.10
 
@@ -30,7 +30,7 @@ func main() {
 	var a gateArgs
 	flag.StringVar(&a.baseline, "baseline", "internal/tools/benchgate/baseline.json", "committed baseline results (creep bench --format json)")
 	flag.StringVar(&a.results, "results", "", "new results to check (creep bench --format json)")
-	flag.Float64Var(&a.maxDrop, "max-drop", DefaultMaxDrop, "largest allowed drop in a tier's recall or honesty, or rise in its false-positive rate")
+	flag.Float64Var(&a.maxDrop, "max-drop", DefaultMaxDrop, "largest allowed drop in a tier's recall, honesty or precision, or rise in its false-positive rate")
 	flag.Parse()
 	os.Exit(run(a, os.Stdout))
 }

@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "id": "ruby-code-imageproc-send",
+  "class": "code_injection",
+  "language": "ruby",
+  "file": "thumbnails.rb",
+  "source": {
+    "repo": "janko/image_processing",
+    "commit": "038e4574e8f4f4b636a62394e09983c71980dada",
+    "license": "MIT",
+    "advisory": "GHSA-cxf7-qrc5-9446"
+  },
+  "vulnerable": {
+    "entry": "post '/thumbnails' do",
+    "sink": "builder = builder.send(name"
+  },
+  "safe": {
+    "entry": "post '/thumbnails' do",
+    "sink": "builder = builder.public_send(name"
+  }
+}
