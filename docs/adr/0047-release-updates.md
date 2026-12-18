@@ -41,7 +41,7 @@ Verification needs no host beyond the allowlist above: no Sigstore TUF, Rekor or
 
 **3. Automatic update (opt-in; needs Accepted).** A user-level key `update.mode: off | notify | auto`, default `off`; the project `creep.yaml` cannot set it (ADR 0001), nor raise it. `notify` checks for a newer tag at most once every `update.every_days` (default 7, minimum 1) through the same gateway path and prints one line; `auto` also runs part 2's verified update. Neither runs when `CI` or `GITHUB_ACTIONS` is set, inside `creep mcp`, or during a scan: the check runs before the command starts, never in the middle of a run, and a failure is a warning, never an exit code. Every check is in `egress.log`.
 
-**Invariant 5, amended on acceptance:** "No telemetry. No network calls except to configured model endpoints, and to the GitHub release hosts when the user runs `creep update` or has set `update.mode` in their user config (ADR 0047); these send nothing about the user or the repository." Invariant 1 is unchanged: those calls go through `internal/gateway`.
+**Invariant 5, amended on acceptance:** "No telemetry. No network calls except to configured model endpoints, and to the GitHub release hosts when the user runs `creep update` or has set `update.mode` in their user config, a `--config` file or policy, never a project `creep.yaml` (ADR 0047); these send nothing about the user or the repository." Invariant 1 is unchanged: those calls go through `internal/gateway`.
 
 **Threat-model rows, added by the pull request that implements parts 2 and 3:**
 

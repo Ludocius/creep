@@ -128,8 +128,7 @@ func verifiedBinary(ctx context.Context, d Deps, tag, goos, goarch string) ([]by
 	if err != nil {
 		return nil, fmt.Errorf("%w: no bundle: %w", ErrVerify, err)
 	}
-	id := sigstore.Identity{SAN: signerSAN + tag, Issuer: SignerIssuer}
-	if err := sigstore.Verify(d.Root, bundle, sums, id); err != nil {
+	if err := sigstore.Verify(d.Root, bundle, sums, Signer(tag)); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrVerify, err)
 	}
 	name := assetName(tag, goos, goarch)
@@ -145,4 +144,11 @@ func verifiedBinary(ctx context.Context, d Deps, tag, goos, goarch string) ([]by
 		return nil, fmt.Errorf("%w: %s does not match checksums.txt", ErrRelease, name)
 	}
 	return extractBinary(archive, goos == "windows", binaryName(goos))
+}
+
+// Signer is the identity creep update requires of tag's checksums.txt: the
+// release workflow at that tag, from GitHub's OIDC issuer. The release
+// workflow checks the same identity (internal/tools/releaseverify).
+func Signer(tag string) sigstore.Identity {
+	return sigstore.Identity{SAN: signerSAN + tag, Issuer: SignerIssuer}
 }

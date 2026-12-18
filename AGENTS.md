@@ -23,7 +23,7 @@ go test ./... -failfast           # tests replay recorded model responses; no ke
 2. Every model call goes through the gateway, which redacts secrets first and writes `egress.log`.
 3. The planner receives only IDs, enums, booleans and bounded numbers — never text from the scanned repo.
 4. Model output is never executed on the host. PoCs run only in the sandbox.
-5. No telemetry. No network calls except to configured model endpoints, and to the GitHub release hosts when the user runs `creep update` or has set `update.mode` in their user config (ADR 0047); these send nothing about the user or the repository.
+5. No telemetry. No network calls except to configured model endpoints, and to the GitHub release hosts when the user runs `creep update` or has set `update.mode` in their user config, a `--config` file or policy, never a project `creep.yaml` (ADR 0047); these send nothing about the user or the repository.
 6. No new direct dependency without an ADR in `docs/adr/`.
 
 ## Conventions

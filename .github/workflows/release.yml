@@ -257,6 +257,12 @@ jobs:
               --repo "$GITHUB_REPOSITORY" \
               --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/release.yml"
           done
+      # creep update checks checksums.txt with its own stdlib Sigstore code,
+      # which accepts only a Rekor v1 hashedrekord bundle: a bundle cosign
+      # accepts but creep refuses fails the release here instead of shipping
+      # one no creep update can install (ADR 0047, auditor A1).
+      - name: Verify like creep update
+        run: go run ./internal/tools/releaseverify -tag "$GITHUB_REF_NAME" -bundle dist/checksums.txt.sigstore.json dist/checksums.txt
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -273,7 +279,8 @@ jobs:
   # cosign-installer and the cosign binary it fetches are third-party code,
   # so they run in this job, which holds no secret and never shares a runner
   # with the App key (v0.8.1 release pentest P5). It runs after the release is
-  # public and re-checks checksums.txt's signature from the published release;
+  # public and re-checks checksums.txt's signature from the published release,
+  # with cosign and as creep update does (internal/tools/releaseverify);
   # package-repos reads the App key only after this job succeeded.
   package-verify:
     needs: release
@@ -282,6 +289,13 @@ jobs:
     permissions:
       contents: read # the published checksums.txt
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: v3.1.4
@@ -295,6 +309,8 @@ jobs:
             --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@${GITHUB_REF}" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             --bundle dist/checksums.txt.sigstore.json dist/checksums.txt
+      - name: Verify the published release like creep update
+        run: go run ./internal/tools/releaseverify -tag "$GITHUB_REF_NAME" -bundle dist/checksums.txt.sigstore.json dist/checksums.txt
 
   # The package token (an installation token of the maintainer's GitHub App,
   # contents and pull requests write on this repository only, ADR 0040) is
