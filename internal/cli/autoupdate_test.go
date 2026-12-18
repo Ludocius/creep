@@ -113,3 +113,47 @@ func TestUpdateCommandWaitsForTheLock(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q, requests %v", code, stderr.String(), fake.fetched)
 	}
 }
+
+// TestUpdateCheckBoundsTheLatestRequest holds the check's latest-release
+// request to checkTimeout in auto as in notify, so a stalling GitHub delays
+// a command by seconds, and leaves auto's longer bound to the downloads
+// after a newer tag (pentester P1, #745).
+func TestUpdateCheckBoundsTheLatestRequest(t *testing.T) {
+	tests := []struct {
+		mode      string
+		downloads bool
+	}{
+		{mode: "notify"},
+		{mode: "auto", downloads: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.mode, func(t *testing.T) {
+			dir, cfg := t.TempDir(), filepath.Join(t.TempDir(), "c.yaml")
+			if err := os.WriteFile(cfg, []byte("update:\n  mode: "+tt.mode+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			fake := &fakeUpdater{dir: dir, latest: "v9.9.9"}
+			deps := scanDeps{
+				updater: fake.open, updateDir: func() (string, error) { return dir, nil },
+				getenv: func(string) string { return "" },
+				build:  func() buildStamp { return buildStamp{version: "v0.11.0", built: time.Now(), dated: true} },
+			}
+			var stdout, stderr bytes.Buffer
+			runWith([]string{"config", "explain", "--config", cfg}, &stdout, &stderr, deps)
+			if len(fake.fetched) == 0 || !strings.HasSuffix(fake.fetched[0], "/releases/latest") {
+				t.Fatalf("requests %v, stderr %q; want the latest release first", fake.fetched, stderr.String())
+			}
+			if left, ok := fake.left[fake.fetched[0]]; !ok || left > checkTimeout {
+				t.Fatalf("latest request bounded %v (%v), want at most %v", ok, left, checkTimeout)
+			}
+			if got := len(fake.fetched) > 1; got != tt.downloads {
+				t.Fatalf("requests %v, want downloads %v", fake.fetched, tt.downloads)
+			}
+			for _, url := range fake.fetched[1:] {
+				if fake.left[url] <= checkTimeout {
+					t.Fatalf("download %s bounded by the check (%v left)", url, fake.left[url])
+				}
+			}
+		})
+	}
+}

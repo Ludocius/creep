@@ -12,8 +12,10 @@ import (
 	"github.com/Ludocius/creep/internal/selfupdate"
 )
 
-// checkTimeout bounds the notify check, a single small API request, so an
-// unreachable GitHub delays a command by seconds, not minutes.
+// checkTimeout bounds the latest-release request of the check, a single
+// small API request, in notify and auto alike, so an unreachable or
+// stalling GitHub delays a command by seconds, not minutes; auto keeps
+// updateTimeout only for the download after a newer tag (#745).
 const checkTimeout = 15 * time.Second
 
 // noUpdateCheck are the commands the update check never runs before:
@@ -100,6 +102,7 @@ func runUpdateCheck(e env, log stderrLog, u updater, mode string) {
 	defer cancel()
 	opts := updateOptions(false)
 	opts.Current = current
+	opts.CheckTimeout = checkTimeout
 	res, err := selfupdate.Run(ctx, u.deps, opts)
 	var managed *selfupdate.ManagedError
 	switch {

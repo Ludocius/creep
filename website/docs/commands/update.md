@@ -24,7 +24,7 @@ If you already run the latest release it says so and changes nothing.
 
 1. **How you installed it.** creep follows the binary's path through every link first. A Homebrew, Scoop (under any Scoop root, found by its `apps/creep/<version or current>` layout, where a version starts with a digit, or the `manifest.json` and `install.json` beside the binary) or `go install` copy is never overwritten; creep prints that manager's command instead: `brew upgrade --cask Ludocius/creep/creep`, `scoop update creep` or `go install github.com/Ludocius/creep/cmd/creep@latest`.
 2. **Which version you run.** A build that is not a release tag (`dev`, a source build past a tag, `-dirty`) cannot rule out a downgrade, so it is refused unless you pass `--from-untagged`. The release still has to verify.
-3. **Where the binary sits.** The binary and its folder must be yours and not writable by group or others, and no folder above it (up to your home folder) may be a link or writable by others. Otherwise another user on the machine could swap the file between the check and the replace. On Windows only links and junctions are checked.
+3. **Where the binary sits.** The binary and its folder must be yours and not writable by group or others, and no folder above it (up to your home folder) may be a link or writable by others. Otherwise another user on the machine could swap the file between the check and the replace. On Windows only links and junctions are checked, not folder permissions (ACLs): install `creep.exe` in a folder only you can write, such as one under your user profile, not a folder created at the root of a drive, which other users of the machine can usually modify.
 4. **The latest release.** Only a final `vMAJOR.MINOR.PATCH` tag that is newer than yours: no draft, no prerelease, no downgrade.
 5. **The signature.** `checksums.txt.sigstore.json` must prove, offline, that the release workflow `https://github.com/Ludocius/creep/.github/workflows/release.yml@refs/tags/<tag>` signed `checksums.txt` through `https://token.actions.githubusercontent.com`: the certificate chain, the transparency-log entry, its signed timestamp and its inclusion proof are checked against the Sigstore root built into creep. A missing or unverifiable bundle stops the update; there is no flag to skip it. This is the same check as `cosign verify-blob` on the [install page](../install.md#release-archive-verified), done by creep itself with no cosign, no `gh` and no call to Sigstore.
 6. **The archive.** Its SHA-256 must be the one `checksums.txt` lists, every name in `checksums.txt` must belong to that version, and the archive must hold one `creep` (`creep.exe`) at its root.
@@ -55,6 +55,8 @@ creep: notice: creep v0.12.0 is out (this is v0.11.0); run creep update
 ```
 
 - `auto` also runs `creep update` with every check above, and says what it replaced.
+
+In both modes the request for the latest tag waits at most 15 seconds, so a GitHub that does not answer delays your command by seconds. Only when `auto` has seen a newer tag does it download and verify the release, which may take up to 10 minutes on a slow connection.
 
 The check runs before a command starts, at most once every `every_days` (a failed check waits for the next period too), never before `mcp`, `update`, `version` or `help`, and never in CI (`CI`, `GITHUB_ACTIONS` and the other CI variables). A failure prints a warning and never changes the command's exit code. `--log-level warn` hides the notices.
 

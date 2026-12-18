@@ -26,7 +26,8 @@ func main() {
 	os.Exit(run(os.Args[1:], root, os.Stdout, os.Stderr))
 }
 
-// run verifies -bundle over the checksums file argument for -tag; 0 when
+// run verifies -bundle over the checksums file argument for -tag, then the
+// names the file lists; 0 when
 // creep update would accept it, 1 when it would not, 2 on bad usage.
 func run(args []string, root *sigstore.TrustedRoot, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("releaseverify", flag.ContinueOnError)
@@ -51,6 +52,13 @@ func run(args []string, root *sigstore.TrustedRoot, stdout, stderr io.Writer) in
 		return 1
 	}
 	if err := sigstore.Verify(root, bundle, sums, selfupdate.Signer(*tag)); err != nil {
+		fmt.Fprintf(stderr, "releaseverify: creep update would refuse %s: %v\n", *tag, err)
+		return 1
+	}
+	// The same name rule creep update applies: a signed list naming another
+	// version's asset, or anything else, would ship a release no creep
+	// update installs.
+	if _, err := selfupdate.Checksums(sums, *tag); err != nil {
 		fmt.Fprintf(stderr, "releaseverify: creep update would refuse %s: %v\n", *tag, err)
 		return 1
 	}

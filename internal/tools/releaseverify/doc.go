@@ -1,7 +1,9 @@
 // Command releaseverify verifies a release's checksums.txt and its
 // Sigstore bundle the way creep update does: offline, with
 // internal/gateway/sigstore against the root pinned in the binary, for the
-// identity selfupdate.Signer gives the tag (ADR 0047, auditor A1).
+// identity selfupdate.Signer gives the tag (ADR 0047, auditor A1), and
+// with selfupdate.Checksums, the rule that every name it lists is an asset
+// of that tag (#745).
 //
 // The release workflow runs it before the draft is published and again in
 // package-verify on the published files, beside cosign: a bundle cosign
