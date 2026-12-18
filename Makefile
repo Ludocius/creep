@@ -237,10 +237,14 @@ docs:
 # the stub model (internal/tools/stubmodel) built for Linux, then VHS from its
 # image pinned by digest, one container per tape with no network. Nothing is
 # installed on the host but the image. TAPES=website/tapes/doctor.tape
-# re-records one.
+# re-records one. RELEASE_VERSION=vX.Y.Z stamps the build as the release being
+# prepared (release prep, before the tag: CONTRIBUTING.md Releasing step 2);
+# without it the version is git describe's. Before any tape,
+# website/tapes/notice-check.sh runs that build's creep version in the image
+# and stops if it prints the staleness notice (#736), so no GIF shows it.
 VHS_IMAGE := ghcr.io/charmbracelet/vhs@sha256:7aeb3b71e4bb872e0177b6945a622c252ee9ced46b7a0007ede1b96c557799ca
 TAPES ?= $(filter-out website/tapes/common.tape,$(wildcard website/tapes/*.tape))
-gifs: export CREEP_VERSION = $(VERSION)
+gifs: export CREEP_VERSION = $(or $(RELEASE_VERSION),$(VERSION))
 gifs: export CREEP_COMMIT = $(COMMIT)
 gifs: export CREEP_DATE = $(DATE)
 gifs:
@@ -251,6 +255,8 @@ gifs:
 	set -x; \
 	CGO_ENABLED=0 GOOS=linux GOARCH="$$arch" go build -trimpath -ldflags "-s -w -X $(BUILDINFO).version=$${v:-dev} -X $(BUILDINFO).commit=$${c:-unknown} -X $(BUILDINFO).date=$${d}" -o website/tapes/.bin/creep ./cmd/creep && \
 	CGO_ENABLED=0 GOOS=linux GOARCH="$$arch" go build -trimpath -o website/tapes/.bin/stubmodel ./internal/tools/stubmodel
+	@MSYS_NO_PATHCONV=1 sh website/tapes/notice-check.sh docker run --rm --network none -v "$(CURDIR)/website/tapes/.bin:/opt/creep:ro" \
+		--entrypoint /opt/creep/creep $(VHS_IMAGE)
 	@for t in $(TAPES); do \
 		echo "vhs $$t"; \
 		MSYS_NO_PATHCONV=1 docker run --rm --network none -v "$(CURDIR)/website:/vhs" -v "$(CURDIR)/website/tapes/.bin:/opt/creep:ro" \
