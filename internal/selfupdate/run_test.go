@@ -105,7 +105,9 @@ func checkOutcome(t *testing.T, exe string, res Result, err, want error, upToDat
 		t.Fatal(rerr)
 	}
 	if want == nil && !upToDate {
-		if err != nil || string(got) != newBinary || res.Backup != exe+".bak" {
+		// Run resolves the path: a Windows runner's TEMP is an 8.3 short name.
+		real, rerr := filepath.EvalSymlinks(exe)
+		if err != nil || rerr != nil || string(got) != newBinary || res.Backup != real+".bak" {
 			t.Fatalf("Run = %+v, %v; binary %q", res, err, got)
 		}
 		if bak, _ := os.ReadFile(res.Backup); string(bak) != oldBinary {
