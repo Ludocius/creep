@@ -97,6 +97,10 @@ Every other source file is listed `unchanged` and not evaluated, and the reports
 
 `update`: replace a build that is not a release tag (`dev`, a source build past a tag, `-dirty`). Without it [`creep update`](update.md) refuses such a build, since it cannot tell a newer release from a downgrade. Every signature, digest and version check still runs. Any other command exits `2` with it.
 
+## `--corpus`
+
+`--corpus <set>`: `bench`: which cases to run, `full` (default, every case) or `half`, a fixed half of the corpus that keeps every class, language and kind of case. The nightly bench and its release gate run `half`. The results name the set and its SHA-256, so a run is compared only with a baseline of the same set. Any other value, or any other command, exits `2`.
+
 ## `-h`, `--help`
 
 Print the usage of creep, or of one command: `creep scan --help`.

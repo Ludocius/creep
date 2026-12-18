@@ -80,7 +80,7 @@ func TestNightlyBenchMeasuresCalibration(t *testing.T) {
 		t.Fatal("bench.yml: no cloud job")
 	}
 	local, cloud := wf[:start], wf[start:]
-	if !strings.Contains(local, "./creep bench --record --recalibrate --format json >bench-out/results.json") {
+	if !strings.Contains(local, "./creep bench --record --recalibrate --corpus \"$BENCH_CORPUS\" --format json >bench-out/results.json") {
 		t.Error("the local job does not calibrate the pinned model")
 	}
 	if !strings.Contains(local, "- name: Calibration cost") {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 
 	"github.com/Ludocius/creep/internal/bench"
 	"github.com/Ludocius/creep/internal/calibrate"
@@ -47,7 +48,12 @@ func runBench(e env, args []string) int {
 		printError(e.stderr, "creep bench", errBenchReplayCalibration)
 		return exitcode.ConfigError
 	}
-	cases, err := bench.Corpus()
+	all, err := bench.Corpus()
+	if err != nil {
+		printError(e.stderr, "creep bench", err)
+		return exitcode.ConfigError
+	}
+	cases, err := bench.Select(all, e.opts.corpus)
 	if err != nil {
 		printError(e.stderr, "creep bench", err)
 		return exitcode.ConfigError
@@ -56,6 +62,21 @@ func runBench(e env, args []string) int {
 		return runBenchReplay(e, cases)
 	}
 	return runBenchLive(e, cases)
+}
+
+// checkCorpusFlag keeps --corpus to creep bench and to the sets it knows
+// (#751), so a typo never runs a set nobody chose.
+func checkCorpusFlag(command string, o globalOptions) error {
+	if !o.explicit["corpus"] {
+		return nil
+	}
+	if command != "bench" {
+		return fmt.Errorf("--corpus chooses the bench corpus set, not one for %s", command)
+	}
+	if !slices.Contains(bench.Sets(), o.corpus) {
+		return fmt.Errorf("invalid --corpus %q: want one of %s", o.corpus, strings.Join(bench.Sets(), ", "))
+	}
+	return nil
 }
 
 // runBenchReplay reproduces the published numbers with no network, no key,
@@ -127,7 +148,7 @@ func fixtureModel(endpoint string, m *models.HTTP) bench.FixtureModel {
 // printBench scores the outcomes and prints them. A run that would have
 // exited 4 makes the bench exit 4: its numbers are not all measured.
 func printBench(e env, clients benchClients, cases []bench.Case, outcomes []bench.Outcome) int {
-	res, err := benchResults(clients, cases, outcomes)
+	res, err := benchResults(clients, e.opts.corpus, cases, outcomes)
 	if err != nil {
 		printError(e.stderr, "creep bench", err)
 		return exitcode.ConfigError
@@ -144,18 +165,18 @@ func printBench(e env, clients benchClients, cases []bench.Case, outcomes []benc
 	return exitcode.OK
 }
 
-func benchResults(clients benchClients, cases []bench.Case, outcomes []bench.Outcome) (bench.Results, error) {
+func benchResults(clients benchClients, set string, cases []bench.Case, outcomes []bench.Outcome) (bench.Results, error) {
 	tiers, err := bench.Score(cases, outcomes)
 	if err != nil {
 		return bench.Results{}, err
 	}
-	digest, err := bench.Digest()
+	digest, err := bench.SetDigest(set)
 	if err != nil {
 		return bench.Results{}, err
 	}
 	return bench.Results{
 		SchemaVersion: bench.SchemaVersion,
-		Corpus:        bench.CorpusInfo{Cases: len(cases), SHA256: digest},
+		Corpus:        bench.CorpusInfo{Cases: len(cases), Set: set, SHA256: digest},
 		Model:         bench.ModelInfo{Contract: clients.fixture.Contract, Name: clients.fixture.Name, Synthesized: clients.synthesized},
 		Tiers:         tiers, Unmeasured: unmeasuredClasses(cases), Smoke: bench.SmokeRuns(), Calibration: clients.calibration,
 	}, nil

@@ -11,7 +11,7 @@ import (
 // one; a live page says none of that.
 func TestSynthesizedPageSaysWhatItMeasures(t *testing.T) {
 	want := []string{"never flags safe code", "finds every planted sink except idor's", "proposes no sink for idor", "by construction", "not any model's judgement",
-		"12/12, 12/12 and 11/12", "9/12, 5/12 and 8/12", "never with these numbers", "compares nothing while the baseline holds no tiers"}
+		"12/12, 12/12 and 11/12", "9/12, 5/12 and 8/12", "never with these numbers", "compares nothing while the baseline holds no tiers", "a fixed half of this corpus"}
 	synth := Results{Model: ModelInfo{Contract: "openai", Name: "replay-model", Synthesized: true}}.Markdown()
 	live := Results{Model: ModelInfo{Contract: "openai", Name: "m"}}.Markdown()
 	for _, w := range want {

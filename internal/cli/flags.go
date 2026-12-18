@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Ludocius/creep/internal/bench"
 	"github.com/Ludocius/creep/internal/config"
 )
 
@@ -46,6 +47,8 @@ type globalOptions struct {
 	baselineWrite bool
 	expires       string
 	reason        string
+	// corpus is --corpus: the bench's corpus set, full or half (#751).
+	corpus string
 	// fromUntagged is --from-untagged: creep update may replace a build
 	// that is not a release tag (ADR 0047). A flag only, never a key.
 	fromUntagged bool
@@ -55,7 +58,7 @@ type globalOptions struct {
 }
 
 func defaultOptions() globalOptions {
-	return globalOptions{logLevel: "info", format: "text", stability: 1, explicit: map[string]bool{}}
+	return globalOptions{logLevel: "info", format: "text", stability: 1, corpus: bench.SetFull, explicit: map[string]bool{}}
 }
 
 // markExplicit records the flags fs parsed from the command line.
@@ -103,6 +106,7 @@ func newFlagSet(name string, opts *globalOptions) *flag.FlagSet {
 	fs.StringVar(&opts.expires, "expires", opts.expires, "")
 	fs.StringVar(&opts.reason, "reason", opts.reason, "")
 	fs.BoolVar(&opts.fromUntagged, "from-untagged", opts.fromUntagged, "")
+	fs.StringVar(&opts.corpus, "corpus", opts.corpus, "")
 	return fs
 }
 

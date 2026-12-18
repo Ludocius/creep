@@ -55,6 +55,8 @@ Global flags (before or after the command; "--" ends flags):
   --reason <text>     accept: why the risk is accepted (required)
   --from-untagged     update: replace a build that is not a release tag (dev, a
                       source build); the release is still verified
+  --corpus <set>      bench: the corpus set, full or half (default full); the
+                      nightly bench and its release gate run half
 
 Exit codes:
   0  nothing blocking

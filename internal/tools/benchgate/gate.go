@@ -3,6 +3,8 @@ package main
 import (
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/Ludocius/creep/internal/bench"
 )
@@ -60,8 +62,9 @@ func (m metric) check(maxDrop float64) string {
 var errSynthesized = errors.New("synthesized results: the gate compares live runs only")
 
 // compare returns the regressions of got against base. A baseline without
-// tiers is not set yet and passes; one measured on another corpus or model
-// cannot be compared, so it fails until the baseline is set again.
+// tiers is not set yet and passes; one measured on another corpus set,
+// corpus or model cannot be compared, so it fails until the baseline is set
+// again. A set neither knows is refused outright.
 func compare(base, got bench.Results, maxDrop float64) ([]string, error) {
 	for _, r := range []bench.Results{base, got} {
 		if r.SchemaVersion != bench.SchemaVersion {
@@ -69,6 +72,9 @@ func compare(base, got bench.Results, maxDrop float64) ([]string, error) {
 		}
 		if r.Model.Synthesized {
 			return nil, errSynthesized
+		}
+		if !slices.Contains(bench.Sets(), r.Corpus.SetName()) {
+			return nil, fmt.Errorf("corpus set %q, want one of %s", r.Corpus.Set, strings.Join(bench.Sets(), ", "))
 		}
 	}
 	if len(base.Tiers) == 0 {
@@ -107,6 +113,9 @@ func tierProblems(base, got bench.Results, maxDrop float64) []string {
 
 func mismatch(base, got bench.Results) []string {
 	var problems []string
+	if base.Corpus.SetName() != got.Corpus.SetName() {
+		problems = append(problems, fmt.Sprintf("corpus set %s, baseline measured set %s: run the bench on the baseline's set (#751)", got.Corpus.SetName(), base.Corpus.SetName()))
+	}
 	if base.Corpus.SHA256 != got.Corpus.SHA256 {
 		problems = append(problems, fmt.Sprintf("corpus %q, baseline measured %q: set the baseline again", got.Corpus.SHA256, base.Corpus.SHA256))
 	}
