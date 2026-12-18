@@ -33,4 +33,6 @@ CONTRIBUTING.md's Releasing steps add the release-prep pull request (README rele
 
 ## Amendment (#736, 2026-12-17)
 
+- **Status:** Proposed (the maintainer decides)
+
 Since #730 a build past a tag prints a staleness notice, so a GIF re-recorded in the release-prep pull request (a commit past the last tag) would show "creep v0.11.0-N-g<sha> is not a tagged release". The release-prep pull request re-records a GIF with `make gifs RELEASE_VERSION=vX.Y.Z`, the version being released: the build is stamped with that version and the commit's time, as the release build will be. Before any tape, `website/tapes/notice-check.sh` runs that build's `creep version` in the pinned VHS image, with the clock the tapes use, and `make gifs` stops if it prints the notice (an untagged version, no build date, or a commit over 60 days old), so no committed GIF shows it. Hiding the notice with `--log-level warn` in the tapes was rejected: it would record a flag a user does not type. Tested by `tools/releasescripts:TestGifNoticeCheck`, `TestGifNoticeCheckRealBuild` and `TestGifsRunNoticeCheck`.

@@ -1,6 +1,7 @@
 package releasescripts
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,21 +25,62 @@ exit "${FAKE_CODE:-0}"
 
 const notTagged = "creep version: notice: creep v0.11.0-3-gabc is not a tagged release and may be behind the latest one: https://github.com/Ludocius/creep/releases\n"
 
+// runSh runs notice-check.sh with sh, as make gifs does (dash on Linux), so
+// a bashism fails here. failingGrep puts a grep that exits 2 first on PATH.
+func runSh(t *testing.T, failingGrep bool, env map[string]string, args ...string) run {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("make gifs records on Linux images; CI tests its scripts on Linux")
+	}
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("sh not installed")
+	}
+	bin := t.TempDir()
+	if failingGrep {
+		mustWrite(t, filepath.Join(bin, "grep"), "#!/bin/sh\necho 'grep: read error' >&2\nexit 2\n")
+		if err := os.Chmod(filepath.Join(bin, "grep"), 0o700); err != nil { //nolint:gosec // G302: the fake must be executable
+			t.Fatal(err)
+		}
+	}
+	script, err := filepath.Abs(noticeScript)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(sh, append([]string{script}, args...)...) //nolint:gosec // G204: the script under test, by fixed name
+	cmd.Env = []string{"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH"), "HOME=" + t.TempDir(), "TMPDIR=" + t.TempDir()}
+	for k, v := range env {
+		cmd.Env = append(cmd.Env, k+"="+v)
+	}
+	out, err := cmd.CombinedOutput()
+	r := run{out: string(out)}
+	var exit *exec.ExitError
+	switch {
+	case errors.As(err, &exit):
+		r.code = exit.ExitCode()
+	case err != nil:
+		t.Fatal(err)
+	}
+	return r
+}
+
 // #736: make gifs runs notice-check.sh with the creep the tapes record
 // before any tape; it must stop on any staleness notice (#730), on a creep
-// that does not run or prints no version, and print creep's output without
-// control characters.
+// that does not run or prints no version, and on a failed search, read the
+// version from stdout alone, and print creep's output without control
+// characters.
 func TestGifNoticeCheck(t *testing.T) {
 	version := "creep v0.12.0\ncommit: abc1234\ngo: go1.27.5\n"
 	tests := []struct {
 		name           string
 		out, err, code string
-		noArgs         bool
+		noArgs, grep2  bool
 		wantCode       int
 		want, notWant  string
 	}{
 		{name: "release build", out: version, want: "creep v0.12.0 prints no staleness notice"},
 		{name: "rc build", out: "creep v0.12.0-rc.1\n", want: "creep v0.12.0-rc.1 prints no staleness notice"},
+		{name: "docker pull message on stderr first", out: version, err: "Unable to find image 'ghcr.io/charmbracelet/vhs@sha256:7aeb' locally\nStatus: Downloaded newer image\n", want: "creep v0.12.0 prints no staleness notice"},
 		{name: "warning that is not the notice", out: version, err: "creep version: warning: x\n", want: "prints no staleness notice"},
 		{name: "build past a tag", out: "creep v0.11.0-3-gabc\n", err: notTagged, wantCode: 1, want: "is not a tagged release"},
 		{name: "notice names the fix", out: "creep v0.11.0-3-gabc\n", err: notTagged, wantCode: 1, want: "make gifs RELEASE_VERSION=vX.Y.Z"},
@@ -49,6 +91,11 @@ func TestGifNoticeCheck(t *testing.T) {
 		{name: "creep prints nothing", wantCode: 1, want: "printed no version"},
 		{name: "first line is not a version", out: "Error: no such image\n", wantCode: 1, want: "printed no version: Error: no such image"},
 		{name: "bare creep", out: "creep \n", wantCode: 1, want: "printed no version"},
+		{name: "blank version", out: "creep  \n", wantCode: 1, want: "printed no version"},
+		{name: "tab version", out: "creep \tv0.12.0\n", wantCode: 1, want: "printed no version"},
+		{name: "version only on stderr", err: "creep v0.12.0\n", wantCode: 1, want: "printed no version"},
+		{name: "creep fails after a notice", out: version, err: notTagged, code: "2", wantCode: 1, want: "is not a tagged release"},
+		{name: "grep fails", out: version, grep2: true, wantCode: 1, want: "cannot search creep's output for the notice"},
 		{name: "control characters dropped", out: "creep v0.12.0\n", err: "creep version: notice: \\0033[2K\\0033]0;x\\0007 v0 is not a tagged release\n", wantCode: 1, want: "creep version: notice: [2K]0;x v0 is not", notWant: "\x1b"},
 		{name: "no command", noArgs: true, wantCode: 2, want: "usage: notice-check.sh CREEP..."},
 	}
@@ -61,7 +108,7 @@ func TestGifNoticeCheck(t *testing.T) {
 				args = nil
 			}
 			env := map[string]string{"FAKE_OUT": tt.out, "FAKE_ERR": tt.err, "FAKE_CODE": tt.code}
-			r := runBash(t, noticeScript, noGH, "", env, args...)
+			r := runSh(t, tt.grep2, env, args...)
 			if r.code != tt.wantCode || !strings.Contains(r.out, tt.want) {
 				t.Fatalf("exit %d, output %q; want exit %d and %q", r.code, r.out, tt.wantCode, tt.want)
 			}
@@ -103,7 +150,7 @@ func TestGifNoticeCheckRealBuild(t *testing.T) {
 			if out, err := build.CombinedOutput(); err != nil {
 				t.Fatalf("go build: %v\n%s", err, out)
 			}
-			r := runBash(t, noticeScript, noGH, "", nil, bin)
+			r := runSh(t, false, nil, bin)
 			if r.code != tt.code || !strings.Contains(r.out, tt.want) {
 				t.Fatalf("exit %d, output %q; want exit %d and %q", r.code, r.out, tt.code, tt.want)
 			}
