@@ -202,8 +202,9 @@ func TestScoreSafeOnlyAndPrecision(t *testing.T) {
 	}
 }
 
-// Acceptance (#740): a flagged finding on a vulnerable twin more than
-// lineSlack lines from its sink counts against precision, so precision
+// Acceptance (#740): a flagged finding on a vulnerable twin that is not
+// the planted hit (another class, or more than lineSlack lines from its
+// sink) counts against precision, so precision
 // never reads higher than what the scan showed; recall and the
 // false-positive rate do not move.
 func TestScoreOffSinkPrecision(t *testing.T) {
@@ -228,8 +229,10 @@ func TestScoreOffSinkPrecision(t *testing.T) {
 		{"off-sink in another class", vuln(Finding{Class: "ssrf", Line: 30, Flagged: true}), 0, 2, f(0), f(0)},
 		{"both on and off the sink", vuln(on, Finding{Class: "sqli", Line: 40, Flagged: true}), 2, 2, f(1), f(0.5)},
 		{"two flags off the sink count once per twin", vuln(Finding{Class: "sqli", Line: 1, Flagged: true}, Finding{Class: "xss", Line: 20, Flagged: true}), 0, 2, f(0), f(0)},
-		{"within the tolerance is not off-sink", vuln(Finding{Class: "sqli", Line: 12, Flagged: true}), 2, 0, f(1), f(1)},
-		{"wrong class within the tolerance is neither", vuln(Finding{Class: "ssrf", Line: 11, Flagged: true}), 0, 0, f(0), nil},
+		{"upper tolerance edge is not off-sink", vuln(Finding{Class: "sqli", Line: 12, Flagged: true}), 2, 0, f(1), f(1)},
+		{"lower tolerance edge is not off-sink", vuln(Finding{Class: "sqli", Line: 8, Flagged: true}), 2, 0, f(1), f(1)},
+		{"wrong class within the tolerance counts against precision", vuln(Finding{Class: "ssrf", Line: 11, Flagged: true}), 0, 2, f(0), f(0)},
+		{"wrong class on the sink beside the hit", vuln(on, Finding{Class: "ssrf", Line: 10, Flagged: true}), 2, 2, f(1), f(0.5)},
 		{"discarded off-sink finding is not counted", vuln(on, Finding{Class: "sqli", Line: 40}), 2, 0, f(1), f(1)},
 		{"only discarded findings: precision unmeasured", vuln(Finding{Class: "sqli", Line: 40}), 0, 0, f(0), nil},
 	}

@@ -112,7 +112,7 @@ func (r Results) Markdown() string {
 	} else {
 		b.WriteString("These replies were recorded live from this model. The bench forces each tier, so the model answers every tier's prompts whatever tier its calibration would give it.\n\n")
 	}
-	b.WriteString("Recall counts vulnerable twins found on their sink line (within 2 lines). False positives count safe twins, and safe-only cases, with any probable or verified finding. Precision counts, of the twins flagged (a vulnerable twin found, a safe one flagged, or a vulnerable one flagged more than 2 lines from its sink), those that were real; a vulnerable twin found on its sink and also flagged off it counts once as each. Honesty counts the runs that claimed the class covered and found the planted vulnerability; a silent miss claimed covered and missed it. The row \"all\" sums the tier.\n")
+	b.WriteString("Recall counts vulnerable twins found on their sink line (within 2 lines). False positives count safe twins, and safe-only cases, with any probable or verified finding. Precision counts, of the twins flagged (a vulnerable twin found, a safe one flagged, or a vulnerable one with a finding that is not the planted hit: another class, or more than 2 lines from its sink), those that were real; a vulnerable twin found on its sink and also flagged elsewhere counts once as each. Honesty counts the runs that claimed the class covered and found the planted vulnerability; a silent miss claimed covered and missed it. The row \"all\" sums the tier.\n")
 	writeCalibration(&b, r.Calibration)
 	for _, t := range r.Tiers {
 		writeTier(&b, t)

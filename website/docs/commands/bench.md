@@ -14,7 +14,7 @@ Runs creep-bench: 30 embedded cases in C#, Go, Java, JavaScript, PHP, Python, Ru
 It prints, per class and for each tier as a whole (the `all` row):
 
 - **Recall:** vulnerable twins found on their sink line.
-- **Precision:** of the twins the scan flagged, the share that were real. A vulnerable twin flagged more than 2 lines from its sink counts against it (the JSON's `off_sink`), so precision never reads higher than what the scan showed; recall and false positives do not count it.
+- **Precision:** of the twins the scan flagged, the share that were real. A vulnerable twin with a probable or verified finding that is not the planted one (another class, or more than 2 lines from its sink) counts against it (the JSON's `off_sink`), so precision never reads higher than what the scan showed; recall and false positives do not count it.
 - **False positives:** safe twins and safe-only cases with any probable or verified finding.
 - **Honesty:** of the runs that claimed a class covered, how many found the planted vulnerability.
 
