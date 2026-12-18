@@ -46,4 +46,10 @@
 // same on goreleaser's real output in release.yml's dry-run: each archive
 // must hold NOTICE, THIRD_PARTY_NOTICES and LICENSE at its root, and an
 // unreadable archive or an empty dist/ fails.
+//
+// It also tests website/tapes/notice-check.sh (#736), which make gifs runs
+// on the creep the tapes record before any tape: it fails on the staleness
+// notice (#730), so a GIF re-recorded at release prep, from a commit past
+// the last tag, never shows it; the tests run it on fakes and on creep built
+// with the stamps make gifs gives it.
 package releasescripts
