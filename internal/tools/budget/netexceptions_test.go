@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -40,7 +41,15 @@ type depguardRule struct {
 	Deny         []struct{ Pkg string }
 }
 
-// TestDepguardNotLooserThanBudget (#746): the editor rules exempt only
+// baseAllow and baseDeny pin the lists of depguard's base rule, which the
+// subpackage rules share: a change there must be made here too.
+var (
+	baseAllow = []string{"net/netip"}
+	baseDeny  = []string{"net", "crypto/tls", "log/syslog", "golang.org/x/net", "golang.org/x/sys", "plugin", "unsafe"}
+)
+
+// TestDepguardNotLooserThanBudget (#746): the base editor rule covers every
+// file with its pinned lists, and the editor rules exempt only
 // internal/gateway itself and the subpackages of netExceptions, one directory
 // each, and allow those subpackages no network package beyond that list.
 // Each broken case is the real file weakened in one place.
@@ -55,6 +64,11 @@ func TestDepguardNotLooserThanBudget(t *testing.T) {
 		{"sigstore exempt without a rule", `"!**/internal/gateway/*.go"`, `"!**/internal/gateway/sigstore/*.go"`, true},
 		{"net/url as a prefix", "- net/url$", "- net/url", true},
 		{"extra network package", "- net/url$", "- net/smtp$", true},
+		{"net/http in the base allow", "- net/netip\n", "- net/netip\n            - net/http\n", true},
+		{"crypto/tls dropped from the shared deny", `            - pkg: "crypto/tls"
+              desc: "network access lives only in internal/gateway (AGENTS.md invariant 1)"
+`, "", true},
+		{"base rule no longer covers every file", `"$all"`, `"$test"`, true},
 		{"subpackage rule drops a deny", "deny: *network-deny", "deny: []", true},
 	}
 	for _, tt := range tests {
@@ -89,6 +103,13 @@ func looseDepguard(t *testing.T, data string) []string {
 		t.Fatal(".golangci.yml has no depguard rule network-only-in-gateway")
 	}
 	loose := []string{}
+	deny := []string{}
+	for _, d := range base.Deny {
+		deny = append(deny, d.Pkg)
+	}
+	if !slices.Contains(base.Files, "$all") || !slices.Equal(base.Allow, baseAllow) || !slices.Equal(deny, baseDeny) {
+		loose = append(loose, fmt.Sprintf("base rule: files %q, allow %q, deny %q", base.Files, base.Allow, deny))
+	}
 	for _, f := range base.Files {
 		glob, exempt := strings.CutPrefix(f, "!")
 		if !exempt || glob == "**/"+gatewayDir+"/*.go" {
