@@ -37,6 +37,9 @@ var netExceptions = map[string][]string{
 	"internal/gateway/sigstore/sigstoretest": {"crypto/x509", "net/url"},                          // forges test certificates; net/url only parses their URI SAN
 }
 
+// testOnly lists the packages only _test.go files may import.
+var testOnly = []string{"internal/gateway/gatewaytest", "internal/gateway/sigstore/sigstoretest", "internal/gitindex/gitindextest"}
+
 // execAllowed lists module-relative package trees whose shipped code may run
 // other programs. Running curl or a shell is a way around the network ban.
 // The gateway is not listed: checkImports exempts that one package from the
@@ -163,8 +166,8 @@ func forbiddenImport(modPath string, f sourceFile, imp string) string {
 		return ""
 	case netExcepted(modPath, f.Pkg, imp):
 		return ""
-	case imp == path.Join(modPath, gatewayDir, "gatewaytest") && !f.Test:
-		return "a loopback test server; only _test.go files may import it"
+	case !f.Test && slices.Contains(testOnly, strings.TrimPrefix(imp, modPath+"/")):
+		return "a test helper; only _test.go files may import it"
 	case underPath(imp, "net"), imp == "crypto/tls", imp == "log/syslog",
 		underPath(imp, "golang.org/x/net"):
 		return "network access lives only in " + gatewayDir

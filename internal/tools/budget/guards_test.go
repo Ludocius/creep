@@ -38,10 +38,13 @@ func TestProcessUsesFixtures(t *testing.T) {
 		"internal/cli/spawn_windows.go": "//go:build windows\n\npackage cli\n\nimport \"syscall\"\n\nvar spawn = syscall.CreateProcess\n",
 		"internal/cli/newfile.go":       "package cli\n\nimport \"os\"\n\nvar inherited = os.NewFile(3, \"socket\")\n",
 		// The name matches a syscall allowlist entry, so only the call is reported.
-		"internal/cli/open_unix.go":   "//go:build unix\n\npackage cli\n\nimport \"syscall\"\n\nfunc spawn() { syscall.ForkExec(\"/bin/sh\", nil, nil) }\n",
-		"internal/cli/value.go":       "package cli\n\nimport \"os\"\n\nvar start = os.StartProcess\n",
-		"internal/tools/run/fd.go":    "package run\n\nimport \"os\"\n\nvar fd = os.NewFile(3, \"fd\")\n",
-		"internal/tools/run/start.go": "package run\n\nimport \"os\"\n\nfunc start() { os.StartProcess(\"go\", nil, nil) }\n",
+		"internal/cli/open_unix.go":            "//go:build unix\n\npackage cli\n\nimport \"syscall\"\n\nfunc spawn() { syscall.ForkExec(\"/bin/sh\", nil, nil) }\n",
+		"internal/cli/value.go":                "package cli\n\nimport \"os\"\n\nvar start = os.StartProcess\n",
+		"internal/gateway/dll_windows.go":      "//go:build windows\n\npackage gateway\n\nimport \"syscall\"\n\nvar ws2 = syscall.NewLazyDLL(\"ws2_32.dll\")\n",
+		"internal/gateway/proc_job_windows.go": "//go:build windows\n\npackage gateway\n\nimport \"syscall\"\n\nvar (\n\tkernel32 = syscall.NewLazyDLL(\"kernel32.dll\")\n\traw = syscall.SyscallN\n)\n",
+		"internal/state/lock_windows.go":       "//go:build windows\n\npackage state\n\nimport \"syscall\"\n\nvar (\n\ta = syscall.MustLoadDLL\n\tb = syscall.LoadDLL\n\tc = syscall.GetProcAddress\n\td = syscall.Syscall9\n\te = syscall.LazyDLL{Name: \"ws2_32.dll\"}\n)\n",
+		"internal/tools/run/fd.go":             "package run\n\nimport \"os\"\n\nvar fd = os.NewFile(3, \"fd\")\n",
+		"internal/tools/run/start.go":          "package run\n\nimport \"os\"\n\nfunc start() { os.StartProcess(\"go\", nil, nil) }\n",
 	})
 	files, err := collectSources(os.DirFS(root), testMod)
 	if err != nil {
@@ -59,6 +62,11 @@ func TestProcessUsesFixtures(t *testing.T) {
 		{"internal/cli/open_unix.go", []string{"uses syscall.ForkExec: raw system calls"}},
 		{"internal/cli/exec_linux.go", []string{`imports "syscall"`, "uses syscall.Exec: raw system calls"}},
 		{"internal/cli/spawn_windows.go", []string{`imports "syscall"`, "uses syscall.CreateProcess: raw system calls"}},
+		{"internal/gateway/dll_windows.go", []string{"uses syscall.NewLazyDLL: raw system calls"}},
+		{"internal/gateway/proc_job_windows.go", []string{"uses syscall.SyscallN: raw system calls"}},
+		{"internal/state/lock_windows.go", []string{
+			"uses syscall.MustLoadDLL:", "uses syscall.LoadDLL:", "uses syscall.GetProcAddress:", "uses syscall.Syscall9:", "uses syscall.LazyDLL:",
+		}},
 		{"internal/cli/clean.go", nil},
 		{"internal/tools/run/start.go", nil},
 		{"internal/tools/run/fd.go", []string{"uses os.NewFile: wrapping a raw descriptor"}},

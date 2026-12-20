@@ -43,6 +43,10 @@ func TestNetImportFailsBudget(t *testing.T) {
 		{"os/exec in sigstore", "internal/gateway/sigstore/command.go", "package sigstore\nimport _ \"os/exec\"\n", "running programs"},
 		{"gatewaytest in shipped code", "internal/cli/c.go", "package cli\nimport _ \"example.com/m/internal/gateway/gatewaytest\"\n", "only _test.go files may import it"},
 		{"gatewaytest in a test", "internal/cli/c_test.go", "package cli\nimport _ \"example.com/m/internal/gateway/gatewaytest\"\n", ""},
+		{"sigstoretest in shipped code", "internal/selfupdate/u.go", "package selfupdate\nimport _ \"example.com/m/internal/gateway/sigstore/sigstoretest\"\n", "only _test.go files may import it"},
+		{"sigstoretest in a test", "internal/selfupdate/u_test.go", "package selfupdate\nimport _ \"example.com/m/internal/gateway/sigstore/sigstoretest\"\n", ""},
+		{"gitindextest in shipped code", "internal/vendortree/v.go", "package vendortree\nimport _ \"example.com/m/internal/gitindex/gitindextest\"\n", "only _test.go files may import it"},
+		{"gitindextest in a test", "internal/vendortree/v_test.go", "package vendortree\nimport _ \"example.com/m/internal/gitindex/gitindextest\"\n", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

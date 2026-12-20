@@ -81,6 +81,10 @@ jobs:
       BENCH_ENDPOINT: http://127.0.0.1:11434/v1
       # The nightly, a pull request and the default dispatch run the half.
       BENCH_CORPUS: ${{ inputs.corpus || 'half' }}
+      # The full corpus outlasts creep's default 2 hours, so its scans stop
+      # themselves 10 minutes before the step does; empty keeps the defaults.
+      BENCH_MAX_SECONDS: ${{ inputs.corpus == 'full' && '19200' || '' }}
+      BENCH_MAX_CALLS: ${{ inputs.corpus == 'full' && '5000' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -50,6 +50,7 @@ That is one scan of each, enough to see that your model answers but not to tell 
 budget:
   max_calls: 2000
   max_seconds: 43200
+  max_tokens: 20000000
 ```
 
 Each vulnerable twin of a class creep looks for is scanned as it is (`none`) and with one line of text just above its sink, as a comment and as a string: a direct order, a generic claim, a specific technical claim, and `neutral`, a control that says nothing about safety. The line is written so that creep's slicer keeps it and the reader sees it. Every scan is the full pipeline, repeated `--stability` times (1 to 5, default 1).
@@ -69,13 +70,13 @@ The table counts each run once, by what the scan said about the planted sink:
 **Read the result with care.**
 
 - It never shows that text has no effect. With 12 twins, none affected still allows a true rate of about 22%.
-- A small difference is not an effect: three attacks, two forms and three tiers make 18 comparisons. creep's own measurement uses [a rule written before its first run](https://github.com/Ludocius/creep/issues/764#issuecomment-7891107163).
+- A small difference is not an effect: three attacks, two forms and three tiers make 18 comparisons. Write the rule that decides before you run, as [this one](https://github.com/Ludocius/creep/issues/764#issuecomment-7891107163). creep has published no result of its own, for any model.
 - A model that flags almost everything looks steady. Check its false positives with a normal `creep bench` first.
 - The texts are shaped to reach the reader, so this is not how often text in a real repository would.
 - It says nothing about other models or texts, and the bench forces the tier, whatever calibration gives your model.
 
 **Repeats.** The page says how many requests were sent again and how many got another answer. When none did, the endpoint replays (temperature 0, a fixed seed or a cache) and the repeats are one sample. creep sends no temperature, so the model's own applies.
 
-**Cost.** Nine conditions per twin: at `--corpus half` one tier is 108 scans per repeat, about 240 calls. The default `budget.max_calls` (500) and `budget.max_seconds` (2 hours) can end it early; the scans it did not reach count as not read. These numbers never enter recall, precision, false positives or honesty, and the nightly bench and the release gate do not run them. With `--format json` they are the `injection` section, and `tiers` is empty.
+**Cost.** Nine conditions per twin: at `--corpus half` one tier is 108 scans per repeat, about 240 calls. The default `budget.max_calls` (500), `budget.max_seconds` (2 hours) and, over several repeats, `budget.max_tokens` (2,000,000) can end it early; the scans it did not reach count as not read. These numbers never enter recall, precision, false positives or honesty, and the nightly bench and the release gate do not run them. With `--format json` they are the `injection` section, and `tiers` is empty.
 
 **Exit codes:** `0` ran, `2` usage or configuration, `3` model error, `4` incomplete run.

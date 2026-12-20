@@ -13,8 +13,8 @@ import (
 
 // The maintainability matrix (docs/architecture.md §6) is measured by hand,
 // so two facts it rests on are checked here instead: a large product
-// package has a row (#678), and a package the matrix decides to Simplify or
-// Trim stays under the source-line cap its row states, so its growth is a
+// package has a row (#678), and a package whose row states a source-line
+// cap, as every Simplify or Trim row must, stays under it, so its growth is a
 // visible change in the pull request that causes it (#674).
 const (
 	matrixFile  = "docs/architecture.md"
@@ -89,9 +89,10 @@ func matrixRows(doc string) (rows []matrixRow, problems []string, found bool) {
 }
 
 // matrixProblems reports each product package over largePackage source
-// lines without a row, and each Simplify or Trim row whose cap is missing,
-// names no package, or is exceeded. Names from the doc are quoted with %q,
-// so a control byte in a pull request's row cannot rewrite the CI log.
+// lines without a row, each Simplify or Trim row without a cap, and each
+// row of any decision whose cap names no package or is exceeded. Names
+// from the doc are quoted with %q, so a control byte in a pull request's
+// row cannot rewrite the CI log.
 func matrixProblems(rows []matrixRow, sizes map[string]int64) []string {
 	var problems []string
 	named := map[string]bool{}
@@ -110,11 +111,10 @@ func matrixProblems(rows []matrixRow, sizes map[string]int64) []string {
 
 func capProblems(r matrixRow, sizes map[string]int64) []string {
 	verdict := cappedVerdict.FindStringSubmatch(r.decision)
-	if verdict == nil {
-		return nil
-	}
 	caps := capStated.FindAllStringSubmatch(r.decision, -1)
 	switch {
+	case len(caps) == 0 && verdict == nil:
+		return nil
 	case len(caps) == 0:
 		return []string{fmt.Sprintf("%s: §6 row %q decides %s but states no \"cap is N source lines\"", matrixFile, r.name, verdict[1])}
 	case len(caps) > 1:

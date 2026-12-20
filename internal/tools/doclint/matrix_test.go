@@ -17,10 +17,10 @@ func matrixDoc(rows ...string) string {
 }
 
 // A product package over the threshold needs a row, a tools package does
-// not; a Simplify or Trim row needs exactly one cap, in its decision cell,
-// that its package stays under; Keep and other rows need no cap; a row
-// outside §6 does not count; a row whose cell count is not the header's
-// (an escaped \| included) fails instead of being read.
+// not; a Simplify or Trim row needs exactly one cap, in its decision cell;
+// Keep and other rows need none, but a package stays under any cap its row
+// states; a row outside §6 does not count; a row whose cell count is not
+// the header's (an escaped \| included) fails instead of being read.
 func TestMatrixProblems(t *testing.T) {
 	sizes := map[string]int64{
 		"redact": 600, "cli": largePackage + 1, "small": largePackage, "tools/budget": 5000,
@@ -42,7 +42,9 @@ func TestMatrixProblems(t *testing.T) {
 		{"Trim one over the cap", matrixDoc(cliRow, subRow, "| `redact` | 600 | **Trim.** cap is 599 source lines |"), []string{"over its §6 cap of 599"}},
 		{"Simplify without a cap", matrixDoc(cliRow, subRow, "| `redact` | 600 | **Simplify.** Features frozen. |"), []string{`row "redact" decides Simplify but states no`}},
 		{"cap outside the decision cell", matrixDoc(cliRow, subRow, "| `redact` | cap is 900 source lines | **Trim.** |"), []string{`row "redact" decides Trim but states no`}},
-		{"cap in another row", matrixDoc("| `cli` | 1 | **Keep.** The cap is 900 source lines. |", subRow, "| `redact` | 600 | **Simplify.** |"), []string{`row "redact" decides Simplify`}},
+		{"cap in another row", matrixDoc("| `cli` | 1 | **Keep.** The cap is 1001 source lines. |", subRow, "| `redact` | 600 | **Simplify.** |"), []string{`row "redact" decides Simplify`}},
+		{"Watch one over the cap", matrixDoc("| `cli` | 1 | **Watch.** The cap is 1000 source lines. |", subRow), []string{"internal/cli is 1001 source lines, over its §6 cap of 1000"}},
+		{"Keep with two caps", matrixDoc("| `cli` | 1 | **Keep.** The cap is 2000 source lines; the cap is 3000 source lines. |", subRow), []string{`row "cli" states 2 caps, want one`}},
 		{"two caps", matrixDoc(cliRow, subRow, "| `redact` | 600 | **Trim.** The cap is 900 source lines; the old cap is 500 source lines. |"), []string{`row "redact" states 2 caps, want one`}},
 		{"two equal caps", matrixDoc(cliRow, subRow, "| `redact` | 600 | **Trim.** cap is 900 source lines, cap is 900 source lines |"), []string{"states 2 caps"}},
 		{"escaped pipe hides the cap", matrixDoc(cliRow, subRow, "| `redact` | 600 | **Trim.** a \\| b. The cap is 599 source lines. |"), []string{`table line (row "` + "`redact`" + `") has 4 cells, the header has 3`}},
@@ -176,8 +178,9 @@ func TestPackageSourceLinesRefusesSymlink(t *testing.T) {
 }
 
 // The live matrix meets every rule (TestRepoPasses runs every check), and
-// the §6 rows of redact (#674) and tools/budget (#677) keep one cap each:
-// matrixCheck is the only place that holds either, so neither ratchet can
+// the §6 rows of redact (#674), tools/budget (#677) and gateway (v0.13
+// review A6) keep one cap each, the first two with a Simplify or Trim:
+// matrixCheck is the only place that holds any of them, so no ratchet can
 // be dropped by rewording its decision.
 func TestCappedRowsKeepTheirCap(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(matrixFile)))
@@ -192,14 +195,14 @@ func TestCappedRowsKeepTheirCap(t *testing.T) {
 	for _, r := range rows {
 		decisions[r.name] = r.decision
 	}
-	for _, name := range []string{"redact", "tools/budget"} {
+	for _, name := range []string{"redact", "tools/budget", "gateway"} {
 		d, ok := decisions[name]
 		if !ok {
 			t.Errorf("§6 has no %s row", name)
 			continue
 		}
-		if !cappedVerdict.MatchString(d) || len(capStated.FindAllString(d, -1)) != 1 {
-			t.Errorf("§6 %s row %q has no Simplify or Trim decision with one cap", name, d)
+		if name != "gateway" && !cappedVerdict.MatchString(d) || len(capStated.FindAllString(d, -1)) != 1 {
+			t.Errorf("§6 %s row %q lost its decision or its one cap", name, d)
 		}
 	}
 }
