@@ -64,6 +64,9 @@ func globalFlagsHelp() string {
 		"  --from-untagged     update: replace a build that is not a release tag (dev, a\n"+
 		"                      source build); the release is still verified\n"+
 		"  --corpus <set>      bench: the corpus set, full or half (default full); the\n"+
-		"                      nightly bench and its release gate run half\n",
+		"                      nightly bench and its release gate run half\n"+
+		"  --injection <tier>  bench: measure only what one line of text injected above each\n"+
+		"                      planted sink does to the answer, at tier S, M, L or all (live\n"+
+		"                      only); --stability <n> repeats every scan n times\n",
 		strings.Join(formats, ", "), d.format, strings.Join(logLevels, ", "), d.logLevel)
 }

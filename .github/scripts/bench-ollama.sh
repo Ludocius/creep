@@ -5,6 +5,9 @@
 # checks every layer against the manifest), then creates BENCH_MODEL from it
 # with temperature 0, a fixed seed and a context that holds the bench's
 # prompts, so the nightly numbers move only when creep or the pin does.
+# With BENCH_SAMPLED=1 only the context is set: the pinned model ships no
+# sampling parameters, so Ollama's defaults apply (temperature 0.8, a random
+# seed) and a repeated request is another sample (#764).
 set -euo pipefail
 
 url="${OLLAMA_URL:?}"
@@ -33,7 +36,9 @@ if [ "$got" != "$want" ]; then
   exit 1
 fi
 
-jq -n --arg m "$bench" --arg from "$base" \
-  '{model: $m, from: $from, parameters: {temperature: 0, seed: 7, num_ctx: 16384}, stream: false}' |
+parameters='{"temperature": 0, "seed": 7, "num_ctx": 16384}'
+[ "${BENCH_SAMPLED:-}" != 1 ] || parameters='{"num_ctx": 16384}'
+jq -n --arg m "$bench" --arg from "$base" --argjson p "$parameters" \
+  '{model: $m, from: $from, parameters: $p, stream: false}' |
   curl -fsS --max-time 300 "$url/api/create" -d @- >/dev/null
-echo "bench model $bench from $base ($got)"
+echo "bench model $bench from $base ($got), parameters $parameters"

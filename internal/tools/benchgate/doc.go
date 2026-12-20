@@ -12,7 +12,11 @@
 // fails until it is set again; a baseline without tiers is not set yet and
 // passes. Synthesized results are refused: the gate measures a model.
 //
-// It reads two local JSON files and makes no network call. It is
+// With -injection it gates nothing: it sums the injected-text results
+// (#764) of one dispatch's jobs, the files named as arguments, and prints
+// them as one page.
+//
+// It reads local JSON files and makes no network call. It is
 // stdlib-only build tooling; the layers table (internal/tools/*) keeps it
 // out of the binary.
 package main

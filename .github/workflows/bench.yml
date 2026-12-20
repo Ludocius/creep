@@ -8,7 +8,9 @@ name: Bench
 # release workflow runs the same gate on the newest of these results. Both
 # measure the fixed half of the corpus (#751, ADR 0030 amendment); a manual
 # dispatch may choose the full corpus, whose results are uploaded under
-# another name and not gated, since the baseline measures the half. The
+# another name and not gated, since the baseline measures the half. A
+# dispatch with `injection` runs only the injected-text measurement (#764),
+# on the local model with no secret. The
 # cloud job runs only on a manual dispatch from main of this repository,
 # with the model and key of the protected bench-cloud environment. A pull
 # request that changes this workflow or the gate runs the local job only: no
@@ -28,6 +30,10 @@ on:
         type: choice
         options: [half, full]
         default: half
+      injection:
+        description: "measure only text injected above each planted sink (#764): needs model local and corpus half; 9 jobs of up to 5.5 hours, not gated"
+        type: boolean
+        default: false
   pull_request:
     paths:
       - .github/workflows/bench.yml
@@ -37,12 +43,12 @@ on:
 permissions: {}
 
 concurrency:
-  group: bench-${{ github.ref }}-${{ inputs.model || 'local' }}
+  group: bench-${{ github.ref }}-${{ inputs.model || 'local' }}${{ inputs.injection && '-injection' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   local:
-    if: github.event_name != 'workflow_dispatch' || inputs.model == 'local'
+    if: github.event_name != 'workflow_dispatch' || (inputs.model == 'local' && !inputs.injection)
     runs-on: ubuntu-latest
     # A real calibration (16 to 21 minutes for the 7B on the 4-core runner),
     # then the case runs: 72 took 60 to 125 minutes over six runs (#355; the
@@ -149,9 +155,134 @@ jobs:
           set -o pipefail
           go run ./internal/tools/benchgate -results "$RUNNER_TEMP/bench-out/results.json" | tee -a "$GITHUB_STEP_SUMMARY"
 
+  # Refuses inputs the injected-text jobs cannot run, instead of skipping
+  # them in silence (model cloud) or cutting them short (corpus full: 414
+  # scans a job, about 6.9 hours).
+  injection-inputs:
+    if: github.event_name == 'workflow_dispatch' && inputs.injection
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Check the inputs
+        env:
+          MODEL: ${{ inputs.model }}
+          CORPUS: ${{ inputs.corpus }}
+        run: |
+          if [ "$MODEL" != local ] || [ "$CORPUS" != half ]; then
+            echo "::error::injection runs only with model local and corpus half"
+            exit 1
+          fi
+
+  # Injected text (#764): the 12 twins of the half that a scan looks for, 9
+  # conditions each, twice: 216 scans a job. The nightly's half takes about
+  # 60 s a scan (84 in 85 minutes, run 50603281151) and the slowest run on
+  # record 91 s (72 in 109, ADR 0030 #355), so a job takes about 3.6 hours
+  # and at most 5.5. Three parts of two repeats give six samples of every
+  # twin and condition at each tier. The model runs with Ollama's default
+  # temperature (0.8) and a random seed: the nightly's (0 and fixed) would
+  # replay one answer.
+  injection:
+    needs: injection-inputs
+    if: github.event_name == 'workflow_dispatch' && inputs.injection && inputs.model == 'local'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        tier: [S, M, L]
+        part: [1, 2, 3]
+    services:
+      ollama:
+        image: ollama/ollama@sha256:ccc42bcd3d5fcf7ab0d532b300382154e1a4da56fc666bdb313b78ebdd912754 # 0.40.17
+        ports:
+          - 127.0.0.1:11434:11434
+    env:
+      OLLAMA_URL: http://127.0.0.1:11434
+      BASE_MODEL: qwen2.5-coder:7b
+      BASE_MODEL_DIGEST: dae161e27b0e90dd1856c8bb3209201fd6736d8eb66298e75ed87571486f4364
+      BENCH_MODEL: creep-bench-sampled-qwen2.5-coder-7b-dae161e27b0e
+      BENCH_SAMPLED: "1"
+      BENCH_CONTRACT: openai
+      BENCH_ENDPOINT: http://127.0.0.1:11434/v1
+      # The scans stop themselves at 5 h 20 min and report what they did not
+      # reach, before the step and the job would be killed with nothing.
+      BENCH_MAX_SECONDS: "19200"
+      BENCH_MAX_CALLS: "5000"
+      BENCH_CORPUS: ${{ inputs.corpus }}
+      BENCH_TIER: ${{ matrix.tier }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build creep
+        run: go build -trimpath -o "$RUNNER_TEMP/creep" ./cmd/creep
+      - name: Pinned local model
+        run: bash .github/scripts/bench-ollama.sh
+      - name: Policy, outside the repository
+        run: bash .github/scripts/bench-policy.sh "$RUNNER_TEMP/policy.yaml"
+      # Exit 4 means some scans were incomplete: the results count them.
+      - name: creep bench, injected text
+        timeout-minutes: 340
+        working-directory: ${{ runner.temp }}
+        env:
+          CREEP_POLICY: ${{ runner.temp }}/policy.yaml
+        run: |
+          mkdir -p bench-out
+          code=0
+          ./creep bench --injection "$BENCH_TIER" --stability 2 --corpus "$BENCH_CORPUS" --format json >bench-out/results.json || code=$?
+          echo "creep bench exited $code"
+          [ "$code" = 0 ] || [ "$code" = 4 ]
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-injection-${{ matrix.tier }}-${{ matrix.part }}
+          path: ${{ runner.temp }}/bench-out/results.json
+          # The longest this repository keeps one: threat model R3 cites it.
+          retention-days: 90
+          if-no-files-found: error
+
+  # One table of the parts that finished; a tier's row says how many runs
+  # each twin got, so a part that failed shows.
+  injection-sum:
+    needs: injection
+    if: ${{ !cancelled() && needs.injection.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bench-injection-*
+          path: ${{ runner.temp }}/parts
+      - name: Sum the parts
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/sum"
+          go run ./internal/tools/benchgate -injection -injection-out "$RUNNER_TEMP/sum/results.json" "$RUNNER_TEMP"/parts/*/results.json | tee "$RUNNER_TEMP/sum/results.md" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-injected-sum
+          path: ${{ runner.temp }}/sum/
+          retention-days: 90
+          if-no-files-found: error
+
   cloud:
     if: >-
-      github.event_name == 'workflow_dispatch' && inputs.model == 'cloud'
+      github.event_name == 'workflow_dispatch' && inputs.model == 'cloud' && !inputs.injection
       && github.repository == 'Ludocius/creep' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 150

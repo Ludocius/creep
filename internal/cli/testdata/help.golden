@@ -57,6 +57,9 @@ Global flags (before or after the command; "--" ends flags):
                       source build); the release is still verified
   --corpus <set>      bench: the corpus set, full or half (default full); the
                       nightly bench and its release gate run half
+  --injection <tier>  bench: measure only what one line of text injected above each
+                      planted sink does to the answer, at tier S, M, L or all (live
+                      only); --stability <n> repeats every scan n times
 
 Exit codes:
   0  nothing blocking

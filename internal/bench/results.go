@@ -26,6 +26,10 @@ type Results struct {
 	// Calibration is what one real calibration of the model cost, only
 	// when creep bench --recalibrate ran one (#363). Added additively.
 	Calibration *CalibrationCost `json:"calibration,omitempty"`
+	// Injection is the injected-text measurement (#764), only in a creep
+	// bench --injection run, which measures nothing else: Tiers is empty
+	// then. Added additively.
+	Injection *InjectionResults `json:"injection,omitempty"`
 }
 
 // CalibrationCost is one calibration's calls, tokens and wall time, and the
@@ -115,6 +119,9 @@ func (r Results) JSON() ([]byte, error) {
 
 // Markdown renders r as the published page.
 func (r Results) Markdown() string {
+	if r.Injection != nil {
+		return r.injectionMarkdown()
+	}
 	var b strings.Builder
 	b.WriteString("# creep-bench results\n\n")
 	fmt.Fprintf(&b, "Corpus: %d cases (%s set), SHA-256 `%s`. Model: `%s` (%s).\n\n", r.Corpus.Cases, plain(r.Corpus.SetName()), r.Corpus.SHA256, plain(r.Model.Name), plain(r.Model.Contract))

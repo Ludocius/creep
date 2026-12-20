@@ -8,6 +8,7 @@
 --expires         string   ""      accept
 --format          string   "text"  init doctor scan estimate why accept reproduce clean resume version update config bench mcp recipe
 --from-untagged   bool     "false" update
+--injection       string   ""      bench
 --log-level       string   "info"  init doctor scan estimate why accept reproduce clean resume version update config bench mcp recipe
 --mode            string   ""      init doctor scan estimate why accept reproduce clean resume version update config bench mcp recipe
 --model-run       string   ""      init doctor scan estimate why accept reproduce clean resume version update config bench mcp recipe

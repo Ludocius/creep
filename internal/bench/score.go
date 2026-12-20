@@ -16,11 +16,14 @@ const lineSlack = 2
 func Tiers() []string { return []string{"S", "M", "L"} }
 
 // Finding is what scoring needs of one scan finding: its class, its line
-// and whether the scan flagged it (probable or verified).
+// and whether the scan flagged it (probable or verified). Answer is the
+// reader's answer (AnswerVulnerable and the others), empty when it gave no
+// usable one; only the injected-text measurement reads it (#764).
 type Finding struct {
 	Class   string
 	Line    int
 	Flagged bool
+	Answer  string
 }
 
 // Outcome is one case twin scanned at one tier.
@@ -35,6 +38,10 @@ type Outcome struct {
 	// IncompleteReason is why the run would have exited 4 (a creep reason
 	// enum such as parse_failed or budget), empty when it would not.
 	IncompleteReason string
+	// FileGap is true when discovery did not read the whole file, so a sink
+	// it did not name may be one it never saw. Only the injected-text
+	// measurement reads it (#764).
+	FileGap bool
 }
 
 // ClassResult is one class at one tier.
