@@ -13,8 +13,9 @@ import (
 var releaseTag = regexp.MustCompile(`^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$`)
 
 // runningTag also accepts a release candidate, which a running build may
-// be: exactly what buildinfo.Tagged accepts.
-var runningTag = regexp.MustCompile(`^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})(?:-rc\.?([0-9]{1,9}))?$`)
+// be: exactly what buildinfo.Tagged accepts. Candidates count from 1, since
+// version.rc 0 means final.
+var runningTag = regexp.MustCompile(`^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})(?:-rc\.?([1-9][0-9]{0,8}))?$`)
 
 // version is a parsed tag; rc is 0 for a final release.
 type version struct {

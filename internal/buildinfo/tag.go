@@ -8,13 +8,14 @@ const finalTag = `v(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]
 
 // The release-tag grammar (#749). git describe output past a tag
 // (v0.11.0-3-gabc), Go pseudo-versions, "-dirty" builds and "dev" match
-// neither pattern.
+// neither pattern. Candidates count from 1: creep update orders rc 0 as the
+// final release, so -rc.0 is not a tag.
 var (
 	// taggedVersion also takes a candidate spelled -rcN, which a build may
 	// be stamped with but release.yml never pushes.
-	taggedVersion = regexp.MustCompile(`^` + finalTag + `(?:-rc\.?[0-9]{1,9})?$`)
+	taggedVersion = regexp.MustCompile(`^` + finalTag + `(?:-rc\.?[1-9][0-9]{0,8})?$`)
 	// pushedTag is a tag release.yml pushes: final, or a candidate -rc.N.
-	pushedTag = regexp.MustCompile(`^` + finalTag + `(?:-rc\.[0-9]{1,9})?$`)
+	pushedTag = regexp.MustCompile(`^` + finalTag + `(?:-rc\.[1-9][0-9]{0,8})?$`)
 )
 
 // Tagged reports whether version, what a build is stamped with, names a

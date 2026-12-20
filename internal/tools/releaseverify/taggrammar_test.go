@@ -38,6 +38,12 @@ func TestTagGrammarParity(t *testing.T) {
 		{"v1.02.3", false, false, false, ""},
 		{"v1.2.03", false, false, false, ""},
 		{"v01.2.3-rc.1", false, false, false, ""},
+		// A zero or leading-zero candidate number: creep update would read 0
+		// as the final release.
+		{"v0.12.0-rc.0", false, false, false, "prerelease"},
+		{"v0.12.0-rc0", false, false, false, "prerelease"},
+		{"v0.12.0-rc.01", false, false, false, "prerelease"},
+		{"v0.12.0-rc01", false, false, false, "prerelease"},
 		// Past 9 digits; the README guard has no bound, releaseverify stops them.
 		{"v1234567890.0.0", false, false, false, "final"},
 		{"v0.1234567890.0", false, false, false, "final"},

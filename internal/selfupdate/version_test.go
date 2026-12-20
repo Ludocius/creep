@@ -15,6 +15,9 @@ func TestNewer(t *testing.T) {
 		{"v0.10.0", "v0.9.0", true}, // numeric, not lexical
 		{"v0.12.0", "v0.12.0-rc.2", true},
 		{"v0.12.0", "v0.12.0-rc2", true},
+		{"v0.12.0", "v0.12.0-rc.0", false}, // not a tag: 0 would read as final
+		{"v0.13.0", "v0.12.0-rc.0", false},
+		{"v0.13.0", "v0.12.0-rc01", false},
 		{"v0.12.0-rc.1", "v0.11.0", false}, // a candidate is never installed
 		{"v0.12.0", "dev", false},
 		{"v0.12.0", "v0.11.0-3-gabc", false},
