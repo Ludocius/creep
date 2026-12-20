@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 // Protection (#561): a count a CLI prints is charged only when it is a
@@ -79,7 +78,7 @@ func TestExecChargesReportedUsageOrTheBound(t *testing.T) {
 			dir := runDir(t)
 			b := roomyBudget(t)
 			l := openBudgetLog(t, dir, b)
-			c := fakeCommand(t, "echo", 10*time.Second)
+			c := fakeCommand(t, "echo", treeTimeout)
 			call := commandCall(c, payload)
 			call.Usage = tt.usage
 			r, err := l.Exec(context.Background(), c, call)

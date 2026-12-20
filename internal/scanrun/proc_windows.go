@@ -17,9 +17,10 @@ import (
 const taskkillTimeout = 10 * time.Second
 
 // runTree runs the scanner so that a timeout kills it and every process it
-// started. A job object needs golang.org/x/sys or unsafe, both barred
-// (invariant 6), so the system's taskkill /T /F walks the tree by parent
-// process ID instead. Windows reuses an ID once every handle on the
+// started: the system's taskkill /T /F walks the tree by parent process
+// ID. If it fails or passes taskkillTimeout, the tree outlives the scanner
+// (residual, threat model R15); internal/gateway also ends a job object
+// (#756). Windows reuses an ID once every handle on the
 // process is closed, and os/exec closes its own as soon as the scanner
 // exits, which can be before Cancel runs. So a second handle, opened right
 // after the start while the ID is still the scanner's, pins the ID until
@@ -62,7 +63,8 @@ func taskkillTree(pid int) {
 // directory, and SystemDrive from bin's drive letter as the whole
 // environment, never the operator's. Without SystemDrive taskkill takes 4
 // to 12 seconds before it kills anything, often past taskkillTimeout under
-// load, and the tree outlived the scanner (#477); with it, under half a second.
+// load, and the tree outlived the scanner (#477); with it, under half a
+// second on an idle host.
 func taskkillCmd(ctx context.Context, bin string, pid int) *exec.Cmd {
 	// G204: a fixed system program and a numeric process ID.
 	kill := exec.CommandContext(ctx, bin, "/T", "/F", "/PID", strconv.Itoa(pid)) //nolint:gosec // G204, see above

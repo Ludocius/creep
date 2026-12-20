@@ -23,7 +23,7 @@ func commandCall(c *Command, payload string) Call {
 func TestExecLogsWriteAhead(t *testing.T) {
 	dir := runDir(t)
 	l := openLog(t, dir)
-	c := fakeCommand(t, "echo", 10*time.Second)
+	c := fakeCommand(t, "echo", treeTimeout)
 	payload := "code <SECRET_AWS_1>"
 	r, err := l.Exec(context.Background(), c, commandCall(c, payload))
 	if err != nil {
@@ -49,7 +49,7 @@ func TestExecLogsWriteAhead(t *testing.T) {
 // runs in an empty temp directory, never the caller's (the repository).
 func TestExecIsolatesProcess(t *testing.T) {
 	l := openLog(t, runDir(t))
-	c := fakeCommand(t, "env", 10*time.Second)
+	c := fakeCommand(t, "env", treeTimeout)
 	r, err := l.Exec(context.Background(), c, commandCall(c, "x"))
 	if err != nil {
 		t.Fatal(err)
@@ -58,7 +58,7 @@ func TestExecIsolatesProcess(t *testing.T) {
 	if strings.Contains(env, "AWS_SECRET_ACCESS_KEY") || !strings.Contains(env, fakeCLIEnv+"=env") {
 		t.Errorf("env = %q", env)
 	}
-	c = fakeCommand(t, "cwd", 10*time.Second)
+	c = fakeCommand(t, "cwd", treeTimeout)
 	r, err = l.Exec(context.Background(), c, commandCall(c, "x"))
 	if err != nil {
 		t.Fatal(err)
@@ -70,33 +70,38 @@ func TestExecIsolatesProcess(t *testing.T) {
 	}
 }
 
+// Each way a run fails closed. "sleep" and "drip" prove the real timeout:
+// they would run for hangFor, so an Exec back within hangBound was cut,
+// however slow the host is. Without the timeout, ctx cuts them at hangBound
+// with another error.
 func TestExecFailsClosed(t *testing.T) {
+	const hangBound = 2 * treeTimeout
 	tests := []struct {
 		mode    string
 		timeout time.Duration
 		want    error
 		outcome string
 	}{
-		{"touch", 10 * time.Second, ErrToolUse, OutcomeToolUse},
-		{"huge", 10 * time.Second, ErrResponseTooLarge, OutcomeTooLarge},
+		{"touch", treeTimeout, ErrToolUse, OutcomeToolUse},
+		{"huge", treeTimeout, ErrResponseTooLarge, OutcomeTooLarge},
 		{"sleep", time.Second, ErrCommandTimeout, OutcomeTimeout},
 		{"drip", time.Second, ErrCommandTimeout, OutcomeTimeout},
-		{"exit3", 10 * time.Second, ErrCommandFailed, OutcomeCommandFailed},
+		{"exit3", treeTimeout, ErrCommandFailed, OutcomeCommandFailed},
 	}
 	for _, tt := range tests {
 		t.Run(tt.mode, func(t *testing.T) {
 			dir := runDir(t)
 			l := openLog(t, dir)
 			c := fakeCommand(t, tt.mode, tt.timeout)
+			ctx, cancel := context.WithTimeout(t.Context(), hangBound)
+			defer cancel()
 			start := time.Now()
-			r, err := l.Exec(context.Background(), c, commandCall(c, "x"))
+			r, err := l.Exec(ctx, c, commandCall(c, "x"))
 			if r != nil || !errors.Is(err, tt.want) {
 				t.Fatalf("Exec = %v, %v; want %v", r, err, tt.want)
 			}
-			// The worst case is the timeout, the tree kill and the wait
-			// delay; 5s more for a loaded host. The fakes hang a minute.
-			if time.Since(start) > tt.timeout+killBound+waitDelay+5*time.Second {
-				t.Errorf("took %s", time.Since(start))
+			if took := time.Since(start); took > hangBound {
+				t.Errorf("took %s, want the program cut within %s", took, hangBound)
 			}
 			lines := readLines(t, dir)
 			if len(lines) != 2 || lines[1]["outcome"] != tt.outcome {
@@ -111,7 +116,7 @@ func TestExecFailsClosed(t *testing.T) {
 
 func TestExecToolUseNamesEntries(t *testing.T) {
 	l := openLog(t, runDir(t))
-	c := fakeCommand(t, "touch", 10*time.Second)
+	c := fakeCommand(t, "touch", treeTimeout)
 	_, err := l.Exec(context.Background(), c, commandCall(c, "x"))
 	var tu *ToolUseError
 	if !errors.As(err, &tu) || len(tu.Created) != 1 || tu.Created[0] != "creep-canary.txt" {
@@ -125,7 +130,7 @@ func TestExecToolUseNamesEntries(t *testing.T) {
 // A CLI's own temp files go to TMPDIR, outside the checked directory.
 func TestExecTempFilesAreNotToolUse(t *testing.T) {
 	l := openLog(t, runDir(t))
-	c := fakeCommand(t, "tmpfile", 10*time.Second)
+	c := fakeCommand(t, "tmpfile", treeTimeout)
 	if _, err := l.Exec(context.Background(), c, commandCall(c, "x")); err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +139,7 @@ func TestExecTempFilesAreNotToolUse(t *testing.T) {
 // Consent and budget gate a command like an endpoint: a refusal runs
 // nothing and writes nothing.
 func TestExecRefusalsRunNothing(t *testing.T) {
-	c := fakeCommand(t, "touch", 10*time.Second)
+	c := fakeCommand(t, "touch", treeTimeout)
 	tests := []struct {
 		name    string
 		consent *Consent
@@ -167,7 +172,7 @@ func TestExecRefusalsRunNothing(t *testing.T) {
 
 // In CI a policy entry for the command endpoint is the only consent.
 func TestExecPolicyConsent(t *testing.T) {
-	c := fakeCommand(t, "echo", 10*time.Second)
+	c := fakeCommand(t, "echo", treeTimeout)
 	consent := newConsent(t, ConsentOptions{CI: true, Policy: []string{c.Endpoint()}})
 	l, err := OpenEgressLog(runDir(t), consent, roomyBudget(t))
 	if err != nil {

@@ -42,8 +42,7 @@
 //     loopback port, so a tool that tries HTTP despite its offline flag
 //     fails instead of reaching the network.
 //   - On timeout the whole tree dies. Unix kills the scanner's process
-//     group. Windows has no job object without x/sys or unsafe (no new
-//     dependency, invariant 6), so the system's taskkill.exe /T /F, by
+//     group. On Windows the system's taskkill.exe /T /F, by
 //     absolute path under a drive-letter SystemRoot, with fixed arguments,
 //     no shell, System32 as its working directory and only SystemDrive (from
 //     its own path) in its environment, kills the tree, then
@@ -52,7 +51,8 @@
 //     start pins the process ID until Wait returns; taskkill runs only
 //     while that pin is held, so it cannot reach an unrelated process that
 //     reused the ID. Residual: a helper whose parent already exited is no
-//     longer in the tree, and taskkill matches children by parent ID, so a
+//     longer in the tree, a taskkill that fails or passes its 10-second
+//     bound leaves the tree alive, and taskkill matches children by parent ID, so a
 //     process whose long-gone parent once had the scanner's ID is in it.
 //   - A timeout, a byte cap on the report and a cap on findings bound each
 //     run. The report is decoded into closed structs; paths must lie inside

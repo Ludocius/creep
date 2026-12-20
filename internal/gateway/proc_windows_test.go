@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -60,30 +61,78 @@ func TestTaskkillCmd(t *testing.T) {
 	}
 }
 
-// TestTaskkillTreeIsQuick (#477): with no SystemDrive taskkill took 4 to 12
-// seconds, often past taskkillTimeout, so the tree outlived the run. The
-// kill must end the process well inside the timeout.
-func TestTaskkillTreeIsQuick(t *testing.T) {
+// TestTaskkillTreeKills: the tree kill exits 0 and ends the process, with
+// no bound on its speed, which depends on the host's load (#756). The slow
+// kill of #477 came from a missing SystemDrive, which TestTaskkillCmd pins.
+func TestTaskkillTreeKills(t *testing.T) {
 	ping := filepath.Join(os.Getenv("SystemRoot"), "System32", "PING.EXE")
-	victim := exec.Command(ping, "-n", "60", "127.0.0.1")
+	victim := exec.Command(ping, "-n", "600", "127.0.0.1")
 	if err := victim.Start(); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan struct{})
 	go func() { _ = victim.Wait(); close(done) }()
 	t.Cleanup(func() { _ = victim.Process.Kill() })
-	start := time.Now()
-	taskkillTree(victim.Process.Pid)
-	if took := time.Since(start); took > taskkillTimeout/2 {
-		t.Errorf("taskkill took %s, want under %s", took, taskkillTimeout/2)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	if err := taskkillTree(ctx, victim.Process.Pid); err != nil {
+		t.Errorf("taskkillTree = %v, want exit 0", err)
 	}
 	select {
 	case <-done:
-	case <-time.After(5 * time.Second):
+	case <-ctx.Done():
 		t.Fatal("the process outlived taskkill")
 	}
 }
 
-// killBound is how long the tree kill itself may take: taskkill's own
-// bound, part of the documented worst case of a timed-out call (#477).
-const killBound = taskkillTimeout
+// TestTreeKilledWithoutTaskkill (#756): a CLI's helper outlived the timeout
+// in CI, inferred from the run's duration to be a taskkill that passed its
+// own bound, as it does on a loaded host. With a Windows directory taskkill
+// may not run from, the job object alone must still kill the helper.
+func TestTreeKilledWithoutTaskkill(t *testing.T) {
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mark := filepath.Join(t.TempDir(), "late-mark")
+	ctx, cancel := context.WithTimeout(t.Context(), treeTimeout)
+	defer cancel()
+	var tree cliTree
+	cmd := exec.CommandContext(ctx, self)
+	cmd.Env = append(os.Environ(), fakeCLIEnv+"=spawnhang", fakeMarkEnv+"="+mark)
+	cmd.Cancel = func() error { return tree.kill(cmd) }
+	cmd.WaitDelay = waitDelay
+	// The fake CLI starts its helper only at the end of its input, which
+	// comes after start has joined the CLI to its job.
+	input, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SystemRoot", "relative")
+	if err := tree.start(cmd); err != nil {
+		t.Fatal(err)
+	}
+	defer tree.close()
+	_ = input.Close()
+	go cancelOnceMarked(ctx, mark, cancel)
+	if err := cmd.Wait(); err == nil {
+		t.Fatal("Wait = nil, want the killed CLI's error")
+	}
+	if _, err := os.Stat(mark); err != nil {
+		t.Fatalf("the helper never started: %v", err)
+	}
+	if helperBeating(t, mark) {
+		t.Errorf("the helper outlived the kill and still writes %s", mark)
+	}
+}
+
+// TestNewTreeJobRefused: a process that cannot be opened gets no job, so
+// runGroup falls back to taskkill instead of ending a job it does not hold.
+func TestNewTreeJobRefused(t *testing.T) {
+	// 0 is the idle process and 4 the kernel's: neither can be opened.
+	for _, pid := range []int{0, 4} {
+		if job, ok := newTreeJob(pid); ok || job != 0 {
+			t.Errorf("newTreeJob(%d) = %v, %v; want refused", pid, job, ok)
+		}
+	}
+}
