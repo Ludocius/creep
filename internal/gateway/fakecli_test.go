@@ -72,9 +72,9 @@ func fakeCLI(mode string) int {
 		flood()
 		return 1
 	case "sleep":
-		time.Sleep(time.Minute)
+		time.Sleep(hangFor)
 	case "drip":
-		for {
+		for range hangFor / (50 * time.Millisecond) {
 			os.Stdout.Write([]byte("{"))
 			time.Sleep(50 * time.Millisecond)
 		}
@@ -113,11 +113,15 @@ const fakeMarkEnv = "CREEP_FAKE_MARK"
 // beatEvery is how often a live late writer rewrites its beat file.
 const beatEvery = 10 * time.Millisecond
 
-// treeTimeout only stops a hung test whose CLI starts a helper: the run is
-// cut by an event (the helper's first beat, the output cap, a normal exit),
-// never by this timeout, since on a loaded host the helper's start has
-// taken longer than 5 seconds (#756).
+// treeTimeout is the timeout of every run that is not about the timeout: it
+// only stops a hung test. An event ends the run first (the helper's first
+// beat, the output cap, a normal exit), since on a loaded host a helper's
+// start has taken over 5 seconds and the output cap over 10 (#756).
 const treeTimeout = time.Minute
+
+// hangFor is how long a hung fake CLI runs when nothing kills it, far past
+// any bound a test sets on the kill.
+const hangFor = 5 * time.Minute
 
 // beat rewrites the beat file until the process is killed, so a test can
 // tell a live helper from a dead one without guessing how long a kill

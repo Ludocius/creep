@@ -71,7 +71,7 @@ func TestNewCommandRefuses(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			opts := fakeOptions(t, "echo", 10*time.Second)
+			opts := fakeOptions(t, "echo", treeTimeout)
 			tt.edit(&opts)
 			if _, err := NewCommand(opts); !errors.Is(err, ErrCommand) {
 				t.Errorf("NewCommand = %v, want ErrCommand", err)

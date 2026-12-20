@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestEstimateTokens(t *testing.T) {
@@ -59,7 +58,7 @@ func TestExecChargesCommandTokens(t *testing.T) {
 			dir := runDir(t)
 			b := roomyBudget(t)
 			l := openBudgetLog(t, dir, b)
-			c := fakeCommand(t, tt.mode, 10*time.Second)
+			c := fakeCommand(t, tt.mode, treeTimeout)
 			call := commandCall(c, payload)
 			call.Usage = tt.usage
 			r, err := l.Exec(context.Background(), c, call)
@@ -99,7 +98,7 @@ func TestExecEnforcesMaxTokensOnEstimate(t *testing.T) {
 	dir := runDir(t)
 	b := newBudget(t, BudgetOptions{MaxTokens: 40_000, MaxCalls: 10})
 	l := openBudgetLog(t, dir, b)
-	c := fakeCommand(t, "echo", 10*time.Second)
+	c := fakeCommand(t, "echo", treeTimeout)
 	small := commandCall(c, strings.Repeat("a", 900))
 	if _, err := l.Exec(context.Background(), c, small); err != nil {
 		t.Fatal(err)
@@ -152,7 +151,7 @@ func TestResumedLogChargesCommandOverhead(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := runDir(t)
 			l := openBudgetLog(t, dir, roomyBudget(t))
-			c := fakeCommand(t, tt.mode, 10*time.Second)
+			c := fakeCommand(t, tt.mode, treeTimeout)
 			_, _ = l.Exec(context.Background(), c, commandCall(c, strings.Repeat("a", 90)))
 			_ = l.Close()
 			if tt.cut {

@@ -47,7 +47,7 @@ func plantAbove(t *testing.T) string {
 func filesAbove(t *testing.T) (string, []string) {
 	t.Helper()
 	l := openLog(t, runDir(t))
-	c := fakeCommand(t, "walkup", 10*time.Second)
+	c := fakeCommand(t, "walkup", treeTimeout)
 	r, err := l.Exec(context.Background(), c, commandCall(c, "x"))
 	if err != nil {
 		t.Fatal(err)
@@ -88,7 +88,7 @@ func TestRunDirIsNotUnderSystemTemp(t *testing.T) {
 func geminiLookup(t *testing.T) []string {
 	t.Helper()
 	l := openLog(t, runDir(t))
-	c := fakeCommand(t, "geminilookup", 10*time.Second)
+	c := fakeCommand(t, "geminilookup", treeTimeout)
 	r, err := l.Exec(context.Background(), c, commandCall(c, "x"))
 	if err != nil {
 		t.Fatal(err)

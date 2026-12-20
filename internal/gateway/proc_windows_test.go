@@ -85,10 +85,10 @@ func TestTaskkillTreeKills(t *testing.T) {
 	}
 }
 
-// TestTreeKilledWithoutTaskkill (#756): on a loaded host taskkill passed its
-// own bound and the CLI's helper outlived the timeout. With a Windows
-// directory taskkill may not run from, the job object alone must still kill
-// the helper.
+// TestTreeKilledWithoutTaskkill (#756): a CLI's helper outlived the timeout
+// in CI, inferred from the run's duration to be a taskkill that passed its
+// own bound, as it does on a loaded host. With a Windows directory taskkill
+// may not run from, the job object alone must still kill the helper.
 func TestTreeKilledWithoutTaskkill(t *testing.T) {
 	self, err := os.Executable()
 	if err != nil {
@@ -136,7 +136,3 @@ func TestNewTreeJobRefused(t *testing.T) {
 		}
 	}
 }
-
-// killBound is how long the tree kill itself may take: taskkill's own
-// bound, part of the documented worst case of a timed-out call (#477).
-const killBound = taskkillTimeout

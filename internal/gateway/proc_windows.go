@@ -108,7 +108,8 @@ func taskkillTree(ctx context.Context, pid int) error {
 // directory, and SystemDrive from bin's drive letter as the whole
 // environment, never the operator's. Without SystemDrive taskkill takes 4
 // to 12 seconds before it kills anything, often past taskkillTimeout under
-// load, and the tree outlived the call (#477); with it, under half a second.
+// load, and the tree outlived the call (#477); with it, under half a second
+// on an idle host.
 func taskkillCmd(ctx context.Context, bin string, pid int) *exec.Cmd {
 	// G204: a fixed system program and a numeric process ID.
 	kill := exec.CommandContext(ctx, bin, "/T", "/F", "/PID", strconv.Itoa(pid)) //nolint:gosec // G204, see above

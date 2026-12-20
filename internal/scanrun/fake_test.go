@@ -213,11 +213,12 @@ func ran(bin string) bool {
 }
 
 // slowFor is how long the slow fake runs before it marks itself finished,
-// timed from its own start, far past the 500 ms timeout it is run under:
+// timed from its own start, far past the 500 ms timeout it is run under and
+// the 10 seconds taskkill may take to kill it on a loaded host (#756):
 // a runner that killed it on time never lets it get there, while one that
 // waited for it, or timed out late (500 ms read as 30 s), does (#555
 // review A2).
-const slowFor = 12 * time.Second
+const slowFor = 25 * time.Second
 
 // finished reports whether a slow fake at bin ran for slowFor: a runner
 // that killed it on timeout never lets it get there.

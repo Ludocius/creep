@@ -6,7 +6,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 )
 
 // wantRunTokensRefusal fails unless err is a run token BudgetError.
@@ -95,7 +94,7 @@ func TestExecCountsOverspendInFull(t *testing.T) {
 			dir := runDir(t)
 			b := newBudget(t, BudgetOptions{MaxTokens: limit, MaxCalls: 9})
 			l := openBudgetLog(t, dir, b)
-			c := fakeCommand(t, "echo", 10*time.Second)
+			c := fakeCommand(t, "echo", treeTimeout)
 			if _, err := l.Exec(context.Background(), c, commandCall(c, strings.Repeat("a", 900))); err != nil {
 				t.Fatal(err)
 			}

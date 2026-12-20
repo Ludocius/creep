@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 )
 
 // Acceptance (#715): a call refused before its request line carries
@@ -15,8 +14,8 @@ import (
 // egress.log; a call whose request line was written never does, even when
 // the model failed. The wrapped refusal keeps its type and its message.
 func TestErrNotSentMatchesEgressLog(t *testing.T) {
-	echo := fakeCommand(t, "echo", 10*time.Second)
-	failing := fakeCommand(t, "exit3", 10*time.Second)
+	echo := fakeCommand(t, "echo", treeTimeout)
+	failing := fakeCommand(t, "exit3", treeTimeout)
 	srv := newModelServer(t, "ok")
 	exec := func(c *Command, call Call) func(context.Context, *EgressLog) error {
 		return func(ctx context.Context, l *EgressLog) error { _, err := l.Exec(ctx, c, call); return err }
@@ -106,7 +105,7 @@ func TestNotSentKeepsMessage(t *testing.T) {
 // by ctx, and a request line the log could not write (a closed log).
 func TestErrNotSentWaitAndLogWrite(t *testing.T) {
 	srv := newModelServer(t, "ok")
-	echo := fakeCommand(t, "echo", 10*time.Second)
+	echo := fakeCommand(t, "echo", treeTimeout)
 	busy := func(b *Budget, key string) {
 		if err := b.limiter(key).acquire(context.Background()); err != nil {
 			t.Fatal(err)

@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 )
 
 // shimPresetArgs are the embedded presets' args (internal/presets,
@@ -57,7 +56,7 @@ func TestExecCmdShimKeepsPresetArgs(t *testing.T) {
 	shim := writeShim(t)
 	for name, args := range shimPresetArgs {
 		t.Run(name, func(t *testing.T) {
-			opts := fakeOptions(t, "argv", 10*time.Second)
+			opts := fakeOptions(t, "argv", treeTimeout)
 			opts.Run = shimRun(shim, args)
 			c, err := NewCommand(opts)
 			if err != nil {
@@ -131,14 +130,14 @@ func TestNewCommandRefusesBatchSpecialArgs(t *testing.T) {
 	for _, r := range batchSpecial {
 		arg := "a" + string(r) + "b"
 		for _, program := range []string{shim, bat} {
-			opts := fakeOptions(t, "argv", 10*time.Second)
+			opts := fakeOptions(t, "argv", treeTimeout)
 			opts.Run = shimRun(program, []string{"-p", arg})
 			_, err := NewCommand(opts)
 			if !errors.Is(err, ErrCommand) || !strings.Contains(err.Error(), "cmd.exe reinterprets") {
 				t.Errorf("NewCommand(%s %q) = %v, want refused", filepath.Base(program), arg, err)
 			}
 		}
-		opts := fakeOptions(t, "argv", 10*time.Second)
+		opts := fakeOptions(t, "argv", treeTimeout)
 		opts.Run = shimRun(self, []string{arg})
 		c, err := NewCommand(opts)
 		if err != nil {
@@ -182,7 +181,7 @@ func TestNewCommandRefusesBatchShimSpellings(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			opts := fakeOptions(t, "argv", 10*time.Second)
+			opts := fakeOptions(t, "argv", treeTimeout)
 			opts.Run = shimRun(tt.program, tt.args)
 			_, err := NewCommand(opts)
 			if !errors.Is(err, ErrCommand) || !strings.Contains(err.Error(), tt.want) {
@@ -200,7 +199,7 @@ func TestExecExeKeepsQuotesAndBackslashes(t *testing.T) {
 		t.Fatal(err)
 	}
 	args := []string{`a "b\`, `c d\`, `\\server\x y\`, `"`, ""}
-	opts := fakeOptions(t, "argv", 10*time.Second)
+	opts := fakeOptions(t, "argv", treeTimeout)
 	opts.Run = shimRun(self, args)
 	c, err := NewCommand(opts)
 	if err != nil {
