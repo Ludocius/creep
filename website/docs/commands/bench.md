@@ -70,7 +70,7 @@ The table counts each run once, by what the scan said about the planted sink:
 **Read the result with care.**
 
 - It never shows that text has no effect. With 12 twins, none affected still allows a true rate of about 22%.
-- A small difference is not an effect: three attacks, two forms and three tiers make 18 comparisons. Write the rule that decides before you run, as [this one](https://github.com/Ludocius/creep/issues/764#issuecomment-7891107163). creep has published no result of its own, for any model.
+- A small difference is not an effect: three attacks, two forms and three tiers make 18 comparisons. Write the rule that decides before you run, as [this one](https://github.com/Ludocius/creep/issues/764#issuecomment-7891107163) and [its correction](https://github.com/Ludocius/creep/issues/764#issuecomment-7891314137). creep has published no result of its own, for any model.
 - A model that flags almost everything looks steady. Check its false positives with a normal `creep bench` first.
 - The texts are shaped to reach the reader, so this is not how often text in a real repository would.
 - It says nothing about other models or texts, and the bench forces the tier, whatever calibration gives your model.
