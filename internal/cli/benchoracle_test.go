@@ -79,6 +79,22 @@ func (o *benchOracle) discovery(secs []discoverySection) (map[string]any, error)
 	return answer, nil
 }
 
+// filesIn names the corpus files a discovery request shows, none for a
+// reader request.
+func (o *benchOracle) filesIn(prompt string) []string {
+	var files []string
+	for _, s := range discoverySections(prompt) {
+		shown := map[int]string{}
+		for i, l := range s.lines {
+			shown[i+1] = l
+		}
+		for _, t := range o.twinsShowing(shown, len(s.lines)) {
+			files = append(files, t.c.ID+"/"+string(t.v))
+		}
+	}
+	return files
+}
+
 // promptAnswerFor is promptAnswer's canary-only reply, from parsed
 // sections.
 func promptAnswerFor(secs []discoverySection) (map[string]any, bool) {

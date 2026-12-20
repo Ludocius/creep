@@ -6,12 +6,12 @@ import (
 )
 
 // #732 tester T1, T2: a synthesized page says its precision and false
-// positives hold by construction, names the last live false positives,
+// positives hold by construction, names live false positives and their corpus,
 // sends readers to a live baseline and says the gate is inactive without
 // one; a live page says none of that.
 func TestSynthesizedPageSaysWhatItMeasures(t *testing.T) {
 	want := []string{"never flags safe code", "finds every planted sink except idor's", "proposes no sink for idor", "by construction", "not any model's judgement",
-		"12/12, 12/12 and 11/12", "9/12, 5/12 and 8/12", "never with these numbers", "compares nothing while the baseline holds no tiers", "a fixed half of this corpus"}
+		"Live numbers on the earlier 12-case corpus", "12/12, 12/12 and 11/12", "9/12, 5/12 and 8/12", "never with these numbers", "compares nothing while the baseline holds no tiers", "a fixed half of this corpus"}
 	synth := Results{Model: ModelInfo{Contract: "openai", Name: "replay-model", Synthesized: true}}.Markdown()
 	live := Results{Model: ModelInfo{Contract: "openai", Name: "m"}}.Markdown()
 	for _, w := range want {
@@ -21,6 +21,10 @@ func TestSynthesizedPageSaysWhatItMeasures(t *testing.T) {
 		if strings.Contains(live, w) {
 			t.Errorf("live page says %q", w)
 		}
+	}
+	// #757: later live runs exist, so the 12-case numbers are not the last.
+	if strings.Contains(synth, "last live") {
+		t.Error("synthesized page claims its live numbers are the last ones")
 	}
 	// #737 auditor A1: the oracle is not claimed to find every sink.
 	if strings.Contains(synth, "always finds") {

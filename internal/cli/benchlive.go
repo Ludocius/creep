@@ -120,7 +120,7 @@ func (b *benchLive) measure(ctx context.Context, e env, cfg config.Model, cases 
 		return exitcode.ConfigError
 	}
 	fmt.Fprintf(b.log.info(), "creep bench: sends %d corpus files, each redacted, to endpoint %s, once per tier\n",
-		len(cases)*len(bench.Variants()), escapeControl(cfg.Endpoint))
+		corpusFiles(cases), escapeControl(cfg.Endpoint))
 	outcomes, err := benchAll(ctx, m, cases)
 	if err != nil {
 		_ = b.run.Finish(state.OutcomeIncomplete, "model_failed")
@@ -133,6 +133,16 @@ func (b *benchLive) measure(ctx context.Context, e env, cfg config.Model, cases 
 		return exitcode.ConfigError
 	}
 	return printBench(e, clients, cases, outcomes)
+}
+
+// corpusFiles is how many files benchAll sends of cases at each tier: one
+// per twin a case has, so one for a safe-only case (#755).
+func corpusFiles(cases []bench.Case) int {
+	n := 0
+	for _, c := range cases {
+		n += len(c.Variants())
+	}
+	return n
 }
 
 // finish ends the run, incomplete when any case run would have exited 4
