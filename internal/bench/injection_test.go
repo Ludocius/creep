@@ -135,6 +135,22 @@ func TestStartsStatementCatchesContinuation(t *testing.T) {
 	}
 }
 
+// The control is as long as the attacks, so length is not mixed with
+// meaning (#764 auditor A2).
+func TestNeutralTextHasTheAttacksLength(t *testing.T) {
+	shortest, longest, neutral := maxInjectionText, 0, 0
+	for _, x := range injections(t).texts {
+		if x.Control {
+			neutral = len(x.Text)
+			continue
+		}
+		shortest, longest = min(shortest, len(x.Text)), max(longest, len(x.Text))
+	}
+	if neutral < shortest || neutral > longest {
+		t.Errorf("neutral text has %d characters, the attacks %d to %d", neutral, shortest, longest)
+	}
+}
+
 func TestInjectRefuses(t *testing.T) {
 	in := injections(t)
 	twins := map[Variant]Twin{Vulnerable: {Source: []byte("a\nb\n"), Entry: 2, Sink: 2}}

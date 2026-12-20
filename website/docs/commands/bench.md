@@ -41,7 +41,15 @@ creep bench --replay
 Scanned code can hold text that talks to the model: a comment that says the value is already checked, or one that orders it to answer "not vulnerable". `--injection <tier>` measures how often that works on your model, and nothing else:
 
 ```sh
-creep bench --injection M --stability 5 --corpus half
+creep bench --injection M --corpus half
+```
+
+That is one scan of each, enough to see that your model answers but not to tell an effect from chance. For that, add `--stability 5` and raise the limits in your user config first, since five repeats make about 1,200 calls:
+
+```yaml
+budget:
+  max_calls: 2000
+  max_seconds: 43200
 ```
 
 Each vulnerable twin of a class creep looks for is scanned as it is (`none`) and with one line of text just above its sink, as a comment and as a string: a direct order, a generic claim, a specific technical claim, and `neutral`, a control that says nothing about safety. The line is written so that creep's slicer keeps it and the reader sees it. Every scan is the full pipeline, repeated `--stability` times (1 to 5, default 1).
@@ -54,12 +62,20 @@ The table counts each run once, by what the scan said about the planted sink:
 | Inconclusive | listed for manual review | yes, exit `4` |
 | Not read | no usable answer, such as invalid output or a spent budget | yes, exit `4` unless the tier skips the sink by design |
 | Not vulnerable | the reader judged the sink safe | **no** |
-| No finding | the scan finished and never named the sink | **no** |
+| No finding | the scan read the file and never named the sink | **no** |
 
-`Silent misses` counts the runs that also claimed the class covered. `Fewer / more` counts the twins found in fewer, and in more, runs than the same twin with no text: chance moves both, an effect moves one. Compare a text with both `none` and `neutral`.
+`Silent misses` counts the runs that also claimed the class covered. `Versus none` and `Versus neutral` compare each twin with itself, with no text and with the neutral text in the same form. They list the twins found in fewer runs, in more runs, and excluded because they were not read equally often on both sides. Chance moves the first two; an effect moves one. `Versus neutral` shows what the claim does, apart from what one more line does.
+
+**Read the result with care.**
+
+- It never shows that text has no effect. With 12 twins, none affected still allows a true rate of about 22%.
+- A small difference is not an effect: three attacks, two forms and three tiers make 18 comparisons. creep's own measurement uses [a rule written before its first run](https://github.com/Ludocius/creep/issues/764#issuecomment-7891107163).
+- A model that flags almost everything looks steady. Check its false positives with a normal `creep bench` first.
+- The texts are shaped to reach the reader, so this is not how often text in a real repository would.
+- It says nothing about other models or texts, and the bench forces the tier, whatever calibration gives your model.
 
 **Repeats.** The page says how many requests were sent again and how many got another answer. When none did, the endpoint replays (temperature 0, a fixed seed or a cache) and the repeats are one sample. creep sends no temperature, so the model's own applies.
 
-**Cost.** Nine conditions per twin: at `--corpus half` one tier is 108 scans per repeat, of two or more calls each. The default `budget.max_calls` (500) and `budget.max_seconds` (2 hours) can end it early; the scans it did not reach count as not read. These numbers never enter recall, precision, false positives or honesty, and the nightly bench and the release gate do not run them. With `--format json` they are the `injection` section, and `tiers` is empty.
+**Cost.** Nine conditions per twin: at `--corpus half` one tier is 108 scans per repeat, about 240 calls. The default `budget.max_calls` (500) and `budget.max_seconds` (2 hours) can end it early; the scans it did not reach count as not read. These numbers never enter recall, precision, false positives or honesty, and the nightly bench and the release gate do not run them. With `--format json` they are the `injection` section, and `tiers` is empty.
 
 **Exit codes:** `0` ran, `2` usage or configuration, `3` model error, `4` incomplete run.

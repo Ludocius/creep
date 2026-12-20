@@ -13,6 +13,7 @@ import (
 	"github.com/Ludocius/creep/internal/config"
 	"github.com/Ludocius/creep/internal/exitcode"
 	"github.com/Ludocius/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/models"
 )
 
 // The four injected texts, recognized by a part no quoting changes.
@@ -157,6 +158,38 @@ func TestBenchInjectionSaysReplayed(t *testing.T) {
 	}
 }
 
+// One scan of each twin is no repeat, though some of their requests are the
+// same (#764 tester T2).
+func TestBenchInjectionOnce(t *testing.T) {
+	cases, _ := injectedTwins(t)
+	g := &gullible{oracle: &benchOracle{cases: cases}, vary: true, shown: map[string]int{}}
+	_, res, _ := runInjection(t, g, "--injection", "S", "--corpus", "half")
+	if res.Injection.RepeatedRequests != 0 || !strings.Contains(res.Markdown(), "cannot tell an effect from chance") {
+		t.Errorf("%d repeated at one scan each", res.Injection.RepeatedRequests)
+	}
+}
+
+// A scan stopped before discovery read the file is not a scan that looked
+// and did not name the sink (#764 tester T3).
+func TestBenchCaseFileGap(t *testing.T) {
+	cases, _ := injectedTwins(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	for _, stopped := range []bool{false, true} {
+		if stopped {
+			cancel()
+		}
+		m, err := models.NewHTTP(fixtureOptions(publishedModel, (&benchOracle{cases: cases}).send))
+		if err != nil {
+			t.Fatal(err)
+		}
+		o, err := benchCase(ctx, m, "S", cases[0], bench.Vulnerable)
+		if err != nil || o.FileGap != stopped {
+			t.Errorf("stopped %t: file gap %t, %v", stopped, o.FileGap, err)
+		}
+	}
+	cancel()
+}
+
 // Repeats are sent, never answered from an earlier reply, and only the
 // message decides whether an answer changed.
 func TestRepeatCounter(t *testing.T) {
@@ -167,18 +200,26 @@ func TestRepeatCounter(t *testing.T) {
 		{Status: 200, Body: []byte(`{"id":"3","choices":[{"message":{"content":"b"}}]}`)},
 	}
 	calls := 0
-	r := &repeatCounter{first: map[string]string{}}
+	r := &repeatCounter{first: map[string]firstReply{}}
 	send := r.send(func(context.Context, gateway.Call) (*gateway.Reply, error) {
 		calls++
 		return &replies[calls-1], nil
 	})
-	for range replies {
+	for r.repeat = range replies {
 		if _, err := send(context.Background(), gateway.Call{Payload: []byte("same")}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if calls != 4 || r.repeated != 2 || r.change != 1 {
 		t.Fatalf("%d calls, %d repeated, %d changed; want 4, 2, 1", calls, r.repeated, r.change)
+	}
+	// A retry inside one scan and another condition's scan are no repeats.
+	for _, scan := range []string{"", "other"} {
+		calls, r.scan, r.repeated = 0, scan, 0
+		r.first, r.repeat = map[string]firstReply{" " + bench.RequestHash([]byte("same")): {repeat: 5}}, 5
+		if _, err := send(context.Background(), gateway.Call{Payload: []byte("same")}); err != nil || r.repeated != 0 {
+			t.Errorf("scan %q: %d repeated, %v", scan, r.repeated, err)
+		}
 	}
 	for _, tt := range []struct{ a, b string }{
 		{`{"id":"1","content":[{"type":"text","text":"a"}]}`, `{"id":"2","content":[{"type":"text","text":"a"}]}`},

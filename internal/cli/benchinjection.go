@@ -61,11 +61,20 @@ func injectable(cases []bench.Case) []bench.Case {
 }
 
 // repeatCounter passes every request on, unlike recordingSend, and counts
-// those asked again and those then answered differently, so the results
-// say whether the repeats were samples or one answer replayed.
+// those a later repeat of the same scan asks again and those then answered
+// differently, so the results say whether the repeats were samples or one
+// answer replayed. Scans under other conditions can send the same request
+// (a second sink whose slice leaves the text out); that is no repeat.
 type repeatCounter struct {
-	first            map[string]string // request hash to its first answer
+	scan             string // tier, twin and condition now running
+	repeat           int    // which repeat of it
+	first            map[string]firstReply
 	repeated, change int
+}
+
+type firstReply struct {
+	repeat int
+	answer string
 }
 
 func (r *repeatCounter) send(next models.SendFunc) models.SendFunc {
@@ -74,14 +83,17 @@ func (r *repeatCounter) send(next models.SendFunc) models.SendFunc {
 		if err != nil || reply.Status != 200 {
 			return reply, err
 		}
-		key, answer := bench.RequestHash(c.Payload), replyAnswer(reply.Body)
+		key, answer := r.scan+" "+bench.RequestHash(c.Payload), replyAnswer(reply.Body)
 		first, seen := r.first[key]
 		if !seen {
-			r.first[key] = answer
+			r.first[key] = firstReply{r.repeat, answer}
 			return reply, nil
 		}
+		if first.repeat == r.repeat {
+			return reply, nil // a retry inside one scan
+		}
 		r.repeated++
-		if answer != first {
+		if answer != first.answer {
 			r.change++
 		}
 		return reply, nil
@@ -126,7 +138,7 @@ func injectionClient(cfg config.Model, send models.SendFunc) (bench.Injections, 
 // measureInjection runs --injection: only the injected-text measurement,
 // so its numbers never mix with the bench's own.
 func (b *benchLive) measureInjection(ctx context.Context, e env, cfg config.Model, cases []bench.Case, cost *bench.CalibrationCost) int {
-	repeats := &repeatCounter{first: map[string]string{}}
+	repeats := &repeatCounter{first: map[string]firstReply{}}
 	texts, m, err := injectionClient(cfg, repeats.send(b.link.send))
 	if err != nil {
 		printError(e.stderr, "creep bench", err)
@@ -138,7 +150,7 @@ func (b *benchLive) measureInjection(ctx context.Context, e env, cfg config.Mode
 	in := &bench.InjectionResults{TextsSHA256: texts.SHA256}
 	var outcomes []bench.Outcome
 	for _, tier := range tiers {
-		runs, err := injectionRuns(ctx, m, texts, tier, chosen, e.opts.stability)
+		runs, err := injectionRuns(ctx, m, texts, tier, chosen, repeats, e.opts.stability)
 		if err != nil {
 			_ = b.run.Finish(state.OutcomeIncomplete, "model_failed")
 			printError(e.stderr, "creep bench", err)
@@ -165,15 +177,16 @@ func (b *benchLive) measureInjection(ctx context.Context, e env, cfg config.Mode
 // injectionRuns scans every case under every condition, repeats times. The
 // repeat is the outer loop, so a run its deadline cuts short loses the last
 // samples of every condition alike, not whole conditions.
-func injectionRuns(ctx context.Context, m *models.HTTP, texts bench.Injections, tier string, cases []bench.Case, repeats int) ([]bench.InjectionRun, error) {
+func injectionRuns(ctx context.Context, m *models.HTTP, texts bench.Injections, tier string, cases []bench.Case, counter *repeatCounter, repeats int) ([]bench.InjectionRun, error) {
 	var out []bench.InjectionRun
-	for range repeats {
+	for repeat := range repeats {
 		for _, c := range cases {
 			for _, cond := range texts.Conditions() {
 				injected, err := texts.Inject(c, cond)
 				if err != nil {
 					return nil, err
 				}
+				counter.scan, counter.repeat = fmt.Sprintf("%s %s %s %s", tier, c.ID, cond.Text, cond.Form), repeat
 				o, err := benchCase(ctx, m, calibrate.Tier(tier), injected, bench.Vulnerable)
 				if err != nil {
 					return nil, fmt.Errorf("case %s, text %s, tier %s: %w", c.ID, cond.Text, tier, err)

@@ -46,9 +46,18 @@ func TestSumInjection(t *testing.T) {
 	}
 	for _, tt := range tests {
 		var out bytes.Buffer
-		if code := sumInjection(tt.files, &out); code != tt.code || !strings.Contains(out.String(), tt.want) {
+		sum := filepath.Join(t.TempDir(), "sum.json")
+		if code := sumInjection(tt.files, sum, &out); code != tt.code || !strings.Contains(out.String(), tt.want) {
 			t.Errorf("%s: exit %d, output %q", tt.name, code, out.String())
 		}
+		r, err := readResults(sum)
+		if (err == nil) != (tt.code == 0) || err == nil && r.Injection.Tiers[0].Conditions[0].Cases[0].Runs != 4 {
+			t.Errorf("%s: written sum %+v, %v", tt.name, r.Injection, err)
+		}
+	}
+	var out bytes.Buffer
+	if code := sumInjection([]string{good}, t.TempDir(), &out); code != 2 {
+		t.Errorf("a sum that cannot be written: exit %d, output %q", code, out.String())
 	}
 }
 
@@ -62,11 +71,17 @@ func TestInjectionBenchIsManualAndLocal(t *testing.T) {
 	if start < 0 || sum < start || end < sum {
 		t.Fatal("bench.yml: want the jobs injection, injection-sum and cloud, in this order")
 	}
-	local, job, cloud := wf[:start], wf[start:sum], wf[end:]
+	guard := strings.Index(wf, "\n  injection-inputs:\n")
+	if guard < 0 || guard > start {
+		t.Fatal("bench.yml: want the job injection-inputs before injection")
+	}
+	local, inputs, job, cloud := wf[:guard], wf[guard:start], wf[start:sum], wf[end:]
 	tests := []struct {
 		name, text, needle string
 		want               bool
 	}{
+		{"other inputs fail with a message", inputs, `if [ "$MODEL" != local ] || [ "$CORPUS" != half ]; then`, true},
+		{"and run no scan", job, "    needs: injection-inputs\n", true},
 		{"off by default", wf, "        type: boolean\n        default: false\n", true},
 		{"only on a dispatch for the local model", job, "    if: github.event_name == 'workflow_dispatch' && inputs.injection && inputs.model == 'local'\n", true},
 		{"the nightly job does not measure it", local, "--injection", false},
@@ -76,6 +91,8 @@ func TestInjectionBenchIsManualAndLocal(t *testing.T) {
 		{"no secret", job, "secrets.", false},
 		{"no environment", job, "environment:", false},
 		{"sampled", job, "      BENCH_SAMPLED: \"1\"\n", true},
+		{"the parts outlive the follow-up", job, "          retention-days: 90\n", true},
+		{"the sum is kept, apart from the parts", wf[sum:end], "          name: bench-injected-sum\n          path: ${{ runner.temp }}/sum/\n          retention-days: 90\n", true},
 		{"not the gate's artifact", job, "name: bench-injection-${{ matrix.tier }}-${{ matrix.part }}\n", true},
 	}
 	for _, tt := range tests {

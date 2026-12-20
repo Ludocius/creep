@@ -96,6 +96,7 @@ func benchOutcome(tier calibrate.Tier, c bench.Case, v bench.Variant, res scanRe
 	o := bench.Outcome{
 		Tier: string(tier), Case: c.ID, Variant: v,
 		IncompleteReason: incompleteReason(res.stop, res.findings, res.gaps),
+		FileGap:          fileGapped(res.gaps),
 	}
 	for _, f := range res.findings {
 		flagged := f.Status == report.StatusProbable || f.Status == report.StatusVerified

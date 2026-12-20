@@ -5,8 +5,9 @@
 # checks every layer against the manifest), then creates BENCH_MODEL from it
 # with temperature 0, a fixed seed and a context that holds the bench's
 # prompts, so the nightly numbers move only when creep or the pin does.
-# With BENCH_SAMPLED=1 the model keeps its own temperature and seed, as a
-# user's Ollama serves it, so a repeated request is another sample (#764).
+# With BENCH_SAMPLED=1 only the context is set: the pinned model ships no
+# sampling parameters, so Ollama's defaults apply (temperature 0.8, a random
+# seed) and a repeated request is another sample (#764).
 set -euo pipefail
 
 url="${OLLAMA_URL:?}"

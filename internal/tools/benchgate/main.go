@@ -32,9 +32,10 @@ func main() {
 	flag.StringVar(&a.results, "results", "", "new results to check (creep bench --format json)")
 	flag.Float64Var(&a.maxDrop, "max-drop", DefaultMaxDrop, "largest allowed drop in a tier's recall, honesty or precision, or rise in its false-positive rate")
 	injection := flag.Bool("injection", false, "sum the injected-text results files named as arguments and print one page, instead of gating")
+	injectionOut := flag.String("injection-out", "", "with -injection, also write the sum, with its counts per twin, to this JSON file")
 	flag.Parse()
 	if *injection {
-		os.Exit(sumInjection(flag.Args(), os.Stdout))
+		os.Exit(sumInjection(flag.Args(), *injectionOut, os.Stdout))
 	}
 	os.Exit(run(a, os.Stdout))
 }

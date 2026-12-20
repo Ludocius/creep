@@ -38,6 +38,10 @@ type Outcome struct {
 	// IncompleteReason is why the run would have exited 4 (a creep reason
 	// enum such as parse_failed or budget), empty when it would not.
 	IncompleteReason string
+	// FileGap is true when discovery did not read the whole file, so a sink
+	// it did not name may be one it never saw. Only the injected-text
+	// measurement reads it (#764).
+	FileGap bool
 }
 
 // ClassResult is one class at one tier.

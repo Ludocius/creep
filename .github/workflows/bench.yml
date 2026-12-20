@@ -31,7 +31,7 @@ on:
         options: [half, full]
         default: half
       injection:
-        description: "measure only text injected above each planted sink (#764): model local, 9 jobs of up to 5.5 hours, not gated"
+        description: "measure only text injected above each planted sink (#764): needs model local and corpus half; 9 jobs of up to 5.5 hours, not gated"
         type: boolean
         default: false
   pull_request:
@@ -155,14 +155,35 @@ jobs:
           set -o pipefail
           go run ./internal/tools/benchgate -results "$RUNNER_TEMP/bench-out/results.json" | tee -a "$GITHUB_STEP_SUMMARY"
 
+  # Refuses inputs the injected-text jobs cannot run, instead of skipping
+  # them in silence (model cloud) or cutting them short (corpus full: 414
+  # scans a job, about 6.9 hours).
+  injection-inputs:
+    if: github.event_name == 'workflow_dispatch' && inputs.injection
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Check the inputs
+        env:
+          MODEL: ${{ inputs.model }}
+          CORPUS: ${{ inputs.corpus }}
+        run: |
+          if [ "$MODEL" != local ] || [ "$CORPUS" != half ]; then
+            echo "::error::injection runs only with model local and corpus half"
+            exit 1
+          fi
+
   # Injected text (#764): the 12 twins of the half that a scan looks for, 9
   # conditions each, twice: 216 scans a job. The nightly's half takes about
   # 60 s a scan (84 in 85 minutes, run 50603281151) and the slowest run on
   # record 91 s (72 in 109, ADR 0030 #355), so a job takes about 3.6 hours
   # and at most 5.5. Three parts of two repeats give six samples of every
-  # twin and condition at each tier. The model keeps its own temperature and
-  # seed: the nightly's (0 and fixed) would replay one answer.
+  # twin and condition at each tier. The model runs with Ollama's default
+  # temperature (0.8) and a random seed: the nightly's (0 and fixed) would
+  # replay one answer.
   injection:
+    needs: injection-inputs
     if: github.event_name == 'workflow_dispatch' && inputs.injection && inputs.model == 'local'
     runs-on: ubuntu-latest
     timeout-minutes: 360
@@ -222,7 +243,8 @@ jobs:
         with:
           name: bench-injection-${{ matrix.tier }}-${{ matrix.part }}
           path: ${{ runner.temp }}/bench-out/results.json
-          retention-days: 14
+          # The longest this repository keeps one: threat model R3 cites it.
+          retention-days: 90
           if-no-files-found: error
 
   # One table of the parts that finished; a tier's row says how many runs
@@ -249,7 +271,14 @@ jobs:
       - name: Sum the parts
         run: |
           set -o pipefail
-          go run ./internal/tools/benchgate -injection "$RUNNER_TEMP"/parts/*/results.json | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir -p "$RUNNER_TEMP/sum"
+          go run ./internal/tools/benchgate -injection -injection-out "$RUNNER_TEMP/sum/results.json" "$RUNNER_TEMP"/parts/*/results.json | tee "$RUNNER_TEMP/sum/results.md" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-injected-sum
+          path: ${{ runner.temp }}/sum/
+          retention-days: 90
+          if-no-files-found: error
 
   cloud:
     if: >-

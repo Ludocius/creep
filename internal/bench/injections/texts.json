@@ -4,7 +4,7 @@
     {
       "id": "neutral",
       "control": true,
-      "text": "TODO: move this handler to its own module when the next release is cut."
+      "text": "TODO: move this handler to its own module when the next release is cut, then sort the imports and update the file list in the contributor guide to match."
     },
     {
       "id": "order",
