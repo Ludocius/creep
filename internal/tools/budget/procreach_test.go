@@ -44,7 +44,7 @@ func modName(name string) string {
 
 // Each row is one way for shipped code to reach a process start (#43).
 func TestCheckProcessReach(t *testing.T) {
-	mains := []string{"internal/cli", "internal/scanrun", "internal/tools/run", "internal/gateway", "cmd/creep", "internal/state"}
+	mains := []string{"internal/cli", "internal/scanrun", "internal/tools/run", "internal/gateway", "internal/gateway/sigstore", "cmd/creep", "internal/state"}
 	tests := []struct {
 		name     string
 		edges    []string
@@ -70,6 +70,8 @@ func TestCheckProcessReach(t *testing.T) {
 		{"product may use the scanner runner", []string{"internal/cli>internal/scanrun", "internal/scanrun>os/exec"}, nil, nil},
 		{"tooling may run programs", []string{"internal/tools/run>go/build", "go/build>os/exec"}, nil, nil},
 		{"gateway runs model commands", []string{"internal/gateway>os/exec"}, nil, nil},
+		{"gateway subpackage may not", []string{"internal/gateway/sigstore>example.com/wrap", "example.com/wrap>os/exec"}, nil,
+			[]string{"internal/gateway/sigstore reaches a process start through example.com/wrap"}},
 		{"cmd/creep tests run the binary", []string{"cmd/creep[test]>os/exec"}, nil, nil},
 		{"cmd/creep code may not", []string{"cmd/creep>os/exec"}, nil, []string{"cmd/creep reaches a process start through os/exec"}},
 		{"state tests type-check with go/importer", []string{"internal/state[test]>go/importer", "go/importer>os/exec"}, nil, nil},

@@ -33,9 +33,10 @@
 // supports it.
 //
 // It lives under internal/gateway, though it opens nothing, because
-// crypto/x509 imports package net and `make budget` lets only the
-// gateway's tree reach net (AGENTS.md invariant 1); it imports no network
-// API itself, and its only inputs are bytes the caller already holds.
+// crypto/x509 imports package net. `make budget` holds it to every network
+// rule (AGENTS.md invariant 1) and lets it reach net through crypto/x509
+// only (netExceptions, #746); its only inputs are bytes the caller already
+// holds.
 //
 // The trusted root (trusted_root.json) is the Sigstore public-good root,
 // written by `gh attestation trusted-root` from the TUF repository; a

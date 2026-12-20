@@ -19,20 +19,26 @@ linters:
     depguard:
       rules:
         # AGENTS.md invariant 1: only internal/gateway may touch the network.
-        # This rule is editor feedback only. depguard globs cannot anchor the
+        # These rules are editor feedback only. depguard globs cannot anchor an
         # exception to the module root (internal/cli/internal/gateway would
         # match too) nor see files excluded by build tags, so the authority is
         # `make budget` (internal/tools/budget/imports.go), which also carries
         # the os/exec and syscall allowlists. Matching is by prefix and the
-        # longest match wins, so "net" covers every net/* except net/netip.
+        # longest match wins, so "net" covers every net/* except net/netip; a
+        # trailing $ matches one package only. An exception is one directory
+        # (/*.go, never /**), and a gateway subpackage has its own rule with
+        # the list of netExceptions in imports.go
+        # (TestDepguardNotLooserThanBudget, #746).
         network-only-in-gateway:
           list-mode: lax
           files:
             - "$all"
-            - "!**/internal/gateway/**"
+            - "!**/internal/gateway/*.go"
+            - "!**/internal/gateway/gatewaytest/*.go"
+            - "!**/internal/gateway/sigstore/sigstoretest/*.go"
           allow:
             - net/netip
-          deny:
+          deny: &network-deny
             - pkg: "net"
               desc: "network access lives only in internal/gateway (AGENTS.md invariant 1)"
             - pkg: "crypto/tls"
@@ -47,6 +53,25 @@ linters:
               desc: "foreign code can open sockets"
             - pkg: "unsafe"
               desc: "unchecked code (go:linkname) can open sockets"
+        gatewaytest-loopback-server:
+          list-mode: lax
+          files:
+            - "**/internal/gateway/gatewaytest/*.go"
+          allow:
+            - net/netip
+            - net$
+            - net/http$
+            - net/http/httptest$
+            - net/url$
+          deny: *network-deny
+        sigstoretest-uri-san:
+          list-mode: lax
+          files:
+            - "**/internal/gateway/sigstore/sigstoretest/*.go"
+          allow:
+            - net/netip
+            - net/url$
+          deny: *network-deny
     gocognit:
       # Ratchet (#136): today's maximum over non-test code (parseLayers in
       # internal/tools/budget), measured for linux, darwin and windows. Lower

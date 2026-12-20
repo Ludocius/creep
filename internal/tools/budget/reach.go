@@ -47,20 +47,20 @@ func reachProblems(cfg config) ([]string, error) {
 	return append(checkNetReach(mf.Module.Path, pkgs), checkProcessReach(mf.Module.Path, pkgs, starters)...), nil
 }
 
-// checkNetReach reports main-module packages outside the gateway whose code or
-// tests pull in package net through any chain of imports, such as expvar or
-// a third-party client. Main-module packages are checked on their own, so the
+// checkNetReach reports main-module packages other than the gateway whose code
+// or tests pull in package net through any chain of imports, such as expvar or
+// a third-party client, that netExceptions does not list. Main-module packages are checked on their own, so the
 // walk stops at them.
 func checkNetReach(modPath string, pkgs map[string]listedPackage) []string {
 	gateway := path.Join(modPath, gatewayDir)
 	var problems []string
 	for _, p := range sortedMainPackages(pkgs) {
-		if underPath(p.ImportPath, gateway) {
+		if p.ImportPath == gateway {
 			continue
 		}
 		roots := append(append(append([]string{}, p.Imports...), p.TestImports...), p.XTestImports...)
 		for _, root := range roots {
-			if isMain(pkgs, root) || linkExempt(modPath, pkgs, p.ImportPath, root) {
+			if isMain(pkgs, root) || linkExempt(modPath, pkgs, p.ImportPath, root) || netExcepted(modPath, p.ImportPath, root) {
 				continue
 			}
 			if reachesNet(pkgs, root, map[string]bool{}) {
