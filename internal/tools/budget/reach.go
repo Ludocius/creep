@@ -49,8 +49,8 @@ func reachProblems(cfg config) ([]string, error) {
 
 // checkNetReach reports main-module packages other than the gateway whose code
 // or tests pull in package net through any chain of imports, such as expvar or
-// a third-party client, that netExceptions does not list. Main-module packages are checked on their own, so the
-// walk stops at them.
+// a third-party client, that netExceptions does not list. Main-module
+// packages are checked on their own, so the walk stops at them.
 func checkNetReach(modPath string, pkgs map[string]listedPackage) []string {
 	gateway := path.Join(modPath, gatewayDir)
 	var problems []string

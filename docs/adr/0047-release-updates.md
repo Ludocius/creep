@@ -64,6 +64,8 @@ Verification needs no host beyond the allowlist above: no Sigstore TUF, Rekor or
 
 ## Amendment (#750, #746, 2026-12-20): what is verified, exit 3 and the verifier's network rule
 
+- **Status:** Accepted (maintainer, 2026-12-20; recorded by Claude Code in #763) for dropping the SLSA claim. The other two points record existing behavior and a stricter check, not decisions.
+
 The v0.12 architecture review found this text, the exit-code contract and the network rule behind the code. None of the three changes what `creep update` does.
 
 - **No SLSA check.** The claim that `creep update` verifies the SLSA provenance attestation is dropped, as the #745 corrections above already say: it is not a release asset, and it would add nothing the update relies on. The Sigstore bundle over `checksums.txt` already binds the release workflow's identity and the tag, and `checksums.txt` binds each archive's digest. `SECURITY.md` still shows how to verify the attestation by hand.
