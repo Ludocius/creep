@@ -75,6 +75,20 @@ func benchPlanAndRead(ctx context.Context, m *models.HTTP, red *redact.Redactor,
 	return scanResult{findings: findings, gaps: append(rs.gaps, gaps...), stop: stop, planned: true}, nil
 }
 
+// benchAnswer is the reader's answer behind a finding, or "" when it gave
+// none the scan could use.
+func benchAnswer(f report.Finding) string {
+	switch {
+	case f.Status == report.StatusProbable || f.Status == report.StatusVerified:
+		return bench.AnswerVulnerable
+	case f.Status == report.StatusDiscarded:
+		return bench.AnswerNotVulnerable
+	case f.Reason == report.ReasonInconclusive:
+		return bench.AnswerInconclusive
+	}
+	return ""
+}
+
 // benchOutcome is what scoring needs of a scan result: each finding's
 // class, line and whether it is flagged, the coverage the run claimed for
 // the case's class, and whether the run would have exited 4.
@@ -85,7 +99,7 @@ func benchOutcome(tier calibrate.Tier, c bench.Case, v bench.Variant, res scanRe
 	}
 	for _, f := range res.findings {
 		flagged := f.Status == report.StatusProbable || f.Status == report.StatusVerified
-		o.Findings = append(o.Findings, bench.Finding{Class: f.Class, Line: f.Line, Flagged: flagged})
+		o.Findings = append(o.Findings, bench.Finding{Class: f.Class, Line: f.Line, Flagged: flagged, Answer: benchAnswer(f)})
 	}
 	classes := classCoverage(coverageInput{
 		findings: res.findings, planned: res.planned, gapped: res.stop != "" || fileGapped(res.gaps),

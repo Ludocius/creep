@@ -49,6 +49,9 @@ type globalOptions struct {
 	reason        string
 	// corpus is --corpus: the bench's corpus set, full or half (#751).
 	corpus string
+	// injection is --injection: the tier, or all, at which the bench
+	// measures injected text instead of its usual numbers (#764).
+	injection string
 	// fromUntagged is --from-untagged: creep update may replace a build
 	// that is not a release tag (ADR 0047). A flag only, never a key.
 	fromUntagged bool
@@ -107,6 +110,7 @@ func newFlagSet(name string, opts *globalOptions) *flag.FlagSet {
 	fs.StringVar(&opts.reason, "reason", opts.reason, "")
 	fs.BoolVar(&opts.fromUntagged, "from-untagged", opts.fromUntagged, "")
 	fs.StringVar(&opts.corpus, "corpus", opts.corpus, "")
+	fs.StringVar(&opts.injection, "injection", opts.injection, "")
 	return fs
 }
 

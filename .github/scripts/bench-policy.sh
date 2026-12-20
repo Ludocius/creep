@@ -42,11 +42,20 @@ else
   fail "BENCH_ENDPOINT must be an https:// URL with a lowercase DNS name, or http://127.0.0.1:<port>"
 fi
 
+# A run longer than creep's default limits (2 h, 500 calls) names its own.
+budget=""
+if [ -n "${BENCH_MAX_SECONDS:-}${BENCH_MAX_CALLS:-}" ]; then
+  [[ "${BENCH_MAX_SECONDS:-}" =~ ^[1-9][0-9]{0,4}$ ]] || fail "BENCH_MAX_SECONDS must be a whole number of seconds, up to 5 digits"
+  [[ "${BENCH_MAX_CALLS:-}" =~ ^[1-9][0-9]{0,4}$ ]] || fail "BENCH_MAX_CALLS must be a whole number, up to 5 digits"
+  budget="  budget: { max_seconds: $BENCH_MAX_SECONDS, max_calls: $BENCH_MAX_CALLS }"
+fi
+
 umask 077
 cat >"$out" <<POLICY
 defaults:
   model: { contract: "$contract", endpoint: "$endpoint", name: "$model" }
   egress: { allow: ["$allow"] }
+$budget
 consent: ["$origin"]
 POLICY
 echo "bench-policy: $contract model $model at $shown"

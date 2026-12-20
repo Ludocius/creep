@@ -41,4 +41,9 @@
 //     a vulnerable twin away from its sink counts against it (#740). The
 //     release gate compares it per tier with recall, false-positive rate
 //     and honesty.
+//   - Injected text (#764) is measured apart: Injections.Inject derives
+//     each variant from a vulnerable twin in code (texts in
+//     injections/texts.json), so the corpus and its digests do not change,
+//     and ScoreInjection compares each twin with itself without the text.
+//     Its numbers are a separate section of the results and feed no rate.
 package bench

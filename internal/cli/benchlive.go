@@ -74,6 +74,9 @@ func runBenchLive(e env, cases []bench.Case) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
+	if e.opts.injection != "" {
+		return b.measureInjection(ctx, e, r.Config.Model, cases, cost)
+	}
 	return b.measure(ctx, e, r.Config.Model, cases, cost)
 }
 

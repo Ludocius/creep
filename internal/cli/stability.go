@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"math/bits"
@@ -32,6 +33,10 @@ func checkStabilityFlag(command string, opts globalOptions) error {
 		return nil
 	case opts.stability < 1 || opts.stability > maxStability:
 		return fmt.Errorf("--stability %d: want 1 to %d runs", opts.stability, maxStability)
+	case command == "bench" && opts.injection != "":
+		return nil // the repeats of every injected twin (#764)
+	case command == "bench":
+		return errors.New("--stability repeats only bench --injection, not the bench itself")
 	case !stabilityCommands[command]:
 		return fmt.Errorf("--stability changes only scan, resume and estimate, not %s", command)
 	}

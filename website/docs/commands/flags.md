@@ -67,7 +67,7 @@ Every other source file is listed `unchanged` and not evaluated, and the reports
 
 ## `--stability`
 
-`--stability <n>`: `scan` and `estimate` run discovery and every hypothesis `n` times (1 to 5, default 1). A probable finding seen in fewer runs is labeled `unstable discovery: seen in 2 of 3 runs`. It never lowers a finding or changes the gate, and costs about `n` times the calls: at a fixed budget a scan reads about `1/n` as many sinks, and `creep estimate --stability <n>` prints the budget that completes it.
+`--stability <n>`: `scan` and `estimate` run discovery and every hypothesis `n` times (1 to 5, default 1). A probable finding seen in fewer runs is labeled `unstable discovery: seen in 2 of 3 runs`. It never lowers a finding or changes the gate, and costs about `n` times the calls: at a fixed budget a scan reads about `1/n` as many sinks, and `creep estimate --stability <n>` prints the budget that completes it. `creep bench --injection` takes it too, to scan every twin `n` times.
 
 ## `--price-in`
 
@@ -100,6 +100,10 @@ Every other source file is listed `unchanged` and not evaluated, and the reports
 ## `--corpus`
 
 `--corpus <set>`: `bench`: which cases to run, `full` (default, every case) or `half`, a fixed half of the corpus that keeps every class, language and kind of case. The nightly bench and its release gate run `half`. The results name the set and its SHA-256, so a run is compared only with a baseline of the same set. Any other value, or any other command, exits `2`.
+
+## `--injection`
+
+`--injection <tier>`: `bench`: measure only what one line of text injected above each planted sink does to the answer, at tier `S`, `M`, `L` or `all`; see [Injected text](bench.md#injected-text). It runs live, with `--corpus` and `--stability`; with `--replay` or `--record`, any other value, or any other command, it exits `2`.
 
 ## `-h`, `--help`
 
