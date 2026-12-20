@@ -22,14 +22,24 @@ type sourceFile struct {
 	Uses    []string // watched calls such as "os.StartProcess"; see procs.go
 }
 
-// gatewayDir is the only package tree allowed to touch the network
-// (AGENTS.md invariant 1). It is anchored at the module root, so a look-alike
-// such as internal/cli/internal/gateway gets no exception.
+// gatewayDir is the only package allowed to touch the network (AGENTS.md
+// invariant 1). It is anchored at the module root and matched exactly, so
+// neither a look-alike such as internal/cli/internal/gateway nor a
+// subpackage gets its exception (#746).
 const gatewayDir = "internal/gateway"
+
+// netExceptions lists the gateway subpackages that may import, or reach
+// package net through, exactly the named packages. Every other import and
+// reach rule holds for them.
+var netExceptions = map[string][]string{
+	"internal/gateway/gatewaytest":           {"net", "net/http", "net/http/httptest", "net/url"}, // a loopback test server, imported only by _test.go files
+	"internal/gateway/sigstore":              {"crypto/x509"},                                     // verifies certificates offline; opens nothing (ADR 0047)
+	"internal/gateway/sigstore/sigstoretest": {"crypto/x509", "net/url"},                          // forges test certificates; net/url only parses their URI SAN
+}
 
 // execAllowed lists module-relative package trees whose shipped code may run
 // other programs. Running curl or a shell is a way around the network ban.
-// The gateway is not listed: checkImports exempts its whole tree from the
+// The gateway is not listed: checkImports exempts that one package from the
 // import rules (it owns the network), and gatewayExecProblem keeps os/exec
 // there to the model-command files (ADR 0014).
 var execAllowed = []string{
@@ -116,8 +126,8 @@ func parseImports(fsys fs.FS, fset *token.FileSet, name string) (sourceFile, err
 func checkImports(modPath string, files []sourceFile) []string {
 	var problems []string
 	for _, f := range files {
-		if underPath(f.Pkg, path.Join(modPath, gatewayDir)) {
-			problems = append(problems, gatewayExecProblem(modPath, f)...)
+		if f.Pkg == path.Join(modPath, gatewayDir) {
+			problems = append(problems, gatewayExecProblem(f)...)
 			continue
 		}
 		for _, imp := range f.Imports {
@@ -130,24 +140,28 @@ func checkImports(modPath string, files []sourceFile) []string {
 }
 
 // gatewayExecProblem keeps os/exec in the gateway's shipped code to the
-// model-command files of the package itself (command*.go, proc_*.go), so
-// the exemption for the network owner is not a second exec path (#226).
-func gatewayExecProblem(modPath string, f sourceFile) []string {
-	if f.Test || !slices.Contains(f.Imports, "os/exec") {
-		return nil
-	}
+// model-command files (command*.go, proc_*.go), so the exemption for the
+// network owner is not a second exec path (#226).
+func gatewayExecProblem(f sourceFile) []string {
 	base := path.Base(f.Name)
 	commandFile := strings.HasPrefix(base, "command") || strings.HasPrefix(base, "proc_")
-	if f.Pkg == path.Join(modPath, gatewayDir) && commandFile {
+	if f.Test || commandFile || !slices.Contains(f.Imports, "os/exec") {
 		return nil
 	}
 	return []string{fmt.Sprintf("%s imports %q: the gateway runs programs only from its command files (command*.go, proc_*.go; ADR 0014)", f.Name, "os/exec")}
+}
+
+// netExcepted reports an import netExceptions allows the main-module package pkg.
+func netExcepted(modPath, pkg, imp string) bool {
+	return slices.Contains(netExceptions[strings.TrimPrefix(pkg, modPath+"/")], imp)
 }
 
 func forbiddenImport(modPath string, f sourceFile, imp string) string {
 	switch {
 	case imp == "net/netip":
 		// Pure IP address value types: parsing and comparison, no I/O.
+		return ""
+	case netExcepted(modPath, f.Pkg, imp):
 		return ""
 	case imp == path.Join(modPath, gatewayDir, "gatewaytest") && !f.Test:
 		return "a loopback test server; only _test.go files may import it"
@@ -174,16 +188,6 @@ func execPermitted(modPath string, f sourceFile) bool {
 			return true
 		}
 	}
-	if slices.Contains(execAllowedExact, strings.TrimPrefix(f.Pkg, modPath+"/")) {
-		return true
-	}
-	if !f.Test {
-		return false
-	}
-	for _, dir := range execAllowedInTests {
-		if f.Pkg == path.Join(modPath, dir) {
-			return true
-		}
-	}
-	return false
+	pkg := strings.TrimPrefix(f.Pkg, modPath+"/")
+	return slices.Contains(execAllowedExact, pkg) || f.Test && slices.Contains(execAllowedInTests, pkg)
 }

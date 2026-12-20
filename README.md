@@ -94,7 +94,7 @@ creep why <id>         # the evidence behind one finding of the last scan
 
 Outside CI, the first send to an endpoint asks for your consent; in CI only the org policy's consent list grants it (`creep doctor` prints the consent key). Other presets (`gemini`, `codex`, `ollama`), the HTTP contract (`openai` or `anthropic`, key only from `CREEP_API_KEY`) and your own model CLI: [Models and presets](https://github.com/Ludocius/creep/wiki/Models-and-presets); Ollama: [Local models](https://github.com/Ludocius/creep/wiki/Local-models).
 
-Exit codes: `0` nothing blocking, `1` gate exceeded, `2` usage, configuration or consent error, `3` model, tool canary, calibration or sandbox error, `4` incomplete run ([Output and exit codes](https://github.com/Ludocius/creep/wiki/Output-and-exit-codes)).
+Exit codes: `0` nothing blocking, `1` gate exceeded, `2` usage, configuration or consent error, `3` model, tool canary, calibration or sandbox error, or a stopped `creep update`, `4` incomplete run ([Output and exit codes](https://github.com/Ludocius/creep/wiki/Output-and-exit-codes)).
 
 ## Documentation
 

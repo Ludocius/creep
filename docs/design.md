@@ -66,7 +66,7 @@ Each protection has a test that is proven able to fail, run by the required CI j
 - PR: `gates.pr`, `probable:critical`. A pr scan has no sandbox: it never builds the app or runs a PoC, even with `sandbox.enabled`, so it never waits for verified findings. Classes map to severities in ADR 0009; scanner findings are `high`.
 - Nightly: `gates.nightly`, `verified:high`, and `gates.pr` as well, so a nightly scan never passes what a pr scan fails. A nightly scan builds the app and runs PoCs (#23–#25). When the sandbox is off or unavailable, or a PoC candidate got no completed run, the nightly gate is read as `probable:<severity>`, so a finding nothing verified fails the run instead of passing it. A finding no PoC template can verify (`ssrf`, scanner findings) is read at probable in every nightly run; a baseline entry (ADR 0022) is how an accepted one stops failing it. A PoC that ran and never verified leaves its finding probable: `gates.pr` still fails it when it is critical; a 0/5 probable high finding passes both default gates (ADR 0021 residual, a maintainer decision).
 - The policy's `limits.gates.pr` and `limits.gates.nightly` floor both keys in every mode, and the project file may only make either gate stricter.
-- Exit codes: 0 ok · 1 gate · 2 usage, config or consent · 3 model, canary, calibration or sandbox · 4 incomplete. An incomplete run never exits 0, even when the gate also trips.
+- Exit codes: 0 ok · 1 gate · 2 usage, config or consent · 3 model, canary, calibration or sandbox, or a `creep update` that was stopped (ADR 0047) · 4 incomplete. An incomplete run never exits 0, even when the gate also trips.
 
 ## Dependencies
 

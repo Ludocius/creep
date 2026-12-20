@@ -314,7 +314,7 @@ func TestBuildFailureIsUnavailable(t *testing.T) {
 				}
 				return cliResult{}, nil
 			}}
-		}, BuildTimeout, ""},
+		}, BuildTimeout, ""}, // the only case that waits for the build limit
 		"image volume": {func() *recorder {
 			rec := withBuilds(&recorder{}, 0)
 			rec.images[builtImage] = cliResult{stdout: []byte(`{"/data":{}}`)}
@@ -324,7 +324,9 @@ func TestBuildFailureIsUnavailable(t *testing.T) {
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
 			s := testSandbox(t, tt.rec())
-			s.buildFor = 200 * time.Millisecond
+			if tt.reason == BuildTimeout {
+				s.buildFor = 200 * time.Millisecond // elsewhere a slow runner would hit it first
+			}
 			app, err := s.Build(context.Background(), dockerfileRepo(plainDockerfile))
 			if err != nil || app.Built() || app.Unavailable != tt.reason || app.Detail != tt.detail {
 				t.Fatalf("Build = %+v, %v; want %s %q", app, err, tt.reason, tt.detail)

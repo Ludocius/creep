@@ -20,12 +20,22 @@ func TestCheckImports(t *testing.T) {
 		want string // substring of the single problem; "" means allowed
 	}{
 		{"gateway may use net/http", "internal/gateway/client.go", "net/http", ""},
-		{"gateway subpackage may use net", "internal/gateway/tlsconf/t.go", "crypto/tls", ""},
+		{"gateway subpackage may not use crypto/tls", "internal/gateway/tlsconf/t.go", "crypto/tls", "network access"},
+		{"gateway subpackage may not use syscall", "internal/gateway/tlsconf/t.go", "syscall", "raw system calls"},
+		{"gateway subpackage tests may not use net", "internal/gateway/tlsconf/t_test.go", "net", "network access"},
+		{"gatewaytest may use httptest", "internal/gateway/gatewaytest/t.go", "net/http/httptest", ""},
+		{"gatewaytest may not use an unlisted net package", "internal/gateway/gatewaytest/t.go", "net/smtp", "network access"},
+		{"gatewaytest may not use syscall", "internal/gateway/gatewaytest/t.go", "syscall", "raw system calls"},
+		{"gatewaytest subpackage gets no exception", "internal/gateway/gatewaytest/sub/t.go", "net/http", "network access"},
+		{"nested look-alike gatewaytest", "internal/cli/internal/gateway/gatewaytest/t.go", "net/http", "network access"},
+		{"sigstoretest may parse a URI SAN", "internal/gateway/sigstore/sigstoretest/f.go", "net/url", ""},
+		{"sigstoretest may not use net/http", "internal/gateway/sigstore/sigstoretest/f.go", "net/http", "network access"},
+		{"nested look-alike sigstoretest", "internal/cli/internal/gateway/sigstore/sigstoretest/f.go", "net/url", "network access"},
 		{"gateway command file may run programs", "internal/gateway/command_run.go", "os/exec", ""},
 		{"gateway proc file may run programs", "internal/gateway/proc_windows.go", "os/exec", ""},
 		{"gateway test may run programs", "internal/gateway/fakecli_test.go", "os/exec", ""},
 		{"gateway client may not run programs", "internal/gateway/client.go", "os/exec", "only from its command files"},
-		{"gateway subpackage command file may not", "internal/gateway/sub/command.go", "os/exec", "only from its command files"},
+		{"gateway subpackage command file may not", "internal/gateway/sub/command.go", "os/exec", "running programs"},
 		{"gateway look-alike command name", "internal/gateway/xcommand.go", "os/exec", "only from its command files"},
 		{"nested look-alike gateway", "internal/cli/internal/gateway/g.go", "net/http", "network access"},
 		{"gateway name prefix look-alike", "internal/gatewayx/g.go", "net", "network access"},
@@ -110,6 +120,8 @@ func TestBypassModule(t *testing.T) {
 		"go.mod":                             "module example.com/m\n\ngo 1.24\n",
 		"internal/gateway/g.go":              "package gateway\nimport _ \"net/http\"\n",
 		"internal/cli/internal/gateway/g.go": "package gateway\nimport _ \"net/http\"\n",
+		"internal/gateway/sigstore/v.go":     "package sigstore\nimport _ \"crypto/x509\"\n",
+		"internal/gateway/other/o.go":        "package other\nimport _ \"crypto/x509\"\n",
 		"internal/metrics/m.go":              "package metrics\nimport _ \"expvar\"\n",
 		"internal/tlsdial/t.go":              "package tlsdial\nimport _ \"crypto/tls\"\n",
 		"internal/shell/s.go":                "package shell\nimport _ \"os/exec\"\n",
@@ -130,7 +142,7 @@ func TestBypassModule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantReach := []string{"internal/cli/internal/gateway reaches", "internal/metrics reaches", "internal/tlsdial reaches", "internal/shell reaches a process start through os/exec"}
+	wantReach := []string{"internal/cli/internal/gateway reaches", "internal/gateway/other reaches package net through crypto/x509", "internal/metrics reaches", "internal/tlsdial reaches", "internal/shell reaches a process start through os/exec"}
 	assertMentions(t, reach, wantReach)
 }
 

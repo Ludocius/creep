@@ -99,7 +99,7 @@ func checkProcessReach(modPath string, pkgs map[string]listedPackage, starters m
 	gateway := path.Join(modPath, gatewayDir)
 	var problems []string
 	for _, p := range sortedMainPackages(pkgs) {
-		if underPath(p.ImportPath, gateway) {
+		if p.ImportPath == gateway {
 			continue
 		}
 		problems = append(problems, rootReach(modPath, pkgs, starters, sourceFile{Pkg: p.ImportPath}, p.Imports)...)

@@ -3,6 +3,7 @@
 - **Status:** Accepted (2026-12-17, maintainer: "acepto el ADR 0047, sigue" in the session that coordinated #730)
 - **Date:** 2026-12-17
 - **Deciders:** @Ludocius
+- **Amended by:** the #750 amendment below (text and checks brought in step with the code; no new decision)
 - **Amends:** AGENTS.md invariant 5 and [architecture.md](../architecture.md) (only once Accepted, and only parts 2 and 3 below)
 - **Fitness function:** part 1: `cli/stalenotice_test.go:TestStaleNotice`, `TestStaleNoticeOnVersion`, `TestStaleNoticeOnScan`, `TestStaleNoticeOnDoctor`, `TestForMCPDropsStaleNotice`, `buildinfo/date_test.go:TestBuiltAt`, `buildinfo/tag_test.go:TestTagged`, and the existing `TestNetImportFailsBudget` and reach checks; parts 2 and 3: the row "creep update installs only a verified newer release" of [architecture.md §9](../architecture.md#9-fitness-functions) (threat model U1 to U5)
 
@@ -60,3 +61,13 @@ Verification needs no host beyond the allowlist above: no Sigstore TUF, Rekor or
 - Developers see the notice on their own `make build` binaries (`git describe` past a tag); that is intended.
 - Parts 2 and 3 wait for the maintainer to mark this ADR Accepted (only the maintainer can), then amend AGENTS.md invariant 5, architecture.md and threat-model.md in the pull request that implements them, with table tests against a fake release server through the gateway's test transport (tampered checksum, wrong signer identity, missing or unverifiable bundle, truncated download, downgrade, untagged running build, redirect off the allowlist, package-manager install behind a symlink, a binary or directory writable by others).
 - If part 2 or 3 is rejected, #730 records it as rejected and part 1 stands alone.
+
+## Amendment (#750, #746, 2026-12-20): what is verified, exit 3 and the verifier's network rule
+
+- **Status:** Accepted (maintainer, 2026-12-20; recorded by Claude Code in #763) for dropping the SLSA claim. The other two points record existing behavior and a stricter check, not decisions.
+
+The v0.12 architecture review found this text, the exit-code contract and the network rule behind the code. None of the three changes what `creep update` does.
+
+- **No SLSA check.** The claim that `creep update` verifies the SLSA provenance attestation is dropped, as the #745 corrections above already say: it is not a release asset, and it would add nothing the update relies on. The Sigstore bundle over `checksums.txt` already binds the release workflow's identity and the tag, and `checksums.txt` binds each archive's digest. `SECURITY.md` still shows how to verify the attestation by hand.
+- **Exit 3 names the update.** Part 2 stops an update with exit 3. The exit-code contract (`internal/exitcode`, its golden, `--help`, architecture §3) now says so: "model or sandbox error, or a creep update that was stopped". No value and no behavior changes.
+- **The verifier is not exempt from invariant 1.** `gateway/sigstore` sits under `internal/gateway` because `crypto/x509` reaches package `net`. The budget's network, syscall and exec exemption now covers the package `internal/gateway` exactly; a subpackage gets only the imports `netExceptions` (`internal/tools/budget/imports.go`) names: `crypto/x509` for `sigstore`, plus `net/url` for its test forge `sigstoretest`, and the loopback server's four `net` packages for `gatewaytest`. Fitness function: `TestNetImportFailsBudget`, `TestGatewaySubpackagesNetReach`.

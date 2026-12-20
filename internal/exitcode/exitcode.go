@@ -10,7 +10,7 @@ const (
 	OK             = 0 // nothing blocking
 	GateExceeded   = 1 // findings exceed the configured gate
 	ConfigError    = 2 // invalid usage, flags or configuration
-	ModelOrSandbox = 3 // model or sandbox failure
+	ModelOrSandbox = 3 // model or sandbox failure, or a creep update that was stopped (ADR 0047)
 	Incomplete     = 4 // the report was written but not everything was evaluated (ADR 0007)
 )
 
@@ -23,7 +23,7 @@ var table = []entry{
 	{OK, "nothing blocking"},
 	{GateExceeded, "gate exceeded"},
 	{ConfigError, "usage or configuration error"},
-	{ModelOrSandbox, "model or sandbox error"},
+	{ModelOrSandbox, "model or sandbox error, or a creep update that was stopped"},
 	{Incomplete, "incomplete run: report written, not everything evaluated"},
 }
 

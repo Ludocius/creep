@@ -4,7 +4,8 @@
 // dependency is attack surface. Reviews miss slow growth, so this tool fails
 // the build when a direct or tool dependency lacks an ADR, a versioned
 // replace swaps in a module without one, code outside the module-root
-// internal/gateway imports a package that can reach the network (net,
+// package internal/gateway (its subpackages included, but for a reviewed
+// list, netExceptions) imports a package that can reach the network (net,
 // crypto/tls, syscall, unsafe, cgo, os/exec or go/build outside an
 // allowlist…), reaches net or a process start (os/exec, internal/tools, or a
 // third-party package with raw calls or non-Go files) through any chain of
