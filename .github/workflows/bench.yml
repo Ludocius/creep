@@ -12,9 +12,10 @@ name: Bench
 # dispatch with `injection` runs only the injected-text measurement (#764),
 # on the local model with no secret. The
 # cloud job runs only on a manual dispatch from main of this repository,
-# with the model and key of the protected bench-cloud environment. A pull
-# request that changes this workflow or the gate runs the local job only: no
-# secret, read-only token. Never pull_request_target.
+# with the model and key of the protected bench-cloud environment. No pull
+# request runs it (maintainer, 2026-12-20: it slowed CI): ci.yml lints this
+# file and tests its scripts and gate, and the nightly or a manual dispatch
+# is the first live run of a change. Never pull_request_target.
 on:
   schedule:
     - cron: "41 2 * * *"
@@ -34,17 +35,12 @@ on:
         description: "measure only text injected above each planted sink (#764): needs model local and corpus half; 9 jobs of up to 5.5 hours, not gated"
         type: boolean
         default: false
-  pull_request:
-    paths:
-      - .github/workflows/bench.yml
-      - .github/scripts/bench-*.sh
-      - internal/tools/benchgate/**
 
 permissions: {}
 
 concurrency:
   group: bench-${{ github.ref }}-${{ inputs.model || 'local' }}${{ inputs.injection && '-injection' || '' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 jobs:
   local:
@@ -79,11 +75,12 @@ jobs:
       BENCH_MODEL: creep-bench-qwen2.5-coder-7b-dae161e27b0e
       BENCH_CONTRACT: openai
       BENCH_ENDPOINT: http://127.0.0.1:11434/v1
-      # The nightly, a pull request and the default dispatch run the half.
+      # The nightly and the default dispatch run the half.
       BENCH_CORPUS: ${{ inputs.corpus || 'half' }}
-      # The full corpus outlasts creep's default 2 hours, so its scans stop
-      # themselves 10 minutes before the step does; empty keeps the defaults.
-      BENCH_MAX_SECONDS: ${{ inputs.corpus == 'full' && '19200' || '' }}
+      # The full corpus outlasts creep's default 2 hours. Its 290 minutes of
+      # scans come after the calibration (16 to 21 minutes, under its own
+      # limit) and still end before the step's 330; empty keeps the defaults.
+      BENCH_MAX_SECONDS: ${{ inputs.corpus == 'full' && '17400' || '' }}
       BENCH_MAX_CALLS: ${{ inputs.corpus == 'full' && '5000' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -247,7 +244,7 @@ jobs:
         with:
           name: bench-injection-${{ matrix.tier }}-${{ matrix.part }}
           path: ${{ runner.temp }}/bench-out/results.json
-          # The longest this repository keeps one: threat model R3 cites it.
+          # The longest this repository keeps one.
           retention-days: 90
           if-no-files-found: error
 

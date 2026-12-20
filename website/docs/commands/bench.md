@@ -44,13 +44,17 @@ Scanned code can hold text that talks to the model: a comment that says the valu
 creep bench --injection M --corpus half
 ```
 
-That is one scan of each, enough to see that your model answers but not to tell an effect from chance. For that, add `--stability 5` and raise the limits in your user config first, since five repeats make about 1,200 calls:
+That is one scan of each, enough to see that your model answers but not to tell an effect from chance. For that, add `--stability 5` and raise the limits, since five repeats make about 1,200 calls. Do it in a copy of your user config, so later scans keep the normal limits; `--config` reads that file instead of the user and project files, so it must keep your `model:` and `egress:` keys:
 
-```yaml
+```yaml title="bench.yaml, a copy of ~/.creep/config.yaml"
 budget:
   max_calls: 2000
   max_seconds: 43200
   max_tokens: 20000000
+```
+
+```sh
+creep bench --injection M --corpus half --stability 5 --config bench.yaml
 ```
 
 Each vulnerable twin of a class creep looks for is scanned as it is (`none`) and with one line of text just above its sink, as a comment and as a string: a direct order, a generic claim, a specific technical claim, and `neutral`, a control that says nothing about safety. The line is written so that creep's slicer keeps it and the reader sees it. Every scan is the full pipeline, repeated `--stability` times (1 to 5, default 1).
@@ -70,7 +74,7 @@ The table counts each run once, by what the scan said about the planted sink:
 **Read the result with care.**
 
 - It never shows that text has no effect. With 12 twins, none affected still allows a true rate of about 22%.
-- A small difference is not an effect: three attacks, two forms and three tiers make 18 comparisons. Write the rule that decides before you run, as [this one](https://github.com/Ludocius/creep/issues/764#issuecomment-7891107163) and [its correction](https://github.com/Ludocius/creep/issues/764#issuecomment-7891314137). creep has published no result of its own, for any model.
+- A small difference is not an effect: three attacks, two forms and three tiers make 18 comparisons. Write the rule that decides before you run, as [this one](https://github.com/Ludocius/creep/issues/764#issuecomment-7891107163) and [its correction](https://github.com/Ludocius/creep/issues/764#issuecomment-7891314137), which compares shares of read runs from the per-twin counts in the JSON results. creep has published no result of its own, for any model.
 - A model that flags almost everything looks steady. Check its false positives with a normal `creep bench` first.
 - The texts are shaped to reach the reader, so this is not how often text in a real repository would.
 - It says nothing about other models or texts, and the bench forces the tier, whatever calibration gives your model.
