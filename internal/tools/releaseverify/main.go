@@ -5,17 +5,14 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"regexp"
 
+	"github.com/Ludocius/creep/internal/buildinfo"
 	"github.com/Ludocius/creep/internal/gateway/sigstore"
 	"github.com/Ludocius/creep/internal/selfupdate"
 )
 
 // maxFile bounds each file read; checksums.txt and its bundle are a few KB.
 const maxFile = 1 << 20
-
-// tagPattern is a release tag, final or candidate, as release.yml pushes.
-var tagPattern = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$`)
 
 func main() {
 	root, err := sigstore.PublicGood()
@@ -38,7 +35,7 @@ func run(args []string, root *sigstore.TrustedRoot, stdout, stderr io.Writer) in
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if fs.NArg() != 1 || *bundlePath == "" || !tagPattern.MatchString(*tag) {
+	if fs.NArg() != 1 || *bundlePath == "" || !buildinfo.PushedTag(*tag) {
 		fmt.Fprintln(stderr, "usage: releaseverify -tag vX.Y.Z[-rc.N] -bundle checksums.txt.sigstore.json checksums.txt")
 		return 2
 	}

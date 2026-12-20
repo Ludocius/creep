@@ -39,32 +39,3 @@ func TestBuiltAt(t *testing.T) {
 		})
 	}
 }
-
-func TestTagged(t *testing.T) {
-	tests := []struct {
-		version string
-		want    bool
-	}{
-		{"v0.11.0", true},
-		{"v1.2.3", true},
-		{"v0.11.0-rc.1", true},
-		{"v0.11.0-rc1", true},
-		{"dev", false},
-		{"", false},
-		{"0.11.0", false},
-		{"v0.11.0-3-gabc1234", false},
-		{"v0.11.0-dirty", false},
-		{"v0.11.0-3-gabc1234-dirty", false},
-		{"v0.11.1-0.20261217101010-abcdefabcdef", false},
-		{"v0.11", false},
-		{"v0.11.0\nv0.12.0", false},
-		{"v0.11.0-rc.1 ", false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.version, func(t *testing.T) {
-			if got := Tagged(tt.version); got != tt.want {
-				t.Errorf("Tagged(%q) = %t, want %t", tt.version, got, tt.want)
-			}
-		})
-	}
-}

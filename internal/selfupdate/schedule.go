@@ -56,6 +56,13 @@ func Touch(stamp string, now time.Time) error {
 // taken over; anything at the path that is not a regular file is never removed.
 // The returned func releases the lock.
 func Lock(dir string, now time.Time) (func(), error) {
+	return lock(dir, now, func() {})
+}
+
+// lock is Lock with staleSeen, which runs between seeing a lock stale and
+// taking it over: the window in which another taker can win. Lock passes a
+// no-op; a test passes a step of its own to replay that race.
+func lock(dir string, now time.Time, staleSeen func()) (func(), error) {
 	path := filepath.Join(dir, lockName)
 	for range 2 {
 		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
@@ -70,7 +77,7 @@ func Lock(dir string, now time.Time) (func(), error) {
 		if _, serr := os.Lstat(path); !errors.Is(err, fs.ErrExist) && serr != nil {
 			return nil, fmt.Errorf("update lock: %w", err)
 		}
-		if !takeOverStale(path, now) {
+		if !takeOverStale(path, now, staleSeen) {
 			return nil, ErrLocked
 		}
 	}
@@ -84,13 +91,11 @@ func Lock(dir string, now time.Time) (func(), error) {
 // the old lock stale cannot both remove it, nor can the second remove the
 // fresh lock the first created (tester T7). A taker that finds the guard
 // held gives up, as when the lock is held.
-func takeOverStale(path string, now time.Time) bool {
+func takeOverStale(path string, now time.Time, staleSeen func()) bool {
 	if !lockIsStale(path, now) {
 		return lockGone(path)
 	}
-	if staleSeen != nil {
-		staleSeen()
-	}
+	staleSeen()
 	guard := path + ".takeover"
 	f, err := os.OpenFile(guard, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
@@ -110,10 +115,6 @@ func takeOverStale(path string, now time.Time) bool {
 	err = os.Remove(path)
 	return err == nil || errors.Is(err, fs.ErrNotExist)
 }
-
-// staleSeen, set only by tests, runs between seeing a lock stale and
-// taking it over: the window in which another taker can win.
-var staleSeen func()
 
 // lockIsStale reports a regular lock file dated staleLock or more away
 // from now; anything else (missing, fresh, not a regular file) is not.

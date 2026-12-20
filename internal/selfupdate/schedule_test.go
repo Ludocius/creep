@@ -168,17 +168,12 @@ func TestLockStaleTakeoverRace(t *testing.T) {
 	dir := t.TempDir()
 	writeLock(t, dir, now.Add(-time.Hour))
 	seen, resume := make(chan struct{}), make(chan struct{})
-	var first atomic.Bool
-	staleSeen = func() {
-		if first.CompareAndSwap(false, true) {
-			close(seen)
-			<-resume
-		}
-	}
-	t.Cleanup(func() { staleSeen = nil })
 	errB := make(chan error, 1)
 	go func() {
-		_, err := Lock(dir, now)
+		_, err := lock(dir, now, func() {
+			close(seen)
+			<-resume
+		})
 		errB <- err
 	}()
 	<-seen
