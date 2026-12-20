@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync/atomic"
+	"syscall"
 	"time"
 )
 
@@ -17,28 +18,41 @@ import (
 const taskkillTimeout = 10 * time.Second
 
 // runGroup runs the model CLI so that a timeout or the output cap kills it
-// and every process it started. A job object needs golang.org/x/sys or
-// unsafe, both barred (invariant 6), so the system's taskkill /T /F walks
-// the tree by parent process ID instead (an npm .cmd shim's node.exe is a
-// child of cmd.exe). Windows reuses an ID once every handle on the process
-// is closed, and os/exec closes its own as soon as the CLI exits, which
-// can be before Cancel runs (the cap fires while the pipe still drains). So
-// a second handle, opened right after the start while the ID is still the
-// CLI's, pins the ID until Wait has returned, and taskkill runs only while
-// that pin is held. The CLI is then killed directly as well, in case
-// taskkill could not run. After a normal exit nothing is killed: taskkill
-// finds no tree under a process that has exited (residual, threat model
-// C3; #226, ADR 0014).
+// and every process it started, such as the node.exe an npm .cmd shim runs
+// under cmd.exe. Two kills cover each other (#756, ADR 0014):
+//   - taskkill /T /F walks the tree by parent process ID, so it also finds
+//     a child started before the CLI was in its job, but it is a program
+//     that can fail or pass taskkillTimeout on a loaded host;
+//   - the CLI's job object then ends everything started after the CLI
+//     joined it, right after the start, however taskkill went.
+//
+// taskkill goes first: it finds no tree under a process that has exited.
+// Windows reuses an ID once every handle on the process is closed, and
+// os/exec closes its own as soon as the CLI exits, which can be before
+// Cancel runs (the cap fires while the pipe still drains). So a second
+// handle, opened right after the start while the ID is still the CLI's,
+// pins the ID until Wait has returned, and taskkill runs only while that
+// pin is held. The CLI is then killed directly as well, in case neither
+// could run. After a normal exit nothing is killed (residual, threat model
+// C3; #226).
 func runGroup(cmd *exec.Cmd) error {
 	var pin atomic.Pointer[os.Process]
+	var job atomic.Uintptr
 	cmd.Cancel = func() error {
 		if p := pin.Load(); p != nil {
 			taskkillTree(p.Pid)
+		}
+		if j := job.Load(); j != 0 {
+			killTreeJob(syscall.Handle(j))
 		}
 		return cmd.Process.Kill()
 	}
 	if err := cmd.Start(); err != nil {
 		return err
+	}
+	if j, ok := newTreeJob(cmd.Process.Pid); ok {
+		job.Store(uintptr(j))
+		defer syscall.CloseHandle(j) //nolint:errcheck // closing a handle; nothing to do on error
 	}
 	if p, err := os.FindProcess(cmd.Process.Pid); err == nil {
 		pin.Store(p)
@@ -51,7 +65,7 @@ func runGroup(cmd *exec.Cmd) error {
 // arguments, no shell, only the environment taskkillCmd gives it (os/exec
 // adds SYSTEMROOT) and System32 as its working directory, so the
 // operator's current directory is not on its DLL search path. Its result
-// is ignored: Kill follows.
+// is ignored: the job object's kill follows either way.
 func taskkillTree(pid int) {
 	bin, ok := taskkillPath(os.Getenv("SystemRoot"))
 	if !ok {

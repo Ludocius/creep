@@ -1,6 +1,8 @@
 package gateway
 
 import (
+	"context"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -81,6 +83,56 @@ func TestTaskkillTreeIsQuick(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the process outlived taskkill")
+	}
+}
+
+// TestRunGroupKillsTreeWithoutTaskkill (#756): on a loaded host taskkill
+// passed its own bound and the CLI's helper outlived the timeout. With a
+// Windows directory taskkill may not run from, the job object alone must
+// still kill the helper.
+func TestRunGroupKillsTreeWithoutTaskkill(t *testing.T) {
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mark := filepath.Join(t.TempDir(), "late-mark")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	cmd := exec.CommandContext(ctx, self)
+	cmd.Env = append(os.Environ(), fakeCLIEnv+"=spawnhang", fakeMarkEnv+"="+mark)
+	cmd.WaitDelay = waitDelay
+	// The fake CLI starts its helper only at the end of its input, long
+	// after runGroup, which joins the CLI to its job right after the start.
+	cmd.Stdin = &lateEOF{wait: time.Second}
+	t.Setenv("SystemRoot", "relative")
+	go cancelOnceMarked(ctx, mark, cancel)
+	if err := runGroup(cmd); err == nil {
+		t.Fatal("runGroup = nil, want the killed CLI's error")
+	}
+	if _, err := os.Stat(mark); err != nil {
+		t.Fatalf("the helper never started: %v", err)
+	}
+	if helperBeating(t, mark) {
+		t.Errorf("the helper outlived the kill and still writes %s", mark)
+	}
+}
+
+// lateEOF is an empty input that ends only after wait.
+type lateEOF struct{ wait time.Duration }
+
+func (r *lateEOF) Read([]byte) (int, error) {
+	time.Sleep(r.wait)
+	return 0, io.EOF
+}
+
+// TestNewTreeJobRefused: a process that cannot be opened gets no job, so
+// runGroup falls back to taskkill instead of ending a job it does not hold.
+func TestNewTreeJobRefused(t *testing.T) {
+	// 0 is the idle process and 4 the kernel's: neither can be opened.
+	for _, pid := range []int{0, 4} {
+		if job, ok := newTreeJob(pid); ok || job != 0 {
+			t.Errorf("newTreeJob(%d) = %v, %v; want refused", pid, job, ok)
+		}
 	}
 }
 

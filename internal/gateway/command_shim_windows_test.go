@@ -78,11 +78,14 @@ func TestExecCmdShimKeepsPresetArgs(t *testing.T) {
 	}
 }
 
-// Security (#418, #226): on timeout the shim's whole tree is killed, so
-// the program cmd.exe started cannot outlive the run and keep writing.
+// Security (#418, #226): a cut run kills the shim's whole tree, so the
+// program cmd.exe started cannot outlive it and keep writing. The run is cut
+// once that program beats, through the same kill a timeout makes, so a slow
+// start cannot race a fixed timeout (#756); TestExecKillsProcessTree covers
+// the timeout itself.
 func TestExecKillsCmdShimTree(t *testing.T) {
 	mark := filepath.Join(t.TempDir(), "late-mark")
-	opts := fakeOptions(t, "late", treeTimeout)
+	opts := fakeOptions(t, "late", time.Minute)
 	opts.Run = shimRun(writeShim(t), nil)
 	opts.Env = append(opts.Env, fakeMarkEnv)
 	getenv := opts.Getenv
@@ -96,15 +99,29 @@ func TestExecKillsCmdShimTree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = openLog(t, runDir(t)).Exec(context.Background(), c, commandCall(c, "x"))
-	if !errors.Is(err, ErrCommandTimeout) {
-		t.Fatalf("Exec = %v, want ErrCommandTimeout", err)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go cancelOnceMarked(ctx, mark, cancel)
+	_, err = openLog(t, runDir(t)).Exec(ctx, c, commandCall(c, "x"))
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Exec = %v, want context.Canceled", err)
 	}
 	if _, err := os.Stat(mark); err != nil {
 		t.Fatalf("the program behind the shim never started: %v", err)
 	}
 	if helperBeating(t, mark) {
-		t.Errorf("the program behind the shim outlived the timeout and still writes %s", mark)
+		t.Errorf("the program behind the shim outlived the run and still writes %s", mark)
+	}
+}
+
+// cancelOnceMarked calls cancel once mark exists, or returns when ctx ends.
+func cancelOnceMarked(ctx context.Context, mark string, cancel context.CancelFunc) {
+	for ctx.Err() == nil {
+		if _, err := os.Stat(mark); err == nil {
+			cancel()
+			return
+		}
+		time.Sleep(beatEvery)
 	}
 }
 
