@@ -4,7 +4,7 @@
 - **Date:** 2026-12-17
 - **Deciders:** @Ludocius
 - **Amends:** AGENTS.md invariant 5 and [architecture.md](../architecture.md) (only once Accepted, and only parts 2 and 3 below)
-- **Fitness function:** part 1: `cli/stalenotice_test.go:TestStaleNotice`, `TestStaleNoticeOnVersion`, `TestStaleNoticeOnScan`, `TestStaleNoticeOnDoctor`, `TestForMCPDropsStaleNotice`, `buildinfo/date_test.go:TestBuiltAt`, `TestTagged`, and the existing `TestNetImportFailsBudget` and reach checks; parts 2 and 3: the row "creep update installs only a verified newer release" of [architecture.md §9](../architecture.md#9-fitness-functions) (threat model U1 to U5)
+- **Fitness function:** part 1: `cli/stalenotice_test.go:TestStaleNotice`, `TestStaleNoticeOnVersion`, `TestStaleNoticeOnScan`, `TestStaleNoticeOnDoctor`, `TestForMCPDropsStaleNotice`, `buildinfo/date_test.go:TestBuiltAt`, `buildinfo/tag_test.go:TestTagged`, and the existing `TestNetImportFailsBudget` and reach checks; parts 2 and 3: the row "creep update installs only a verified newer release" of [architecture.md §9](../architecture.md#9-fitness-functions) (threat model U1 to U5)
 
 ## Context
 
