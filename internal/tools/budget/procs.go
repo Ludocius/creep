@@ -6,21 +6,24 @@ import (
 	"strconv"
 )
 
-// watchedCalls lists functions that start processes or turn a raw descriptor
-// (an inherited socket, say) into an *os.File without importing os/exec or net.
+// watchedCalls lists functions that start processes, turn a raw descriptor
+// (an inherited socket, say) into an *os.File or call a system library by
+// name, and the types that load one, without importing os/exec or net.
 var watchedCalls = map[string]map[string]bool{
 	"os": {"StartProcess": true, "NewFile": true},
 	"syscall": {
 		"Exec": true, "ForkExec": true, "StartProcess": true, "CreateProcess": true, "CreateProcessAsUser": true,
 		"Socket": true, "Connect": true,
-		"Syscall": true, "Syscall6": true, "RawSyscall": true, "RawSyscall6": true,
+		"Syscall": true, "Syscall6": true, "Syscall9": true, "Syscall12": true, "Syscall15": true, "Syscall18": true, "SyscallN": true, "RawSyscall": true, "RawSyscall6": true,
+		"NewLazyDLL": true, "LazyDLL": true, "LoadDLL": true, "MustLoadDLL": true, "DLL": true, "LoadLibrary": true, "GetProcAddress": true,
 	},
 }
 
-// newFileAllowed lists module-relative files that may call os.NewFile, each
-// with its reason.
-var newFileAllowed = map[string]string{
-	"internal/state/lock_windows.go": "wraps the handle CreateFile just opened on the state lock file, checked to be that regular file",
+// usesAllowed lists the watched calls one module-relative file may make, as
+// "file call", each with its reason.
+var usesAllowed = map[string]string{
+	"internal/gateway/proc_job_windows.go syscall.NewLazyDLL": "kernel32's three job object calls, which end a model CLI's process tree (ADR 0014, #756)",
+	"internal/state/lock_windows.go os.NewFile":               "wraps the handle CreateFile just opened on the state lock file, checked to be that regular file",
 }
 
 // selectorUses returns "pkg.Name" for every selector on an import of a watched
@@ -72,6 +75,9 @@ func checkProcessUses(modPath string, files []sourceFile) []string {
 }
 
 func forbiddenUse(modPath string, f sourceFile, use string) string {
+	if usesAllowed[f.Name+" "+use] != "" {
+		return ""
+	}
 	switch use {
 	case "os.*", "syscall.*":
 		return "dot imports hide process and descriptor calls from the budget"
@@ -81,10 +87,7 @@ func forbiddenUse(modPath string, f sourceFile, use string) string {
 		}
 		return "running programs bypasses the network ban; add the package to execAllowed"
 	case "os.NewFile":
-		if newFileAllowed[f.Name] != "" {
-			return ""
-		}
-		return "wrapping a raw descriptor can reach an inherited socket; add the file to newFileAllowed"
+		return "wrapping a raw descriptor can reach an inherited socket; add the file and call to usesAllowed"
 	}
 	return "raw system calls can start programs or open sockets"
 }

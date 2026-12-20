@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// Acceptance (#751): the nightly, a pull request and a default dispatch run
-// the fixed half; a dispatch may choose full, whose results go out under
+// Acceptance (#751): the nightly and a default dispatch run the fixed half,
+// and no pull request starts a live bench (maintainer, 2026-12-20); a dispatch may choose full, whose results go out under
 // another artifact name the release gate never reads, and are not gated.
 func TestNightlyBenchRunsTheHalf(t *testing.T) {
 	wf := readRepo(t, ".github", "workflows", "bench.yml")
@@ -20,10 +20,16 @@ func TestNightlyBenchRunsTheHalf(t *testing.T) {
 		name, text, needle string
 		want               bool
 	}{
+		{"runs nightly", wf, "\n  schedule:\n", true},
+		{"runs on a dispatch", wf, "\n  workflow_dispatch:\n", true},
+		{"never on a pull request", wf, "\n  pull_request", false},
 		{"dispatch offers half and full, half first", wf, "      corpus:\n", true},
 		{"dispatch choices", wf, "        options: [half, full]\n        default: half\n", true},
 		{"local defaults to the half", local, "      BENCH_CORPUS: ${{ inputs.corpus || 'half' }}\n", true},
 		{"local runs the chosen set", local, `--corpus "$BENCH_CORPUS"`, true},
+		{"local gives only the full corpus more time", local, "      BENCH_MAX_SECONDS: ${{ inputs.corpus == 'full' && '17400' || '' }}\n", true},
+		{"and more calls", local, "      BENCH_MAX_CALLS: ${{ inputs.corpus == 'full' && '5000' || '' }}\n", true},
+		{"cloud keeps the default budget", cloud, "BENCH_MAX_", false},
 		{"local never hard-codes full", local, "--corpus full", false},
 		{"only a half run uploads bench-local", local, "name: ${{ env.BENCH_CORPUS == 'half' && 'bench-local' || 'bench-local-full' }}\n", true},
 		{"no unconditional bench-local upload", local, "name: bench-local\n", false},

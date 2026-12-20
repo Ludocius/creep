@@ -46,6 +46,35 @@ func TestNetPathRulesMatch(t *testing.T) {
 	}
 }
 
+// TestTaskkillRulesMatch (v0.13 review A2) fails when the gateway's and
+// scanrun's copies of the Windows tree kill's command line and its
+// SystemRoot rule drift apart (docs/architecture.md §8). Each broken case is
+// the real scanrun file with one rule dropped.
+func TestTaskkillRulesMatch(t *testing.T) {
+	gateway := readRepoFile(t, "internal/gateway/proc_windows.go")
+	scanrun := readRepoFile(t, "internal/scanrun/proc_windows.go")
+	tests := []struct{ name, old, want string }{
+		{"scanrun copy", "", ""},
+		{"tree flag dropped", `"/T", `, "taskkillCmd"},
+		{"absolute root check dropped", ` || !filepath.IsAbs(root)`, "taskkillPath"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			other := strings.Replace(scanrun, tt.old, "", 1)
+			if tt.old != "" && other == scanrun {
+				t.Fatalf("broken fixture: scanrun/proc_windows.go no longer holds %s", tt.old)
+			}
+			diff, err := funcsDiffer(gateway, other, []string{"taskkillCmd", "taskkillPath"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff != tt.want {
+				t.Errorf("differ = %q, want %q", diff, tt.want)
+			}
+		})
+	}
+}
+
 // funcsDiffer names the first function in names whose declaration, doc
 // comment left out, prints differently in a and b, or "" when all match.
 func funcsDiffer(a, b string, names []string) (string, error) {
