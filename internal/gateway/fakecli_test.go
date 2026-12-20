@@ -113,12 +113,11 @@ const fakeMarkEnv = "CREEP_FAKE_MARK"
 // beatEvery is how often a live late writer rewrites its beat file.
 const beatEvery = 10 * time.Millisecond
 
-// treeTimeout is the timeout of a test whose CLI starts a helper before it
-// hangs. taskkill /T walks the tree as it is when it runs, so a helper whose
-// start is still in flight escapes it; on a loaded host the test binary
-// took over a second to start its helper (#477), so the timeout leaves room
-// for the whole tree to form before the kill.
-const treeTimeout = 5 * time.Second
+// treeTimeout only stops a hung test whose CLI starts a helper: the run is
+// cut by an event (the helper's first beat, the output cap, a normal exit),
+// never by this timeout, since on a loaded host the helper's start has
+// taken longer than 5 seconds (#756).
+const treeTimeout = time.Minute
 
 // beat rewrites the beat file until the process is killed, so a test can
 // tell a live helper from a dead one without guessing how long a kill
@@ -141,7 +140,7 @@ func startLateWriter() {
 	if child.Start() != nil {
 		return
 	}
-	for range 250 {
+	for range treeTimeout / (20 * time.Millisecond) {
 		if _, err := os.Stat(os.Getenv(fakeMarkEnv)); err == nil { //nolint:gosec // G703: the test sets this path in t.TempDir()
 			return
 		}

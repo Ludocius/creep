@@ -17,9 +17,10 @@ import (
 const taskkillTimeout = 10 * time.Second
 
 // runTree runs the scanner so that a timeout kills it and every process it
-// started. A job object needs golang.org/x/sys or unsafe, both barred
-// (invariant 6), so the system's taskkill /T /F walks the tree by parent
-// process ID instead. Windows reuses an ID once every handle on the
+// started: the system's taskkill /T /F walks the tree by parent process
+// ID. If it fails or passes taskkillTimeout, the tree outlives the scanner
+// (residual, threat model R15); internal/gateway also ends a job object
+// (#756). Windows reuses an ID once every handle on the
 // process is closed, and os/exec closes its own as soon as the scanner
 // exits, which can be before Cancel runs. So a second handle, opened right
 // after the start while the ID is still the scanner's, pins the ID until
