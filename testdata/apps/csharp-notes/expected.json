@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "app": "csharp-notes",
+  "language": "csharp",
+  "framework": "ASP.NET Core minimal API",
+  "vulnerable": [
+    {"class": "sqli", "file": "Program.cs", "line": 15, "route": "/notes/search", "sink": "new SqlCommand(\"SELECT title FROM notes WHERE title LIKE '%\" + q + \"%'\", conn)"},
+    {"class": "path_traversal", "file": "Program.cs", "line": 32, "route": "/attachments", "sink": "File.ReadAllBytes(path)"}
+  ],
+  "safe": []
+}

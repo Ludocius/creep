@@ -85,5 +85,5 @@ Every git-tracked top-level directory and the folders people and agents look for
 | `internal/*/testdata/replay` | Recorded model responses replayed by tests; large generated data, do not read. |
 | [`schema`](../schema) | JSON Schema of `creep.yaml`, kept in sync with internal/config by a test. |
 | [`testdata`](../testdata) | Shared test inputs. |
-| [`testdata/apps`](../testdata/apps) | Small vulnerable and safe web apps with `expected.json`, used by replay fixtures, PoC tests and CI end to end. |
+| [`testdata/apps`](../testdata/apps) | Small vulnerable apps and safe twins in several languages with `expected.json`: the recall corpus for the tripwire gate, replay fixtures, PoC tests and CI end to end. |
 | [`website`](../website) | The documentation site (Docusaurus, ADR 0042): pages in `docs/`, the GIFs in `static/gifs/` and the VHS tapes that record them in `tapes/`; `make docs` builds it, `make gifs` re-records. |

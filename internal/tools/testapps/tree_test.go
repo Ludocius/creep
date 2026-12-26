@@ -44,8 +44,8 @@ func checkVariants(fsys fs.FS, dir, ext string) []string {
 // in step by TestEveryTestAppBuilds there) and a COPY. Nothing runs at
 // build time, and both variants hold the same bytes, so the file says
 // nothing about which one is vulnerable. An offline build cannot install
-// Flask, FastAPI or Express, so the image holds the app but cannot serve
-// it until a registry mirror exists (#277).
+// an app's runtime or libraries, so the image holds the app but cannot
+// serve it until a registry mirror exists (#277).
 const (
 	buildFile     = "Dockerfile"
 	appDockerfile = "FROM docker.io/library/busybox@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec\nCOPY . /app\n"
@@ -93,6 +93,9 @@ func checkVariant(fsys fs.FS, dir, ext string) ([]string, []string) {
 		if err != nil {
 			return nil, []string{fmt.Sprintf("%s: %v", name, err)}
 		}
+		if bytes.Contains(data, []byte("//go:generate")) {
+			problems = append(problems, name+": a //go:generate directive would run a program from the apps")
+		}
 		names, lines, sources = append(names, e.Name()), lines+bytes.Count(data, []byte("\n")), sources+1
 	}
 	if sources == 0 {
@@ -105,9 +108,13 @@ func checkVariant(fsys fs.FS, dir, ext string) ([]string, []string) {
 }
 
 // rejectSource says why a variant entry is not allowed. Only flat source
-// files of the app's language pass, so a manifest, lockfile, install hook,
-// script or Go file never lands next to the apps; names a test runner or
-// installer picks up on its own are refused as well.
+// files of the app's language pass, so a manifest or lockfile (go.mod,
+// go.sum, composer.json, composer.lock, requirements.txt, package.json,
+// pom.xml, build.gradle.kts, build.sbt, *.csproj, Gemfile, Cargo.toml,
+// mix.exs, tsconfig.json),
+// install hook, script, vendored tree or another language's file never
+// lands next to the apps; names a test runner or installer picks up on its
+// own are refused as well.
 func rejectSource(e fs.DirEntry, ext string) string {
 	name := e.Name()
 	switch {
@@ -121,14 +128,34 @@ func rejectSource(e fs.DirEntry, ext string) string {
 	return ""
 }
 
+// loadedByName are lower-case source file names a tool loads or runs on
+// its own: Bundler's gems.rb and rake's Rakefile.rb.
+var loadedByName = map[string]bool{"gems.rb": true, "rakefile.rb": true}
+
 func runnerCollected(name string) bool {
 	base := strings.TrimSuffix(name, path.Ext(name))
 	switch {
 	case name == "setup.py", name == "conftest.py", name == "noxfile.py":
 		return true
+	case name == "build.rs": // cargo compiles and runs it before the crate
+		return true
+	case loadedByName[strings.ToLower(name)]:
+		return true
+	case strings.HasPrefix(name, "."), strings.HasSuffix(base, ".config"): // .eslintrc.js, vite.config.ts, jest.config.js
+		return true
+	case strings.HasSuffix(base, "IT"), strings.HasSuffix(base, "Suite"): // Failsafe *IT.java, ScalaTest *Suite.scala
+		return true
+	case strings.HasPrefix(base, "Test"): // JUnit collects Test*.java
+		return true
+	case strings.HasSuffix(base, "Tests"), strings.HasSuffix(base, "TestCase"): // JUnit, xUnit, NUnit
+		return true
+	case strings.HasSuffix(base, "Spec"), strings.HasSuffix(base, "_spec"): // ScalaTest, Kotest, RSpec
+		return true
 	case strings.HasPrefix(base, "test_"), strings.HasSuffix(base, "_test"):
 		return true
 	case strings.HasSuffix(base, ".test"), strings.HasSuffix(base, ".spec"):
+		return true
+	case strings.HasSuffix(base, "Test"): // PHPUnit and Pest collect *Test.php
 		return true
 	}
 	return false

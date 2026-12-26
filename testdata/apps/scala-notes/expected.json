@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "app": "scala-notes",
+  "language": "scala",
+  "framework": "none (JDK HttpServer)",
+  "vulnerable": [
+    {"class": "sqli", "file": "Notes.scala", "line": 30, "route": "/notes/search", "sink": "executeQuery(s\"SELECT title FROM notes WHERE title LIKE '%$q%'\")"},
+    {"class": "path_traversal", "file": "Notes.scala", "line": 38, "route": "/attachments", "sink": "Files.readAllBytes(Paths.get(UploadDir, name))"}
+  ],
+  "safe": []
+}

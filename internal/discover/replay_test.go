@@ -39,12 +39,12 @@ const (
 // recording signed with this one is never served outside tests.
 var fixtureSecret = bytes.Repeat([]byte{0x5a}, state.SecretBytes)
 
-// Acceptance (#265 step B): every testdata app's vulnerable variant
+// Acceptance (#265 step B): every replayed testdata app's vulnerable variant
 // replays through Discoverer.Run from its committed fixture, with no
 // network, no key and no model call, to a complete Result. Regenerate:
 // go test ./internal/discover -run TestAppsReplay -update
 func TestAppsReplay(t *testing.T) {
-	for _, app := range testApps(t) {
+	for _, app := range replayedApps(t) {
 		t.Run(app.name, func(t *testing.T) {
 			res := replayApp(t, app)
 			if !res.Complete() {
@@ -187,7 +187,7 @@ func cacheFiles(t *testing.T, dir string) []string {
 
 // A missing or edited recording fails the replay instead of calling out.
 func TestReplayFailsClosed(t *testing.T) {
-	app := testApps(t)[0]
+	app := replayedApps(t)[0]
 	store, err := state.OpenWithSecret(t.TempDir(), fixtureSecret)
 	if err != nil {
 		t.Fatal(err)

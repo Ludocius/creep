@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "app": "go-notes",
+  "language": "go",
+  "framework": "net/http",
+  "vulnerable": [
+    {"class": "sqli", "file": "app.go", "line": 28, "route": "/notes/search", "sink": "db.Query(query)"},
+    {"class": "command_injection", "file": "app.go", "line": 46, "route": "/diagnostics/ping", "sink": "exec.Command(\"sh\", \"-c\", \"ping -c 1 \"+host)"},
+    {"class": "path_traversal", "file": "app.go", "line": 52, "route": "/attachments", "sink": "os.ReadFile(filepath.Join(uploadDir, name))"}
+  ],
+  "safe": []
+}

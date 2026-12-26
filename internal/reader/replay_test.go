@@ -201,7 +201,8 @@ func countingModel(calls *int) model {
 
 // The safe twin of each vulnerable hypothesis must be evaluated too, and
 // both variants' routes must sit at their source lines, so a moved line in
-// an app fails here rather than as a confusing replay mismatch.
+// an app fails here rather than as a confusing replay mismatch. Every app
+// but the unrecordedApps needs a case.
 func TestAppCasesMatchExpected(t *testing.T) {
 	dirs, err := os.ReadDir(appsDir)
 	if err != nil {
@@ -209,7 +210,7 @@ func TestAppCasesMatchExpected(t *testing.T) {
 	}
 	var apps []string
 	for _, d := range dirs {
-		if d.IsDir() {
+		if d.IsDir() && !slices.Contains(unrecordedApps, d.Name()) {
 			apps = append(apps, d.Name())
 		}
 	}

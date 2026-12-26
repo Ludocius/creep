@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -24,8 +25,25 @@ var classes = map[string]bool{
 	"missing_auth": true, "prototype_pollution": true,
 }
 
-// languages maps each allowed language to the only source extension its apps may use.
-var languages = map[string]string{"python": ".py", "javascript": ".js"}
+// languages maps each allowed language to the only source extension its
+// apps may use. creep reads every language alike (ADR 0017); the corpus
+// spans several so the recall gate is not measured on one family only
+// (#773).
+var languages = map[string]string{
+	"python": ".py", "javascript": ".js", "typescript": ".ts", "go": ".go", "php": ".php",
+	"java": ".java", "kotlin": ".kt", "scala": ".scala", "csharp": ".cs", "ruby": ".rb",
+	"rust": ".rs", "elixir": ".ex",
+}
+
+// languageNames lists the allowed languages, sorted, for error messages.
+func languageNames() string {
+	names := make([]string, 0, len(languages))
+	for l := range languages {
+		names = append(names, l)
+	}
+	slices.Sort(names)
+	return strings.Join(names, ", ")
+}
 
 type expectation struct {
 	SchemaVersion int        `json:"schema_version"`
@@ -92,7 +110,7 @@ func checkHeader(dir string, e expectation) []string {
 		add("app %q, want the directory name %q", e.App, path.Base(dir))
 	}
 	if languages[e.Language] == "" {
-		add("language %q is not one of python, javascript", e.Language)
+		add("language %q is not one of %s", e.Language, languageNames())
 	}
 	if e.Framework == "" {
 		add("framework is empty")
