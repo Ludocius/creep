@@ -25,6 +25,7 @@ var langApps = []langApp{
 	{"ruby", "app.rb", "require \"x\"\n\nDB.find_by_sql(q) # \"/a\"\n", "find_by_sql(q)"},
 	{"rust", "main.rs", "use x;\n\nsqlx::query(&q); // \"/a\"\n", "sqlx::query(&q)"},
 	{"elixir", "router.ex", "defmodule A do\n\n  Repo.query(q) # \"/a\"\nend\n", "Repo.query(q)"},
+	{"javascript", "app.js", "const x = 1;\n\ndb.query(q); // \"/a\"\n", "db.query(q)"},
 	{"typescript", "server.ts", "import x from \"x\";\n\ndb.query(q); // \"/a\"\n", "db.query(q)"},
 }
 
@@ -120,6 +121,18 @@ func TestCheckAppNewLanguages(t *testing.T) {
 		{"ruby", "rack config", inBoth("config.ru", "run App\n"), "only .rb"},
 		{"ruby", "rspec spec", inBoth("notes_spec.rb", "\n"), "test runner"},
 		{"ruby", "minitest test", inBoth("notes_test.rb", "\n"), "test runner"},
+		{"ruby", "bundler gems.rb", inBoth("gems.rb", "source \"x\"\n"), "test runner or installer"},
+		{"ruby", "rakefile.rb", inBoth("Rakefile.rb", "task :x\n"), "test runner or installer"},
+		{"ruby", "lower-case rakefile.rb", inBoth("rakefile.rb", "task :x\n"), "test runner or installer"},
+		{"ruby", "dotfile", inBoth(".irbrc.rb", "\n"), "test runner or installer"},
+		{"java", "failsafe IT", inBoth("NotesIT.java", "class NotesIT {}\n"), "test runner"},
+		{"scala", "scalatest suite", inBoth("NotesSuite.scala", "class NotesSuite\n"), "test runner"},
+		{"typescript", "vite config", inBoth("vite.config.ts", "\n"), "test runner or installer"},
+		{"typescript", "vitest config", inBoth("vitest.config.ts", "\n"), "test runner or installer"},
+		{"typescript", "jest config", inBoth("jest.config.ts", "\n"), "test runner or installer"},
+		{"javascript", "jest config", inBoth("jest.config.js", "\n"), "test runner or installer"},
+		{"javascript", "webpack config", inBoth("webpack.config.js", "\n"), "test runner or installer"},
+		{"typescript", "eslint dotfile", inBoth(".eslintrc.ts", "\n"), "test runner or installer"},
 		{"rust", "good", nil, ""},
 		{"rust", "cargo manifest", inBoth("Cargo.toml", "[package]\n"), "only .rs"},
 		{"rust", "cargo lock", inBoth("Cargo.lock", "\n"), "only .rs"},
@@ -156,7 +169,7 @@ func TestCheckAppNewLanguages(t *testing.T) {
 // sample's file has that language's extension.
 func TestLanguagesHaveSampleAndExtension(t *testing.T) {
 	for lang, ext := range languages {
-		if lang == "python" || lang == "javascript" {
+		if lang == "python" {
 			continue // apps_test.go covers them
 		}
 		app, ok := langAppFor(lang)

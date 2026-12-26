@@ -12,9 +12,15 @@ defmodule Notes.Router do
   plug Plug.Parsers, parsers: [:urlencoded]
   plug :dispatch
 
-  defp allowed_preview?(url) do
+  # The request URL is rebuilt from the checked parts, so the HTTP client
+  # never parses the caller's string itself.
+  defp preview_url(url) do
     uri = URI.parse(url)
-    uri.scheme == "https" and uri.host in @preview_hosts and is_nil(uri.userinfo) and uri.port == 443
+    if uri.scheme == "https" and uri.host in @preview_hosts and is_nil(uri.userinfo) and uri.port == 443 do
+      {:ok, URI.to_string(%URI{scheme: "https", host: uri.host, path: uri.path, query: uri.query})}
+    else
+      :error
+    end
   end
 
   get "/diagnostics/ping" do
@@ -29,8 +35,8 @@ defmodule Notes.Router do
 
   get "/notes/preview" do
     url = Map.get(conn.params, "url", "")
-    with true <- allowed_preview?(url),
-         {:ok, %{body: body}} <- HTTPoison.get(url, [], follow_redirect: false) do
+    with {:ok, checked} <- preview_url(url),
+         {:ok, %{body: body}} <- HTTPoison.get(checked, [], follow_redirect: false) do
       send_resp(conn, 200, Integer.to_string(byte_size(body)))
     else
       _ -> send_resp(conn, 400, "")

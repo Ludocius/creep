@@ -43,14 +43,16 @@
 // anything but source files of the app's language, expected.json and one
 // Dockerfile per variant whose bytes are exactly the shared one (the pinned
 // BusyBox and COPY . /app, so nothing runs at build time; #23): no package
-// manifests or lockfiles (go.mod, composer.json, pom.xml, Gemfile,
+// manifests or lockfiles (go.mod, composer.json, pom.xml, Gemfile, gems.rb,
 // Cargo.toml, mix.exs, *.csproj and the like), install hooks or build
-// scripts (build.rs, *.kts, *.sbt, *.exs, config.ru), compose files,
-// other build or run scripts, test files a runner of the app's language
-// would collect,
-// another language's files, a //go:generate directive, or symlinks. The go
-// command never builds a testdata tree, so a Go app's files are data too. Only the sandbox builds that Dockerfile, offline
-// (internal/sandbox TestEveryTestAppBuilds and TestRealTestAppsBuild).
+// scripts (build.rs, Rakefile.rb, *.kts, *.sbt, *.exs, config.ru), tool
+// configs loaded by name (*.config.ts, *.config.js, dotfiles), compose
+// files, other build or run scripts, test files a runner of the app's
+// language would collect, another language's files, a //go:generate
+// directive, or symlinks. The go command never builds a testdata tree, so
+// a Go app's files are data too. Only the sandbox builds that Dockerfile,
+// offline (internal/sandbox TestEveryTestAppBuilds and
+// TestRealTestAppsBuild).
 // TestNothingExecutesApps fails when a Makefile, Justfile, Taskfile,
 // workflow, composite action, Dockerfile or Containerfile, compose file,
 // package.json (its scripts run under npm), pre-commit or GoReleaser config,

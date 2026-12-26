@@ -128,12 +128,22 @@ func rejectSource(e fs.DirEntry, ext string) string {
 	return ""
 }
 
+// loadedByName are lower-case source file names a tool loads or runs on
+// its own: Bundler's gems.rb and rake's Rakefile.rb.
+var loadedByName = map[string]bool{"gems.rb": true, "rakefile.rb": true}
+
 func runnerCollected(name string) bool {
 	base := strings.TrimSuffix(name, path.Ext(name))
 	switch {
 	case name == "setup.py", name == "conftest.py", name == "noxfile.py":
 		return true
 	case name == "build.rs": // cargo compiles and runs it before the crate
+		return true
+	case loadedByName[strings.ToLower(name)]:
+		return true
+	case strings.HasPrefix(name, "."), strings.HasSuffix(base, ".config"): // .eslintrc.js, vite.config.ts, jest.config.js
+		return true
+	case strings.HasSuffix(base, "IT"), strings.HasSuffix(base, "Suite"): // Failsafe *IT.java, ScalaTest *Suite.scala
 		return true
 	case strings.HasPrefix(base, "Test"): // JUnit collects Test*.java
 		return true
