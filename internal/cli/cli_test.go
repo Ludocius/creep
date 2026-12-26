@@ -120,6 +120,10 @@ func TestUsageListsEveryCommandAndExitCode(t *testing.T) {
 // TestFlagPositions checks global flags are honored and validated anywhere
 // among a command's arguments, and that "--" ends flag parsing.
 func TestFlagPositions(t *testing.T) {
+	// A model in the developer's own config would open a run in the
+	// working directory (#777).
+	isolateUserConfig(t)
+	t.Chdir(t.TempDir())
 	tests := []struct {
 		name          string
 		args          []string

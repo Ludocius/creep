@@ -98,6 +98,10 @@ func isolateUserConfig(t *testing.T) {
 }
 
 func TestRecordReplayFlags(t *testing.T) {
+	// A model in the developer's own config would open a run in the
+	// working directory (#777).
+	isolateUserConfig(t)
+	t.Chdir(t.TempDir())
 	tests := []struct {
 		name     string
 		args     []string

@@ -27,7 +27,7 @@ const (
 	headerSize   = 12
 )
 
-// ErrInvalid wraps every reason Parse refuses an index.
+// ErrInvalid wraps every reason Entries refuses an index.
 var ErrInvalid = errors.New("git index")
 
 // Entry is one tracked path with the stat data git recorded for it, so a
@@ -37,19 +37,6 @@ type Entry struct {
 	Mode     uint32 // git's mode: 0100644, 0100755, 0120000 (link) or 0160000 (gitlink)
 	Size     uint32 // the file size, truncated to 32 bits as git stores it
 	MtimeSec uint32 // the file's modification time when git last recorded it
-}
-
-// Parse returns the tracked paths of an index Entries accepts.
-func Parse(data []byte) ([]string, error) {
-	entries, err := Entries(data)
-	if err != nil {
-		return nil, err
-	}
-	paths := make([]string, len(entries))
-	for i, e := range entries {
-		paths[i] = e.Path
-	}
-	return paths, nil
 }
 
 // Entries returns the tracked entries of a version 2, 3 or 4 index with
