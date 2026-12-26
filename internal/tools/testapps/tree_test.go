@@ -109,7 +109,9 @@ func checkVariant(fsys fs.FS, dir, ext string) ([]string, []string) {
 
 // rejectSource says why a variant entry is not allowed. Only flat source
 // files of the app's language pass, so a manifest or lockfile (go.mod,
-// go.sum, composer.json, composer.lock, requirements.txt, package.json),
+// go.sum, composer.json, composer.lock, requirements.txt, package.json,
+// pom.xml, build.gradle.kts, build.sbt, *.csproj, Gemfile, Cargo.toml,
+// mix.exs, tsconfig.json),
 // install hook, script, vendored tree or another language's file never
 // lands next to the apps; names a test runner or installer picks up on its
 // own are refused as well.
@@ -126,17 +128,43 @@ func rejectSource(e fs.DirEntry, ext string) string {
 	return ""
 }
 
+// loadedByName are lower-case source file names a tool loads or runs on
+// its own: setuptools, pytest and nox hooks, cargo's build script,
+// Bundler's gems.rb, rake's Rakefile.rb, node's test.js, gulp and grunt.
+var loadedByName = map[string]bool{
+	"setup.py": true, "conftest.py": true, "noxfile.py": true,
+	"build.rs": true, "gems.rb": true, "rakefile.rb": true,
+	"test.js": true, "gulpfile.js": true, "gruntfile.js": true,
+}
+
+// loadedSuffixes end the lower-cased base name of a file a tool loads by
+// its name: vite, vitest, jest and webpack configs, karma and wdio .conf
+// files, vitest workspaces, and the test files Jest, Vitest, Mocha, Go,
+// RSpec and Minitest collect.
+var loadedSuffixes = []string{".config", ".conf", ".workspace", ".test", "-test", ".spec", "_test", "_spec"}
+
+// runnerCollected reports a file a test runner, installer or build tool
+// picks up by its name. Names and separator patterns are compared lower
+// case, since a case-insensitive disk (Windows, macOS) serves Vite.Config.ts
+// as vite.config.ts. The camel-case patterns (Test*, *Tests, *TestCase,
+// *Test, *IT, *Suite, *Spec) stay case-sensitive: there the case is the
+// signal, and lower-casing them would refuse audit.java or latest.go.
 func runnerCollected(name string) bool {
+	lower := strings.ToLower(name)
+	lowerBase := strings.TrimSuffix(lower, path.Ext(lower))
 	base := strings.TrimSuffix(name, path.Ext(name))
 	switch {
-	case name == "setup.py", name == "conftest.py", name == "noxfile.py":
+	case loadedByName[lower], strings.HasPrefix(name, "."), strings.HasPrefix(lowerBase, "test_"):
 		return true
-	case strings.HasPrefix(base, "test_"), strings.HasSuffix(base, "_test"):
+	case slices.ContainsFunc(loadedSuffixes, func(s string) bool { return strings.HasSuffix(lowerBase, s) }):
 		return true
-	case strings.HasSuffix(base, ".test"), strings.HasSuffix(base, ".spec"):
+	case strings.HasPrefix(base, "Test"): // JUnit collects Test*.java
 		return true
-	case strings.HasSuffix(base, "Test"): // PHPUnit and Pest collect *Test.php
-		return true
+	}
+	for _, s := range []string{"Tests", "TestCase", "Test", "IT", "Suite", "Spec"} { // JUnit, xUnit, PHPUnit, Failsafe, ScalaTest, Kotest
+		if strings.HasSuffix(base, s) {
+			return true
+		}
 	}
 	return false
 }

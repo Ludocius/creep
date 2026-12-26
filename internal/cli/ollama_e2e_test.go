@@ -26,6 +26,16 @@ const e2eModelEnv = "CREEP_E2E_MODEL"
 
 var e2eApps = filepath.Join("..", "..", "testdata", "apps")
 
+// e2eLiveApps are the test apps the live run scans, a stated list so the
+// run fits its 110-minute timeout as the corpus grows: about 3.5 minutes
+// per twin on the runner, and #773 took the corpus to 28 twins. They are
+// the four original apps, which exercise every step of the user path.
+// The other languages' apps have no live-model check here; the tripwire
+// recall gate, the testapps guard and the sandbox build test cover them,
+// and their real-model recordings are #782.
+// TestE2ELiveAppsExist keeps the list from going stale.
+var e2eLiveApps = []string{"express", "fastapi", "flask", "flaskpg"}
+
 var (
 	statsCalibration = regexp.MustCompile(`(?m)^  calibration: (.*)$`)
 	headerTier       = regexp.MustCompile(`· tier ([A-Z]) ·`)
@@ -33,8 +43,8 @@ var (
 
 // TestOllamaEndToEnd (#367) runs the documented user path on a live local
 // model with nothing forced: `creep init`, `doctor`, `estimate`, then
-// `creep scan --mode pr --stats` on every test app's vulnerable and safe
-// twin, the first scan calibrating for real (fresh cache). A twin refused
+// `creep scan --mode pr --stats` on the vulnerable and safe twin of each
+// app in e2eLiveApps, the first scan calibrating for real (fresh cache). A twin refused
 // as unfit (exit 3, ADR 0036) is scanned again with --allow-unfit-model,
 // so the results still show what the model found. It records exit codes,
 // reasons, calibration cost, tier, recall and false positives, and fails
@@ -104,35 +114,41 @@ type e2eExpected struct {
 	Line  int    `json:"line"`
 }
 
-// e2eTwins lists every app's vulnerable then safe twin, in name order.
+// e2eTwins lists each e2eLiveApps app's vulnerable then safe twin, in
+// list order.
 func e2eTwins(t *testing.T) []e2eTwin {
 	t.Helper()
 	apps, err := filepath.Abs(e2eApps)
 	if err != nil {
 		t.Fatal(err)
 	}
-	entries, err := os.ReadDir(apps)
-	if err != nil {
-		t.Fatal(err)
-	}
 	var twins []e2eTwin
-	for _, e := range entries {
-		if !e.IsDir() {
-			continue
-		}
-		data, err := os.ReadFile(filepath.Join(apps, e.Name(), "expected.json"))
+	for _, name := range e2eLiveApps {
+		dir := filepath.Join(apps, name)
+		expected, err := e2eExpectedOf(dir)
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("%s: %v", name, err)
 		}
-		var exp struct{ Vulnerable []e2eExpected }
-		if err := json.Unmarshal(data, &exp); err != nil {
-			t.Fatalf("%s: %v", e.Name(), err)
-		}
-		dir := filepath.Join(apps, e.Name())
-		twins = append(twins, e2eTwin{e.Name(), "vulnerable", filepath.Join(dir, "vulnerable"), exp.Vulnerable},
-			e2eTwin{e.Name(), "safe", filepath.Join(dir, "safe"), nil})
+		twins = append(twins, e2eTwin{name, "vulnerable", filepath.Join(dir, "vulnerable"), expected},
+			e2eTwin{name, "safe", filepath.Join(dir, "safe"), nil})
 	}
 	return twins
+}
+
+// e2eExpectedOf reads the vulnerable findings of the app in dir.
+func e2eExpectedOf(dir string) ([]e2eExpected, error) {
+	data, err := os.ReadFile(filepath.Join(dir, "expected.json"))
+	if err != nil {
+		return nil, err
+	}
+	var exp struct{ Vulnerable []e2eExpected }
+	if err := json.Unmarshal(data, &exp); err != nil {
+		return nil, err
+	}
+	if len(exp.Vulnerable) == 0 {
+		return nil, fmt.Errorf("expected.json lists no vulnerable findings")
+	}
+	return exp.Vulnerable, nil
 }
 
 // e2ePrelude runs init, doctor and estimate in a copy of the first twin.

@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "app": "rust-notes",
+  "language": "rust",
+  "framework": "axum",
+  "vulnerable": [
+    {"class": "command_injection", "file": "main.rs", "line": 17, "route": "/diagnostics/ping", "sink": "Command::new(\"sh\").arg(\"-c\").arg(format!(\"ping -c 1 {host}\"))"},
+    {"class": "path_traversal", "file": "main.rs", "line": 26, "route": "/attachments", "sink": "fs::read(format!(\"{UPLOAD_DIR}/{name}\"))"}
+  ],
+  "safe": []
+}

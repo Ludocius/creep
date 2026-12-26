@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "app": "ruby-notes",
+  "language": "ruby",
+  "framework": "sinatra",
+  "vulnerable": [
+    {"class": "command_injection", "file": "app.rb", "line": 12, "route": "/diagnostics/ping", "sink": "system(\"ping -c 1 #{host}\")"},
+    {"class": "path_traversal", "file": "app.rb", "line": 21, "route": "/attachments", "sink": "File.read(path)"}
+  ],
+  "safe": []
+}

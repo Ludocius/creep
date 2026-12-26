@@ -26,7 +26,8 @@
 //	{
 //	  "schema_version": 1,
 //	  "app": "<directory name>",
-//	  "language": one of the languages map (python, javascript, go, php),
+//	  "language": one of the languages map (python, javascript, typescript,
+//	              go, php, java, kotlin, scala, csharp, ruby, rust, elixir),
 //	  "framework": "<free text: the library the app is written against, or none>",
 //	  "vulnerable": [{"class", "file", "line", "route", "sink"}, ...],
 //	  "safe": []
@@ -42,12 +43,16 @@
 // anything but source files of the app's language, expected.json and one
 // Dockerfile per variant whose bytes are exactly the shared one (the pinned
 // BusyBox and COPY . /app, so nothing runs at build time; #23): no package
-// manifests or lockfiles (go.mod, go.sum, composer.json, requirements.txt,
-// package.json and the like), install hooks, compose files, other build or
-// run scripts, test files a Python, JS, Go or PHPUnit runner would collect,
-// another language's files, a //go:generate directive, or symlinks. The go
-// command never builds a testdata tree, so a Go app's files are data too. Only the sandbox builds that Dockerfile, offline
-// (internal/sandbox TestEveryTestAppBuilds and TestRealTestAppsBuild).
+// manifests or lockfiles (go.mod, composer.json, pom.xml, Gemfile, gems.rb,
+// Cargo.toml, mix.exs, *.csproj and the like), install hooks or build
+// scripts (build.rs, Rakefile.rb, *.kts, *.sbt, *.exs, config.ru), tool
+// configs loaded by name (*.config.ts, *.config.js, *.workspace.ts,
+// dotfiles; names compared in any case), compose files, other build or
+// run scripts, test files a runner of the app's language would collect,
+// another language's files, a //go:generate directive, or symlinks. The
+// go command never builds a testdata tree, so a Go app's files are data
+// too. Only the sandbox builds that Dockerfile, offline (internal/sandbox
+// TestEveryTestAppBuilds and TestRealTestAppsBuild).
 // TestNothingExecutesApps fails when a Makefile, Justfile, Taskfile,
 // workflow, composite action, Dockerfile or Containerfile, compose file,
 // package.json (its scripts run under npm), pre-commit or GoReleaser config,

@@ -13,7 +13,10 @@ import (
 // discover package scores them with the tripwire alone (TestTripwireRecall).
 // An app leaves this set in the PR that records it, with its appCases entry
 // (#782).
-var unrecordedApps = []string{"go-notes", "php-notes"}
+var unrecordedApps = []string{
+	"go-notes", "php-notes", "java-notes", "ruby-notes", "csharp-notes", "ts-notes",
+	"kotlin-notes", "rust-notes", "scala-notes", "elixir-notes",
+}
 
 // TestUnrecordedAppsHaveNoFixture keeps unrecordedApps honest: each name is
 // a real app with no case and no fixture at any tier, so a recorded app
