@@ -44,8 +44,8 @@ func checkVariants(fsys fs.FS, dir, ext string) []string {
 // in step by TestEveryTestAppBuilds there) and a COPY. Nothing runs at
 // build time, and both variants hold the same bytes, so the file says
 // nothing about which one is vulnerable. An offline build cannot install
-// Flask, FastAPI or Express, so the image holds the app but cannot serve
-// it until a registry mirror exists (#277).
+// an app's runtime or libraries, so the image holds the app but cannot
+// serve it until a registry mirror exists (#277).
 const (
 	buildFile     = "Dockerfile"
 	appDockerfile = "FROM docker.io/library/busybox@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec\nCOPY . /app\n"
@@ -93,6 +93,9 @@ func checkVariant(fsys fs.FS, dir, ext string) ([]string, []string) {
 		if err != nil {
 			return nil, []string{fmt.Sprintf("%s: %v", name, err)}
 		}
+		if bytes.Contains(data, []byte("//go:generate")) {
+			problems = append(problems, name+": a //go:generate directive would run a program from the apps")
+		}
 		names, lines, sources = append(names, e.Name()), lines+bytes.Count(data, []byte("\n")), sources+1
 	}
 	if sources == 0 {
@@ -105,9 +108,11 @@ func checkVariant(fsys fs.FS, dir, ext string) ([]string, []string) {
 }
 
 // rejectSource says why a variant entry is not allowed. Only flat source
-// files of the app's language pass, so a manifest, lockfile, install hook,
-// script or Go file never lands next to the apps; names a test runner or
-// installer picks up on its own are refused as well.
+// files of the app's language pass, so a manifest or lockfile (go.mod,
+// go.sum, composer.json, composer.lock, requirements.txt, package.json),
+// install hook, script, vendored tree or another language's file never
+// lands next to the apps; names a test runner or installer picks up on its
+// own are refused as well.
 func rejectSource(e fs.DirEntry, ext string) string {
 	name := e.Name()
 	switch {
@@ -129,6 +134,8 @@ func runnerCollected(name string) bool {
 	case strings.HasPrefix(base, "test_"), strings.HasSuffix(base, "_test"):
 		return true
 	case strings.HasSuffix(base, ".test"), strings.HasSuffix(base, ".spec"):
+		return true
+	case strings.HasSuffix(base, "Test"): // PHPUnit and Pest collect *Test.php
 		return true
 	}
 	return false

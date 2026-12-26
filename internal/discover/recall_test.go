@@ -189,14 +189,15 @@ func score(app testApp, res Result) recall {
 }
 
 // TestRecallOnTestdataApps measures tripwire plus replayed discovery
-// against every expected.json (#265 D4). With the committed fixtures the
+// against every replayed expected.json (#265 D4; unrecordedApps aside,
+// #773). With the committed fixtures the
 // model part is synthesized from expected.json itself, so its recall is
 // SYNTHESIZED, NOT A QUALITY MEASURE: it proves the path keeps what a
 // model proposes. The tripwire column is real: the table alone, with no
 // model. Score a store recorded from a real model with -fixtures.
 func TestRecallOnTestdataApps(t *testing.T) {
 	var total recall
-	for _, app := range testApps(t) {
+	for _, app := range replayedApps(t) {
 		r := score(app, replayApp(t, app))
 		t.Logf("%-8s routes %d/%d, sinks %d/%d (tripwire alone %d/%d), no planner kind %d (candidate on line %d)",
 			app.name, r.routesFound, r.routes, r.sinksFound, r.sinks, r.tripwireFound, r.sinks, r.noKind, r.noKindCandidate)

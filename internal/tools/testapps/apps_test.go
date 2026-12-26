@@ -12,8 +12,8 @@ import (
 // repoRoot is the module root as seen from this package directory.
 const repoRoot = "../../.."
 
-// requiredApps are the apps issue #16 asks for; the tree may hold more.
-var requiredApps = []string{"flask", "fastapi", "express"}
+// requiredApps are the apps issues #16 and #773 ask for; the tree may hold more.
+var requiredApps = []string{"flask", "fastapi", "express", "go-notes", "php-notes"}
 
 func TestAppsMatchExpected(t *testing.T) {
 	fsys := os.DirFS(path.Join(repoRoot, appsDir))
@@ -90,7 +90,7 @@ func TestCheckAppReportsDrift(t *testing.T) {
 		{"trailing data", goodExpected + "{}", nil, "trailing data"},
 		{"schema version", swap(`"schema_version":1`, `"schema_version":2`), nil, "schema_version 2"},
 		{"app name", swap(`"app":"x"`, `"app":"y"`), nil, "directory name"},
-		{"language", swap(`"python"`, `"go"`), nil, "language"},
+		{"language", swap(`"python"`, `"cobol"`), nil, "language"},
 		{"no findings", swap(`[{"class":"sqli","file":"app.py","line":3,"route":"/a","sink":"execute(q)"}]`, `[]`), nil, "no findings"},
 		{"safe missing", swap(`,"safe":[]`, ``), nil, "safe must be present"},
 		{"safe lists a finding", swap(`"safe":[]`, `"safe":[{"class":"sqli"}]`), nil, "zero findings"},
