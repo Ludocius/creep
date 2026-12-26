@@ -46,10 +46,10 @@
 // manifests or lockfiles (go.mod, composer.json, pom.xml, Gemfile, gems.rb,
 // Cargo.toml, mix.exs, *.csproj and the like), install hooks or build
 // scripts (build.rs, Rakefile.rb, *.kts, *.sbt, *.exs, config.ru), tool
-// configs loaded by name (*.config.ts, *.config.js, dotfiles), compose
-// files, other build or run scripts, test files a runner of the app's
-// language would collect, another language's files, a //go:generate
-// directive, or symlinks. The go command never builds a testdata tree, so
+// configs loaded by name (*.config.ts, *.config.js, *.workspace.ts,
+// dotfiles; names compared in any case), compose files, other build or
+// run scripts, test files a runner of the app's language would collect,
+// another language's files, a //go:generate directive, or symlinks. The go command never builds a testdata tree, so
 // a Go app's files are data too. Only the sandbox builds that Dockerfile,
 // offline (internal/sandbox TestEveryTestAppBuilds and
 // TestRealTestAppsBuild).

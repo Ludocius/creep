@@ -110,6 +110,8 @@ func TestCheckAppReportsDrift(t *testing.T) {
 		{"go file", goodExpected, fstest.MapFS{"x/safe/x.go": {Data: []byte("package x\n")}}, "only .py"},
 		{"pytest file", goodExpected, fstest.MapFS{"x/vulnerable/test_app.py": {Data: []byte("\n")}, "x/safe/test_app.py": {Data: []byte("\n")}}, "test runner"},
 		{"setup hook", goodExpected, fstest.MapFS{"x/safe/setup.py": {Data: []byte("\n")}}, "installer"},
+		{"mixed-case setup hook", goodExpected, fstest.MapFS{"x/safe/Setup.py": {Data: []byte("\n")}}, "installer"},
+		{"mixed-case conftest", goodExpected, fstest.MapFS{"x/safe/Conftest.py": {Data: []byte("\n")}}, "installer"},
 		{"nested dir", goodExpected, fstest.MapFS{"x/safe/lib/a.py": {Data: []byte("\n")}}, "regular files"},
 		{"symlink", goodExpected, fstest.MapFS{"x/safe/link.py": {Data: []byte("app.py"), Mode: fs.ModeSymlink}}, "regular files"},
 		{"too long", goodExpected, fstest.MapFS{"x/safe/app.py": {Data: []byte(strings.Repeat("\n", maxAppLines))}}, "under 200"},

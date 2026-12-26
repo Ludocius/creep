@@ -17,11 +17,16 @@ defmodule Notes.Router do
   defp preview_url(url) do
     uri = URI.parse(url)
     if uri.scheme == "https" and uri.host in @preview_hosts and is_nil(uri.userinfo) and uri.port == 443 do
-      {:ok, URI.to_string(%URI{scheme: "https", host: uri.host, path: uri.path, query: uri.query})}
+      {:ok, URI.to_string(%URI{scheme: "https", host: uri.host, path: request_path(uri.path), query: uri.query})}
     else
       :error
     end
   end
+
+  # An empty path would let a query holding "@" read as userinfo to a
+  # client that parses the rebuilt URL again, so the path is never empty.
+  defp request_path(path) when path in [nil, ""], do: "/"
+  defp request_path(path), do: path
 
   get "/diagnostics/ping" do
     host = Map.get(conn.params, "host", "")
