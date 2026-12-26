@@ -2,8 +2,9 @@ name: Ollama e2e
 
 # The documented user path on a live local model, nothing forced (#367):
 # `creep init`, `doctor`, `estimate`, then `creep scan --mode pr --stats`
-# on every test app's vulnerable and safe twin, the first scan running a
-# real calibration (no --tier, fresh cache). A twin refused as unfit (exit
+# on the vulnerable and safe twins of the apps the test lists (e2eLiveApps,
+# #773), the first scan running a real calibration (no --tier, fresh
+# cache). A twin refused as unfit (exit
 # 3, ADR 0036) is scanned again with --allow-unfit-model, so the results
 # still show recall and false positives. The model is qwen2.5-coder:1.5b,
 # pinned by digest, in an Ollama service container on the runner: a cheap
