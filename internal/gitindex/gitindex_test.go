@@ -13,11 +13,11 @@ import (
 	"github.com/Ludocius/creep/internal/gitindex/gitindextest"
 )
 
-// TestParse: every index version and hash git writes is read whole;
+// TestEntries: every index version and hash git writes is read whole;
 // anything cut short, unsigned, out of range or needing an extension creep
 // does not know is an error, so no made-up or missing path can prove a
 // vendor tree installed.
-func TestParse(t *testing.T) {
+func TestEntries(t *testing.T) {
 	long := strings.Repeat("d/", 200) + "deep.py" // strips more than 127 bytes in version 4
 	paths := []string{"app.py", long, "node_modules/x/app.js", "node_modules/x/lib/a.js", "src/main.py"}
 	tests := []struct {
@@ -53,18 +53,26 @@ func TestParse(t *testing.T) {
 	tests = append(tests, corruptIndexes(paths)...)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := Parse(tt.data)
+			got, err := Entries(tt.data)
 			if tt.want == nil {
 				if err == nil || !errors.Is(err, ErrInvalid) {
-					t.Fatalf("Parse = %q, %v; want an ErrInvalid error", got, err)
+					t.Fatalf("Entries = %+v, %v; want an ErrInvalid error", got, err)
 				}
 				return
 			}
-			if err != nil || !slices.Equal(got, tt.want) {
-				t.Fatalf("Parse = %q, %v; want %q", got, err, tt.want)
+			if err != nil || !slices.Equal(pathsOf(got), tt.want) {
+				t.Fatalf("Entries = %q, %v; want %q", pathsOf(got), err, tt.want)
 			}
 		})
 	}
+}
+
+func pathsOf(entries []Entry) []string {
+	paths := make([]string, len(entries))
+	for i, e := range entries {
+		paths[i] = e.Path
+	}
+	return paths
 }
 
 // corruptIndexes are signed indexes whose entries break the format: a
@@ -120,10 +128,10 @@ func growingPaths(n int) []string {
 	return out
 }
 
-// TestParseHostileBytes: any byte of a valid index changed, and the
+// TestEntriesHostileBytes: any byte of a valid index changed, and the
 // checksum fixed up, never panics, and an index that still reads gives
 // only paths of bounded length.
-func TestParseHostileBytes(t *testing.T) {
+func TestEntriesHostileBytes(t *testing.T) {
 	for _, version := range []uint32{2, 3, 4} {
 		valid := gitindextest.Build(gitindextest.Spec{Version: version, Paths: []string{"a.py", "node_modules/x/i.js", "node_modules/x/j.js"}, Extended: version > 2})
 		body := valid[:len(valid)-sha1.Size]
@@ -131,10 +139,10 @@ func TestParseHostileBytes(t *testing.T) {
 			for _, b := range []byte{0x00, 0x7f, 0x80, 0xff} {
 				mutated := slices.Clone(body)
 				mutated[i] = b
-				paths, err := Parse(gitindextest.Sign(mutated, sha1.Size, false))
-				for _, p := range paths {
-					if err == nil && (p == "" || len(p) > MaxPathBytes) {
-						t.Fatalf("v%d byte %d = %#x: path of length %d", version, i, b, len(p))
+				entries, err := Entries(gitindextest.Sign(mutated, sha1.Size, false))
+				for _, e := range entries {
+					if err == nil && (e.Path == "" || len(e.Path) > MaxPathBytes) {
+						t.Fatalf("v%d byte %d = %#x: path of length %d", version, i, b, len(e.Path))
 					}
 				}
 			}

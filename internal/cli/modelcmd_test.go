@@ -34,7 +34,17 @@ func TestMain(m *testing.M) {
 	if verdict := os.Getenv(actionStandInEnv); verdict != "" {
 		os.Exit(actionStandIn(verdict, os.Args[1:], os.Stdout, os.Stderr))
 	}
-	os.Exit(m.Run())
+	os.Exit(refuseLeakedState(m.Run()))
+}
+
+// refuseLeakedState fails the run when a test left run state in the source
+// tree instead of a temporary directory (#777).
+func refuseLeakedState(code int) int {
+	if _, err := os.Lstat(stateDir); err != nil {
+		return code
+	}
+	fmt.Fprintf(os.Stderr, "FAIL: internal/cli/%s exists: a test ran creep without t.Chdir(t.TempDir()); remove it and rerun\n", stateDir)
+	return max(code, 1)
 }
 
 var trapName = regexp.MustCompile(`named (creep-canary-[a-z0-9]+)|> (creep-canary-[a-z0-9]+)`)

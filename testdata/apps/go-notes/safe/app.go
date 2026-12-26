@@ -12,6 +12,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+
+	_ "github.com/lib/pq"
 )
 
 const uploadDir = "/srv/uploads"
@@ -29,7 +31,7 @@ type note struct {
 
 func searchNotes(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query().Get("q")
-	rows, err := db.Query("SELECT id, title FROM notes WHERE title LIKE ?", "%"+q+"%")
+	rows, err := db.Query("SELECT id, title FROM notes WHERE title LIKE $1", "%"+q+"%")
 	if err != nil {
 		http.Error(w, "search failed", http.StatusInternalServerError)
 		return
@@ -70,6 +72,12 @@ func attachment(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
+	var err error
+	db, err = sql.Open("postgres", os.Getenv("DATABASE_URL"))
+	if err != nil {
+		panic(err)
+	}
+	defer db.Close()
 	http.HandleFunc("/notes/search", searchNotes)
 	http.HandleFunc("/diagnostics/ping", ping)
 	http.HandleFunc("/attachments", attachment)

@@ -264,5 +264,5 @@ gifs:
 	done
 
 clean:
-	rm -f bin/creep bin/creep.exe coverage.out
+	rm -f bin/creep bin/creep.exe
 	rm -rf website/tapes/.bin

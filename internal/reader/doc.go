@@ -72,7 +72,7 @@
 // MaxHintLines, redacts it with redact.File, escapes it like a repository
 // line and shows it between the HYPOTHESIS line and CODE as a "HINT (...)"
 // header and "~ " lines, cut to budget/4 bytes. Evaluate then adds
-// prompts/hint.txt (HintVersion) to the system prompt: the hint is data,
+// prompts/hint.txt to the system prompt: the hint is data,
 // and evidence cites CODE lines only. A target without a hint gets exactly
 // the user turn and prompt above, so no recording changes.
 //
@@ -112,9 +112,11 @@
 // verdict.
 //
 // Replay fixtures (#95, #204): testdata/replay/<tier>/<app>/cache holds one
-// recorded reply per hypothesis on each testdata/apps app for each of the
-// tiers S, M and L, in the internal/state cache format, keyed by the SHA-256
-// of the exact request body. replay_test.go runs every app's vulnerable and
+// recorded reply per hypothesis on each recorded testdata/apps app for each
+// of the tiers S, M and L, in the internal/state cache format, keyed by the
+// SHA-256 of the exact request body. The apps in unrecordedApps have no
+// real-model recording yet and are scored only by discover's tripwire gate
+// (#773). replay_test.go runs every recorded app's vulnerable and
 // safe variants at every tier through Slicer.Build and Evaluate from those
 // recordings, with no network and no key, and checks the verdicts
 // expected.json implies: vulnerable citing the sink line on the vulnerable

@@ -8,12 +8,9 @@ import (
 
 // PromptVersion names the prompts in prompts/ and the answer schema. A
 // change to either bumps it, so a recorded verdict says what produced it.
+// prompts/hint.txt, the note only a slice with a recipe hint adds, does not
+// (ADR 0025): hint-free calls, and every recording of them, stay the same.
 const PromptVersion = 2
-
-// HintVersion names prompts/hint.txt, the note a slice with a recipe hint
-// adds to the system prompt (ADR 0025). It is versioned apart, so hint-free
-// calls, and every recording of them, keep PromptVersion.
-const HintVersion = 1
 
 // Tier selects the prompt variant. It mirrors calibrate.Tier, which reader
 // may not import (both are layer 4); the caller converts with Tier(t).

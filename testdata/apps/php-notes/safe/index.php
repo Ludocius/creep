@@ -21,7 +21,8 @@ function allowed_preview($url)
     return is_array($parts)
         && ($parts['scheme'] ?? '') === 'https'
         && in_array($parts['host'] ?? '', PREVIEW_HOSTS, true)
-        && !isset($parts['user'], $parts['port']);
+        && !isset($parts['user'])
+        && !isset($parts['port']);
 }
 
 switch ($path) {

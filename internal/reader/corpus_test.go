@@ -11,7 +11,8 @@ import (
 // (#773): tier S fixtures come from a real model run, and the corpus's new
 // languages wait for one instead of a synthesized stand-in. Until then the
 // discover package scores them with the tripwire alone (TestTripwireRecall).
-// An app leaves this set in the PR that records it, with its appCases entry.
+// An app leaves this set in the PR that records it, with its appCases entry
+// (#782).
 var unrecordedApps = []string{
 	"go-notes", "php-notes", "java-notes", "ruby-notes", "csharp-notes", "ts-notes",
 	"kotlin-notes", "rust-notes", "scala-notes", "elixir-notes",

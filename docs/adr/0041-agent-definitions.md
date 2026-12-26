@@ -51,3 +51,9 @@ No authenticated read: it would need a Docker Hub secret in a job that holds non
 - **Status:** Accepted (maintainer, under the user's standing approval, 2026-12-14; recorded by Claude Code in [#650](https://github.com/Ludocius/creep/issues/650#issuecomment-7711242948))
 
 #628 widened when an ADR is needed (CONTRIBUTING.md item 2, AGENTS.md Workflow), but `auditor.md` step 3 still named only a new dependency or a public contract change, so the auditor would not ask for an ADR on a layer, contract or invariant change, or on a change to a policy file, the policy guard or `.claude/`. Step 3 now names all four cases and points to CONTRIBUTING.md item 2. No other agent definition states the rule. The same wording now also holds in AGENTS.md Workflow, the pull request template and the feature-request issue template, which named fewer cases.
+
+## Record: tester pin refreshes
+
+A `republished` note (#598 amendment) is settled by moving the `tester.md` pin to the tag's current index digest, same Go; each refresh is listed here. The entry is the record the ADR rule asks for; the policy guard checks only that some ADR was added or modified, so review checks the entry's content.
+
+- 2026-12-26, [#770](https://github.com/Ludocius/creep/issues/770): `golang:1.27.5` index digest `sha256:69a66737…` → `sha256:3e9fdd830830e9c6005d172aefd8a14aa1fd193c9975c6cb244b7810173f6d1a` (`docker buildx imagetools inspect golang:1.27.5`).
