@@ -1,7 +1,10 @@
 // Package testapps guards the deliberately vulnerable apps in testdata/apps.
 //
 // creep needs, for every vulnerability class it claims, a small vulnerable
-// app and a safe twin, to measure both detection and false positives. Those
+// app and a safe twin, to measure both detection and false positives. The
+// apps are a recall corpus, not framework coverage: creep reads every
+// language alike (ADR 0017), and the apps span several languages so the
+// recall gate is not measured on one language family (#773). Those
 // apps are only data: the go command never builds testdata, and the tests in
 // this package keep them that way and keep their expected findings honest.
 // The package has no product code and the layers table (internal/tools/*)
@@ -23,8 +26,8 @@
 //	{
 //	  "schema_version": 1,
 //	  "app": "<directory name>",
-//	  "language": "python" | "javascript",
-//	  "framework": "<free text>",
+//	  "language": one of the languages map (python, javascript, go, php),
+//	  "framework": "<free text: the library the app is written against, or none>",
 //	  "vulnerable": [{"class", "file", "line", "route", "sink"}, ...],
 //	  "safe": []
 //	}
@@ -39,9 +42,11 @@
 // anything but source files of the app's language, expected.json and one
 // Dockerfile per variant whose bytes are exactly the shared one (the pinned
 // BusyBox and COPY . /app, so nothing runs at build time; #23): no package
-// manifests, lockfiles, install hooks, compose files, other build or run
-// scripts, test files a Python or JS runner would collect, Go files or
-// symlinks. Only the sandbox builds that Dockerfile, offline
+// manifests or lockfiles (go.mod, go.sum, composer.json, requirements.txt,
+// package.json and the like), install hooks, compose files, other build or
+// run scripts, test files a Python, JS, Go or PHPUnit runner would collect,
+// another language's files, a //go:generate directive, or symlinks. The go
+// command never builds a testdata tree, so a Go app's files are data too. Only the sandbox builds that Dockerfile, offline
 // (internal/sandbox TestEveryTestAppBuilds and TestRealTestAppsBuild).
 // TestNothingExecutesApps fails when a Makefile, Justfile, Taskfile,
 // workflow, composite action, Dockerfile or Containerfile, compose file,

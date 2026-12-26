@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "app": "php-notes",
+  "language": "php",
+  "framework": "none",
+  "vulnerable": [
+    {"class": "sqli", "file": "index.php", "line": 20, "route": "/notes/search", "sink": "$db->query(\"SELECT id, title FROM notes WHERE title LIKE '%$q%'\")"},
+    {"class": "ssrf", "file": "index.php", "line": 25, "route": "/notes/preview", "sink": "file_get_contents($url)"},
+    {"class": "path_traversal", "file": "index.php", "line": 30, "route": "/attachments", "sink": "readfile(UPLOAD_DIR . $name)"}
+  ],
+  "safe": []
+}
