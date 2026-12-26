@@ -11,6 +11,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+
+	_ "github.com/lib/pq"
 )
 
 const uploadDir = "/srv/uploads"
@@ -58,6 +60,12 @@ func attachment(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
+	var err error
+	db, err = sql.Open("postgres", os.Getenv("DATABASE_URL"))
+	if err != nil {
+		panic(err)
+	}
+	defer db.Close()
 	http.HandleFunc("/notes/search", searchNotes)
 	http.HandleFunc("/diagnostics/ping", ping)
 	http.HandleFunc("/attachments", attachment)
