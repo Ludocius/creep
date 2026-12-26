@@ -13,7 +13,7 @@ import (
 // recording from a real model run instead. Until then they are scored by
 // TestTripwireRecall, which needs no model and runs on every app, but not
 // by the replay tests. An app leaves this set in the PR that commits its
-// recording; TestUnrecordedAppsHaveNoFixture fails until it does.
+// recording (#782); TestUnrecordedAppsHaveNoFixture fails until it does.
 var unrecordedApps = []string{"go-notes", "php-notes"}
 
 // replayedApps are the testdata apps with a committed replay fixture.
