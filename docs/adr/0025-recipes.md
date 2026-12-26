@@ -89,5 +89,6 @@ ADR 0034 (#365, #369) split code evaluated from a string (`code_injection`, CWE-
 
 ## Amendment: HintVersion removed (#777)
 
+- **Status:** Accepted (maintainer, in conversation, 2026-12-26; recorded by Claude Code in [#777](https://github.com/Ludocius/creep/issues/777#issuecomment-8099006879))
 - **Date:** 2026-12-26
 - **Changes:** the `HintVersion` constant of `internal/reader/prompts.go` is removed. Nothing read it: no cache key, recording, run header or report carried it, so it versioned nothing. `prompts/hint.txt` keeps its own token budget, and its text is part of the system prompt of each call that has a hint. Hint-free calls, recordings and `PromptVersion` are unchanged.
