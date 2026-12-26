@@ -130,16 +130,18 @@ func rejectSource(e fs.DirEntry, ext string) string {
 
 // loadedByName are lower-case source file names a tool loads or runs on
 // its own: setuptools, pytest and nox hooks, cargo's build script,
-// Bundler's gems.rb and rake's Rakefile.rb.
+// Bundler's gems.rb, rake's Rakefile.rb, node's test.js, gulp and grunt.
 var loadedByName = map[string]bool{
 	"setup.py": true, "conftest.py": true, "noxfile.py": true,
 	"build.rs": true, "gems.rb": true, "rakefile.rb": true,
+	"test.js": true, "gulpfile.js": true, "gruntfile.js": true,
 }
 
 // loadedSuffixes end the lower-cased base name of a file a tool loads by
-// its name: vite, vitest, jest and webpack configs, vitest workspaces,
-// and the test files Jest, Vitest, Go, RSpec and Minitest collect.
-var loadedSuffixes = []string{".config", ".workspace", ".test", ".spec", "_test", "_spec"}
+// its name: vite, vitest, jest and webpack configs, karma and wdio .conf
+// files, vitest workspaces, and the test files Jest, Vitest, Mocha, Go,
+// RSpec and Minitest collect.
+var loadedSuffixes = []string{".config", ".conf", ".workspace", ".test", "-test", ".spec", "_test", "_spec"}
 
 // runnerCollected reports a file a test runner, installer or build tool
 // picks up by its name. Names and separator patterns are compared lower
