@@ -29,7 +29,11 @@ var classes = map[string]bool{
 // apps may use. creep reads every language alike (ADR 0017); the corpus
 // spans several so the recall gate is not measured on one family only
 // (#773).
-var languages = map[string]string{"python": ".py", "javascript": ".js", "go": ".go", "php": ".php"}
+var languages = map[string]string{
+	"python": ".py", "javascript": ".js", "typescript": ".ts", "go": ".go", "php": ".php",
+	"java": ".java", "kotlin": ".kt", "scala": ".scala", "csharp": ".cs", "ruby": ".rb",
+	"rust": ".rs", "elixir": ".ex",
+}
 
 // languageNames lists the allowed languages, sorted, for error messages.
 func languageNames() string {

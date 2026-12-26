@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "app": "java-notes",
+  "language": "java",
+  "framework": "none (JDK HttpServer)",
+  "vulnerable": [
+    {"class": "sqli", "file": "NotesApp.java", "line": 42, "route": "/notes/search", "sink": "stmt.executeQuery(\"SELECT title FROM notes WHERE title LIKE '%\" + q + \"%'\")"},
+    {"class": "ssrf", "file": "NotesApp.java", "line": 53, "route": "/notes/preview", "sink": "new URL(url).openStream()"}
+  ],
+  "safe": []
+}

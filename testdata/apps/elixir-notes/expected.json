@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "app": "elixir-notes",
+  "language": "elixir",
+  "framework": "plug",
+  "vulnerable": [
+    {"class": "command_injection", "file": "router.ex", "line": 14, "route": "/diagnostics/ping", "sink": "System.cmd(\"sh\", [\"-c\", \"ping -c 1 \" <> host])"},
+    {"class": "ssrf", "file": "router.ex", "line": 20, "route": "/notes/preview", "sink": "HTTPoison.get(url)"}
+  ],
+  "safe": []
+}

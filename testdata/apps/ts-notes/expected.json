@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "app": "ts-notes",
+  "language": "typescript",
+  "framework": "express",
+  "vulnerable": [
+    {"class": "nosql_injection", "file": "server.ts", "line": 15, "route": "/login", "sink": "findOne({ username: username, password: password })"},
+    {"class": "ssrf", "file": "server.ts", "line": 24, "route": "/notes/preview", "sink": "fetch(url)"}
+  ],
+  "safe": []
+}

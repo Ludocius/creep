@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "app": "kotlin-notes",
+  "language": "kotlin",
+  "framework": "none (JDK HttpServer)",
+  "vulnerable": [
+    {"class": "sqli", "file": "Notes.kt", "line": 26, "route": "/notes/search", "sink": "executeQuery(\"SELECT title FROM notes WHERE title LIKE '%$q%'\")"},
+    {"class": "command_injection", "file": "Notes.kt", "line": 34, "route": "/diagnostics/ping", "sink": "ProcessBuilder(\"sh\", \"-c\", \"ping -c 1 $host\")"}
+  ],
+  "safe": []
+}

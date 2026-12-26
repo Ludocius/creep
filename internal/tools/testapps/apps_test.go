@@ -13,7 +13,10 @@ import (
 const repoRoot = "../../.."
 
 // requiredApps are the apps issues #16 and #773 ask for; the tree may hold more.
-var requiredApps = []string{"flask", "fastapi", "express", "go-notes", "php-notes"}
+var requiredApps = []string{
+	"flask", "fastapi", "express", "go-notes", "php-notes", "java-notes", "ruby-notes",
+	"csharp-notes", "ts-notes", "kotlin-notes", "rust-notes", "scala-notes", "elixir-notes",
+}
 
 func TestAppsMatchExpected(t *testing.T) {
 	fsys := os.DirFS(path.Join(repoRoot, appsDir))

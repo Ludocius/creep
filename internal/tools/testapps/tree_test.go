@@ -109,7 +109,9 @@ func checkVariant(fsys fs.FS, dir, ext string) ([]string, []string) {
 
 // rejectSource says why a variant entry is not allowed. Only flat source
 // files of the app's language pass, so a manifest or lockfile (go.mod,
-// go.sum, composer.json, composer.lock, requirements.txt, package.json),
+// go.sum, composer.json, composer.lock, requirements.txt, package.json,
+// pom.xml, build.gradle.kts, build.sbt, *.csproj, Gemfile, Cargo.toml,
+// mix.exs, tsconfig.json),
 // install hook, script, vendored tree or another language's file never
 // lands next to the apps; names a test runner or installer picks up on its
 // own are refused as well.
@@ -130,6 +132,14 @@ func runnerCollected(name string) bool {
 	base := strings.TrimSuffix(name, path.Ext(name))
 	switch {
 	case name == "setup.py", name == "conftest.py", name == "noxfile.py":
+		return true
+	case name == "build.rs": // cargo compiles and runs it before the crate
+		return true
+	case strings.HasPrefix(base, "Test"): // JUnit collects Test*.java
+		return true
+	case strings.HasSuffix(base, "Tests"), strings.HasSuffix(base, "TestCase"): // JUnit, xUnit, NUnit
+		return true
+	case strings.HasSuffix(base, "Spec"), strings.HasSuffix(base, "_spec"): // ScalaTest, Kotest, RSpec
 		return true
 	case strings.HasPrefix(base, "test_"), strings.HasSuffix(base, "_test"):
 		return true

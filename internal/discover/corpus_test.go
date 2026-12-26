@@ -14,7 +14,10 @@ import (
 // TestTripwireRecall, which needs no model and runs on every app, but not
 // by the replay tests. An app leaves this set in the PR that commits its
 // recording; TestUnrecordedAppsHaveNoFixture fails until it does.
-var unrecordedApps = []string{"go-notes", "php-notes"}
+var unrecordedApps = []string{
+	"go-notes", "php-notes", "java-notes", "ruby-notes", "csharp-notes", "ts-notes",
+	"kotlin-notes", "rust-notes", "scala-notes", "elixir-notes",
+}
 
 // replayedApps are the testdata apps with a committed replay fixture.
 func replayedApps(t *testing.T) []testApp {
