@@ -72,7 +72,7 @@
 // MaxHintLines, redacts it with redact.File, escapes it like a repository
 // line and shows it between the HYPOTHESIS line and CODE as a "HINT (...)"
 // header and "~ " lines, cut to budget/4 bytes. Evaluate then adds
-// prompts/hint.txt (HintVersion) to the system prompt: the hint is data,
+// prompts/hint.txt to the system prompt: the hint is data,
 // and evidence cites CODE lines only. A target without a hint gets exactly
 // the user turn and prompt above, so no recording changes.
 //

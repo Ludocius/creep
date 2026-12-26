@@ -28,6 +28,7 @@ module.exports = {
         'commands/clean',
         'commands/resume',
         'commands/version',
+        'commands/update',
         'commands/config',
         'commands/bench',
         'commands/mcp',

@@ -8,12 +8,12 @@ import (
 	"github.com/Ludocius/creep/internal/gitindex/gitindextest"
 )
 
-// FuzzParse feeds Parse index bodies signed with a valid checksum, so the
+// FuzzEntries feeds Entries index bodies signed with a valid checksum, so the
 // fuzzer reaches the entry and extension readers instead of stopping at
-// the checksum. Parse must never panic, and an index it accepts must hold
+// the checksum. Entries must never panic, and an index it accepts must hold
 // only non-empty paths within MaxPathBytes and, together, MaxPathTotal.
-// Run longer with: go test ./internal/gitindex -fuzz FuzzParse.
-func FuzzParse(f *testing.F) {
+// Run longer with: go test ./internal/gitindex -fuzz FuzzEntries.
+func FuzzEntries(f *testing.F) {
 	paths := []string{"app.py", "node_modules/x/app.js", "node_modules/x/lib/a.js"}
 	for _, s := range []gitindextest.Spec{
 		{Version: 2, Paths: paths},
@@ -35,15 +35,15 @@ func FuzzParse(f *testing.F) {
 		if useSHA256 {
 			hashLen = sha256.Size
 		}
-		got, err := Parse(gitindextest.Sign(body, hashLen, false))
+		got, err := Entries(gitindextest.Sign(body, hashLen, false))
 		if err != nil {
 			return
 		}
 		total := 0
-		for _, p := range got {
-			total += len(p)
-			if p == "" || len(p) > MaxPathBytes || total > MaxPathTotal {
-				t.Fatalf("accepted a path of %d bytes (total %d)", len(p), total)
+		for _, e := range got {
+			total += len(e.Path)
+			if e.Path == "" || len(e.Path) > MaxPathBytes || total > MaxPathTotal {
+				t.Fatalf("accepted a path of %d bytes (total %d)", len(e.Path), total)
 			}
 		}
 	})

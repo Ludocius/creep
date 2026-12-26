@@ -54,6 +54,6 @@ No authenticated read: it would need a Docker Hub secret in a job that holds non
 
 ## Record: tester pin refreshes
 
-A `republished` note (#598 amendment) is settled by moving the `tester.md` pin to the tag's current index digest, same Go; each refresh is listed here so the policy guard sees the `.claude/` change recorded.
+A `republished` note (#598 amendment) is settled by moving the `tester.md` pin to the tag's current index digest, same Go; each refresh is listed here. The entry is the record the ADR rule asks for; the policy guard checks only that some ADR was added or modified, so review checks the entry's content.
 
 - 2026-12-26, [#770](https://github.com/Ludocius/creep/issues/770): `golang:1.27.5` index digest `sha256:69a66737…` → `sha256:3e9fdd830830e9c6005d172aefd8a14aa1fd193c9975c6cb244b7810173f6d1a` (`docker buildx imagetools inspect golang:1.27.5`).
