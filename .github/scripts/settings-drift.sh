@@ -113,9 +113,10 @@ check_env() {
 # reviewer approval, the main branch only, by a custom deployment policy.
 # presets-live holds the model CLI keys of the weekly preset check (#419): the
 # main branch only, no reviewer. github-pages publishes the docs site (#460):
-# the main branch only, no reviewer.
+# the main branch only, no reviewer. release-tag holds the App key that creates
+# v* tags (#775, ADR 0048): the main branch only, no reviewer.
 check_env release tag 'v*'
-for env in bench-cloud presets-live github-pages; do
+for env in bench-cloud presets-live github-pages release-tag; do
   check_env "$env" branch main
 done
 

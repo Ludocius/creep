@@ -1,0 +1,57 @@
+# ADR 0048: One dispatched workflow prepares, tags and verifies a release
+
+- **Status:** Proposed
+- **Date:** 2026-12-27
+- **Deciders:** @Ludocius
+- **Amends:** [ADR 0040](0040-personal-project-move.md) (the release App may create `v*` tags) and [ADR 0044](0044-one-release-approval.md) (a second environment, `release-tag`, holds a key of that App)
+- **Fitness function:** the row "Only checked commits get a release tag" of [architecture.md §9](../architecture.md#9-fitness-functions) (`tools/budget/release_train_test.go:TestReleaseTrainWorkflow`, `TestReleaseTagCreators`; `tools/releasetrain:TestTrainRefuses`; `tools/releasescripts:TestReleaseTagScript`)
+- **Threat model:** A9, S7, S14 and P2 ([threat-model.md](../threat-model.md))
+
+## Context
+
+A release was a list of steps by hand (CONTRIBUTING.md, Releasing): a release-prep pull request, a look at the `ci.yml` push run, a signed tag for the candidate, an approval, the verification commands on the candidate, a second tag, a second approval, the packages pull request. Each is easy to forget or to do out of order (#775). Only admins could create `v*` tags (ruleset `release-tag-creation`).
+
+The maintainer decided in [#775](https://github.com/Ludocius/creep/issues/775) (comment of 2026-12-27): the release App may create the `v*` tags, from a workflow that a maintainer dispatches with the version, and the `release` environment approval before publishing stays.
+
+Facts about GitHub that shape it: a tag pushed with `GITHUB_TOKEN` starts no workflow, a tag created with an App's token does; an environment lets in only the refs its policy names, and `release` names only `v*` tags; a run with a job that waits for an approval is not finished until someone reviews it; a ruleset's bypass list names an App, not one of its keys or tokens.
+
+## Options
+
+Where the key that creates tags lives:
+
+| Option | Pros | Cons |
+|---|---|---|
+| A. The `release` environment also deploys `main` | One key | Code on `main` could then reach the signing identity's environment; one more approval for the pull request and for each tag (five a release) |
+| B. A new environment for `main` only, with the maintainer as reviewer | A person sees each use of the key | The same five approvals, three of them for steps the maintainer already decided (the dispatch, the merge) |
+| C. A new environment for `main` only, without a reviewer | Two approvals a release, the two that publish | Any workflow merged to `main` can reach the key without an approval |
+| D. C, with a second App that has Contents only | A leaked tag key opens no pull request | One more App to install, rotate and watch; Contents write already lets it push branches and merge green pull requests; the maintainer named the release App |
+
+How the release goes on after a person acts:
+
+| Option | Pros | Cons |
+|---|---|---|
+| E. One run that waits | One place to look | A runner held for hours; a job ends after six |
+| F. A second and a third dispatch | No trigger to reason about | The maintainer runs three workflows, not one |
+| G. `workflow_run` on CI and Release, and any dispatch resumes | One dispatch; the event also proves that the CI or Release run ended; a lost event costs one more dispatch | Every CI run on GitHub starts a run of the train, nearly always skipped; `workflow_run` runs with access to secrets, so its input must be one commit ID |
+
+## Decision
+
+C and G: `.github/workflows/release-train.yml`.
+
+1. **State.** The train stores none. `internal/tools/releasetrain`, in the `plan` job with read permissions only, works the next step out from GitHub on every run: `prep`, `rc`, `final`, `wait` or `none`. It refuses, before any job with the key starts, unless the version is a final tag of the shared grammar (#749), an admin dispatched it from `main`, the milestone `vX.Y` is closed with nothing open, every maintainer-opened issue in it titled `<version> release pentest` and `<version> architecture review` is closed as completed and there is at least one of each, the newest `ci.yml` push run on the commit is green, and the tag does not exist.
+2. **Prep.** The App opens `release-prep/vX.Y.Z` from the checked head of `main`. It changes only README.md: the release note, drafted from the milestone's merged pull requests by release-note label, and the links to the next milestone. The maintainer edits it, adds AGENTS.md Current state and merges. Nothing merges by itself.
+3. **Tags.** A green `ci.yml` push run on a commit starts the train again. It goes on only when that commit is the merge of the App's release-prep pull request and an admin merged it. It tags `vX.Y.Z-rc.1` on that commit; when the candidate's Release run succeeded and its release is published and immutable, `verify-rc` runs the documented verification commands on it, and then the train tags `vX.Y.Z` on the same commit. The commit is fixed by the merge, so `main` moving on changes nothing. Creating a ref is atomic: an existing tag is an error, never moved.
+4. **The token.** `prepare`, `tag-rc` and `tag-final` run in the environment `release-tag` (deploys only `main`, no reviewer, admins cannot bypass). Each mints a one-hour token for this repository, Contents write, and Pull requests write only in `prepare`. Each job runs GitHub's own pinned actions and one script; Go, cosign and creep run in jobs without a secret. The environment holds its own private key of the App (`RELEASE_APP_PRIVATE_KEY`, ID in the variable `RELEASE_APP_ID`), so either key can be revoked alone.
+5. **Who may create tags.** `release-tag-creation` lets the App bypass it next to the admin role. `release-tags` still has no bypass: nobody moves or deletes a tag. An admin can still finish a release by hand.
+6. **Approvals.** `release.yml` does not change: one approval per run (ADR 0044). A release is two runs, the candidate and the final version, so it takes **two** approvals. One would publish the final version without anyone deciding after the candidate, or need the candidate published without an approval.
+7. **Unsigned tags.** The maintainer's tags were annotated and signed. The App's are annotated, name the run that made them and carry no signature of ours: a signing key for the bot would be one more secret, and whether GitHub signs a tag object an App creates is not something the release relies on. Nothing verifies tag signatures (ADR 0026): users verify the cosign signature and the provenance, which name `release.yml` at the tag.
+
+## Consequences
+
+- The maintainer dispatches the version, merges the release-prep pull request, approves `release` twice and merges the packages pull request.
+- **ADR 0040's "the App token has no tag-creation bypass" no longer holds**, also for the package token of `release.yml`: a leaked key or token of the App can create a `v*` tag on any commit and an unsigned release on it. It cannot sign or publish through `release.yml` without the approval, move a tag, change `main` without a green pull request, or edit a workflow (the App has no Workflows permission). `creep update`, `package-check` and the documented commands refuse an unsigned release. The maintainer approves a Release run only when its commit is the release-prep merge.
+- **ADR 0044's Option B was refused** because `v*` tags would have reached a key without an approval, from any commit. `release-tag` takes only `main`, where every change passed the required checks, but a malicious workflow merged there reads the key without an approval. Adding the maintainer as reviewer of `release-tag` is a settings change (Option B) and needs no code.
+- Each review needs its issue in the milestone from now on; v0.13 had neither.
+- A second candidate and a release without the train's pull request stay by hand (CONTRIBUTING.md, Releasing); hotfix branches stay unavailable.
+- GitHub may refuse a token without the Workflows permission a tag on a commit whose workflow files differ from `main`'s. If a workflow changed on `main` between the candidate and the final version, the job then fails with nothing tagged and the maintainer tags the commit by hand.
+- What only a real release proves: the App's bypass on a personal repository, the tag push starting `release.yml`, and `workflow_run` for a run on a tag.

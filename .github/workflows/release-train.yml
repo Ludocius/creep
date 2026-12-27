@@ -1,0 +1,225 @@
+name: Release train
+
+# One dispatch prepares, tags and verifies a release (#775, ADR 0048). An
+# admin runs it from main with the version. Each run works out the next step
+# from GitHub's own state (internal/tools/releasetrain) and does that one:
+#
+#   dispatch                     -> open the release-prep pull request
+#   ci.yml green on its merge    -> tag vX.Y.Z-rc.1 on the merge commit
+#   release.yml green on the rc  -> verify the published rc, then tag vX.Y.Z
+#                                   on the same commit
+#
+# No run waits for a person: merging the pull request and approving the
+# `release` environment each end in a finished CI or Release run, which
+# starts the next one here. Dispatching the version again resumes at the same
+# step, so a failed or missed run needs nothing else. release.yml is not
+# changed: it builds, signs and publishes only after its own approval.
+#
+# workflow_run starts this file from main, never from the triggering commit.
+# The plan job reads only the finished run's commit ID, and nothing of its
+# code, artifacts or caches. A run that is not a push of this repository's
+# main or of an -rc.1 tag, a pull request's CI above all, skips every job.
+#
+# The App key that can create v* tags is a secret of the `release-tag`
+# environment, which deploys only main. The three jobs in it run GitHub's own
+# actions and one script; Go, cosign and creep run in jobs without a secret.
+on: # zizmor: ignore[dangerous-triggers] runs main's code on a commit ID only; see above and ADR 0048
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Final version to release, such as v0.14.0"
+        required: true
+        type: string
+  workflow_run:
+    workflows: [CI, Release]
+    types: [completed]
+
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('Release {0}', inputs.version) || format('Release train after {0}', github.event.workflow_run.name) }}
+
+permissions: {}
+
+# No concurrency group: GitHub cancels a waiting run when a newer one joins
+# its group, which could drop a release's step for another merge's CI. Two
+# runs at the same step are safe, since creating a branch or a tag that
+# exists fails.
+
+jobs:
+  # Decides the step, with read permissions only. Every refusal is here, so
+  # nothing after it runs.
+  plan:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      ((github.event.workflow_run.path == '.github/workflows/ci.yml' && github.event.workflow_run.head_branch == 'main') ||
+      (github.event.workflow_run.path == '.github/workflows/release.yml' && endsWith(github.event.workflow_run.head_branch, '-rc.1'))))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read # tags, releases and main
+      issues: read # the milestone and its review issues
+      pull-requests: read # the release-prep pull request
+      actions: read # the ci.yml and release.yml runs
+    outputs:
+      step: ${{ steps.plan.outputs.step }}
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      sha: ${{ steps.plan.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Next step of the release
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          ACTOR: ${{ github.triggering_actor }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            go run ./internal/tools/releasetrain -version="$VERSION" -actor="$ACTOR" -out="$RUNNER_TEMP/README.md"
+          else
+            go run ./internal/tools/releasetrain -sha="$RUN_SHA"
+          fi
+      # The guards release.yml runs on the pushed tag, before it exists.
+      - name: The commit to tag is on main and its README announces the version
+        if: steps.plan.outputs.tag != ''
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          SHA: ${{ steps.plan.outputs.sha }}
+        run: |
+          bash .github/scripts/tag-ancestry.sh "$SHA"
+          git show "$SHA:README.md" > "$RUNNER_TEMP/announced.md"
+          bash .github/scripts/readme-release.sh "$VERSION" "$RUNNER_TEMP/announced.md"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.plan.outputs.step == 'prep'
+        with:
+          name: release-readme
+          path: ${{ runner.temp }}/README.md
+          if-no-files-found: error
+          retention-days: 1
+
+  # Opens the release-prep pull request; the maintainer edits and merges it.
+  prepare:
+    needs: plan
+    if: needs.plan.outputs.step == 'prep'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release-tag
+    permissions:
+      contents: read # the script
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-readme
+          path: prep
+      - name: Mint the release App token
+        id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: creep
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Open the release-prep pull request
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          RELEASE_APP_SLUG: ${{ steps.token.outputs.app-slug }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          SHA: ${{ needs.plan.outputs.sha }}
+        run: bash .github/scripts/release-prep-pr.sh "$VERSION" "$SHA" prep/README.md
+
+  # The push of the tag starts release.yml, which waits for the maintainer.
+  tag-rc:
+    needs: plan
+    if: needs.plan.outputs.step == 'rc'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release-tag
+    permissions:
+      contents: read # the script
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Mint the release App token
+        id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: creep
+          permission-contents: write
+      - name: Tag the release candidate
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          SHA: ${{ needs.plan.outputs.sha }}
+        run: bash .github/scripts/release-tag.sh "$TAG" "$SHA"
+
+  # The commands users run, on the published candidate. cosign and creep run
+  # here, so this job holds no secret.
+  verify-rc:
+    needs: plan
+    if: needs.plan.outputs.step == 'final'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read # the script and the published release
+      attestations: read # the build provenance
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.4
+      - name: Verify the published release candidate like a user
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          mkdir "$RUNNER_TEMP/rc"
+          bash .github/scripts/release-verify.sh "$VERSION-rc.1" "$RUNNER_TEMP/rc"
+
+  # The same commit as the candidate; release.yml asks for its own approval.
+  tag-final:
+    needs: [plan, verify-rc]
+    if: needs.plan.outputs.step == 'final'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release-tag
+    permissions:
+      contents: read # the script
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Mint the release App token
+        id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: creep
+          permission-contents: write
+      - name: Tag the final version
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          SHA: ${{ needs.plan.outputs.sha }}
+        run: bash .github/scripts/release-tag.sh "$TAG" "$SHA"

@@ -4,6 +4,7 @@
 - **Date:** 2026-12-15
 - **Deciders:** @Ludocius
 - **Amends:** [ADR 0040](0040-personal-project-move.md) (where the package token jobs wait for the approval) and [ADR 0033](0033-package-managers.md) (how the push job gets the verified `checksums.txt`).
+- **Amended by:** [ADR 0048](0048-release-train.md) (Proposed): the environment `release-tag` holds a second key of the App, for creating tags from `main`.
 - **Fitness function:** the row "One approval per release run, nothing credentialed before it" of [architecture.md §9](../architecture.md#9-fitness-functions) (`tools/budget/release_approval_test.go:TestReleaseOneApproval`, `TestOnlyReleaseWorkflowUsesReleaseEnvironment`; `tools/releasescripts:TestWaitJobPassesOnlyOnSuccess`).
 
 ## Context
