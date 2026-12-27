@@ -38,11 +38,11 @@ func TestBenchSpeed(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
-			bin := fakes(t, map[string]string{"curl": "#!/bin/sh\ncat >" + filepath.Join(dir, "request") + "\nprintf '%s' \"$REPLY\"\nexit $CURL_EXIT\n"})
-			output := filepath.Join(dir, "output")
+			bin := fakes(t, map[string]string{"curl": "#!/bin/sh\ncat >\"$REQUEST\"\nprintf '%s' \"$REPLY\"\nexit $CURL_EXIT\n"})
+			output, request := filepath.Join(dir, "output"), filepath.Join(dir, "request")
 			r := runBash(t, benchSpeed, dir, bin, map[string]string{
 				"OLLAMA_URL": "http://127.0.0.1:1", "BENCH_MODEL": "bench-model", "GITHUB_OUTPUT": output,
-				"REPLY": tt.reply, "CURL_EXIT": tt.curlExit,
+				"REPLY": tt.reply, "CURL_EXIT": tt.curlExit, "REQUEST": request,
 			})
 			if r.code != tt.code || !strings.Contains(r.out, tt.want) {
 				t.Fatalf("exit %d, want %d with %q:\n%s", r.code, tt.code, tt.want, r.out)
@@ -53,7 +53,7 @@ func TestBenchSpeed(t *testing.T) {
 			if strings.Contains(tt.output, "calibrate=true") && strings.Contains(r.out, "::warning") {
 				t.Errorf("a fast runner warns:\n%s", r.out)
 			}
-			if req := readIfExists(t, filepath.Join(dir, "request")); !strings.Contains(req, `"model": "bench-model"`) || !strings.Contains(req, " 159 160") {
+			if req := readIfExists(t, request); !strings.Contains(req, `"model": "bench-model"`) || !strings.Contains(req, " 159 160") {
 				t.Errorf("request %q lacks the bench model or the whole prompt", req)
 			}
 		})
