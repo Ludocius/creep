@@ -32,7 +32,14 @@
 # never a candidate, #481; "run(cmd, shell=True)" and "shell = True"
 # hit rows of their own, #507); calls split across lines; Swift Process and NSTask (the names are too
 # common to match alone); string-interpolated SQL literals with no call
-# name (Scala sql"...", Kotlin and Groovy GString queries).
+# name (Scala sql"...", Kotlin and Groovy GString queries); the #785
+# spellings under the names their rows do not take: a URL read in one
+# chain whose argument is not a bare "url" ("URL(target).readText()" is
+# then only a file hit, "URI(target).read" none), since "URL(" and "URI("
+# are mostly only built or parsed and ").read" is any reader; a Kotlin
+# read on a variable ("f.readText()"), which JavaScript's
+# "clipboard.readText()" spells too; and an Elixir query! on a repo not
+# named Repo ("ReadRepo.query!(sql)"), since any module may define query!.
 #
 # SQL
 sql	execute(+	cursor.execute(query)
@@ -366,6 +373,27 @@ sql	PQexec(	res = PQexec(conn, sql);
 sql	mysql_real_query(	mysql_real_query(conn, sql, len);
 sql	rawQuery(	Cursor c = db.rawQuery(sql, null);
 sql	execSQL(	db.execSQL(sql);
+#
+# Kotlin, Scala, Elixir and Ruby spellings (#785). ").readText(" and
+# ").readBytes(" need the ")" of the call that names the file; they also
+# hit a stream read ("bufferedReader().readText()"). "url).read" is a URL
+# read in one chain, in Kotlin and in Ruby's open-uri. The File "!" rows
+# need no "(": "&File.read!/1" passes the function. The others do, since
+# "x.query!==y" compares in JavaScript.
+file	).readText(	val s = File(dir, name).readText()
+file	).readBytes(	val b = File(dir, name).readBytes()
+file	Source.fromFile(	val s = Source.fromFile(path).mkString
+file	File.read!	data = File.read!(path)
+file	File.write!	File.write!(path, data)
+file	File.binread(	data = File.binread(path)
+http_client	url).read	val body = URL(url).readText()
+http_client	Source.fromURL(	val s = Source.fromURL(url).mkString
+http_client	Req.get(	Req.get(url)
+http_client	Req.get!(	Req.get!(url)
+http_client	Finch.build(	Finch.build(:get, url)
+shell	.!!	val out = Seq("sh", "-c", cmd).!!
+sql	SQL.query!(	Ecto.Adapters.SQL.query!(Repo, sql, [])
+sql	Repo.query!(	Repo.query!(sql)
 #
 # CI workflow expression injection (#563): a GitHub Actions expression
 # whose value an outsider writes (an issue, pull request, comment,
