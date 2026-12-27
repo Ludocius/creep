@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Measures how fast this runner reads a prompt, so the nightly bench skips
 # the calibration it cannot finish (#786). GitHub's hosted runners differ: at
-# about 530 tokens the pinned 7B reads 13 to 14 tokens/s on a CPU without
-# AVX512/AMX and 39 to 40 with them. Calibration's first context probe (8
-# KiB, 5165 tokens) has to be answered within the gateway's 5 minutes. That
-# takes about 18 tokens/s over the whole probe, or about 22 here, since
-# reading slows by a fifth as the prompt grows. min sits between that and
-# the fast runners. A runner just over it that misses a larger probe is
-# measured, not failed (slowRefusal in internal/calibrate).
+# about 530 tokens the pinned 7B reads 39 to 40 tokens/s on a CPU with
+# AVX512 and AMX, 24 with AVX512 but no AMX, and 13 to 14 with neither.
+# Calibration's first context probe (8 KiB, 5165 tokens) has to be answered
+# within the gateway's 5 minutes. That takes about 18 tokens/s over the
+# whole probe, or about 22 here, since reading slows by a fifth as the
+# prompt grows. min adds a margin: a probe that just fails costs the night's
+# results, a skipped calibration only its own figures. A runner over min
+# that misses a larger probe is measured, not failed (slowRefusal in
+# internal/calibrate).
 # Writes tokens_per_second, min_tokens_per_second and calibrate (true or
 # false) to GITHUB_OUTPUT.
 # The first request also loads the model; Ollama times that apart.
