@@ -130,6 +130,9 @@ func TestTrainRefuses(t *testing.T) {
 		{"no pentest issue", issues(func(i []obj) []obj { return i[1:] }), dispatchOptions, `no issue titled "v0.14.0 release pentest"`},
 		{"pentest of another version", issues(func(i []obj) []obj { i[0]["title"] = "v0.14.1 release pentest"; return i }), dispatchOptions, "no issue titled"},
 		{"pentest of a version this one ends", issues(func(i []obj) []obj { i[0]["title"] = "v10.14 release pentest, xv0.14 release pentest"; return i }), dispatchOptions, "no issue titled"},
+		{"issue about the pentest", issues(func(i []obj) []obj { i[0]["title"] = "chore: postpone the v0.14.0 release pentest"; return i }), dispatchOptions, "no issue titled"},
+		{"follow-up of the pentest", issues(func(i []obj) []obj { i[0]["title"] = "chore: v0.14 release pentest findings"; return i }), dispatchOptions, "no issue titled"},
+		{"prefix that is not a type", issues(func(i []obj) []obj { i[0]["title"] = "not done: v0.14 release pentest"; return i }), dispatchOptions, "no issue titled"},
 		{"outsider's closed look-alike", issues(func(i []obj) []obj { i[0]["author_association"] = "NONE"; return i }), dispatchOptions, "no issue titled"},
 		{"a pull request is not the review", issues(func(i []obj) []obj {
 			i[0]["pull_request"] = obj{"merged_at": "2026-12-27T00:00:00Z"}

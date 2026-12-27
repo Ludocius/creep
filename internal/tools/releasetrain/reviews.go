@@ -9,7 +9,7 @@ import (
 )
 
 // reviewKinds are the per-version reviews (ADR 0004, ADR 0005). Each has an
-// issue in the version's milestone whose title holds "<version> <kind>".
+// issue in the version's milestone titled "<version> <kind>".
 var reviewKinds = []string{"release pentest", "architecture review"}
 
 // maintainerRoles may open a review issue: anyone can open an issue here
@@ -63,13 +63,15 @@ func (gh github) milestoneIssues(m milestone) ([]issue, error) {
 }
 
 // reviewDone refuses unless the version has at least one maintainer's issue
-// of that kind and every one of them was closed as completed.
+// of that kind and every one of them was closed as completed. The title is
+// the version and the kind, after at most a "type(scope): " prefix, so an
+// issue about the review ("postpone the v0.14.0 release pentest") is not it.
 func reviewDone(issues []issue, version, kind string) error {
 	names := regexp.QuoteMeta(version)
 	if minor, ok := strings.CutSuffix(version, ".0"); ok {
 		names += "|" + regexp.QuoteMeta(minor)
 	}
-	title := regexp.MustCompile(`(?i)(?:^|[^0-9a-z.])(?:` + names + `) ` + kind + `(?:$|[^0-9a-z])`)
+	title := regexp.MustCompile(`(?i)^(?:[a-z]+(?:\([^()]*\))?!?: )?(?:` + names + `) ` + kind + `$`)
 	found := false
 	for _, i := range issues {
 		if i.PullRequest != nil || !title.MatchString(i.Title) || !slices.Contains(maintainerRoles, i.Association) {

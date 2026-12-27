@@ -12,7 +12,8 @@ name: Release train
 # No run waits for a person: merging the pull request and approving the
 # `release` environment each end in a finished CI or Release run, which
 # starts the next one here. Dispatching the version again resumes at the same
-# step, so a failed or missed run needs nothing else. release.yml is not
+# step, so a failed or missed run needs nothing else; "Re-run failed jobs"
+# repeats a tag job on the old plan, without its checks. release.yml is not
 # changed: it builds, signs and publishes only after its own approval.
 #
 # workflow_run starts this file from main, never from the triggering commit.
