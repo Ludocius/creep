@@ -72,7 +72,9 @@ func TestCloudBenchPublishesNoEndpointOrReplies(t *testing.T) {
 
 // #363: the nightly local job runs a real calibration of the pinned model
 // and publishes its cost with the results; the cloud job does not, so a
-// dispatch never pays for a calibration nobody asked for.
+// dispatch never pays for a calibration nobody asked for. #786: only a
+// runner measured too slow for it skips it, and every step that reads the
+// results, or ends without them, says so.
 func TestNightlyBenchMeasuresCalibration(t *testing.T) {
 	wf := readRepo(t, ".github", "workflows", "bench.yml")
 	start := strings.Index(wf, "\n  cloud:\n")
@@ -80,14 +82,23 @@ func TestNightlyBenchMeasuresCalibration(t *testing.T) {
 		t.Fatal("bench.yml: no cloud job")
 	}
 	local, cloud := wf[:start], wf[start:]
-	if !strings.Contains(local, "./creep bench --record --recalibrate --corpus \"$BENCH_CORPUS\" --format json >bench-out/results.json") {
-		t.Error("the local job does not calibrate the pinned model")
+	tests := []struct {
+		name, text, needle string
+		want               bool
+	}{
+		{"measures the runner first", local, "        id: speed\n        run: bash .github/scripts/bench-speed.sh\n", true},
+		{"calibrates unless measured slow", local, "          recalibrate=(--recalibrate)\n          [ \"$CALIBRATE\" != false ] || recalibrate=()\n", true},
+		{"takes the verdict from the measurement", local, "          CALIBRATE: ${{ steps.speed.outputs.calibrate }}\n", true},
+		{"passes the flag", local, `./creep bench --record "${recalibrate[@]}" --corpus "$BENCH_CORPUS" --format json >bench-out/results.json`, true},
+		{"publishes the cost", local, "- name: Calibration cost", true},
+		{"names a missing calibration", local, `else "No calibration in these results: slow runner`, true},
+		{"a failed bench names the runner's speed", local, "::error::creep bench exited $code on a runner that read $TOKENS_PER_SECOND prompt tokens/s", true},
+		{"cloud never calibrates", cloud, "--recalibrate", false},
 	}
-	if !strings.Contains(local, "- name: Calibration cost") {
-		t.Error("the local job does not publish the calibration cost")
-	}
-	if strings.Contains(cloud, "--recalibrate") {
-		t.Error("the cloud job calibrates")
+	for _, tt := range tests {
+		if got := strings.Contains(tt.text, tt.needle); got != tt.want {
+			t.Errorf("%s: contains %q = %t, want %t", tt.name, tt.needle, got, tt.want)
+		}
 	}
 }
 

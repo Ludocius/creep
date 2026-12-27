@@ -66,8 +66,8 @@ func run(a gateArgs, out io.Writer) int {
 	return 0
 }
 
-// gate returns the regressions, the tiers it did not compare and whether a
-// baseline is set.
+// gate returns the regressions, the notes (a missing calibration, the tiers
+// it did not compare) and whether a baseline is set.
 func gate(a gateArgs) (problems, notes []string, set bool, err error) {
 	if a.results == "" {
 		return nil, nil, false, errors.New("-results is required")
@@ -84,7 +84,7 @@ func gate(a gateArgs) (problems, notes []string, set bool, err error) {
 		return nil, nil, false, fmt.Errorf("results: %w", err)
 	}
 	problems, err = compare(base, got, a.maxDrop)
-	return problems, noisyTiers(base, got), len(base.Tiers) > 0, err
+	return problems, append(calibrationNotes(got), noisyTiers(base, got)...), len(base.Tiers) > 0, err
 }
 
 // readResults decodes one results document. Unknown fields pass, since

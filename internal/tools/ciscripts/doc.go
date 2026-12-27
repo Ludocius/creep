@@ -42,7 +42,10 @@
 // index digest for golang:<go.mod toolchain> is the one tester.md pins,
 // notes a republish of the same Go or a registry that keeps answering 429,
 // 5xx or timing out after bounded retries (#598), and fails on a pin at
-// another Go, a not-found answer or a malformed one. Every workflow's
+// another Go, a not-found answer or a malformed one.
+// .github/scripts/bench-speed.sh, which decides whether the nightly bench
+// calibrates (#786), is tested with a fake curl: only a runner measured too
+// slow skips it, with a warning, and one it cannot measure fails. Every workflow's
 // setup-go step sets cache: false, every golangci-lint-action step
 // skip-cache: true, and none uses actions/cache, so no
 // required check links object code a job on main could have saved in
