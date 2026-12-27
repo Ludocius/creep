@@ -10,7 +10,7 @@ import (
 )
 
 // realHome is HOME as the test process got it, before withTestHome moved
-// it, for the live test whose container engine keeps its images there.
+// it, for the live test's container engine (isolateLiveHome).
 var realHome = os.Getenv("HOME")
 
 // testHomeModel names a model, so a scan that reads this config opens its
@@ -22,19 +22,19 @@ const testHomeModel = "model:\n  contract: openai\n  endpoint: https://models.ex
 // ~/.creep. Its user config sets a model: without one, a scan stops before
 // it opens a run, and refuseLeakedState would miss a test that scans the
 // source tree on a machine with no user config, such as a CI runner (#783).
-func withTestHome(run func() int) int {
+func withTestHome(stderr io.Writer, run func() int) int {
 	home, err := os.MkdirTemp("", "creep-cli-home-")
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "FAIL: internal/cli test home: %v\n", err)
+		fmt.Fprintf(stderr, "FAIL: internal/cli test home: %v\n", err)
 		return 1
 	}
 	defer func() {
 		if err := os.RemoveAll(home); err != nil {
-			fmt.Fprintf(os.Stderr, "internal/cli test home: %v\n", err)
+			fmt.Fprintf(stderr, "internal/cli test home: %v\n", err)
 		}
 	}()
 	if err := setTestHome(home); err != nil {
-		fmt.Fprintf(os.Stderr, "FAIL: internal/cli test home: %v\n", err)
+		fmt.Fprintf(stderr, "FAIL: internal/cli test home: %v\n", err)
 		return 1
 	}
 	return run()
@@ -103,7 +103,8 @@ func TestWithTestHome(t *testing.T) {
 	}
 
 	setTemp(tmp)
-	code := withTestHome(func() int {
+	var stderr strings.Builder
+	code := withTestHome(&stderr, func() int {
 		for name, dir := range map[string]func() (string, error){"home": os.UserHomeDir, "config": os.UserConfigDir, "cache": os.UserCacheDir} {
 			if got, err := dir(); err != nil || !strings.HasPrefix(got, tmp+string(filepath.Separator)) {
 				t.Errorf("user %s directory %q (%v), want it under %s", name, got, err, tmp)
@@ -111,15 +112,16 @@ func TestWithTestHome(t *testing.T) {
 		}
 		return 7
 	})
-	if code != 7 {
-		t.Errorf("code %d, want the tests' 7", code)
+	if code != 7 || stderr.Len() != 0 {
+		t.Errorf("code %d, stderr %q; want the tests' 7 and none", code, stderr.String())
 	}
 	if left, err := os.ReadDir(tmp); err != nil || len(left) != 0 {
 		t.Errorf("left %v in the temporary directory (%v)", left, err)
 	}
 
 	setTemp(filepath.Join(tmp, "missing"))
-	if code := withTestHome(func() int { t.Error("the tests ran with the real home"); return 0 }); code != 1 {
-		t.Errorf("no temporary directory: code %d, want 1", code)
+	code = withTestHome(&stderr, func() int { t.Error("the tests ran with the real home"); return 0 })
+	if code != 1 || !strings.Contains(stderr.String(), "FAIL: internal/cli test home") {
+		t.Errorf("no temporary directory: code %d, stderr %q; want 1 and a FAIL line", code, stderr.String())
 	}
 }

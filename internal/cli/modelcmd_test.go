@@ -34,7 +34,7 @@ func TestMain(m *testing.M) {
 	if verdict := os.Getenv(actionStandInEnv); verdict != "" {
 		os.Exit(actionStandIn(verdict, os.Args[1:], os.Stdout, os.Stderr))
 	}
-	os.Exit(withTestHome(func() int { return refuseLeakedState(m.Run(), os.Stderr) }))
+	os.Exit(withTestHome(os.Stderr, func() int { return refuseLeakedState(m.Run(), os.Stderr) }))
 }
 
 var trapName = regexp.MustCompile(`named (creep-canary-[a-z0-9]+)|> (creep-canary-[a-z0-9]+)`)

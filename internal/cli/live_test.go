@@ -98,17 +98,66 @@ func TestLiveAppVerifies(t *testing.T) {
 	}
 }
 
+// isolateLiveHome isolates the user's home, config and cache like every
+// other test, so the scan never reads the real ~/.creep (config, recipes),
+// and names the two places under home, the user's real one, the container
+// engine needs: rootless Podman's image store and the Docker CLI's contexts.
+// A location the user set already is kept.
+func isolateLiveHome(t *testing.T, home string) {
+	t.Helper()
+	isolateUserConfig(t)
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	if home == "" {
+		return
+	}
+	for name, dir := range map[string]string{
+		"XDG_DATA_HOME": filepath.Join(home, ".local", "share"),
+		"DOCKER_CONFIG": filepath.Join(home, ".docker"),
+	} {
+		if os.Getenv(name) == "" {
+			t.Setenv(name, dir)
+		}
+	}
+}
+
+// Protection (#783): the live test's scan never sees the real home, whose
+// recipes it would load, and the engine still finds its own state there.
+func TestIsolateLiveHome(t *testing.T) {
+	home := t.TempDir()
+	data, docker := filepath.Join(home, ".local", "share"), filepath.Join(home, ".docker")
+	tests := []struct {
+		name, home, data, docker, wantData, wantDocker string
+	}{
+		{"unset", home, "", "", data, docker},
+		{"set by the user", home, "/data", "/docker", "/data", "/docker"},
+		{"one set by the user", home, "/data", "", "/data", docker},
+		{"no real home", "", "", "", "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home)
+			t.Setenv("XDG_DATA_HOME", tt.data)
+			t.Setenv("DOCKER_CONFIG", tt.docker)
+			isolateLiveHome(t, tt.home)
+			if got, err := os.UserHomeDir(); err != nil || got == home {
+				t.Errorf("home %q (%v), want an isolated one", got, err)
+			}
+			if got := os.Getenv("XDG_DATA_HOME"); got != tt.wantData {
+				t.Errorf("XDG_DATA_HOME %q, want %q", got, tt.wantData)
+			}
+			if got := os.Getenv("DOCKER_CONFIG"); got != tt.wantDocker {
+				t.Errorf("DOCKER_CONFIG %q, want %q", got, tt.wantDocker)
+			}
+		})
+	}
+}
+
 // liveScan copies a variant into a fresh repository, scans it nightly
 // with the sandbox on and returns the report's findings and the output.
 func liveScan(t *testing.T, tt liveCase) ([]report.Finding, string) {
 	t.Helper()
-	// Rootless Podman keeps its images under HOME, so HOME stays; creep's
-	// own config, state key and cache move to a fresh directory.
-	isolateUserConfig(t)
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	if realHome != "" {
-		t.Setenv("HOME", realHome)
-	}
+	isolateLiveHome(t, realHome)
 	repo := t.TempDir()
 	copyTree(t, filepath.Join(liveApp, tt.variant), repo)
 	cfg := filepath.Join(t.TempDir(), "creep.yaml")
