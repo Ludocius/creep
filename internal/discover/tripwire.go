@@ -109,7 +109,8 @@ func parseSignature(line string) (signature, error) {
 // about 20 ms of empty or one-byte lines and up to about 0.25 s when every
 // line holds a hit or a near-miss (BenchmarkTripwire, 353 rows; measured
 // 0.14 to 0.24 s across runs, the slowest a file of Actions expressions
-// that each CI row nearly matches, #563), below what redact.File takes on
+// that each CI row nearly matches, #563; with the 369 rows of #785 the
+// slowest shape took the same as main side by side), below what redact.File takes on
 // the same file. Expression rows (#585, 330 rows of which 23) share one
 // search for "${{" instead (exprLines); with them a file of Actions
 // expressions in any case, spacing or index syntax took the same time as

@@ -383,7 +383,9 @@ sql	execSQL(	db.execSQL(sql);
 # "(frame as Frame.Text).readText()"). A URL read in one chain names its
 # constructor, since "url).read" alone hits jQuery's "$(url).ready(". The
 # File "!" rows need no "(": "&File.read!/1" passes the function. The
-# others do, since "x.query!==y" compares in JavaScript.
+# others do, since "x.query!==y" compares in JavaScript. IO.binread( is
+# Ruby's file read; Elixir's IO.binread(:stdio, :line) reads a device and
+# hits it too.
 file	).readText(	val s = File(dir, name).readText()
 file	).readBytes(	val b = File(dir, name).readBytes()
 file	).readLines(	val l = File(dir, name).readLines()
