@@ -92,7 +92,8 @@ func TestNightlyBenchMeasuresCalibration(t *testing.T) {
 		{"passes the flag", local, `./creep bench --record "${recalibrate[@]}" --corpus "$BENCH_CORPUS" --format json >bench-out/results.json`, true},
 		{"publishes the cost", local, "- name: Calibration cost", true},
 		{"names a missing calibration", local, `else "No calibration in these results: slow runner`, true},
-		{"a failed bench names the runner's speed", local, "::error::creep bench exited $code on a runner that read $TOKENS_PER_SECOND prompt tokens/s", true},
+		{"a failed bench names the runner's speed", local, "::error::creep bench exited $code on a runner that read $TOKENS_PER_SECOND prompt tokens/s before it; under $MIN_TOKENS_PER_SECOND is a slow runner", true},
+		{"and takes the limit from the script", local, "          MIN_TOKENS_PER_SECOND: ${{ steps.speed.outputs.min_tokens_per_second }}\n", true},
 		{"cloud never calibrates", cloud, "--recalibrate", false},
 	}
 	for _, tt := range tests {

@@ -24,10 +24,10 @@ func TestBenchSpeed(t *testing.T) {
 		code                  int
 		output, want          string
 	}{
-		{"AVX512 and AMX (run 51022692742)", reply("528", "13103700000"), "0", 0, "tokens_per_second=40.2\ncalibrate=true\n", "reads 40.2 prompt tokens/s"},
-		{"neither (run 52087566827)", reply("528", "39900000000"), "0", 0, "tokens_per_second=13.2\ncalibrate=false\n", "::warning title=Slow runner::This runner reads 13.2"},
-		{"exactly the minimum", reply("500", "20000000000"), "0", 0, "tokens_per_second=25\ncalibrate=true\n", "calibration needs 25"},
-		{"just under it", reply("500", "20080000000"), "0", 0, "tokens_per_second=24.9\ncalibrate=false\n", "::warning"},
+		{"AVX512 and AMX (run 51022692742)", reply("528", "13103700000"), "0", 0, "tokens_per_second=40.2\nmin_tokens_per_second=25\ncalibrate=true\n", "reads 40.2 prompt tokens/s"},
+		{"neither (run 52087566827)", reply("528", "39900000000"), "0", 0, "tokens_per_second=13.2\nmin_tokens_per_second=25\ncalibrate=false\n", "::warning title=Slow runner::This runner reads 13.2"},
+		{"exactly the minimum", reply("500", "20000000000"), "0", 0, "tokens_per_second=25\nmin_tokens_per_second=25\ncalibrate=true\n", "calibration needs 25"},
+		{"just under it", reply("500", "20080000000"), "0", 0, "tokens_per_second=24.9\nmin_tokens_per_second=25\ncalibrate=false\n", "::warning"},
 		{"prompt served from the cache", reply("1", "1000000"), "0", 1, "", "no usable prompt timing"},
 		{"zero duration", reply("528", "0"), "0", 1, "", "no usable prompt timing"},
 		{"no timings", `{"response":"x"}`, "0", 1, "", "no usable prompt timing"},

@@ -8,7 +8,8 @@
 # reading slows by a fifth as the prompt grows. min sits between that and
 # the fast runners. A runner just over it that misses a larger probe is
 # measured, not failed (slowRefusal in internal/calibrate).
-# Writes tokens_per_second and calibrate (true or false) to GITHUB_OUTPUT.
+# Writes tokens_per_second, min_tokens_per_second and calibrate (true or
+# false) to GITHUB_OUTPUT.
 # The first request also loads the model; Ollama times that apart.
 set -euo pipefail
 
@@ -29,7 +30,7 @@ speed="$(jq -er 'select(.prompt_eval_count >= 256 and .prompt_eval_duration > 0)
   fail "Ollama's reply has no usable prompt timing"
 
 calibrate="$(jq -n --argjson s "$speed" --argjson min "$min" '$s >= $min')"
-printf 'tokens_per_second=%s\ncalibrate=%s\n' "$speed" "$calibrate" >>"$out"
+printf 'tokens_per_second=%s\nmin_tokens_per_second=%s\ncalibrate=%s\n' "$speed" "$min" "$calibrate" >>"$out"
 echo "this runner reads $speed prompt tokens/s; calibration needs $min"
 if [ "$calibrate" != true ]; then
   echo "::warning title=Slow runner::This runner reads $speed prompt tokens/s and calibration needs $min, so the bench runs without --recalibrate; its results hold no calibration (#786)."

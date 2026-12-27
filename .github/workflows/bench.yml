@@ -121,6 +121,7 @@ jobs:
           CREEP_POLICY: ${{ runner.temp }}/policy.yaml
           CALIBRATE: ${{ steps.speed.outputs.calibrate }}
           TOKENS_PER_SECOND: ${{ steps.speed.outputs.tokens_per_second }}
+          MIN_TOKENS_PER_SECOND: ${{ steps.speed.outputs.min_tokens_per_second }}
         run: |
           mkdir -p bench-out
           recalibrate=(--recalibrate)
@@ -129,7 +130,7 @@ jobs:
           ./creep bench --record "${recalibrate[@]}" --corpus "$BENCH_CORPUS" --format json >bench-out/results.json || code=$?
           echo "creep bench exited $code"
           if [ "$code" != 0 ] && [ "$code" != 4 ]; then
-            echo "::error::creep bench exited $code on a runner that read $TOKENS_PER_SECOND prompt tokens/s before it; under 25 is a slow runner (#786)"
+            echo "::error::creep bench exited $code on a runner that read $TOKENS_PER_SECOND prompt tokens/s before it; under $MIN_TOKENS_PER_SECOND is a slow runner (#786)"
             exit 1
           fi
       # Counts and enums only: the results hold no endpoint or reply.
