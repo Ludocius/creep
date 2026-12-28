@@ -38,6 +38,12 @@
 // release reports immutable and the download's sha256 equals the asset
 // digest GitHub reports, so the file is the one package-verify checked.
 //
+// It also tests the release train's three scripts (#775, ADR 0048):
+// release-tag.sh creates one tag on the commit it is given or none,
+// release-prep-pr.sh opens a pull request that changes README.md alone, and
+// release-verify.sh runs the documented verification commands on the
+// published release candidate.
+//
 // It also holds .goreleaser.yaml to shipping NOTICE and THIRD_PARTY_NOTICES,
 // with the commit's mtime, in every release archive beside LICENSE: the
 // binary embeds the MIT-licensed gitleaks rules (#636) and links Go code

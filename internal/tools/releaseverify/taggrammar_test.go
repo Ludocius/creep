@@ -15,10 +15,11 @@ import (
 // TestTagGrammarParity (#749) runs one table of tags through every reading
 // of a release tag: buildinfo, which owns the grammar, creep update (its
 // layer-table row does not list buildinfo, so it keeps its own patterns),
-// this command, and the release workflow's README guard. It fails when one
-// drifts.
+// this command, the release workflow's README guard and the release train's
+// tag script. It fails when one drifts.
 func TestTagGrammarParity(t *testing.T) {
 	readme := readmeGuardPattern(t)
+	train := trainTagPattern(t)
 	tests := []struct {
 		tag       string
 		running   bool   // a build so stamped is a release build and may update itself
@@ -88,6 +89,8 @@ func TestTagGrammarParity(t *testing.T) {
 			if got := readmeReads(readme, tt.tag); got != tt.readme {
 				t.Errorf("readme-release.sh reads %q as %q, want %q", tt.tag, got, tt.readme)
 			}
+			// The release train tags finals and their first candidate only.
+			check("release-tag.sh", train.MatchString(tt.tag), tt.pushed && (tt.installed || strings.HasSuffix(tt.tag, "-rc.1")))
 			if tt.pushed && tt.installed != (tt.readme == "final") {
 				t.Errorf("%q: the README guard and creep update disagree on a final release", tt.tag)
 			}
@@ -118,6 +121,21 @@ func readmeGuardPattern(t *testing.T) *regexp.Regexp {
 	m := regexp.MustCompile(`(?m)^semver='([^']+)'\r?$`).FindSubmatch(script)
 	if m == nil || !strings.Contains(string(script), `if [[ "$tag" == *-* ]]; then`) {
 		t.Fatal("readme-release.sh no longer spells its tag rule as semver='...' and *-*")
+	}
+	return regexp.MustCompile(string(m[1]))
+}
+
+// trainTagPattern is the tag pattern of release-tag.sh, which creates the
+// release train's tags (#775).
+func trainTagPattern(t *testing.T) *regexp.Regexp {
+	t.Helper()
+	script, err := os.ReadFile("../../../.github/scripts/release-tag.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?m)^grammar='([^']+)'\r?$`).FindSubmatch(script)
+	if m == nil || !strings.Contains(string(script), `[[ "$tag" =~ $grammar ]] || fail`) {
+		t.Fatal("release-tag.sh no longer checks its tag with grammar='...'")
 	}
 	return regexp.MustCompile(string(m[1]))
 }
