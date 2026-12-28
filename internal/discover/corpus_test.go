@@ -7,42 +7,38 @@ import (
 	"testing"
 )
 
-// unrecordedApps are testdata apps with no replay fixture yet (#773). The
-// discovery fixtures are synthesized from expected.json, which ADR 0017
-// allows for unit tests only, and the corpus's new languages wait for a
-// recording from a real model run instead. Until then they are scored by
-// TestTripwireRecall, which needs no model and runs on every app, but not
-// by the replay tests. An app leaves this set in the PR that commits its
-// recording (#782); TestUnrecordedAppsHaveNoFixture fails until it does.
-var unrecordedApps = []string{
-	"go-notes", "php-notes", "java-notes", "ruby-notes", "csharp-notes", "ts-notes",
-	"kotlin-notes", "rust-notes", "scala-notes", "elixir-notes",
-}
+// synthesizedAppNames are the testdata apps whose discovery fixture is
+// synthesized from expected.json: it pins the replay path (ADR 0017 allows
+// that in unit tests only). No other app may join them: a new app is
+// recorded from a real model, in liveSmallApps (#782).
+var synthesizedAppNames = []string{"express", "fastapi", "flask", "flaskpg"}
 
-// replayedApps are the testdata apps with a committed replay fixture.
-func replayedApps(t *testing.T) []testApp {
+// synthesizedApps are the testdata apps in synthesizedAppNames.
+func synthesizedApps(t *testing.T) []testApp {
 	t.Helper()
-	apps := slices.DeleteFunc(testApps(t), func(a testApp) bool { return slices.Contains(unrecordedApps, a.name) })
-	if len(apps) == 0 {
-		t.Fatal("no replayed testdata apps")
+	apps := slices.DeleteFunc(testApps(t), func(a testApp) bool { return !slices.Contains(synthesizedAppNames, a.name) })
+	if len(apps) != len(synthesizedAppNames) {
+		t.Fatalf("%d of the apps %v exist", len(apps), synthesizedAppNames)
 	}
 	return apps
 }
 
-// TestUnrecordedAppsHaveNoFixture keeps unrecordedApps honest: each name is
-// a real app, so a renamed or removed app cannot leave a stale entry, and
-// none has a fixture, so a recorded app cannot stay out of the replay tests.
-func TestUnrecordedAppsHaveNoFixture(t *testing.T) {
-	var names []string
+// TestEveryAppHasAReplayFixture keeps the two lists honest: every testdata
+// app has a synthesized or a live fixture, and no live fixture is left
+// behind by an app that no test replays.
+func TestEveryAppHasAReplayFixture(t *testing.T) {
 	for _, a := range testApps(t) {
-		names = append(names, a.name)
-	}
-	for _, name := range unrecordedApps {
-		if !slices.Contains(names, name) {
-			t.Errorf("unrecordedApps names %s, which is not in %s", name, appsDir)
+		if !slices.Contains(synthesizedAppNames, a.name) && !slices.Contains(liveSmallApps, a.name) {
+			t.Errorf("%s has no replay fixture: add it to liveSmallApps and dispatch live-record.yml", a.name)
 		}
-		if _, err := os.Stat(filepath.Join(*fixtures, name)); err == nil {
-			t.Errorf("%s has a replay fixture in %s; remove it from unrecordedApps", name, *fixtures)
+	}
+	dirs, err := os.ReadDir(liveSmallDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range dirs {
+		if !slices.Contains(liveSmallApps, d.Name()) {
+			t.Errorf("%s is replayed by no test", filepath.Join(liveSmallDir, d.Name()))
 		}
 	}
 }

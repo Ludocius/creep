@@ -18,36 +18,53 @@ import (
 	"github.com/Ludocius/creep/internal/state"
 )
 
-// liveSmallFixture is the pinned Ollama model's live discovery batch on
-// the flask app at tier S (#356), recorded by
-// .github/workflows/live-record.yml; provenance.json beside it names the
+// liveSmallDir holds, per app, the pinned Ollama model's live discovery
+// batch at tier S (#356, #782), recorded by
+// .github/workflows/live-record.yml; provenance.json beside each names the
 // model, digest, date and run, and what the batch replays to.
-const liveSmallFixture = "testdata/replay/live-s/flask"
+const liveSmallDir = "testdata/replay/live-s"
+
+// liveSmallApps are the apps recorded there: flask, and every app the
+// recall corpus gained with its other languages (#773).
+var liveSmallApps = []string{
+	"flask", "csharp-notes", "elixir-notes", "go-notes", "java-notes", "kotlin-notes",
+	"php-notes", "ruby-notes", "rust-notes", "scala-notes", "ts-notes",
+}
 
 const liveSmallNote = "Recorded live from the pinned Ollama model by .github/workflows/live-record.yml through the gateway (egress.log, redaction), " +
-	"Discoverer.Run at tier S with testSeed on testdata/apps/flask/vulnerable; reply bodies normalized by gatewaytest.Normalize. " +
+	"Discoverer.Run at tier S with testSeed on testdata/apps/%s/vulnerable; reply bodies normalized by gatewaytest.Normalize. " +
 	"Outcomes are what the model's batch gave, not the app's ground truth: the model is unfit (ADR 0036). Live replies vary between runs of the same pinned model: the committed run is the reviewed one."
 
-// Acceptance (#356): the live small-model batch replays offline, with no
-// model call, to exactly what the recording gave. -update re-records it
-// only with CREEP_LIVE_ENDPOINT and CREEP_LIVE_MODEL set.
+// Acceptance (#356, #782): each live small-model batch replays offline,
+// with no model call, to exactly what the recording gave, right or wrong:
+// its recall is logged, never required. -update re-records them only with CREEP_LIVE_ENDPOINT and CREEP_LIVE_MODEL set.
 func TestLiveSmallModelReplay(t *testing.T) {
 	live, recording, err := gatewaytest.LiveFromEnv()
 	if err != nil {
 		t.Fatal(err)
 	}
-	app := loadApp(t, "flask")
-	if *update && recording {
-		recordLiveSmall(t, app, live)
+	for _, name := range liveSmallApps {
+		t.Run(name, func(t *testing.T) {
+			app := loadApp(t, name)
+			if *update && recording {
+				recordLiveSmall(t, app, live)
+			}
+			replayLiveSmall(t, app)
+		})
 	}
-	p, err := gatewaytest.ReadProvenance(filepath.Join(liveSmallFixture, "provenance.json"))
+}
+
+func replayLiveSmall(t *testing.T, app testApp) {
+	t.Helper()
+	dir := filepath.Join(liveSmallDir, app.name)
+	p, err := gatewaytest.ReadProvenance(filepath.Join(dir, "provenance.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if p.Synthesized || p.Tier != string(TierS) {
 		t.Fatalf("provenance: synthesized %v, tier %s; this fixture is live, tier S", p.Synthesized, p.Tier)
 	}
-	store := openFixtureStore(t, copyFixtures(t, liveSmallFixture))
+	store := openFixtureStore(t, copyFixtures(t, dir))
 	refuse := func(context.Context, gateway.Call) (*gateway.Reply, error) {
 		return nil, errors.New("replay must not call the model")
 	}
@@ -61,16 +78,17 @@ func TestLiveSmallModelReplay(t *testing.T) {
 // its header.
 func recordLiveSmall(t *testing.T, app testApp, live gatewaytest.LiveSettings) {
 	t.Helper()
-	if err := os.RemoveAll(filepath.Join(liveSmallFixture, "cache")); err != nil {
+	dir := filepath.Join(liveSmallDir, app.name)
+	if err := os.RemoveAll(filepath.Join(dir, "cache")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(liveSmallFixture, 0o700); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	store := openFixtureStore(t, liveSmallFixture)
+	store := openFixtureStore(t, dir)
 	outcomes := liveSmallOutcomes(t, app, store, state.ModeRecord, live.Endpoint, live.Model, gatewaytest.Live(t, live))
-	p := gatewaytest.LiveProvenance(live, string(TierS), liveSmallNote, outcomes)
-	if err := gatewaytest.WriteProvenance(filepath.Join(liveSmallFixture, "provenance.json"), p); err != nil {
+	p := gatewaytest.LiveProvenance(live, string(TierS), fmt.Sprintf(liveSmallNote, app.name), outcomes)
+	if err := gatewaytest.WriteProvenance(filepath.Join(dir, "provenance.json"), p); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -111,6 +129,8 @@ func liveSmallOutcomes(t *testing.T, app testApp, store *state.Store, mode state
 	if failed != nil {
 		t.Fatal(failed)
 	}
+	r := score(app, res)
+	t.Logf("%s: routes %d/%d, sinks %d/%d (tripwire alone %d/%d)", app.name, r.routesFound, r.routes, r.sinksFound, r.sinks, r.tripwireFound, r.sinks)
 	return discoveryOutcomes(res, err)
 }
 

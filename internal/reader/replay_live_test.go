@@ -41,7 +41,7 @@ const liveNote = "Recorded live from the pinned Ollama model by .github/workflow
 	"Outcomes are what the model answered, not expected.json: the model is unfit (ADR 0036)." + liveVaries
 
 // liveVaries is said in every live header: a rerun answers differently.
-const liveVaries = " Live replies vary between runs of the same pinned model (the committed reader run agreed with expected.json on 9 of 18, an earlier run on 7 of 18): the committed run is the reviewed one."
+const liveVaries = " Live replies vary between runs of the same pinned model: the committed run is the reviewed one."
 
 const synthesizedNote = "Synthesized from expected.json by synthesizedReply, not a model's judgement: no model that calibrates at this tier has been recorded (#356)."
 
@@ -89,6 +89,26 @@ func recordLiveTier(t *testing.T, set caseSet, tier Tier, live gatewaytest.LiveS
 	p := gatewaytest.LiveProvenance(live, string(tier), note, outcomes)
 	if err := gatewaytest.WriteProvenance(set.provenancePath(tier), p); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// testLiveSet replays each tier of a set that is recorded live only, or,
+// with -update and a live model, records the tier the environment names.
+func testLiveSet(t *testing.T, set caseSet, live gatewaytest.LiveSettings, recording bool) {
+	for _, tier := range set.tiers {
+		t.Run(string(tier), func(t *testing.T) {
+			if *update && recording {
+				if tier == liveTier(t) {
+					recordLiveTier(t, set, tier, live)
+				}
+				return
+			}
+			p := tierProvenance(t, set, tier)
+			if p.Synthesized {
+				t.Fatalf("tier %s of %s is synthesized: this set is recorded live only", tier, set.replay)
+			}
+			replayLiveTier(t, set, tier, p)
+		})
 	}
 }
 
@@ -202,7 +222,7 @@ func logAgreement(t *testing.T, tier Tier, outcomes map[string]string) {
 // No committed reply holds an endpoint, a key, a provider response ID or a
 // routing field (#356), and every tier says whether it is live.
 func TestReplayFixturesHoldNoProviderData(t *testing.T) {
-	for _, set := range []caseSet{appSet, slicingSet} {
+	for _, set := range []caseSet{appSet, corpusSet, slicingSet} {
 		for _, tier := range set.tiers {
 			checkTierRecordings(t, set, tier)
 		}

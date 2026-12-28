@@ -48,21 +48,7 @@ func TestSlicingReplay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, tier := range slicingSet.tiers {
-		t.Run(string(tier), func(t *testing.T) {
-			if *update && recording {
-				if tier == liveTier(t) {
-					recordLiveTier(t, slicingSet, tier, live)
-				}
-				return
-			}
-			p := tierProvenance(t, slicingSet, tier)
-			if p.Synthesized {
-				t.Fatalf("tier %s of %s is synthesized: slicing cases are recorded live only", tier, slicingDir)
-			}
-			replayLiveTier(t, slicingSet, tier, p)
-		})
-	}
+	testLiveSet(t, slicingSet, live, recording)
 }
 
 // Every slicing case matches its expected.json, sits at its lines and
