@@ -27,9 +27,10 @@ const e2eModelEnv = "CREEP_E2E_MODEL"
 var e2eApps = filepath.Join("..", "..", "testdata", "apps")
 
 // e2eAppsPerRun is how many test apps one live run scans. The whole corpus
-// (14 apps, 28 twins) does not fit safely: nine runs of 8 twins in December
-// 2026 took 13 to 36 minutes, calibration (4 to 11) included, so 28 twins
-// could take about 100 of the 110-minute timeout on a slow runner.
+// (14 apps, 28 twins) does not fit safely: the twelve successful runs of 8
+// twins from 2026-12-20 to 2026-12-27 took 14 to 39 minutes, calibration (4
+// to 11) included, and 28 twins at the slowest one's pace take about 109 of
+// the 110-minute timeout.
 const e2eAppsPerRun = 4
 
 // e2eLiveApps picks the apps a run on day scans: a window of perRun apps

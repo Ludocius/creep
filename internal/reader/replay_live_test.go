@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -226,6 +227,69 @@ func TestReplayFixturesHoldNoProviderData(t *testing.T) {
 		for _, tier := range set.tiers {
 			checkTierRecordings(t, set, tier)
 		}
+	}
+}
+
+// Every recording directory belongs to a case, so an app that is renamed or
+// removed cannot leave replies behind that no test replays or checks.
+func TestNoOrphanRecordings(t *testing.T) {
+	for _, set := range []caseSet{appSet, corpusSet, slicingSet} {
+		for _, tier := range set.tiers {
+			for _, name := range orphanRecordings(t, set, tier) {
+				t.Errorf("%s: no case names %s", filepath.Dir(set.provenancePath(tier)), name)
+			}
+		}
+	}
+}
+
+// orphanRecordings lists what set's tier directory holds besides its
+// header and one directory per case.
+func orphanRecordings(t *testing.T, set caseSet, tier Tier) []string {
+	t.Helper()
+	entries, err := os.ReadDir(filepath.Dir(set.provenancePath(tier)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var orphans []string
+	for _, e := range entries {
+		cased := slices.ContainsFunc(set.cases, func(c appCase) bool { return c.app == e.Name() })
+		if e.IsDir() && cased || !e.IsDir() && e.Name() == "provenance.json" {
+			continue
+		}
+		orphans = append(orphans, e.Name())
+	}
+	return orphans
+}
+
+func TestOrphanRecordings(t *testing.T) {
+	tests := []struct {
+		name  string
+		dirs  []string
+		files []string
+		want  []string
+	}{
+		{"one directory per case and the header", []string{"kept"}, []string{"provenance.json"}, nil},
+		{"directory of a removed app", []string{"kept", "removed"}, []string{"provenance.json"}, []string{"removed"}},
+		{"name that only extends a case's", []string{"kept", "kept-old"}, nil, []string{"kept-old"}},
+		{"directory named as the header", []string{"provenance.json"}, nil, []string{"provenance.json"}},
+		{"file named as a case", nil, []string{"kept"}, []string{"kept"}},
+		{"stray file", []string{"kept"}, []string{"reply.json"}, []string{"reply.json"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			set := caseSet{replay: t.TempDir(), cases: []appCase{{app: "kept"}}}
+			dir := filepath.Dir(set.provenancePath(TierM))
+			mkdir(t, dir)
+			for _, d := range tt.dirs {
+				mkdir(t, filepath.Join(dir, d))
+			}
+			for _, f := range tt.files {
+				writeAt("", f)(t, dir)
+			}
+			if got := orphanRecordings(t, set, TierM); !slices.Equal(got, tt.want) {
+				t.Fatalf("orphanRecordings = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
 
