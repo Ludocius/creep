@@ -57,10 +57,11 @@ type caseSet struct {
 	cases  []appCase
 }
 
-// appSet is testdata/apps at every tier.
+// appSet is the first four testdata/apps at every tier.
 var appSet = caseSet{replay: replayDir, tiers: replayTiers, cases: appCases}
 
-// appCases holds a hypothesis for every expected.json finding whose class
+// appCases holds the first four apps; corpusCases holds the others. Each
+// has a hypothesis for every expected.json finding whose class
 // the reader has, and the same route on the safe twin.
 // TestAppCasesMatchExpected keeps it in step with testdata/apps.
 var appCases = []appCase{
@@ -101,7 +102,8 @@ var appCases = []appCase{
 // -update never rewrites a live tier; only a live recording does: the
 // live-record workflow with CREEP_LIVE_ENDPOINT and CREEP_LIVE_MODEL set
 // (tier S), or a maintainer's model CLI with CREEP_LIVE_PRESET and
-// CREEP_LIVE_TIER (M and L, #385).
+// CREEP_LIVE_TIER (M and L, #385). The corpus subtest is corpusSet, live
+// only: -run '^TestAppsReplay$/^corpus$' records it without appSet.
 func TestAppsReplay(t *testing.T) {
 	live, recording, err := gatewaytest.LiveFromEnv()
 	if err != nil {
@@ -118,6 +120,7 @@ func TestAppsReplay(t *testing.T) {
 			replayTierFixtures(t, tier)
 		})
 	}
+	t.Run("corpus", func(t *testing.T) { testLiveSet(t, corpusSet, live, recording) })
 }
 
 // replayTierFixtures replays a live tier against its header, or every app
@@ -202,7 +205,7 @@ func countingModel(calls *int) model {
 // The safe twin of each vulnerable hypothesis must be evaluated too, and
 // both variants' routes must sit at their source lines, so a moved line in
 // an app fails here rather than as a confusing replay mismatch. Every app
-// but the unrecordedApps needs a case.
+// needs a case, in appCases or corpusCases.
 func TestAppCasesMatchExpected(t *testing.T) {
 	dirs, err := os.ReadDir(appsDir)
 	if err != nil {
@@ -210,18 +213,19 @@ func TestAppCasesMatchExpected(t *testing.T) {
 	}
 	var apps []string
 	for _, d := range dirs {
-		if d.IsDir() && !slices.Contains(unrecordedApps, d.Name()) {
+		if d.IsDir() {
 			apps = append(apps, d.Name())
 		}
 	}
 	var cased []string
-	for _, c := range appCases {
+	for _, c := range slices.Concat(appCases, corpusCases) {
 		cased = append(cased, c.app)
 		for _, err := range c.checkAgainstApp() {
 			t.Errorf("%s: %v", c.app, err)
 		}
 	}
+	slices.Sort(cased)
 	if !slices.Equal(apps, cased) {
-		t.Fatalf("testdata/apps has %v, appCases has %v: every app needs a case and fixtures", apps, cased)
+		t.Fatalf("testdata/apps has %v, appCases and corpusCases have %v: every app needs a case and fixtures", apps, cased)
 	}
 }

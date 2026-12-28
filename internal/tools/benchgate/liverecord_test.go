@@ -40,6 +40,7 @@ func TestLiveRecordWorkflowIsReadOnly(t *testing.T) {
 		{"no persisted checkout token", "persist-credentials: false", true},
 		{"loopback endpoint only", "CREEP_LIVE_ENDPOINT: http://127.0.0.1:11434/v1\n", true},
 		{"no raw bench fixture uploaded", "path: ${{ runner.temp }}/live-recordings/\n", true},
+		{"no raw bench output uploaded", "path: ${{ runner.temp }}/live-bench/\n", true},
 	}
 	for _, tt := range tests {
 		if got := strings.Contains(wf, tt.needle); got != tt.want {
@@ -50,6 +51,30 @@ func TestLiveRecordWorkflowIsReadOnly(t *testing.T) {
 		t.Errorf("live-record.yml sets permissions %d times, want the top level and the one job", n)
 	}
 	checkPinned(t, wf)
+}
+
+// The reader, discovery and calibration recordings are replayed offline and
+// uploaded before the bench starts, so a bench that fails or runs out of
+// budget cannot lose them, and nothing is uploaded unreplayed (#782).
+func TestLiveRecordUploadsBeforeTheBench(t *testing.T) {
+	wf := readRepo(t, ".github", "workflows", "live-record.yml")
+	last := -1
+	for _, step := range []string{
+		"-run '^TestAppsReplay$' ./internal/reader -update",
+		"-run '^TestLiveSmallModelReplay$' ./internal/discover -update",
+		"-run '^TestLiveCalibrationReplay$' ./internal/calibrate -update",
+		"go test -count=1 ./internal/reader ./internal/discover ./internal/calibrate\n",
+		"name: live-recordings\n",
+		"./creep bench --record",
+		"go test -count=1 ./internal/bench\n",
+		"name: live-bench\n",
+	} {
+		at := strings.Index(wf, step)
+		if at <= last || strings.Count(wf, step) != 1 {
+			t.Fatalf("live-record.yml must hold %q once, after the step before it", step)
+		}
+		last = at
+	}
 }
 
 func checkPinned(t *testing.T, wf string) {

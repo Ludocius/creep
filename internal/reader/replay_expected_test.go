@@ -149,8 +149,8 @@ func (c appCase) hasTwin(h appHypothesis) bool {
 	return false
 }
 
-// checkLines requires the quoted route on the source line or the line above
-// it (the decorator), and both lines inside the file.
+// checkLines requires both lines inside the file and the source line to
+// handle the route (routeAt).
 func (c appCase) checkLines(h appHypothesis) error {
 	data, err := os.ReadFile(filepath.Join(c.root, c.app, h.variant, c.file))
 	if err != nil {
@@ -160,9 +160,8 @@ func (c appCase) checkLines(h appHypothesis) error {
 	if h.source < 2 || h.source > len(lines) || h.sink < 1 || h.sink > len(lines) {
 		return fmt.Errorf("%s lines %d, %d are outside %s", h.variant, h.source, h.sink, c.file)
 	}
-	quoted := `"` + h.route + `"`
-	if !strings.Contains(lines[h.source-1], quoted) && !strings.Contains(lines[h.source-2], quoted) {
-		return fmt.Errorf("%s: route %s is not at line %d", h.variant, h.route, h.source)
+	if err := routeAt(lines, h.source, h.route); err != nil {
+		return fmt.Errorf("%s: %w", h.variant, err)
 	}
 	return nil
 }

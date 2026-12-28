@@ -5,19 +5,20 @@ name: Live record
 # e2e path check (ollama-e2e.yml) answers, on the GitHub-hosted runner, so no
 # cloud model, key or secret is involved. It records, through the gateway
 # (egress.log, redaction):
-#   - the reader replies at tier S, the tier this unfit 1.5B model lands at
+#   - the reader replies at tier S for every test app, the tier this unfit 1.5B model lands at
 #     (ADR 0036); M and L are not recorded here: a maintainer records them
 #     locally from Claude models that calibrate there, through the
 #     claude-code preset (#385, ADR 0038 amendment), and this job leaves
 #     them as they are;
-#   - the small-model discovery batch at tier S;
+#   - the small-model discovery batches at tier S, one per recorded app;
 #   - one calibration of seed 1;
 #   - a creep bench --record --recalibrate run, imported as the published
 #     bench fixture.
 # Each recording is normalized (no endpoint, response ID or provider
-# metadata), replayed offline by the same tests, and uploaded as the
-# live-recordings artifact for a maintainer to review and commit. Nothing is
-# pushed. Read-only token, never pull_request_target. A pull request from a
+# metadata), replayed offline by the same tests, and uploaded for a
+# maintainer to review and commit: the live-recordings artifact before the
+# bench starts, so a bench that fails cannot lose it (#782), and live-bench
+# after it. Nothing is pushed. Read-only token, never pull_request_target. A pull request from a
 # fork never runs it, so no fork can upload a look-alike live-recordings
 # artifact (v0.6 release pentest); a pull request from this repository runs
 # it only to test the workflow. The fixtures a maintainer commits come only
@@ -41,9 +42,10 @@ jobs:
   record:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    # A calibration (about 7 minutes), the tier-S reader and discovery calls,
-    # then the bench: a calibration and 72 case runs (about 40 minutes).
-    timeout-minutes: 180
+    # The tier-S reader and discovery calls and a calibration (about 25
+    # minutes), then the bench: a calibration and every case at each tier (577
+    # calls, 63 minutes in run 52318690875).
+    timeout-minutes: 300
     permissions:
       contents: read
     services:
@@ -77,7 +79,12 @@ jobs:
         run: go build -trimpath -o "$RUNNER_TEMP/creep" ./cmd/creep
       - name: Pinned local model
         run: bash .github/scripts/bench-ollama.sh
+      # The 30-case corpus (#732) outlasts creep's default limits (2 h, 500
+      # calls), and a bench cut short cannot be replayed (#782).
       - name: Policy, outside the repository
+        env:
+          BENCH_MAX_SECONDS: "14400"
+          BENCH_MAX_CALLS: "3000"
         run: bash .github/scripts/bench-policy.sh "$RUNNER_TEMP/policy.yaml"
       - name: Record the reader at tier S
         run: go test -count=1 -v -timeout 60m -run '^TestAppsReplay$' ./internal/reader -update
@@ -85,6 +92,27 @@ jobs:
         run: go test -count=1 -v -timeout 30m -run '^TestLiveSmallModelReplay$' ./internal/discover -update
       - name: Record a calibration
         run: go test -count=1 -v -timeout 60m -run '^TestLiveCalibrationReplay$' ./internal/calibrate -update
+      # Offline, with the live variables unset: every new fixture replays.
+      - name: Replay offline
+        env:
+          CREEP_LIVE_ENDPOINT: ""
+          CREEP_LIVE_MODEL: ""
+        run: go test -count=1 ./internal/reader ./internal/discover ./internal/calibrate
+      # A state store keeps a .gitignore of its own, so the recordings are
+      # collected by directory, not from git status.
+      - name: Collect the recordings
+        run: |
+          mkdir -p "$RUNNER_TEMP/live-recordings"
+          git status --porcelain --ignored | tee "$RUNNER_TEMP/live-recordings/changes.txt"
+          tar -czf "$RUNNER_TEMP/live-recordings/fixtures.tar.gz" \
+            internal/reader/testdata/replay internal/discover/testdata/replay \
+            internal/calibrate/testdata/replay
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: live-recordings
+          path: ${{ runner.temp }}/live-recordings/
+          retention-days: 14
+          if-no-files-found: error
       # Exit 4 means some case runs were incomplete: they are part of the
       # recording, and their replay must give the same outcome.
       - name: creep bench --record
@@ -107,27 +135,21 @@ jobs:
         run: |
           go test -count=1 -run '^TestBenchPublished$' ./internal/cli -update
           CREEP_LIVE_BENCH_FIXTURE='' go test -count=1 -run '^TestBenchPublished$' ./internal/cli -update
-      # Offline, with the live variables unset: every new fixture replays.
-      - name: Replay offline
+      - name: Replay the bench offline
         env:
           CREEP_LIVE_ENDPOINT: ""
           CREEP_LIVE_MODEL: ""
         run: |
-          go test -count=1 ./internal/reader ./internal/discover ./internal/calibrate ./internal/bench
+          go test -count=1 ./internal/bench
           go test -count=1 -run 'Bench' ./internal/cli
-      # A state store keeps a .gitignore of its own, so the recordings are
-      # collected by directory, not from git status.
-      - name: Collect the recordings
+      - name: Collect the bench recording
         run: |
-          mkdir -p "$RUNNER_TEMP/live-recordings"
-          git status --porcelain --ignored | tee "$RUNNER_TEMP/live-recordings/changes.txt"
-          tar -czf "$RUNNER_TEMP/live-recordings/fixtures.tar.gz" \
-            internal/reader/testdata/replay internal/discover/testdata/replay \
-            internal/calibrate/testdata/replay internal/bench/fixtures docs/bench
-          cp "$RUNNER_TEMP/bench-out/results.json" "$RUNNER_TEMP/live-recordings/bench-results.json"
+          mkdir -p "$RUNNER_TEMP/live-bench"
+          tar -czf "$RUNNER_TEMP/live-bench/fixtures.tar.gz" internal/bench/fixtures docs/bench
+          cp "$RUNNER_TEMP/bench-out/results.json" "$RUNNER_TEMP/live-bench/bench-results.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: live-recordings
-          path: ${{ runner.temp }}/live-recordings/
+          name: live-bench
+          path: ${{ runner.temp }}/live-bench/
           retention-days: 14
           if-no-files-found: error

@@ -1,25 +1,21 @@
 package cli
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
-// TestE2ELiveAppsExist runs without a model, in every CI test run, so the
-// live run's stated app list cannot go stale: each listed app exists under
-// testdata/apps with both twins and an expected.json naming at least one
-// finding, and no app is listed twice.
-func TestE2ELiveAppsExist(t *testing.T) {
-	if len(e2eLiveApps) == 0 {
-		t.Fatal("e2eLiveApps is empty: the live run would scan nothing")
-	}
-	for i, name := range e2eLiveApps {
-		if slices.Contains(e2eLiveApps[:i], name) {
-			t.Errorf("%s is listed twice", name)
-		}
+// TestE2EAppsAreScannable runs without a model, in every CI test run, so a
+// live run cannot meet a broken app days later: each app under
+// testdata/apps has both twins and an expected.json naming at least one
+// finding.
+func TestE2EAppsAreScannable(t *testing.T) {
+	for _, name := range e2eAllApps(t) {
 		dir := filepath.Join(e2eApps, name)
 		if _, err := e2eExpectedOf(dir); err != nil {
 			t.Errorf("%s: %v", name, err)
@@ -29,6 +25,42 @@ func TestE2ELiveAppsExist(t *testing.T) {
 				t.Errorf("%s has no %s twin: %v", name, variant, err)
 			}
 		}
+	}
+}
+
+// TestE2ELiveAppsRotate starts the rotation on every day of a year: each
+// run scans the bounded number of distinct apps, the same ones at any hour
+// of the day, and consecutive days cover every app.
+func TestE2ELiveAppsRotate(t *testing.T) {
+	first := time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)
+	for _, n := range []int{0, 1, e2eAppsPerRun, e2eAppsPerRun + 1, 14, 15, 16} {
+		t.Run(fmt.Sprintf("%d apps", n), func(t *testing.T) {
+			apps := make([]string, n)
+			for i := range apps {
+				apps[i] = fmt.Sprintf("app-%02d", i)
+			}
+			cycle := (n + e2eAppsPerRun - 1) / e2eAppsPerRun
+			for d := range 366 {
+				seen := map[string]bool{}
+				for c := range cycle {
+					day := first.AddDate(0, 0, d+c)
+					got := e2eLiveApps(apps, day, e2eAppsPerRun)
+					distinct := map[string]bool{}
+					for _, a := range got {
+						distinct[a], seen[a] = true, true
+					}
+					if len(got) != min(n, e2eAppsPerRun) || len(distinct) != len(got) {
+						t.Fatalf("%s: %v, want %d distinct apps", day.Format(time.DateOnly), got, min(n, e2eAppsPerRun))
+					}
+					if late := e2eLiveApps(apps, day.Add(24*time.Hour-time.Second), e2eAppsPerRun); !slices.Equal(got, late) {
+						t.Fatalf("%s: %v at midnight, %v at its end", day.Format(time.DateOnly), got, late)
+					}
+				}
+				if len(seen) != n {
+					t.Fatalf("%d runs from day %d cover %d of %d apps", cycle, d, len(seen), n)
+				}
+			}
+		})
 	}
 }
 

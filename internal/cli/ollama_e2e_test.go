@@ -26,15 +26,44 @@ const e2eModelEnv = "CREEP_E2E_MODEL"
 
 var e2eApps = filepath.Join("..", "..", "testdata", "apps")
 
-// e2eLiveApps are the test apps the live run scans, a stated list so the
-// run fits its 110-minute timeout as the corpus grows: about 3.5 minutes
-// per twin on the runner, and #773 took the corpus to 28 twins. They are
-// the four original apps, which exercise every step of the user path.
-// The other languages' apps have no live-model check here; the tripwire
-// recall gate, the testapps guard and the sandbox build test cover them,
-// and their real-model recordings are #782.
-// TestE2ELiveAppsExist keeps the list from going stale.
-var e2eLiveApps = []string{"express", "fastapi", "flask", "flaskpg"}
+// e2eAppsPerRun is how many test apps one live run scans. The whole corpus
+// (14 apps, 28 twins) does not fit safely: the twelve successful runs of 8
+// twins from 2026-12-20 to 2026-12-27 took 14 to 39 minutes, calibration (4
+// to 11) included, and 28 twins at the slowest one's pace take about 109 of
+// the 110-minute timeout.
+const e2eAppsPerRun = 4
+
+// e2eLiveApps picks the apps a run on day scans: a window of perRun apps
+// that moves on by perRun each UTC day and wraps around, so consecutive
+// daily runs cover every app and language, at the cost of a fixed list
+// (#782). It depends on the date alone, so a run's date names its apps.
+func e2eLiveApps(apps []string, day time.Time, perRun int) []string {
+	if len(apps) <= perRun {
+		return apps
+	}
+	start := int(day.Unix()/(24*60*60)) * perRun
+	picked := make([]string, perRun)
+	for i := range picked {
+		picked[i] = apps[(start+i)%len(apps)]
+	}
+	return picked
+}
+
+// e2eAllApps lists every app under testdata/apps, sorted.
+func e2eAllApps(t *testing.T) []string {
+	t.Helper()
+	dirs, err := os.ReadDir(e2eApps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var apps []string
+	for _, d := range dirs {
+		if d.IsDir() {
+			apps = append(apps, d.Name())
+		}
+	}
+	return apps
+}
 
 var (
 	statsCalibration = regexp.MustCompile(`(?m)^  calibration: (.*)$`)
@@ -44,7 +73,7 @@ var (
 // TestOllamaEndToEnd (#367) runs the documented user path on a live local
 // model with nothing forced: `creep init`, `doctor`, `estimate`, then
 // `creep scan --mode pr --stats` on the vulnerable and safe twin of each
-// app in e2eLiveApps, the first scan calibrating for real (fresh cache). A twin refused
+// app e2eLiveApps picks for the day, the first scan calibrating for real (fresh cache). A twin refused
 // as unfit (exit 3, ADR 0036) is scanned again with --allow-unfit-model,
 // so the results still show what the model found. It records exit codes,
 // reasons, calibration cost, tier, recall and false positives, and fails
@@ -57,8 +86,9 @@ func TestOllamaEndToEnd(t *testing.T) {
 	}
 	isolateUserConfig(t)
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	res := e2eResults{Model: os.Getenv(e2eModelEnv), Date: time.Now().UTC().Format(time.DateOnly)}
-	twins := e2eTwins(t)
+	now := time.Now().UTC()
+	res := e2eResults{Model: os.Getenv(e2eModelEnv), Date: now.Format(time.DateOnly)}
+	twins := e2eTwins(t, e2eLiveApps(e2eAllApps(t), now, e2eAppsPerRun))
 	if len(twins) == 0 {
 		t.Fatalf("no app directories under %s", e2eApps)
 	}
@@ -114,16 +144,15 @@ type e2eExpected struct {
 	Line  int    `json:"line"`
 }
 
-// e2eTwins lists each e2eLiveApps app's vulnerable then safe twin, in
-// list order.
-func e2eTwins(t *testing.T) []e2eTwin {
+// e2eTwins lists each named app's vulnerable then safe twin, in order.
+func e2eTwins(t *testing.T, names []string) []e2eTwin {
 	t.Helper()
 	apps, err := filepath.Abs(e2eApps)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var twins []e2eTwin
-	for _, name := range e2eLiveApps {
+	for _, name := range names {
 		dir := filepath.Join(apps, name)
 		expected, err := e2eExpectedOf(dir)
 		if err != nil {

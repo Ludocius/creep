@@ -114,10 +114,11 @@
 // Replay fixtures (#95, #204): testdata/replay/<tier>/<app>/cache holds one
 // recorded reply per hypothesis on each recorded testdata/apps app for each
 // of the tiers S, M and L, in the internal/state cache format, keyed by the
-// SHA-256 of the exact request body. The apps in unrecordedApps have no
-// real-model recording yet and are scored only by discover's tripwire gate
-// (#773). replay_test.go runs every recorded app's vulnerable and
-// safe variants at every tier through Slicer.Build and Evaluate from those
+// SHA-256 of the exact request body. The first four apps are there; the
+// corpus's other languages are in testdata/replay/corpus/<tier>/<app>,
+// recorded live under their own headers and never synthesized (#782).
+// replay_test.go runs every app's vulnerable and safe variants at every
+// tier through Slicer.Build and Evaluate from those
 // recordings, with no network and no key, and checks the verdicts
 // expected.json implies: vulnerable citing the sink line on the vulnerable
 // variant, not_vulnerable on the safe twin, for a tier whose replies are
@@ -151,5 +152,8 @@
 //	CREEP_LIVE_PRESET=claude-code CREEP_LIVE_MODEL=<model> \
 //	CREEP_LIVE_COMMAND_ENV=ANTHROPIC_MODEL ANTHROPIC_MODEL=<model> \
 //	CREEP_LIVE_BASE_MODEL=<model> CREEP_LIVE_CLIENT="claude-code preset, Claude Code <version>" \
-//	CREEP_LIVE_TIER=M go test ./internal/reader -run TestAppsReplay -update
+//	CREEP_LIVE_TIER=M go test ./internal/reader -timeout 90m -run TestAppsReplay -update
+//
+// -run '^TestAppsReplay$/^[SML]$' records the first four apps alone, and
+// '^TestAppsReplay$/^corpus$' the others alone.
 package reader
