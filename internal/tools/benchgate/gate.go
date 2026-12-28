@@ -144,6 +144,16 @@ func mostlyIncomplete(t bench.TierResult) bool {
 	return t.IncompleteRuns*2 > t.Runs
 }
 
+// calibrationNotes says when the results hold no calibration: the nightly
+// skips it on a runner too slow to finish it (#786). The bench forces its
+// tiers, so no rate depends on it, whether or not a baseline is set.
+func calibrationNotes(got bench.Results) []string {
+	if got.Calibration != nil {
+		return nil
+	}
+	return []string{"the results hold no calibration (the nightly skips it on a slow runner, #786); the bench forces its tiers, so their rates do not depend on it"}
+}
+
 // noisyTiers names each tier the gate did not compare because the
 // baseline ran it mostly incomplete.
 func noisyTiers(base, got bench.Results) []string {

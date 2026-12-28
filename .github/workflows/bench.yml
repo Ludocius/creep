@@ -46,12 +46,14 @@ jobs:
   local:
     if: github.event_name != 'workflow_dispatch' || (inputs.model == 'local' && !inputs.injection)
     runs-on: ubuntu-latest
-    # A real calibration (16 to 21 minutes for the 7B on the 4-core runner),
-    # then the case runs: 72 took 60 to 125 minutes over six runs (#355; the
-    # slowest job 127). #732 grew them to 165, about 140 to 290 minutes, so
-    # the job gets GitHub's 360-minute cap for a hosted job (ADR 0030
-    # amendment #732). The half (#751) runs 84, about 70 to 150 minutes; the
-    # cap stays for a full-corpus dispatch.
+    # A real calibration (16 to 21 minutes for the 7B on the fastest
+    # runners, with AVX512 and AMX; one that reads under bench-speed.sh's
+    # limit skips it, #786), then the case runs: 72 took 60 to 125 minutes
+    # over six runs (#355; the slowest job 127). #732 grew them to 165,
+    # about 140 to 290 minutes, so the job gets GitHub's 360-minute cap for
+    # a hosted job (ADR 0030 amendment #732). The half (#751) runs 84: 75 to
+    # 84 minutes measured on runners with AVX512, an estimated 105 to 130
+    # without it; the cap stays for a full-corpus dispatch.
     timeout-minutes: 360
     permissions:
       contents: read
@@ -77,11 +79,13 @@ jobs:
       BENCH_ENDPOINT: http://127.0.0.1:11434/v1
       # The nightly and the default dispatch run the half.
       BENCH_CORPUS: ${{ inputs.corpus || 'half' }}
-      # The full corpus outlasts creep's default 2 hours. Its 290 minutes of
-      # scans come after the calibration (16 to 21 minutes, under its own
-      # limit) and still end before the step's 330; empty keeps the defaults.
-      BENCH_MAX_SECONDS: ${{ inputs.corpus == 'full' && '17400' || '' }}
-      BENCH_MAX_CALLS: ${{ inputs.corpus == 'full' && '5000' || '' }}
+      # The full corpus outlasts creep's default 2 hours, and the half can
+      # on the slowest runners, without AVX512 (#786), so it gets 4 hours and the
+      # default 500 calls. The full corpus's 290 minutes of scans come after
+      # the calibration (16 to 21 minutes, under its own limit) and still
+      # end before the step's 330.
+      BENCH_MAX_SECONDS: ${{ inputs.corpus == 'full' && '17400' || '14400' }}
+      BENCH_MAX_CALLS: ${{ inputs.corpus == 'full' && '5000' || '500' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -94,6 +98,9 @@ jobs:
         run: go build -trimpath -o "$RUNNER_TEMP/creep" ./cmd/creep
       - name: Pinned local model
         run: bash .github/scripts/bench-ollama.sh
+      - name: Runner speed
+        id: speed
+        run: bash .github/scripts/bench-speed.sh
       - name: Policy, outside the repository
         run: bash .github/scripts/bench-policy.sh "$RUNNER_TEMP/policy.yaml"
       # Exit 4 means some case runs were incomplete: the results still count
@@ -101,7 +108,9 @@ jobs:
       # --recalibrate first runs one real calibration of the pinned model and
       # adds its calls, tokens and wall time to the results (#363); it never
       # changes the tier the bench forces, and the fixture keeps corpus
-      # replies only.
+      # replies only. A runner too slow for calibration's context probe runs
+      # without it (#786): the results then hold no calibration, and the
+      # steps below and the gate say so.
       # The step stops 30 minutes before the job does (#732 tester T4), so a
       # run that outgrows its time still fails into "Collect the failed
       # run" and uploads its partial run directory as bench-local-debug.
@@ -110,17 +119,27 @@ jobs:
         working-directory: ${{ runner.temp }}
         env:
           CREEP_POLICY: ${{ runner.temp }}/policy.yaml
+          CALIBRATE: ${{ steps.speed.outputs.calibrate }}
+          TOKENS_PER_SECOND: ${{ steps.speed.outputs.tokens_per_second }}
+          MIN_TOKENS_PER_SECOND: ${{ steps.speed.outputs.min_tokens_per_second }}
         run: |
           mkdir -p bench-out
+          recalibrate=(--recalibrate)
+          [ "$CALIBRATE" != false ] || recalibrate=()
           code=0
-          ./creep bench --record --recalibrate --corpus "$BENCH_CORPUS" --format json >bench-out/results.json || code=$?
+          ./creep bench --record "${recalibrate[@]}" --corpus "$BENCH_CORPUS" --format json >bench-out/results.json || code=$?
           echo "creep bench exited $code"
-          [ "$code" = 0 ] || [ "$code" = 4 ]
+          if [ "$code" != 0 ] && [ "$code" != 4 ]; then
+            echo "::error::creep bench exited $code on a runner that read $TOKENS_PER_SECOND prompt tokens/s before it; under $MIN_TOKENS_PER_SECOND is a slow runner (#786)"
+            exit 1
+          fi
       # Counts and enums only: the results hold no endpoint or reply.
       - name: Calibration cost
         working-directory: ${{ runner.temp }}
+        env:
+          TOKENS_PER_SECOND: ${{ steps.speed.outputs.tokens_per_second }}
         run: |
-          jq -r '.calibration | "Calibration of the pinned model: \(.calls) calls, \(.input_tokens) tokens in, \(.output_tokens) out, \(.seconds) s; tier \(.tier), fit \(.fit)"' bench-out/results.json | tee -a "$GITHUB_STEP_SUMMARY"
+          jq -r --arg speed "$TOKENS_PER_SECOND" 'if .calibration then .calibration | "Calibration of the pinned model: \(.calls) calls, \(.input_tokens) tokens in, \(.output_tokens) out, \(.seconds) s; tier \(.tier), fit \(.fit)" else "No calibration in these results: slow runner, \($speed) prompt tokens/s (#786)" end' bench-out/results.json | tee -a "$GITHUB_STEP_SUMMARY"
       # bench-local holds results only from a bench that finished (exit 0
       # or 4), so the release gate never reads a broken run's output; a run
       # whose gate then fails keeps them, so a regression still blocks. A
