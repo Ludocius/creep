@@ -1,5 +1,8 @@
 name: Release train
 
+# Not live yet: do not dispatch it before the steps in CONTRIBUTING.md,
+# "Before the train goes live"; until then the App cannot create v* tags.
+#
 # One dispatch prepares, tags and verifies a release (#775, ADR 0048). An
 # admin runs it from main with the version. Each run works out the next step
 # from GitHub's own state (internal/tools/releasetrain) and does that one:
@@ -21,7 +24,8 @@ name: Release train
 # code, artifacts or caches. A run that is not a push of this repository's
 # main or of an -rc.1 tag, a pull request's CI above all, skips every job.
 #
-# The App key that can create v* tags is a secret of the `release-tag`
+# The App key that will create v* tags, once the App is added to the
+# release-tag-creation ruleset, is a secret of the `release-tag`
 # environment, which deploys only main. The three jobs in it run GitHub's own
 # actions and one script; Go, cosign and creep run in jobs without a secret.
 on: # zizmor: ignore[dangerous-triggers] runs main's code on a commit ID only; see above and ADR 0048
