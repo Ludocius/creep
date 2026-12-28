@@ -1,6 +1,6 @@
 # ADR 0048: One dispatched workflow prepares, tags and verifies a release
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-28, maintainer: "Aceptar y mergear" for ADR 0048 with its residual risks, answered to Claude Code; recorded after #790 merged)
 - **Date:** 2026-12-27
 - **Deciders:** @Ludocius
 - **Amends:** [ADR 0040](0040-personal-project-move.md) (the release App may create `v*` tags) and [ADR 0044](0044-one-release-approval.md) (a second environment, `release-tag`, holds a key of that App)
@@ -36,7 +36,7 @@ How the release goes on after a person acts:
 
 ## Decision
 
-C and G: `.github/workflows/release-train.yml`. The comment on #775 decides who creates the tags, not whether `release-tag` has a reviewer: C over B, and the residuals below, are proposed here and hold once the maintainer accepts this ADR.
+C and G: `.github/workflows/release-train.yml`. The comment on #775 decides who creates the tags, not whether `release-tag` has a reviewer: C over B, and the residuals below, were accepted with this ADR.
 
 1. **State.** The train stores none. `internal/tools/releasetrain`, in the `plan` job with read permissions only, works the next step out from GitHub on every run: `prep`, `rc`, `final`, `wait` or `none`. It refuses, before any job with the key starts, unless the version is a final tag of the shared grammar (#749), an admin dispatched it from `main`, the milestone `vX.Y` is closed with nothing open, every maintainer-opened issue in it titled exactly `<version> release pentest` or `<version> architecture review`, after at most a `type(scope): ` prefix, is closed as completed and there is at least one of each, the newest `ci.yml` push run on the commit is green, and the tag does not exist.
 2. **Prep.** The App opens `release-prep/vX.Y.Z` from the checked head of `main`. It changes only README.md: the release note, drafted from the milestone's merged pull requests by release-note label, and the links to the next milestone. The maintainer edits it, adds AGENTS.md Current state and merges. Nothing merges by itself.
