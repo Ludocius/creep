@@ -190,12 +190,25 @@ func tagCreatorProblem(ruleset string) string {
 	if want := []tagActor{{5, "RepositoryRole", "always"}}; !slices.Equal(actors, want) {
 		return fmt.Sprintf("bypass actors %v, want the admin role only", actors)
 	}
-	return tagRuleProblem(ruleset)
+	return tagRuleProblem(ruleset, "creation")
 }
 
-// tagRuleProblem says why a ruleset would not restrict the creation of every
+// tagMoverProblem says why a release-tags ruleset lets anyone move or delete
+// a v* tag, or "".
+func tagMoverProblem(ruleset string) string {
+	actors, err := bypassActors(ruleset)
+	if err != nil {
+		return err.Error()
+	}
+	if len(actors) != 0 {
+		return fmt.Sprintf("bypass actors %v, want none", actors)
+	}
+	return tagRuleProblem(ruleset, "update", "deletion")
+}
+
+// tagRuleProblem says why a ruleset would not apply the wanted rules to every
 // v* tag, or "": then its bypass list protects nothing.
-func tagRuleProblem(ruleset string) string {
+func tagRuleProblem(ruleset string, want ...string) string {
 	var r struct {
 		Target     string `json:"target"`
 		Conditions struct {
@@ -211,14 +224,17 @@ func tagRuleProblem(ruleset string) string {
 	if err := json.Unmarshal([]byte(ruleset), &r); err != nil {
 		return err.Error()
 	}
-	creation := false
+	var rules []string
 	for _, rule := range r.Rules {
-		creation = creation || rule.Type == "creation"
+		rules = append(rules, rule.Type)
+	}
+	for _, rule := range want {
+		if !slices.Contains(rules, rule) {
+			return fmt.Sprintf("no %s rule", rule)
+		}
 	}
 	refs := r.Conditions.RefName
 	switch {
-	case !creation:
-		return "no creation rule"
 	case r.Target != "tag":
 		return fmt.Sprintf("target %q, want tag", r.Target)
 	case !slices.Equal(refs.Include, []string{"refs/tags/v*"}):
@@ -230,9 +246,8 @@ func tagRuleProblem(ruleset string) string {
 }
 
 // Protection (#775, #792 P1, ADR 0048): only admins may create v* tags until
-// the App's conditions hold, nobody may move or delete one, only main deploys to the
-// environment that holds the App's tag key, and no other workflow names
-// either.
+// the App's conditions hold, only main deploys to the environment that holds
+// the App's tag key, and no other workflow names either.
 func TestReleaseTagCreators(t *testing.T) {
 	creation := readRepoFile(t, ".github/rulesets/release-tag-creation.json")
 	if problem := tagCreatorProblem(creation); problem != "" {
@@ -266,9 +281,6 @@ func TestReleaseTagCreators(t *testing.T) {
 			}
 		})
 	}
-	if got, err := bypassActors(readRepoFile(t, ".github/rulesets/release-tags.json")); err != nil || len(got) != 0 {
-		t.Errorf("release-tags: bypass actors %v, %v; nobody may move or delete a tag", got, err)
-	}
 	makefile := readRepoFile(t, "Makefile")
 	if !slices.Contains(strings.Fields(makeVar(t, makefile, "MAIN_ONLY_ENVS")), "release-tag") {
 		t.Error("Makefile: release-tag is not in MAIN_ONLY_ENVS, so make rulesets would not limit it to main")
@@ -288,5 +300,33 @@ func TestReleaseTagCreators(t *testing.T) {
 		if text := string(data); strings.Contains(text, "RELEASE_APP_") || slices.Contains(environmentNames(strings.ReplaceAll(text, "\r\n", "\n")), "release-tag") {
 			t.Errorf("%s names the release App's tag key or its environment; only release-train.yml may", filepath.Base(path))
 		}
+	}
+}
+
+// Protection (#775, #792 P5, ADR 0048): nobody, admins included, may move or
+// delete a v* tag.
+func TestReleaseTagsNeverMove(t *testing.T) {
+	tags := readRepoFile(t, ".github/rulesets/release-tags.json")
+	if problem := tagMoverProblem(tags); problem != "" {
+		t.Fatalf("release-tags: %s", problem)
+	}
+	for _, tt := range []struct{ name, old, repl, want string }{
+		{"an admin bypass", `"bypass_actors": []`, `"bypass_actors": [{ "actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always" }]`, "want none"},
+		{"not enforced", `"active"`, `"disabled"`, "enforcement"},
+		{"no update rule", `{ "type": "update" },`, "", "no update rule"},
+		{"no deletion rule", `{ "type": "deletion" },`, "", "no deletion rule"},
+		{"branches, not tags", `"target": "tag"`, `"target": "branch"`, "want tag"},
+		{"another pattern", "refs/tags/v*", "refs/tags/x*", "include"},
+		{"no pattern", `"refs/tags/v*"`, "", "include"},
+		{"an excluded tag", `"exclude": []`, `"exclude": ["refs/tags/v0*"]`, "exclude"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if !strings.Contains(tags, tt.old) {
+				t.Fatalf("release-tags.json lacks %q", tt.old)
+			}
+			if problem := tagMoverProblem(strings.Replace(tags, tt.old, tt.repl, 1)); !strings.Contains(problem, tt.want) {
+				t.Fatalf("problem %q, want one naming %q", problem, tt.want)
+			}
+		})
 	}
 }
