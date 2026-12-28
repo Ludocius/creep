@@ -43,8 +43,8 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     # The tier-S reader and discovery calls and a calibration (about 25
-    # minutes), then the bench: a calibration and every case at each tier. Its
-    # first 414 calls took 48 minutes, so the whole corpus takes about 2 hours.
+    # minutes), then the bench: a calibration and every case at each tier (577
+    # calls, 63 minutes in run 52318690875).
     timeout-minutes: 300
     permissions:
       contents: read
