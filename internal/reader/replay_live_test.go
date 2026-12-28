@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -230,63 +232,101 @@ func TestReplayFixturesHoldNoProviderData(t *testing.T) {
 	}
 }
 
-// Every recording directory belongs to a case, so an app that is renamed or
-// removed cannot leave replies behind that no test replays or checks.
+// Everything under a set's root belongs to a case, so an app that is
+// renamed or removed cannot leave replies behind that no test replays or
+// checks, and no other file hides among the recordings.
 func TestNoOrphanRecordings(t *testing.T) {
 	for _, set := range []caseSet{appSet, corpusSet, slicingSet} {
-		for _, tier := range set.tiers {
-			for _, name := range orphanRecordings(t, set, tier) {
-				t.Errorf("%s: no case names %s", filepath.Dir(set.provenancePath(tier)), name)
-			}
+		for _, name := range orphanRecordings(t, set) {
+			t.Errorf("%s: no case accounts for %s", set.replay, name)
 		}
 	}
 }
 
-// orphanRecordings lists what set's tier directory holds besides its
-// header and one directory per case.
-func orphanRecordings(t *testing.T, set caseSet, tier Tier) []string {
+// orphanRecordings lists what set's root holds that owns refuses, a refused
+// directory once. corpusSet's root lies inside appSet's and is its own.
+func orphanRecordings(t *testing.T, set caseSet) []string {
 	t.Helper()
-	entries, err := os.ReadDir(filepath.Dir(set.provenancePath(tier)))
+	var orphans []string
+	err := fs.WalkDir(os.DirFS(set.replay), ".", func(name string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil || name == ".":
+			return err
+		case d.IsDir() && path.Join(set.replay, name) == corpusDir:
+			return fs.SkipDir
+		case set.owns(strings.Split(name, "/"), d.IsDir()):
+			return nil
+		}
+		orphans = append(orphans, name)
+		if d.IsDir() {
+			return fs.SkipDir
+		}
+		return nil
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var orphans []string
-	for _, e := range entries {
-		cased := slices.ContainsFunc(set.cases, func(c appCase) bool { return c.app == e.Name() })
-		if e.IsDir() && cased || !e.IsDir() && e.Name() == "provenance.json" {
-			continue
-		}
-		orphans = append(orphans, e.Name())
-	}
 	return orphans
+}
+
+// owns reports whether the path parts, under s's root, are part of its
+// layout: <tier>/provenance.json and <tier>/<app>/cache/*.json, plus the
+// .gitignore the state store writes beside a cache it records.
+func (s caseSet) owns(parts []string, dir bool) bool {
+	if !slices.ContainsFunc(s.tiers, func(t Tier) bool { return strings.ToLower(string(t)) == parts[0] }) {
+		return false
+	}
+	if len(parts) == 1 {
+		return dir
+	}
+	if len(parts) == 2 && !dir {
+		return parts[1] == "provenance.json"
+	}
+	if !slices.ContainsFunc(s.cases, func(c appCase) bool { return c.app == parts[1] }) {
+		return false
+	}
+	switch len(parts) {
+	case 2:
+		return true
+	case 3:
+		return dir && parts[2] == "cache" || !dir && parts[2] == ".gitignore"
+	default:
+		return len(parts) == 4 && !dir && path.Ext(parts[3]) == ".json"
+	}
 }
 
 func TestOrphanRecordings(t *testing.T) {
 	tests := []struct {
 		name  string
-		dirs  []string
-		files []string
+		extra string // a file added to a complete layout, "" for none
 		want  []string
 	}{
-		{"one directory per case and the header", []string{"kept"}, []string{"provenance.json"}, nil},
-		{"directory of a removed app", []string{"kept", "removed"}, []string{"provenance.json"}, []string{"removed"}},
-		{"name that only extends a case's", []string{"kept", "kept-old"}, nil, []string{"kept-old"}},
-		{"directory named as the header", []string{"provenance.json"}, nil, []string{"provenance.json"}},
-		{"file named as a case", nil, []string{"kept"}, []string{"kept"}},
-		{"stray file", []string{"kept"}, []string{"reply.json"}, []string{"reply.json"}},
+		{"complete layout", "", nil},
+		{"the store's own .gitignore", "m/kept/.gitignore", nil},
+		{"directory of a removed app", "m/removed/cache/a.json", []string{"m/removed"}},
+		{"name that only extends a case's", "m/kept-old/cache/a.json", []string{"m/kept-old"}},
+		{"file named as a case", "l/kept", []string{"l/kept"}},
+		{"stray file in a tier", "m/reply.json", []string{"m/reply.json"}},
+		{"file beside a cache", "m/kept/notes.txt", []string{"m/kept/notes.txt"}},
+		{"other directory beside a cache", "m/kept/old/a.json", []string{"m/kept/old"}},
+		{"file in a cache that is no recording", "m/kept/cache/a.json.bak", []string{"m/kept/cache/a.json.bak"}},
+		{"directory in a cache", "m/kept/cache/old/a.json", []string{"m/kept/cache/old"}},
+		{"file at the root", "provenance.json", []string{"provenance.json"}},
+		{"tier the set does not have", "s/kept/cache/a.json", []string{"s"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			set := caseSet{replay: t.TempDir(), cases: []appCase{{app: "kept"}}}
-			dir := filepath.Dir(set.provenancePath(TierM))
-			mkdir(t, dir)
-			for _, d := range tt.dirs {
-				mkdir(t, filepath.Join(dir, d))
+			set := caseSet{replay: t.TempDir(), tiers: []Tier{TierM, TierL}, cases: []appCase{{app: "kept"}}}
+			for _, f := range []string{"m/provenance.json", "l/provenance.json", "m/kept/cache/b.json", tt.extra} {
+				if f == "" {
+					continue
+				}
+				if err := os.MkdirAll(filepath.Join(set.replay, path.Dir(f)), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				writeAt("", f)(t, set.replay)
 			}
-			for _, f := range tt.files {
-				writeAt("", f)(t, dir)
-			}
-			if got := orphanRecordings(t, set, TierM); !slices.Equal(got, tt.want) {
+			if got := orphanRecordings(t, set); !slices.Equal(got, tt.want) {
 				t.Fatalf("orphanRecordings = %v, want %v", got, tt.want)
 			}
 		})
