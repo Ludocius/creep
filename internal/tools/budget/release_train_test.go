@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -154,32 +155,73 @@ func TestReleaseTrainWorkflow(t *testing.T) {
 	}
 }
 
-// Protection (#775, ADR 0048): only admins and the release App may create
-// v* tags, nobody may move or delete one, only main deploys to the
+// tagActor is one bypass actor of a ruleset.
+type tagActor struct {
+	ID   int    `json:"actor_id"`
+	Type string `json:"actor_type"`
+	Mode string `json:"bypass_mode"`
+}
+
+// bypassActors returns the bypass list of an active ruleset.
+func bypassActors(ruleset string) ([]tagActor, error) {
+	var r struct {
+		Enforcement string     `json:"enforcement"`
+		Actors      []tagActor `json:"bypass_actors"`
+	}
+	if err := json.Unmarshal([]byte(ruleset), &r); err != nil {
+		return nil, err
+	}
+	if r.Enforcement != "active" {
+		return nil, fmt.Errorf("enforcement %q, want active", r.Enforcement)
+	}
+	return r.Actors, nil
+}
+
+// tagCreatorProblem says why a release-tag-creation ruleset lets anyone but
+// the admin role create v* tags, or "".
+func tagCreatorProblem(ruleset string) string {
+	actors, err := bypassActors(ruleset)
+	if err != nil {
+		return err.Error()
+	}
+	if slices.ContainsFunc(actors, func(a tagActor) bool { return a.ID == releaseAppID }) {
+		return "the release App may create v* tags; add it only when the four ADR 0048 conditions hold (its permissions, the certificate's environment check, the review coverage check, the probe: CONTRIBUTING.md, #795), and change this test with it"
+	}
+	if want := []tagActor{{5, "RepositoryRole", "always"}}; !slices.Equal(actors, want) {
+		return fmt.Sprintf("bypass actors %v, want the admin role only", actors)
+	}
+	return ""
+}
+
+// Protection (#775, #792 P1, ADR 0048): only admins may create v* tags until
+// the App's conditions hold, nobody may move or delete one, only main deploys to the
 // environment that holds the App's tag key, and no other workflow names
 // either.
 func TestReleaseTagCreators(t *testing.T) {
-	type actor struct {
-		ID   int    `json:"actor_id"`
-		Type string `json:"actor_type"`
-		Mode string `json:"bypass_mode"`
+	creation := readRepoFile(t, ".github/rulesets/release-tag-creation.json")
+	if problem := tagCreatorProblem(creation); problem != "" {
+		t.Fatalf("release-tag-creation: %s", problem)
 	}
-	bypass := func(file string) []actor {
-		var r struct {
-			Enforcement string  `json:"enforcement"`
-			Actors      []actor `json:"bypass_actors"`
-		}
-		if err := json.Unmarshal([]byte(readRepoFile(t, file)), &r); err != nil || r.Enforcement != "active" {
-			t.Fatalf("%s: enforcement %q, %v", file, r.Enforcement, err)
-		}
-		return r.Actors
+	admin := `{ "actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always" }`
+	if strings.Count(creation, admin) != 1 {
+		t.Fatalf("release-tag-creation.json lacks %s", admin)
 	}
-	want := []actor{{5, "RepositoryRole", "always"}, {releaseAppID, "Integration", "always"}}
-	if got := bypass(".github/rulesets/release-tag-creation.json"); !slices.Equal(got, want) {
-		t.Errorf("release-tag-creation: bypass actors %v, want the admin role and the release App only", got)
+	for _, tt := range []struct{ name, old, repl, want string }{
+		{"the release App", admin, admin + `, { "actor_id": 6058294, "actor_type": "Integration", "bypass_mode": "always" }`, "four ADR 0048 conditions"},
+		{"another App", admin, admin + `, { "actor_id": 7, "actor_type": "Integration", "bypass_mode": "always" }`, "admin role only"},
+		{"the write role instead of admin", admin, strings.Replace(admin, "5", "4", 1), "admin role only"},
+		{"nobody", admin, "", "admin role only"},
+		{"not enforced", `"active"`, `"disabled"`, "enforcement"},
+		{"not JSON", "{", "", "invalid character"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if problem := tagCreatorProblem(strings.Replace(creation, tt.old, tt.repl, 1)); !strings.Contains(problem, tt.want) {
+				t.Fatalf("problem %q, want one naming %q", problem, tt.want)
+			}
+		})
 	}
-	if got := bypass(".github/rulesets/release-tags.json"); len(got) != 0 {
-		t.Errorf("release-tags: bypass actors %v; nobody may move or delete a tag", got)
+	if got, err := bypassActors(readRepoFile(t, ".github/rulesets/release-tags.json")); err != nil || len(got) != 0 {
+		t.Errorf("release-tags: bypass actors %v, %v; nobody may move or delete a tag", got, err)
 	}
 	makefile := readRepoFile(t, "Makefile")
 	if !slices.Contains(strings.Fields(makeVar(t, makefile, "MAIN_ONLY_ENVS")), "release-tag") {
