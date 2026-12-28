@@ -181,8 +181,8 @@ rulesets:
 # but has no reviewer, or every scheduled run would wait for one. github-pages,
 # which the docs site deploys to (#460, ADR 0042), deploys only main, no
 # reviewer, so every merge publishes the site. release-tag, which holds the
-# release App key that opens the release-prep pull request and creates v* tags
-# (#775, ADR 0048), deploys only main, no reviewer: the dispatch, the merge
+# release App key that opens the release-prep pull request and will create v*
+# tags once the App is added to release-tag-creation (#775, ADR 0048), deploys only main, no reviewer: the dispatch, the merge
 # and the release environment are the maintainer's three decisions.
 MAIN_ONLY_ENVS := bench-cloud presets-live github-pages release-tag
 repo-settings:

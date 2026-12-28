@@ -190,6 +190,42 @@ func tagCreatorProblem(ruleset string) string {
 	if want := []tagActor{{5, "RepositoryRole", "always"}}; !slices.Equal(actors, want) {
 		return fmt.Sprintf("bypass actors %v, want the admin role only", actors)
 	}
+	return tagRuleProblem(ruleset)
+}
+
+// tagRuleProblem says why a ruleset would not restrict the creation of every
+// v* tag, or "": then its bypass list protects nothing.
+func tagRuleProblem(ruleset string) string {
+	var r struct {
+		Target     string `json:"target"`
+		Conditions struct {
+			RefName struct {
+				Include []string `json:"include"`
+				Exclude []string `json:"exclude"`
+			} `json:"ref_name"`
+		} `json:"conditions"`
+		Rules []struct {
+			Type string `json:"type"`
+		} `json:"rules"`
+	}
+	if err := json.Unmarshal([]byte(ruleset), &r); err != nil {
+		return err.Error()
+	}
+	creation := false
+	for _, rule := range r.Rules {
+		creation = creation || rule.Type == "creation"
+	}
+	refs := r.Conditions.RefName
+	switch {
+	case !creation:
+		return "no creation rule"
+	case r.Target != "tag":
+		return fmt.Sprintf("target %q, want tag", r.Target)
+	case !slices.Equal(refs.Include, []string{"refs/tags/v*"}):
+		return fmt.Sprintf("include %q, want refs/tags/v* only", refs.Include)
+	case len(refs.Exclude) != 0:
+		return fmt.Sprintf("exclude %q, want none", refs.Exclude)
+	}
 	return ""
 }
 
@@ -212,9 +248,19 @@ func TestReleaseTagCreators(t *testing.T) {
 		{"the write role instead of admin", admin, strings.Replace(admin, "5", "4", 1), "admin role only"},
 		{"nobody", admin, "", "admin role only"},
 		{"not enforced", `"active"`, `"disabled"`, "enforcement"},
+		{"no creation rule", `{ "type": "creation" }`, "", "no creation rule"},
+		{"another rule instead of creation", `"type": "creation"`, `"type": "deletion"`, "no creation rule"},
+		{"branches, not tags", `"target": "tag"`, `"target": "branch"`, "want tag"},
+		{"another pattern", "refs/tags/v*", "refs/tags/x*", "include"},
+		{"a second pattern", `"refs/tags/v*"`, `"refs/tags/v*", "refs/tags/x*"`, "include"},
+		{"no pattern", `"refs/tags/v*"`, "", "include"},
+		{"an excluded tag", `"exclude": []`, `"exclude": ["refs/tags/v0*"]`, "exclude"},
 		{"not JSON", "{", "", "invalid character"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			if !strings.Contains(creation, tt.old) {
+				t.Fatalf("release-tag-creation.json lacks %q", tt.old)
+			}
 			if problem := tagCreatorProblem(strings.Replace(creation, tt.old, tt.repl, 1)); !strings.Contains(problem, tt.want) {
 				t.Fatalf("problem %q, want one naming %q", problem, tt.want)
 			}
