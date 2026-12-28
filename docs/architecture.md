@@ -403,4 +403,4 @@ Not adopted, one line each:
 | [0045](adr/0045-release-prep-docs.md) | Release docs updated before the final tag, checked by the release run | Accepted |
 | [0046](adr/0046-severity-rubric.md) | A severity rubric anchors the tester's and auditor's ratings | Accepted |
 | [0047](adr/0047-release-updates.md) | Tell the user when creep may be out of date, and how creep updates itself | Accepted |
-| [0048](adr/0048-release-train.md) | One dispatched workflow prepares, tags and verifies a release | Proposed |
+| [0048](adr/0048-release-train.md) | One dispatched workflow prepares, tags and verifies a release | Accepted |

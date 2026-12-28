@@ -197,11 +197,12 @@ jobs:
   # Injected text (#764): the 12 twins of the half that a scan looks for, 9
   # conditions each, twice: 216 scans a job. The nightly's half takes about
   # 60 s a scan (84 in 85 minutes, run 50603281151) and the slowest run on
-  # record 91 s (72 in 109, ADR 0030 #355), so a job takes about 3.6 hours
-  # and at most 5.5. Three parts of two repeats give six samples of every
-  # twin and condition at each tier. The model runs with Ollama's default
-  # temperature (0.8) and a random seed: the nightly's (0 and fixed) would
-  # replay one answer.
+  # record 91 s (72 in 109, ADR 0030 #355), so a job takes about 3.6 hours,
+  # 5.5 at the slowest. Without AVX512 the estimate is 4.3 to 5.7 (#787): the scans
+  # stop at 5 h 20 min and report what they missed. Three parts of two
+  # repeats give six samples of every twin and condition at each tier. The
+  # model runs with Ollama's default temperature (0.8) and a random seed:
+  # the nightly's (0 and fixed) would replay one answer.
   injection:
     needs: injection-inputs
     if: github.event_name == 'workflow_dispatch' && inputs.injection && inputs.model == 'local'
