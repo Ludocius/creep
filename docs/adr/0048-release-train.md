@@ -1,6 +1,6 @@
 # ADR 0048: One dispatched workflow prepares, tags and verifies a release
 
-- **Status:** Accepted (2026-12-28, maintainer: "Aceptar y mergear" for ADR 0048 with its residual risks, answered to Claude Code; recorded after #790 merged). Amended on 2026-12-28 ([below](#amendment-the-app-joins-the-ruleset-last-792-793)): the App is not in `release-tag-creation` yet. The [#795 amendment](#amendment-the-two-checks-are-built-795) is Accepted. The [keyless amendment](#amendment-the-train-holds-no-key-795) is Proposed and replaces Decision 2 to 5 and 7 and the four conditions
+- **Status:** Accepted (2026-12-28, maintainer: "Aceptar y mergear" for ADR 0048 with its residual risks, answered to Claude Code; recorded after #790 merged). Amended on 2026-12-28 ([below](#amendment-the-app-joins-the-ruleset-last-792-793)): the App is not in `release-tag-creation` yet. The [#795 amendment](#amendment-the-two-checks-are-built-795) is Accepted. The [keyless amendment](#amendment-the-train-holds-no-key-795) is Accepted and replaces Decision 2 to 5 and 7 and the four conditions
 - **Date:** 2026-12-27
 - **Deciders:** @Ludocius
 - **Amends:** [ADR 0040](0040-personal-project-move.md) (the release App was to create `v*` tags) and [ADR 0044](0044-one-release-approval.md) (a second environment, `release-tag`, was to hold a key of that App); the keyless amendment drops both
@@ -95,7 +95,7 @@ Fitness function: `tools/releasetrain:TestTrainRequiresReviewedCommit`, `TestTra
 
 ## Amendment: the train holds no key (#795)
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-29, maintainer: "sí, añade la etiqueta, acepta la enmienda y mézclalo en verde", answered to Claude Code before #802 merged)
 
 The fourth condition, the probe, failed on 2026-12-29 ([result](https://github.com/Ludocius/creep/issues/795#issuecomment-8190884771)). With exactly Contents write, Pull requests write and Metadata read, the App created a branch and a tag on a commit whose workflow files differ from `main`'s. So the missing Workflows permission does not stop a leaked key from tagging a commit whose `release.yml` signs without the `release` approval. `creep update` refuses that signature since #801; binaries up to v0.14.0 and the documented `cosign` command do not.
 
