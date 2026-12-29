@@ -1,0 +1,34 @@
+# Known advisories that do not apply to this site. OpenSSF Scorecard and
+# osv-scanner read this file next to package-lock.json. List single advisories,
+# never a package, so a new one is still reported; effectiveUntil brings each back
+# for review. Why domutils cannot be lifted to 4.1.0: docs/adr/0042-docs-site-toolchain.md.
+
+[[IgnoredVulns]]
+id = "GHSA-42h4-gpjh-8xhf"
+effectiveUntil = 2027-03-29
+reason = "domutils is a transitive dependency of the docs site tooling and runs only when the dev server formats a build error; it is not in the creep binary, the release or the published site, and 4.1.0 breaks cheerio and renderkid (ADR 0042)"
+
+[[IgnoredVulns]]
+id = "GHSA-5pwf-qwq7-cwxj"
+effectiveUntil = 2027-03-29
+reason = "domutils is a transitive dependency of the docs site tooling and runs only when the dev server formats a build error; it is not in the creep binary, the release or the published site, and 4.1.0 breaks cheerio and renderkid (ADR 0042)"
+
+[[IgnoredVulns]]
+id = "GHSA-67qx-9g9r-35qr"
+effectiveUntil = 2027-03-29
+reason = "domutils is a transitive dependency of the docs site tooling and runs only when the dev server formats a build error; it is not in the creep binary, the release or the published site, and 4.1.0 breaks cheerio and renderkid (ADR 0042)"
+
+[[IgnoredVulns]]
+id = "GHSA-f3vc-4w2g-4762"
+effectiveUntil = 2027-03-29
+reason = "domutils is a transitive dependency of the docs site tooling and runs only when the dev server formats a build error; it is not in the creep binary, the release or the published site, and 4.1.0 breaks cheerio and renderkid (ADR 0042)"
+
+[[IgnoredVulns]]
+id = "GHSA-pvqx-4ghw-x6gp"
+effectiveUntil = 2027-03-29
+reason = "domutils is a transitive dependency of the docs site tooling and runs only when the dev server formats a build error; it is not in the creep binary, the release or the published site, and 4.1.0 breaks cheerio and renderkid (ADR 0042)"
+
+[[IgnoredVulns]]
+id = "GHSA-qx47-vpjg-465w"
+effectiveUntil = 2027-03-29
+reason = "domutils is a transitive dependency of the docs site tooling and runs only when the dev server formats a build error; it is not in the creep binary, the release or the published site, and 4.1.0 breaks cheerio and renderkid (ADR 0042)"
