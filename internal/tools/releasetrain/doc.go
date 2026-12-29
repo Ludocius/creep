@@ -6,7 +6,8 @@
 // credential that writes: the workflow's later jobs, each in the
 // release-tag environment, open the pull request or create the tag it names.
 // It keeps no state of its own. Each run works the step out again from
-// GitHub: the milestone, the review issues, the App's release-prep pull
+// GitHub: the milestone, the review issues, what changed after the commit
+// each of them covered, the App's release-prep pull
 // request, the ci.yml and release.yml runs, the tags and the published
 // candidate. So a run that failed, or was never started, is finished by
 // dispatching the version again.

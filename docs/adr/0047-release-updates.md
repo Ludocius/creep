@@ -3,7 +3,7 @@
 - **Status:** Accepted (2026-12-17, maintainer: "acepto el ADR 0047, sigue" in the session that coordinated #730)
 - **Date:** 2026-12-17
 - **Deciders:** @Ludocius
-- **Amended by:** the #750 amendment below (text and checks brought in step with the code)
+- **Amended by:** the #750 amendment below (text and checks brought in step with the code) and the [#795 amendment](#amendment-795-2026-12-29-the-release-environment) (Proposed: the signing job's environment)
 - **Amends:** AGENTS.md invariant 5 and [architecture.md](../architecture.md) (only once Accepted, and only parts 2 and 3 below)
 - **Fitness function:** part 1: `cli/stalenotice_test.go:TestStaleNotice`, `TestStaleNoticeOnVersion`, `TestStaleNoticeOnScan`, `TestStaleNoticeOnDoctor`, `TestForMCPDropsStaleNotice`, `buildinfo/date_test.go:TestBuiltAt`, `buildinfo/tag_test.go:TestTagged`, and the existing `TestNetImportFailsBudget` and reach checks; parts 2 and 3: the row "creep update installs only a verified newer release" of [architecture.md §9](../architecture.md#9-fitness-functions) (threat model U1 to U5)
 
@@ -71,3 +71,16 @@ The v0.12 architecture review found this text, the exit-code contract and the ne
 - **No SLSA check.** The claim that `creep update` verifies the SLSA provenance attestation is dropped, as the #745 corrections above already say: it is not a release asset, and it would add nothing the update relies on. The Sigstore bundle over `checksums.txt` already binds the release workflow's identity and the tag, and `checksums.txt` binds each archive's digest. `SECURITY.md` still shows how to verify the attestation by hand.
 - **Exit 3 names the update.** Part 2 stops an update with exit 3. The exit-code contract (`internal/exitcode`, its golden, `--help`, architecture §3) now says so: "model or sandbox error, or a creep update that was stopped". No value and no behavior changes.
 - **The verifier is not exempt from invariant 1.** `gateway/sigstore` sits under `internal/gateway` because `crypto/x509` reaches package `net`. The budget's network, syscall and exec exemption now covers the package `internal/gateway` exactly; a subpackage gets only the imports `netExceptions` (`internal/tools/budget/imports.go`) names: `crypto/x509` for `sigstore`, plus `net/url` for its test forge `sigstoretest`, and the loopback server's four `net` packages for `gatewaytest`. Fitness function: `TestNetImportFailsBudget`, `TestGatewaySubpackagesNetReach`.
+
+## Amendment (#795, 2026-12-29): the release environment
+
+- **Status:** Proposed
+
+Part 2 accepts any bundle whose certificate names `release.yml` at the tag. A tag runs its own commit's copy of that workflow, so a copy without `environment: release` could sign as that identity with no approval ([ADR 0048](0048-release-train.md), threat model S15).
+
+- **`creep update` also requires the certificate's deployment environment to be `release`** (Fulcio extension [1.3.6.1.4.1.57264.1.23](https://github.com/sigstore/fulcio/blob/main/docs/oid-info.md)). A certificate with no such extension, another value or a malformed one is refused like another signer: exit 3, nothing replaced. A job gets that value only by running in the environment, which the maintainer approves.
+- `releaseverify` reads the same identity (`selfupdate.Signer`), so a release `creep update` would refuse is not published.
+- No published release is newly refused: the certificates of all 21 releases with a bundle, v0.1.0 to v0.14.0, name `release`.
+- **Not covered:** binaries up to v0.14.0, and the documented `cosign verify-blob` command, which has no option for this extension.
+
+Fitness function: `gateway/sigstore/verify_test.go:TestVerifyRefuses`, `release_test.go:TestVerifyLaterRelease`; `selfupdate/run_test.go:TestRun`; `tools/releaseverify:TestRunEnvironment`.

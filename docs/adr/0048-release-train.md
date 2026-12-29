@@ -1,6 +1,6 @@
 # ADR 0048: One dispatched workflow prepares, tags and verifies a release
 
-- **Status:** Accepted (2026-12-28, maintainer: "Aceptar y mergear" for ADR 0048 with its residual risks, answered to Claude Code; recorded after #790 merged). Amended on 2026-12-28 ([below](#amendment-the-app-joins-the-ruleset-last-792-793)): the App is not in `release-tag-creation` yet
+- **Status:** Accepted (2026-12-28, maintainer: "Aceptar y mergear" for ADR 0048 with its residual risks, answered to Claude Code; recorded after #790 merged). Amended on 2026-12-28 ([below](#amendment-the-app-joins-the-ruleset-last-792-793)): the App is not in `release-tag-creation` yet. The [#795 amendment](#amendment-the-two-checks-are-built-795) is Proposed
 - **Date:** 2026-12-27
 - **Deciders:** @Ludocius
 - **Amends:** [ADR 0040](0040-personal-project-move.md) (the release App may create `v*` tags) and [ADR 0044](0044-one-release-approval.md) (a second environment, `release-tag`, holds a key of that App)
@@ -53,7 +53,7 @@ C and G: `.github/workflows/release-train.yml`. The comment on #775 decides who 
 - **That holds only while the App has no Workflows permission.** A tag push runs the tagged commit's own `release.yml`. A copy without `environment: release` could take an OIDC token without an approval and sign as `release.yml@refs/tags/vX.Y.Z`, the identity `creep update` and the documented commands accept. The commit needs no push by the App: the head of a fork's pull request is already in the repository. **The permission does not cover a malicious `release.yml` merged to `main`:** it matches `main`, so the App can tag it, with the key that same merge can read, and it signs without an approval. Before this ADR that also needed an admin's tag.
   - *Documented:* [creating a release](https://docs.github.com/en/rest/releases/releases#create-a-release) on a commit that adds or modifies a workflow file relative to the default branch needs Workflows write.
   - *Not verified:* [creating a reference](https://docs.github.com/en/rest/git/refs#create-a-reference) lists "Contents" or "Contents and Workflows" without saying when the second applies, nor whether a commit already in the repository counts; the same goes for a tag pushed with git. The App's live permissions are readable only by its owner. No check watches them: the maintainer confirms them before the App is added and never grants Workflows.
-  - *Required follow-up, not built here ([#795](https://github.com/Ludocius/creep/issues/795), v0.15):* a control that depends on neither the permission nor `main`. Fulcio writes the job's environment into the certificate (extension [1.3.6.1.4.1.57264.1.23](https://github.com/sigstore/fulcio/blob/main/docs/oid-info.md)), and those of v0.12.0, v0.13.0-rc.1 and v0.13.0 say `release`. `creep update` and `releaseverify` must require it: a job gets that value only through the environment's approval, so both cases above are refused. It changes what `creep update` accepts, so it amends ADR 0047. Binaries already installed and the documented `cosign` command do not check it, so the other conditions stay.
+  - *Follow-up, built in #795 ([amendment](#amendment-the-two-checks-are-built-795)):* a control that depends on neither the permission nor `main`. Fulcio writes the job's environment into the certificate (extension [1.3.6.1.4.1.57264.1.23](https://github.com/sigstore/fulcio/blob/main/docs/oid-info.md)), and those of v0.12.0, v0.13.0-rc.1 and v0.13.0 say `release`. `creep update` and `releaseverify` require it: a job gets that value only through the environment's approval, so both cases above are refused. It changes what `creep update` accepts, so it amends ADR 0047. Binaries already installed and the documented `cosign` command do not check it, so the other conditions stay.
 - **Merging this ADR's pull request opens nothing; the later pull request that adds the App to `release-tag-creation.json` does, once `make rulesets` applies it.** It gives the bypass to the App, so to the existing package key too, not only to the new one. Four conditions come first (CONTRIBUTING.md, Releasing): the App's exact permissions, the environment check merged, the check of what the reviews covered merged, and a probe that GitHub refuses the App a branch and a tag on a commit with another workflow file. Until all hold, releases are tagged by hand.
 - **ADR 0044's Option B was refused** because `v*` tags would have reached a key without an approval, from any commit. `release-tag` takes only `main`, where every change passed the required checks, but a malicious workflow merged there reads the key without an approval. Adding the maintainer as reviewer of `release-tag` is a settings change (Option B) and needs no code.
 - Each review needs its issue in the milestone from now on; v0.13 had neither.
@@ -73,3 +73,22 @@ The v0.14 release pentest (#792, P1 and P2) and architecture review (#793, A1) f
 3. **A fourth condition: the train checks which commit the reviews covered** (P2, #795). Decision 1 proves that the pentest and architecture issues were closed, not what they covered, so a change merged after the reviewed commit would be tagged without the release review. Before the App is added, the train must refuse when anything other than README.md and AGENTS.md changed after the commit the reviews covered. It is not built here; until then the train cannot tag.
 
 **Order of the steps (the pentester's fix for [P4 of #792](https://github.com/Ludocius/creep/issues/792#issuecomment-8159861735), not a maintainer decision).** The train's key is stored in `release-tag` only after the four conditions hold, just before the pull request that adds the App. The environment has no reviewer, so a key stored earlier would be readable by a malicious workflow merged to `main` while nothing uses it. The probe does not need it there: its token is minted on the maintainer's machine from a key that is in no environment.
+
+## Amendment: the two checks are built (#795)
+
+- **Status:** Proposed
+
+Two of the four conditions are now code. The other two, the App's permissions and the probe, are the maintainer's, so the App stays out of `release-tag-creation.json` and the train is still not live.
+
+1. **Certificate environment.** `creep update` and `releaseverify` require it to be `release` ([ADR 0047, #795 amendment](0047-release-updates.md#amendment-795-2026-12-29-the-release-environment)).
+2. **Review coverage.** Each review issue records the commit of `main` it covered in a maintainer's comment, on a line of its own: `Reviewed commit: <full commit ID>`. The newest comment with such a line counts, so a review is extended by a new comment; if that line is malformed the train refuses instead of using an older one. Before `prep`, `rc` and `final`, the train compares the recorded commit with the one it would prepare from or tag. It refuses unless the recorded commit is that commit or an ancestor, and the only differences are edits of README.md and AGENTS.md.
+
+| Where the commit is recorded | Pros | Cons |
+|---|---|---|
+| **A comment line on the review issue (chosen)** | The history shows who recorded what and when; extending a review is one more comment | A person or agent must write the exact line |
+| The issue body | One place | An edit replaces the record |
+| A file in the repository | Reviewed like code | Recording a commit makes a new one, which the record does not cover |
+
+**Limits.** The train proves which commit was recorded, not that the review was good or that it read every change: a maintainer's word is trusted, as it is for closing the issue. The comparison is of the two trees, so a change merged and reverted after the review does not count. Fixes merged after a review need a new record even when they come from it.
+
+Fitness function: `tools/releasetrain:TestTrainRequiresReviewedCommit`, `TestTrainChecksEveryReview`, `TestTrainUsesNewestRecord`.

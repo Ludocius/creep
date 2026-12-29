@@ -54,6 +54,9 @@ func TestRun(t *testing.T) {
 			r.files[downloadURL+"v1.2.0/checksums.txt"][0] ^= 1
 		}, want: ErrVerify},
 		{name: "wrong signer identity", goos: "linux", current: "v1.1.0", rel: release{tag: "v1.2.0", signer: "https://github.com/evil/creep/.github/workflows/release.yml@refs/tags/v1.2.0"}, want: ErrVerify},
+		{name: "signed outside any environment", goos: "linux", current: "v1.1.0", rel: release{tag: "v1.2.0", noEnvironment: true}, want: ErrVerify},
+		{name: "signed in another environment", goos: "linux", current: "v1.1.0", rel: release{tag: "v1.2.0", environment: "release-tag"}, want: ErrVerify},
+		{name: "malformed environment", goos: "linux", current: "v1.1.0", rel: release{tag: "v1.2.0", rawEnvironment: []byte("release")}, want: ErrVerify},
 		{name: "signed as another tag (replay)", goos: "linux", current: "v1.1.0", rel: release{tag: "v1.2.0", signedAs: "v1.0.0"}, want: ErrVerify},
 		{name: "signed by an untrusted root", goos: "linux", current: "v1.1.0", rel: release{tag: "v1.2.0"}, root: otherRoot, want: ErrVerify},
 		{name: "missing bundle", goos: "linux", current: "v1.1.0", rel: release{tag: "v1.2.0"}, edit: func(r *fakeRelease) {

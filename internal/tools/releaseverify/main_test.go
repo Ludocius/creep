@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -43,6 +44,7 @@ func TestRun(t *testing.T) {
 		msg  string
 	}{
 		{"published release", []string{"-tag", "v0.10.1", "-bundle", bundle, sums}, 0, "verifies"},
+		{"a later published release", []string{"-tag", "v0.13.0", "-bundle", fixtures + "v0.13.0-checksums.txt.sigstore.json", fixtures + "v0.13.0-checksums.txt"}, 0, "verifies"},
 		{"another tag", []string{"-tag", "v0.10.2", "-bundle", bundle, sums}, 1, "would refuse"},
 		{"changed checksums", []string{"-tag", "v0.10.1", "-bundle", bundle, tampered}, 1, "would refuse"},
 		{"DSSE bundle", []string{"-tag", "v0.10.1", "-bundle", dsse, sums}, 1, "would refuse"},
@@ -96,7 +98,7 @@ func TestRunNameRule(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
 			id := selfupdate.Signer(tt.tag)
-			bundle := f.Sign(t, []byte(tt.sums), sigstoretest.Leaf{SAN: id.SAN, Issuer: id.Issuer}, sigstoretest.Tree{Index: 2, Size: 5})
+			bundle := f.Sign(t, []byte(tt.sums), sigstoretest.Leaf{SAN: id.SAN, Issuer: id.Issuer, Environment: id.Environment}, sigstoretest.Tree{Index: 2, Size: 5})
 			sumsPath, bundlePath := filepath.Join(dir, "checksums.txt"), filepath.Join(dir, "bundle.json")
 			if err := os.WriteFile(sumsPath, []byte(tt.sums), 0o600); err != nil {
 				t.Fatal(err)
@@ -112,6 +114,45 @@ func TestRunNameRule(t *testing.T) {
 			}
 			if tt.want != 0 && !strings.Contains(out, "would refuse") {
 				t.Fatalf("out %q does not say creep update would refuse it", out)
+			}
+		})
+	}
+}
+
+// TestRunEnvironment fails a release signed by the right workflow at the
+// right tag, but by a job that did not run in the release environment, so
+// without the maintainer's approval (#795, ADR 0047).
+func TestRunEnvironment(t *testing.T) {
+	f := sigstoretest.New(t)
+	root, err := sigstore.ParseTrustedRoot(f.Root(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := selfupdate.Signer("v1.2.0")
+	sums := []byte(strings.Repeat("ab", 32) + "  creep_1.2.0_linux_amd64.tar.gz\n")
+	tests := []struct {
+		name string
+		leaf sigstoretest.Leaf
+		want int
+		msg  string
+	}{
+		{"release", sigstoretest.Leaf{Environment: id.Environment}, 0, "verifies"},
+		{"none", sigstoretest.Leaf{}, 1, "names no deployment environment"},
+		{"another", sigstoretest.Leaf{Environment: "release-tag"}, 1, "deployment environment"},
+		{"malformed", sigstoretest.Leaf{RawEnvironment: []byte("release")}, 1, "malformed extension"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			tt.leaf.SAN, tt.leaf.Issuer = id.SAN, id.Issuer
+			sumsPath, bundlePath := filepath.Join(dir, "checksums.txt"), filepath.Join(dir, "bundle.json")
+			if err := errors.Join(os.WriteFile(sumsPath, sums, 0o600), os.WriteFile(bundlePath, f.Sign(t, sums, tt.leaf, sigstoretest.Tree{}), 0o600)); err != nil {
+				t.Fatal(err)
+			}
+			var stdout, stderr bytes.Buffer
+			got := run([]string{"-tag", "v1.2.0", "-bundle", bundlePath, sumsPath}, root, &stdout, &stderr)
+			if out := stdout.String() + stderr.String(); got != tt.want || !strings.Contains(out, tt.msg) {
+				t.Fatalf("run = %d, out %q; want %d with %q", got, out, tt.want, tt.msg)
 			}
 		})
 	}

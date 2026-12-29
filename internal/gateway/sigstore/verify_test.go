@@ -10,7 +10,9 @@ import (
 
 const testSAN = "https://github.com/Ludocius/creep/.github/workflows/release.yml@refs/tags/v9.9.9"
 
-var goodLeaf = sigstoretest.Leaf{SAN: testSAN, Issuer: sigstoretest.Issuer}
+const testEnvironment = "release"
+
+var goodLeaf = sigstoretest.Leaf{SAN: testSAN, Issuer: sigstoretest.Issuer, Environment: testEnvironment}
 
 // mutate decodes a forged bundle, changes it and encodes it again.
 func mutate(t *testing.T, bundle []byte, change func(*bundleJSON)) []byte {
@@ -42,7 +44,14 @@ func TestVerifyRefuses(t *testing.T) {
 	artifact := []byte("abc  creep_9.9.9_linux_amd64.tar.gz\n")
 	good := f.Sign(t, artifact, goodLeaf, sigstoretest.Tree{Index: 5, Size: 11})
 	otherSig := f.Sign(t, []byte("another file"), goodLeaf, sigstoretest.Tree{})
-	id := Identity{SAN: testSAN, Issuer: sigstoretest.Issuer}
+	id := Identity{SAN: testSAN, Issuer: sigstoretest.Issuer, Environment: testEnvironment}
+	signed := func(leaf sigstoretest.Leaf) []byte { return f.Sign(t, artifact, leaf, sigstoretest.Tree{}) }
+	environment := func(name string) []byte {
+		return signed(sigstoretest.Leaf{SAN: testSAN, Issuer: sigstoretest.Issuer, Environment: name})
+	}
+	rawEnvironment := func(der []byte) []byte {
+		return signed(sigstoretest.Leaf{SAN: testSAN, Issuer: sigstoretest.Issuer, RawEnvironment: der})
+	}
 	tests := []struct {
 		name   string
 		bundle []byte
@@ -84,23 +93,34 @@ func TestVerifyRefuses(t *testing.T) {
 			p.Checkpoint.Envelope = p.Checkpoint.Envelope[:len(p.Checkpoint.Envelope)-20] + "AAAAAAAAAAAAAAAAAAA\n"
 		}), id, ErrSignature},
 		{"checkpoint without signatures", mutate(t, good, func(b *bundleJSON) { entry(b).InclusionProof.Checkpoint.Envelope = "rekor\n11\nx\n" }), id, ErrSignature},
-		{"certificate from an untrusted CA", f.Sign(t, artifact, sigstoretest.Leaf{SAN: testSAN, Issuer: sigstoretest.Issuer, SignedBy: other}, sigstoretest.Tree{}), id, ErrSignature},
-		{"certificate expired when logged", f.Sign(t, artifact, sigstoretest.Leaf{SAN: testSAN, Issuer: sigstoretest.Issuer, Expired: true}, sigstoretest.Tree{}), id, ErrSignature},
+		{"certificate from an untrusted CA", f.Sign(t, artifact, sigstoretest.Leaf{SAN: testSAN, Issuer: sigstoretest.Issuer, Environment: testEnvironment, SignedBy: other}, sigstoretest.Tree{}), id, ErrSignature},
+		{"certificate expired when logged", f.Sign(t, artifact, sigstoretest.Leaf{SAN: testSAN, Issuer: sigstoretest.Issuer, Environment: testEnvironment, Expired: true}, sigstoretest.Tree{}), id, ErrSignature},
 		{"swapped certificate", mutate(t, good, func(b *bundleJSON) {
 			var o bundleJSON
 			_ = json.Unmarshal(otherSig, &o)
 			b.VerificationMaterial.Certificate = o.VerificationMaterial.Certificate
 		}), id, ErrSignature},
-		{"wrong signer", f.Sign(t, artifact, sigstoretest.Leaf{SAN: "https://github.com/evil/creep/.github/workflows/release.yml@refs/tags/v9.9.9", Issuer: sigstoretest.Issuer}, sigstoretest.Tree{}), id, ErrIdentity},
-		{"wrong tag", good, Identity{SAN: "https://github.com/Ludocius/creep/.github/workflows/release.yml@refs/tags/v9.9.8", Issuer: sigstoretest.Issuer}, ErrIdentity},
-		{"wrong issuer", f.Sign(t, artifact, sigstoretest.Leaf{SAN: testSAN, Issuer: "https://accounts.google.com"}, sigstoretest.Tree{}), id, ErrIdentity},
-		{"no issuer", f.Sign(t, artifact, sigstoretest.Leaf{SAN: testSAN}, sigstoretest.Tree{}), id, ErrIdentity},
-		{"a second SAN", f.Sign(t, artifact, sigstoretest.Leaf{SAN: testSAN, Issuer: sigstoretest.Issuer, ExtraDNS: "evil.example"}, sigstoretest.Tree{}), id, ErrIdentity},
+		{"wrong signer", f.Sign(t, artifact, sigstoretest.Leaf{SAN: "https://github.com/evil/creep/.github/workflows/release.yml@refs/tags/v9.9.9", Issuer: sigstoretest.Issuer, Environment: testEnvironment}, sigstoretest.Tree{}), id, ErrIdentity},
+		{"wrong tag", good, Identity{SAN: "https://github.com/Ludocius/creep/.github/workflows/release.yml@refs/tags/v9.9.8", Issuer: sigstoretest.Issuer, Environment: testEnvironment}, ErrIdentity},
+		{"wrong issuer", f.Sign(t, artifact, sigstoretest.Leaf{SAN: testSAN, Issuer: "https://accounts.google.com", Environment: testEnvironment}, sigstoretest.Tree{}), id, ErrIdentity},
+		{"no issuer", f.Sign(t, artifact, sigstoretest.Leaf{SAN: testSAN, Environment: testEnvironment}, sigstoretest.Tree{}), id, ErrIdentity},
+		{"no environment", f.Sign(t, artifact, sigstoretest.Leaf{SAN: testSAN, Issuer: sigstoretest.Issuer}, sigstoretest.Tree{}), id, ErrIdentity},
+		{"another environment", environment("release-tag"), id, ErrIdentity},
+		{"environment differing only in case", environment("Release"), id, ErrIdentity},
+		{"environment with a trailing NUL", environment("release\x00"), id, ErrIdentity},
+		{"environment not DER", rawEnvironment([]byte("release")), id, ErrIdentity},
+		{"environment empty", rawEnvironment([]byte{}), id, ErrIdentity},
+		{"environment an empty string", rawEnvironment([]byte{0x0c, 0}), id, ErrIdentity},
+		{"environment with trailing bytes", rawEnvironment(append([]byte{0x0c, 7}, "release!"...)), id, ErrIdentity},
+		{"environment cut short", rawEnvironment(append([]byte{0x0c, 7}, "releas"...)), id, ErrIdentity},
+		{"environment not a string", rawEnvironment(append([]byte{0x04, 7}, "release"...)), id, ErrIdentity},
+		{"no environment asked", good, Identity{SAN: testSAN, Issuer: sigstoretest.Issuer}, ErrSignature},
+		{"a second SAN", f.Sign(t, artifact, sigstoretest.Leaf{SAN: testSAN, Issuer: sigstoretest.Issuer, Environment: testEnvironment, ExtraDNS: "evil.example"}, sigstoretest.Tree{}), id, ErrIdentity},
 		{"no identity asked", good, Identity{}, ErrSignature},
-		{"SAN differing only in scheme case", f.Sign(t, artifact, sigstoretest.Leaf{RawSAN: "HTTPS://github.com/Ludocius/creep/.github/workflows/release.yml@refs/tags/v9.9.9", Issuer: sigstoretest.Issuer}, sigstoretest.Tree{}), id, ErrIdentity},
-		{"SAN with a trailing slash", f.Sign(t, artifact, sigstoretest.Leaf{RawSAN: testSAN + "/", Issuer: sigstoretest.Issuer}, sigstoretest.Tree{}), id, ErrIdentity},
-		{"raw SAN equal to the identity", f.Sign(t, artifact, sigstoretest.Leaf{RawSAN: testSAN, Issuer: sigstoretest.Issuer}, sigstoretest.Tree{}), id, nil},
-		{"no SAN", f.Sign(t, artifact, sigstoretest.Leaf{Issuer: sigstoretest.Issuer}, sigstoretest.Tree{}), id, ErrIdentity},
+		{"SAN differing only in scheme case", f.Sign(t, artifact, sigstoretest.Leaf{RawSAN: "HTTPS://github.com/Ludocius/creep/.github/workflows/release.yml@refs/tags/v9.9.9", Issuer: sigstoretest.Issuer, Environment: testEnvironment}, sigstoretest.Tree{}), id, ErrIdentity},
+		{"SAN with a trailing slash", f.Sign(t, artifact, sigstoretest.Leaf{RawSAN: testSAN + "/", Issuer: sigstoretest.Issuer, Environment: testEnvironment}, sigstoretest.Tree{}), id, ErrIdentity},
+		{"raw SAN equal to the identity", f.Sign(t, artifact, sigstoretest.Leaf{RawSAN: testSAN, Issuer: sigstoretest.Issuer, Environment: testEnvironment}, sigstoretest.Tree{}), id, nil},
+		{"no SAN", f.Sign(t, artifact, sigstoretest.Leaf{Issuer: sigstoretest.Issuer, Environment: testEnvironment}, sigstoretest.Tree{}), id, ErrIdentity},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -66,7 +66,8 @@ func (gh github) resumed(sha string) (plan, error) {
 
 // next checks the release gates and then finds the first step not done.
 func (gh github) next(version, checkout string) (plan, error) {
-	if err := gh.reviewed(version); err != nil {
+	reviews, err := gh.reviewed(version)
+	if err != nil {
 		return plan{}, err
 	}
 	tags, err := gh.releaseTags(version)
@@ -81,7 +82,7 @@ func (gh github) next(version, checkout string) (plan, error) {
 	case err != nil:
 		return plan{}, err
 	case prep == nil:
-		return gh.planPrep(version, checkout, tags)
+		return gh.planPrep(version, checkout, tags, reviews)
 	case prep.MergedAt == nil:
 		return plan{step: stepWait, version: version, why: fmt.Sprintf("merge the release-prep pull request #%d; the release goes on by itself once ci.yml is green on the merge", prep.Number)}, nil
 	}
@@ -91,7 +92,7 @@ func (gh github) next(version, checkout string) (plan, error) {
 	if err := gh.requireAdmin(prep.MergedBy.Login, "merged the release-prep pull request"); err != nil {
 		return plan{}, err
 	}
-	return gh.planTag(version, prep.MergeCommitSHA, tags)
+	return gh.planTag(version, prep.MergeCommitSHA, tags, reviews)
 }
 
 // releaseTags returns the tags of version: the final one and its candidates.
@@ -139,7 +140,7 @@ func (gh github) prepPull(version string) (*pull, error) {
 
 // planPrep opens the release-prep pull request from the commit of main the
 // workflow checked out, which must be main's head and green.
-func (gh github) planPrep(version, checkout string, tags map[string]gitRef) (plan, error) {
+func (gh github) planPrep(version, checkout string, tags map[string]gitRef, reviews []review) (plan, error) {
 	if len(tags) > 0 {
 		return plan{}, fmt.Errorf("a release candidate of %s is already tagged, without a release-prep pull request of the App", version)
 	}
@@ -149,6 +150,9 @@ func (gh github) planPrep(version, checkout string, tags map[string]gitRef) (pla
 	}
 	if !commitID.MatchString(checkout) || main.Object.SHA != checkout {
 		return plan{}, errors.New("main moved since this run started; dispatch the release again")
+	}
+	if err := gh.requireCovered(reviews, checkout); err != nil {
+		return plan{}, err
 	}
 	state, err := gh.pushRun("ci.yml", "main", checkout)
 	if err != nil {
@@ -162,9 +166,12 @@ func (gh github) planPrep(version, checkout string, tags map[string]gitRef) (pla
 
 // planTag finds which tag goes next on sha, the merge of the release-prep
 // pull request.
-func (gh github) planTag(version, sha string, tags map[string]gitRef) (plan, error) {
+func (gh github) planTag(version, sha string, tags map[string]gitRef, reviews []review) (plan, error) {
 	if !commitID.MatchString(sha) {
 		return plan{}, errors.New("the release-prep pull request has no merge commit")
+	}
+	if err := gh.requireCovered(reviews, sha); err != nil {
+		return plan{}, err
 	}
 	rc := version + candidate
 	for name := range tags {

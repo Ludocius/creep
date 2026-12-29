@@ -21,8 +21,8 @@
 //   - the certificate chains to a Fulcio CA of the trusted root for code
 //     signing at the log's integrated time, inside the CA's and the log
 //     key's validity windows;
-//   - the certificate's only SAN is the wanted identity and its OIDC issuer
-//     extension the wanted issuer;
+//   - the certificate's only SAN is the wanted identity, and its OIDC issuer
+//     and deployment environment extensions the wanted ones;
 //   - the ECDSA signature over the artifact's SHA-256 by the certificate.
 //
 // Not checked: the certificate's embedded SCTs (the Rekor inclusion proof
