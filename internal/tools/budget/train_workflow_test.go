@@ -1,8 +1,11 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"maps"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -13,181 +16,179 @@ import (
 
 const trainWorkflow = ".github/workflows/release-train.yml"
 
-// The keys release-train.yml may use. A key that is not here, such as
-// environment, defaults, shell, container or continue-on-error, fails.
-var (
-	trainTopKeys  = []string{"jobs", "name", "on", "permissions", "run-name"}
-	trainJobKeys  = []string{"if", "needs", "outputs", "permissions", "runs-on", "steps", "timeout-minutes"}
-	trainStepKeys = []string{"env", "id", "if", "name", "run", "uses", "with"}
-)
+// trainWant is all release-train.yml may say, without its comments and
+// action pins. It only reads, and it prints a tag's commands only after the
+// checks before them. A deliberate change of the workflow changes this copy
+// too, so a reviewer sees it as a change of what the train may do.
+const trainWant = `name: Release train
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Final version to release, such as v0.15.0"
+        required: true
+        type: string
+run-name: ${{ format('Release {0}', inputs.version) }}
+permissions: {}
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      actions: read
+    outputs:
+      step: ${{ steps.plan.outputs.step }}
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      sha: ${{ steps.plan.outputs.sha }}
+    steps:
+      - uses: actions/checkout
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Next step of the release
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          ACTOR: ${{ github.triggering_actor }}
+        run: go run ./internal/tools/releasetrain -version="$VERSION" -actor="$ACTOR" -out="$RUNNER_TEMP/README.md"
+      - name: The commit to tag is on main and its README announces the version
+        if: steps.plan.outputs.tag != ''
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          SHA: ${{ steps.plan.outputs.sha }}
+        run: |
+          bash .github/scripts/tag-ancestry.sh "$SHA"
+          git show "$SHA:README.md" > "$RUNNER_TEMP/announced.md"
+          bash .github/scripts/readme-release.sh "$VERSION" "$RUNNER_TEMP/announced.md"
+      - uses: actions/upload-artifact
+        if: steps.plan.outputs.step == 'prep'
+        with:
+          name: release-readme
+          path: ${{ runner.temp }}/README.md
+          if-no-files-found: error
+          retention-days: 7
+      - name: How to open the release-prep pull request
+        if: steps.plan.outputs.step == 'prep'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          SHA: ${{ steps.plan.outputs.sha }}
+        run: bash .github/scripts/release-next.sh prep "$VERSION" "$SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: How to tag the release candidate
+        if: steps.plan.outputs.step == 'rc'
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+          SHA: ${{ steps.plan.outputs.sha }}
+        run: bash .github/scripts/release-next.sh tag "$TAG" "$SHA" >> "$GITHUB_STEP_SUMMARY"
+  verify-rc:
+    needs: plan
+    if: needs.plan.outputs.step == 'final'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - uses: actions/checkout
+        with:
+          persist-credentials: false
+      - uses: sigstore/cosign-installer
+        with:
+          cosign-release: v3.1.4
+      - name: Verify the published release candidate like a user
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          mkdir "$RUNNER_TEMP/rc"
+          bash .github/scripts/release-verify.sh "$VERSION-rc.1" "$RUNNER_TEMP/rc"
+      - name: How to tag the final version
+        env:
+          TAG: ${{ needs.plan.outputs.tag }}
+          SHA: ${{ needs.plan.outputs.sha }}
+        run: bash .github/scripts/release-next.sh tag "$TAG" "$SHA" >> "$GITHUB_STEP_SUMMARY"
+`
 
-// trainExpression is an expression; GitHub expands it anywhere in a value, a
-// shell comment included. trainExpressions are the only ones allowed.
-var (
-	trainExpression  = regexp.MustCompile(`(?s)\$\{\{(.*?)\}\}`)
-	trainExpressions = regexp.MustCompile(`^(github\.token|github\.triggering_actor|inputs\.version|runner\.temp|(steps|needs)\.plan\.outputs\.(step|version|tag|sha))$`)
-)
+// trainAction is an action pinned to a commit.
+var trainAction = regexp.MustCompile(`^([\w./-]+)@[0-9a-f]{40}$`)
 
-// trainStep is what a step does: the action or the command, and when.
-type trainStep struct{ when, does string }
-
-const trainNext = `bash .github/scripts/release-next.sh `
-
-// trainSteps are the jobs' only steps, in order. The final tag is printed
-// after the verification, in the same job, so a failure stops it.
-var trainSteps = map[string][]trainStep{
-	"plan": {
-		{"", "actions/checkout"},
-		{"", "actions/setup-go"},
-		{"", `go run ./internal/tools/releasetrain -version="$VERSION" -actor="$ACTOR" -out="$RUNNER_TEMP/README.md"`},
-		{"steps.plan.outputs.tag != ''", "bash .github/scripts/tag-ancestry.sh \"$SHA\"\n" +
-			"git show \"$SHA:README.md\" > \"$RUNNER_TEMP/announced.md\"\n" +
-			"bash .github/scripts/readme-release.sh \"$VERSION\" \"$RUNNER_TEMP/announced.md\"\n"},
-		{"steps.plan.outputs.step == 'prep'", "actions/upload-artifact"},
-		{"steps.plan.outputs.step == 'prep'", trainNext + `prep "$VERSION" "$SHA" >> "$GITHUB_STEP_SUMMARY"`},
-		{"steps.plan.outputs.step == 'rc'", trainNext + `tag "$TAG" "$SHA" >> "$GITHUB_STEP_SUMMARY"`},
-	},
-	"verify-rc": {
-		{"", "actions/checkout"},
-		{"", "sigstore/cosign-installer"},
-		{"", "mkdir \"$RUNNER_TEMP/rc\"\nbash .github/scripts/release-verify.sh \"$VERSION-rc.1\" \"$RUNNER_TEMP/rc\"\n"},
-		{"", trainNext + `tag "$TAG" "$SHA" >> "$GITHUB_STEP_SUMMARY"`},
-	},
-}
-
-// trainGates are the condition and the needs of each job.
-var trainGates = map[string][2]any{"plan": {nil, nil}, "verify-rc": {"needs.plan.outputs.step == 'final'", "plan"}}
-
-// trainEnv is what each variable a step reads may hold.
-var trainEnv = map[string][]string{
-	"GH_TOKEN": {"${{ github.token }}"},
-	"ACTOR":    {"${{ github.triggering_actor }}"},
-	"VERSION":  {"${{ inputs.version }}", "${{ steps.plan.outputs.version }}", "${{ needs.plan.outputs.version }}"},
-	"TAG":      {"${{ steps.plan.outputs.tag }}", "${{ needs.plan.outputs.tag }}"},
-	"SHA":      {"${{ steps.plan.outputs.sha }}", "${{ needs.plan.outputs.sha }}"},
-}
-
-type trainMap = map[string]any
-
-// trainProblem says why release-train.yml could do more than read and print,
-// or print a tag's commands before its checks passed, or "". It reads the
-// parsed YAML, so no spelling, quoting or comment hides a value from it.
+// trainProblem names the first place where release-train.yml says something
+// else than trainWant, or "". It compares every parsed value instead of
+// looking for bad ones, so a new way to spell one is a difference too.
 func trainProblem(train string) string {
-	var w trainMap
-	if err := yaml.Unmarshal([]byte(train), &w); err != nil {
+	var got, extra, want any
+	decoder := yaml.NewDecoder(strings.NewReader(train))
+	if err := decoder.Decode(&got); err != nil {
 		return err.Error()
 	}
-	if key := otherKey(w, trainTopKeys); key != "" {
-		return "must not set " + key
+	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
+		return "has a second document"
 	}
-	if on, ok := w["on"].(trainMap); !ok || !slices.Equal(slices.Collect(maps.Keys(on)), []string{"workflow_dispatch"}) {
-		return "must start only by a dispatch"
+	if err := yaml.Unmarshal([]byte(trainWant), &want); err != nil {
+		return err.Error()
 	}
-	if p, ok := w["permissions"].(trainMap); !ok || len(p) != 0 {
-		return "must set permissions: {}"
-	}
-	jobs, _ := w["jobs"].(trainMap)
-	if len(jobs) != len(trainSteps) {
-		return "must have the jobs plan and verify-rc only"
-	}
-	for name, steps := range trainSteps {
-		job, _ := jobs[name].(trainMap)
-		if problem := trainJobProblem(job, trainGates[name], steps); problem != "" {
-			return "the " + name + " job " + problem
-		}
-	}
-	return ""
+	return yamlDifference("", got, want)
 }
 
-func trainJobProblem(job trainMap, gate [2]any, want []trainStep) string {
-	if key := otherKey(job, trainJobKeys); key != "" {
-		return "must not set " + key
-	}
-	if job["runs-on"] != "ubuntu-latest" || job["if"] != gate[0] || job["needs"] != gate[1] {
-		return "must run on ubuntu-latest, only for its step"
-	}
-	permissions, _ := job["permissions"].(trainMap)
-	if len(permissions) == 0 {
-		return "must name its permissions"
-	}
-	for scope, access := range permissions {
-		if access != "read" {
-			return "must only read, not set " + scope
+// yamlDifference returns the path of the first difference, or "". A map with
+// a key that is not text has another type, and so differs as a whole.
+func yamlDifference(path string, got, want any) string {
+	switch want := want.(type) {
+	case map[string]any:
+		got, ok := got.(map[string]any)
+		if !ok {
+			return path + " is not a map with text keys"
 		}
-	}
-	if problem := expressionProblem(job); problem != "" {
-		return problem
-	}
-	steps, _ := job["steps"].([]any)
-	if len(steps) != len(want) {
-		return fmt.Sprintf("has %d steps, want %d", len(steps), len(want))
-	}
-	for i, s := range steps {
-		step, _ := s.(trainMap)
-		if problem := trainStepProblem(step, want[i]); problem != "" {
-			return fmt.Sprintf("step %d %s", i+1, problem)
-		}
-	}
-	return ""
-}
-
-func trainStepProblem(step trainMap, want trainStep) string {
-	if key := otherKey(step, trainStepKeys); key != "" {
-		return "must not set " + key
-	}
-	// if: false is a boolean, not the text of a condition.
-	when, isText := step["if"].(string)
-	if step["if"] != nil && !isText {
-		return "must not be switched off"
-	}
-	run, isRun := step["run"].(string)
-	uses, isUses := step["uses"].(string)
-	action, _, _ := strings.Cut(uses, "@")
-	if when != want.when || isRun == isUses || run+action != want.does {
-		return fmt.Sprintf("must be %q when %q", want.does, want.when)
-	}
-	env, _ := step["env"].(trainMap)
-	for name, value := range env {
-		if text, _ := value.(string); !slices.Contains(trainEnv[name], text) {
-			return "must not set the variable " + name + " to that"
-		}
-	}
-	return ""
-}
-
-// expressionProblem refuses an expression that is not on the short list, so
-// no secret, variable or event text reaches a step, and any inside run:.
-func expressionProblem(v any) string {
-	switch v := v.(type) {
-	case string:
-		for _, m := range trainExpression.FindAllStringSubmatch(v, -1) {
-			if !trainExpressions.MatchString(strings.TrimSpace(m[1])) {
-				return "must not use the expression " + m[0]
+		keys := slices.AppendSeq(slices.Collect(maps.Keys(want)), maps.Keys(got))
+		slices.Sort(keys)
+		for _, key := range slices.Compact(keys) {
+			value, isSet := got[key]
+			wanted, isWanted := want[key]
+			if isSet != isWanted {
+				return fmt.Sprintf("%s.%s is set: %t, want %t", path, key, isSet, isWanted)
+			}
+			if key == "uses" {
+				value = withoutPin(value)
+			}
+			if problem := yamlDifference(path+"."+key, value, wanted); problem != "" {
+				return problem
 			}
 		}
+		return ""
 	case []any:
-		for _, item := range v {
-			if problem := expressionProblem(item); problem != "" {
+		got, ok := got.([]any)
+		if !ok || len(got) != len(want) {
+			return fmt.Sprintf("%s is not a list of %d", path, len(want))
+		}
+		for i := range want {
+			if problem := yamlDifference(fmt.Sprintf("%s[%d]", path, i), got[i], want[i]); problem != "" {
 				return problem
 			}
 		}
-	case trainMap:
-		for _, item := range v {
-			if problem := expressionProblem(item); problem != "" {
-				return problem
-			}
-		}
+		return ""
+	}
+	if !reflect.DeepEqual(got, want) {
+		return fmt.Sprintf("%s is %#v, want %#v", path, got, want)
 	}
 	return ""
 }
 
-func otherKey(m trainMap, allowed []string) string {
-	for key := range m {
-		if !slices.Contains(allowed, key) {
-			return key
-		}
+// withoutPin drops the commit of a pinned action. An action without one stays
+// as it is and is reported.
+func withoutPin(uses any) any {
+	text, _ := uses.(string)
+	if m := trainAction.FindStringSubmatch(text); m != nil {
+		return m[1]
 	}
-	return ""
+	return fmt.Sprintf("%v (not pinned to a commit)", uses)
 }
 
 // Protection (#775, #795, ADR 0048): the release train holds nothing that
@@ -208,38 +209,44 @@ func TestReleaseTrainWorkflow(t *testing.T) {
 		ancestry  = "        if: steps.plan.outputs.tag != ''\n"
 		rc        = "        if: steps.plan.outputs.step == 'rc'\n"
 	)
+	const (
+		checkout = "        with:\n          persist-credentials: false\n"
+		planOut  = "      sha: ${{ steps.plan.outputs.sha }}\n"
+	)
 	tests := []struct{ name, old, repl, want string }{
-		{"starts after another run", "\non:\n", "\non:\n  workflow_run:\n    workflows: [CI]\n", "only by a dispatch"},
-		{"starts on a push too", "\non:\n", "\non:\n  push:\n", "only by a dispatch"},
-		{"default permissions", "\npermissions: {}\n", "\n", "permissions: {}"},
-		{"workflow env", "\njobs:\n", "\nenv:\n  BASH_ENV: /tmp/x\njobs:\n", "must not set env"},
-		{"another job", "\njobs:\n", "\njobs:\n  x:\n    runs-on: ubuntu-latest\n", "plan and verify-rc only"},
-		{"GITHUB_TOKEN writes", planPerms, "      contents: write\n", "must only read"},
-		{"write, escaped", planPerms, "      contents: \"wr\\x69te\"\n", "must only read"},
-		{"every permission", "    permissions:\n" + planPerms, "    permissions: write-all\n    outputs:\n", "already defined"},
-		{"write-all", "    permissions:\n      contents: read # the scripts and the published release\n      attestations: read # the build provenance\n", "    permissions: write-all\n", "must name its permissions"},
-		{"an environment", final, final + "    environment: release\n", "must not set environment"},
-		{"an environment, quoted", final, final + "    \"environment\": release\n", "must not set environment"},
-		{"job defaults", final, final + "    defaults:\n      run:\n        shell: bash -n {0}\n", "must not set defaults"},
-		{"a step's shell", verifyRun, verifyRun + "        shell: bash -n {0}\n", "must not set shell"},
-		{"verification may fail", verifyRun, verifyRun + "        continue-on-error: true\n", "must not set continue-on-error"},
-		{"another runner", final + "    runs-on: ubuntu-latest\n", final + "    runs-on: self-hosted\n", "ubuntu-latest"},
-		{"a secret", planEnv, planEnv + "          K: ${{ secrets.X }}\n", "expression ${{ secrets.X }}"},
-		{"every secret", planEnv, planEnv + "          K: ${{ toJSON(secrets) }}\n", "must not use the expression"},
-		{"a secret after a #", planEnv, planEnv + "          K: \"a # ${{ secrets.X }}\"\n", "expression ${{ secrets.X }}"},
-		{"a secret in a shell comment", verify, verify + "          # ${{ secrets.X }}\n", "expression ${{ secrets.X }}"},
-		{"an event value in a shell comment", verify, verify + "          # ${{ github.event.inputs.version }}\n", "must not use the expression"},
-		{"dispatch input as shell text", "-version=\"$VERSION\"", "-version=\"${{ inputs.version }}\"", "must be"},
-		{"a variable for the shell", planEnv, planEnv + "          BASH_ENV: x\n", "variable BASH_ENV"},
-		{"tag of the branch", "          SHA: ${{ needs.plan.outputs.sha }}\n", "          SHA: main\n", "variable SHA"},
-		{"an App token", "      - uses: sigstore/cosign-installer@", "      - uses: actions/create-github-app-token@", "must be"},
-		{"no verification", verify, "", "must be"},
-		{"verification skipped", verifyRun, verifyRun + "        if: false\n", "step 3"},
-		{"ancestry and README check skipped", ancestry, "        if: false\n", "step 4"},
-		{"candidate printed at any step", rc, "", "step 7"},
-		{"a second printer", verifyRun, "      - run: bash ./.github/scripts/release-next.sh tag v9.9.9 x\n" + verifyRun, "has 5 steps"},
-		{"final tag at another step", final, "", "only for its step"},
-		{"final tag after a failed plan", final, "    if: always()\n", "only for its step"},
+		{"starts after another run", "\non:\n", "\non:\n  workflow_run:\n    workflows: [CI]\n", ".on.workflow_run"},
+		{"default permissions", "\npermissions: {}\n", "\n", ".permissions"},
+		{"workflow env", "\njobs:\n", "\nenv:\n  BASH_ENV: /tmp/x\njobs:\n", ".env"},
+		{"another job", "\njobs:\n", "\njobs:\n  x:\n    runs-on: ubuntu-latest\n", ".jobs.x"},
+		{"a second document", "\njobs:\n", "\n---\njobs:\n", "second document"},
+		{"GITHUB_TOKEN writes", planPerms, "      contents: write\n", ".jobs.plan.permissions.contents"},
+		{"write, escaped", planPerms, "      contents: \"wr\\x69te\"\n", ".jobs.plan.permissions.contents"},
+		{"an environment", final, final + "    environment: release\n", ".jobs.verify-rc.environment"},
+		{"an environment, quoted", final, final + "    \"environment\": release\n", ".jobs.verify-rc.environment"},
+		{"job defaults", final, final + "    defaults:\n      run:\n        shell: bash -n {0}\n", ".jobs.verify-rc.defaults"},
+		{"another runner", final + "    runs-on: ubuntu-latest\n", final + "    runs-on: self-hosted\n", ".jobs.verify-rc.runs-on"},
+		{"final tag at another step", final, "", ".jobs.verify-rc.if"},
+		{"final tag after a failed plan", final, "    if: always()\n", ".jobs.verify-rc.if"},
+		{"a literal commit to tag", planOut, "      sha: 0123456789012345678901234567890123456789\n", ".jobs.plan.outputs.sha"},
+		{"a secret", planEnv, planEnv + "          K: ${{ secrets.X }}\n", ".jobs.plan.steps[2].env.K"},
+		{"a secret beside a key that is not text", planEnv, planEnv + "          1: x\n          K: ${{ secrets.X }}\n", ".jobs.plan.steps[2].env is not a map"},
+		{"a secret in a shell comment", verify, verify + "          # ${{ secrets.X }}\n", ".jobs.verify-rc.steps[2].run"},
+		{"dispatch input as shell text", "-version=\"$VERSION\"", "-version=\"${{ inputs.version }}\"", ".jobs.plan.steps[2].run"},
+		{"tag of the branch", "          SHA: ${{ needs.plan.outputs.sha }}\n", "          SHA: main\n", ".jobs.verify-rc.steps[3].env.SHA"},
+		{"an App token", "      - uses: sigstore/cosign-installer@", "      - uses: actions/create-github-app-token@", ".jobs.verify-rc.steps[1].uses"},
+		{"an action by its tag", "cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab", "cosign-installer@v4", "not pinned"},
+		{"scripts of another branch", checkout, checkout + "          ref: feat/x\n", ".with.ref"},
+		{"scripts of another repository", checkout, checkout + "          repository: someone/creep\n", ".with.repository"},
+		{"the token stays in the clone", checkout, "        with:\n          persist-credentials: true\n", ".with.persist-credentials"},
+		{"an input named by an expression", checkout, checkout + "          ${{ secrets.X }}: x\n", ".with.${{ secrets.X }}"},
+		{"the artifact takes more files", "          path: ${{ runner.temp }}/README.md\n", "          path: /home/runner\n", ".with.path"},
+		{"no verification", verify, "", ".jobs.verify-rc.steps[2].run"},
+		{"verification skipped", verifyRun, verifyRun + "        if: false\n", ".jobs.verify-rc.steps[2].if"},
+		{"verification may fail", verifyRun, verifyRun + "        continue-on-error: true\n", ".jobs.verify-rc.steps[2].continue-on-error"},
+		{"verification in another shell", verifyRun, verifyRun + "        shell: bash -n {0}\n", ".jobs.verify-rc.steps[2].shell"},
+		{"ancestry and README check skipped", ancestry, "        if: false\n", ".jobs.plan.steps[3].if"},
+		{"candidate printed at any step", rc, "", ".jobs.plan.steps[6].if"},
+		{"a second printer", verifyRun, "      - run: bash ./.github/scripts/release-next.sh tag v9.9.9 x\n" + verifyRun, ".jobs.verify-rc.steps is not a list of 4"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

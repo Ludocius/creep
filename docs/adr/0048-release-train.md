@@ -3,7 +3,7 @@
 - **Status:** Accepted (2026-12-28, maintainer: "Aceptar y mergear" for ADR 0048 with its residual risks, answered to Claude Code; recorded after #790 merged). Amended on 2026-12-28 ([below](#amendment-the-app-joins-the-ruleset-last-792-793)): the App is not in `release-tag-creation` yet. The [#795 amendment](#amendment-the-two-checks-are-built-795) is Accepted. The [keyless amendment](#amendment-the-train-holds-no-key-795) is Proposed and replaces Decision 2 to 5 and 7 and the four conditions
 - **Date:** 2026-12-27
 - **Deciders:** @Ludocius
-- **Amends:** [ADR 0040](0040-personal-project-move.md) (the release App may create `v*` tags) and [ADR 0044](0044-one-release-approval.md) (a second environment, `release-tag`, holds a key of that App)
+- **Amends:** [ADR 0040](0040-personal-project-move.md) (the release App was to create `v*` tags) and [ADR 0044](0044-one-release-approval.md) (a second environment, `release-tag`, was to hold a key of that App); the keyless amendment drops both
 - **Fitness function:** the row "Only checked commits get a release tag" of [architecture.md §9](../architecture.md#9-fitness-functions) (`tools/budget:TestReleaseTrainWorkflow`, `TestReleaseTagCreators`; `tools/releasetrain:TestTrainRefuses`; `tools/releasescripts:TestReleaseNextScript`)
 - **Threat model:** A9, S7, S15 and P2 ([threat-model.md](../threat-model.md))
 
