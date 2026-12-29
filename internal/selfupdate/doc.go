@@ -15,8 +15,8 @@
 //   - the binary, its directory and the directories above it pass
 //     Deps.CheckTarget (threat model U3);
 //   - checksums.txt verifies against its Sigstore bundle offline, signed
-//     by the release workflow at that tag (sigstore.Verify), every name it
-//     lists belongs to that version, and the archive's SHA-256 is the one
+//     by the release workflow at that tag in the release environment
+//     (sigstore.Verify), every name it lists belongs to that version, and the archive's SHA-256 is the one
 //     it lists;
 //   - the archive holds exactly one creep binary at its root, which is
 //     written to a new temporary file beside the old one and reports the

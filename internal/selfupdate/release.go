@@ -23,6 +23,10 @@ const (
 	signerSAN   = "https://github.com/Ludocius/creep/.github/workflows/release.yml@refs/tags/"
 	// SignerIssuer is the OIDC issuer of the release workflow's identity.
 	SignerIssuer = "https://token.actions.githubusercontent.com"
+	// SignerEnvironment is the deployment environment the signing job must
+	// have run in. GitHub names it only after the maintainer approved the
+	// job, so a workflow that signs without that approval is refused.
+	SignerEnvironment = "release"
 )
 
 // Size caps of each download; a larger answer is refused.

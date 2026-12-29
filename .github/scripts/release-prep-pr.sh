@@ -62,7 +62,7 @@ Release prep of \`$version\` (CONTRIBUTING.md, Releasing; ADR 0045), opened by t
 - [ ] README.md: rewrite the drafted release note. It lists this milestone's merged pull requests by release-note label; keep the line's start as it is.
 - [ ] AGENTS.md, Current state only: \`$version\` is the latest release.
 - [ ] The wiki (Roadmap row, progress page) and the claude.ai artifact, which Actions cannot write.
-- [ ] A GIF the version changed: \`make gifs RELEASE_VERSION=$version\`.
+- [ ] Nothing else changed: the train refuses to tag when any other file, a GIF included, changed after the commit the release reviews recorded.
 - [ ] The agent loop's review of this pull request (AGENTS.md).
 
 To stop the release, close this pull request without merging it.

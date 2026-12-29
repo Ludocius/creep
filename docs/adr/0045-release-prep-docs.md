@@ -4,6 +4,7 @@
 - **Date:** 2026-12-15
 - **Deciders:** @Ludocius
 - **Amends:** [ADR 0041](0041-agent-definitions.md) (the developer and auditor definitions name the docs site)
+- **Amended by:** the [ADR 0048 #795 amendment](0048-release-train.md#amendment-the-two-checks-are-built-795) (Accepted): a GIF is re-recorded before the release reviews record their commit, not in the release-prep pull request
 - **Fitness function:** the row "A final tag's README announces it" of [architecture.md §9](../architecture.md#9-fitness-functions) (`tools/releasescripts:TestReadmeReleaseNote`, `TestCommittedReadmeAnnouncesItsVersion`, `TestReleaseRunsReadmeGuard`)
 
 ## Context

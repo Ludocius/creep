@@ -24,24 +24,28 @@ var (
 	ErrIdentity = errors.New("sigstore: signer identity mismatch")
 )
 
-// Fulcio's OIDC issuer extensions: .1.8 holds a DER UTF8String, the
-// deprecated .1.1 the raw string.
+// Fulcio's extensions: the OIDC issuer, a DER string in .1.8 and the raw
+// string in the deprecated .1.1, and the deployment environment of the job
+// that signed, a DER string.
 var (
-	oidIssuerV2 = asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 57264, 1, 8}
-	oidIssuerV1 = asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 57264, 1, 1}
+	oidIssuerV2    = asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 57264, 1, 8}
+	oidIssuerV1    = asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 57264, 1, 1}
+	oidEnvironment = asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 57264, 1, 23}
 )
 
 // Identity is the signer a bundle must name: the certificate's SAN URI
-// (the workflow file at a ref) and the OIDC issuer that vouched for it.
+// (the workflow file at a ref), the OIDC issuer that vouched for it and the
+// deployment environment its job ran in.
 type Identity struct {
-	SAN    string
-	Issuer string
+	SAN         string
+	Issuer      string
+	Environment string
 }
 
 // Verify proves that artifact was signed by want, as the package doc
 // lists, using only root and the bundle. Any error means not verified.
 func Verify(root *TrustedRoot, bundle, artifact []byte, want Identity) error {
-	if root == nil || want.SAN == "" || want.Issuer == "" {
+	if root == nil || want.SAN == "" || want.Issuer == "" || want.Environment == "" {
 		return fmt.Errorf("%w: no trusted root or identity", ErrSignature)
 	}
 	b, err := parseBundle(bundle)
@@ -146,7 +150,7 @@ func verifyChain(root *TrustedRoot, leaf *x509.Certificate, at time.Time) error 
 
 // checkIdentity wants exactly one SAN, a URI whose bytes are the wanted
 // identity (compared raw, with no URL parsing or normalization), and the
-// wanted issuer.
+// wanted issuer and deployment environment.
 func checkIdentity(leaf *x509.Certificate, want Identity) error {
 	sans, err := subjectAltNames(leaf)
 	if err != nil {
@@ -161,6 +165,16 @@ func checkIdentity(leaf *x509.Certificate, want Identity) error {
 	}
 	if issuer != want.Issuer {
 		return fmt.Errorf("%w: issuer %q, want %q", ErrIdentity, issuer, want.Issuer)
+	}
+	environment, ok, err := stringExtension(leaf, oidEnvironment)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("%w: certificate names no deployment environment, want %q", ErrIdentity, want.Environment)
+	}
+	if environment != want.Environment {
+		return fmt.Errorf("%w: deployment environment %q, want %q", ErrIdentity, environment, want.Environment)
 	}
 	return nil
 }
@@ -195,14 +209,8 @@ func subjectAltNames(leaf *x509.Certificate) ([]asn1.RawValue, error) {
 }
 
 func certIssuer(leaf *x509.Certificate) (string, error) {
-	for _, ext := range leaf.Extensions {
-		if ext.Id.Equal(oidIssuerV2) {
-			var s string
-			if rest, err := asn1.Unmarshal(ext.Value, &s); err != nil || len(rest) != 0 {
-				return "", fmt.Errorf("%w: malformed issuer extension", ErrIdentity)
-			}
-			return s, nil
-		}
+	if issuer, ok, err := stringExtension(leaf, oidIssuerV2); ok || err != nil {
+		return issuer, err
 	}
 	for _, ext := range leaf.Extensions {
 		if ext.Id.Equal(oidIssuerV1) {
@@ -210,4 +218,20 @@ func certIssuer(leaf *x509.Certificate) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("%w: certificate names no issuer", ErrIdentity)
+}
+
+// stringExtension decodes the DER string in the leaf's extension id, and
+// reports whether the leaf has one.
+func stringExtension(leaf *x509.Certificate, id asn1.ObjectIdentifier) (string, bool, error) {
+	for _, ext := range leaf.Extensions {
+		if !ext.Id.Equal(id) {
+			continue
+		}
+		var s string
+		if rest, err := asn1.Unmarshal(ext.Value, &s); err != nil || len(rest) != 0 {
+			return "", false, fmt.Errorf("%w: malformed extension %s", ErrIdentity, id)
+		}
+		return s, true, nil
+	}
+	return "", false, nil
 }

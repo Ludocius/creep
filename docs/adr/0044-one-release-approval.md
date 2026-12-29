@@ -4,7 +4,7 @@
 - **Date:** 2026-12-15
 - **Deciders:** @Ludocius
 - **Amends:** [ADR 0040](0040-personal-project-move.md) (where the package token jobs wait for the approval) and [ADR 0033](0033-package-managers.md) (how the push job gets the verified `checksums.txt`).
-- **Amended by:** [ADR 0048](0048-release-train.md) (Accepted): the environment `release-tag` holds a second key of the App, for creating tags from `main`.
+- **Amended by:** [ADR 0048](0048-release-train.md) (Accepted): the environment `release-tag` holds a second key of the App, for creating tags from `main`. *Corrected (#795):* the signer identity bullet below said the certificate does not name the environment; it does, and `creep update` requires it ([ADR 0047](0047-release-updates.md#amendment-795-2026-12-29-the-release-environment), Accepted).
 - **Fitness function:** the row "One approval per release run, nothing credentialed before it" of [architecture.md §9](../architecture.md#9-fitness-functions) (`tools/budget/release_approval_test.go:TestReleaseOneApproval`, `TestOnlyReleaseWorkflowUsesReleaseEnvironment`; `tools/releasescripts:TestWaitJobPassesOnlyOnSuccess`).
 
 ## Context
@@ -31,7 +31,7 @@ C. It is the only option that gives one approval without making the App key reac
 - `release`'s first step after its checkout runs `.github/scripts/wait-job.sh package-token 1800`: it reads the latest attempt of this run's jobs with `gh` (GitHub's own CLI, `actions: read`) and passes only on `completed success` of exactly one job of that name. Failure, skipped, cancelled, two jobs with the name or no success in time fail before setup-go, goreleaser or cosign run, so a bad token still stops the run before anything is built.
 - `package-repos` waits the same way for `package-verify` (up to three hours) before it downloads anything or reads the App key, then takes `checksums.txt` from the published release instead of an artifact plus a sha256 job output (#447 T1), which it can no longer read. Published releases are immutable, so it is the file `package-verify` verified with cosign; the push script still checks every pin against it, and the required `package-check` re-verifies its signature on the pull request.
 - No job outside the environment holds a secret, a variable, a write permission or an OIDC token, and no other workflow names the `release` environment.
-- The signer identity is unchanged: the certificate and the provenance name the workflow file and the tag ref, not the job or the environment, so existing and new releases verify with the same commands.
+- The signer identity is unchanged: the certificate and the provenance name the workflow file and the tag ref, so existing and new releases verify with the same commands.
 
 ## Consequences
 

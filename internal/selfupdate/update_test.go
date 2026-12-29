@@ -45,12 +45,15 @@ func (r *fakeRelease) fetch(_ context.Context, url string, max int64) ([]byte, e
 
 // release is what a test changes before the fake serves it.
 type release struct {
-	tag, goos string
-	archive   []byte // nil builds one holding newBinary
-	sums      string // "" lists the archive and an SBOM
-	signedAs  string // the tag in the signer identity; "" is tag
-	signer    string // the SAN; "" is the release workflow at signedAs
-	latest    string // the API answer; "" names tag
+	tag, goos      string
+	archive        []byte // nil builds one holding newBinary
+	sums           string // "" lists the archive and an SBOM
+	signedAs       string // the tag in the signer identity; "" is tag
+	signer         string // the SAN; "" is the release workflow at signedAs
+	latest         string // the API answer; "" names tag
+	environment    string // the signing job's; "" is the release environment
+	noEnvironment  bool
+	rawEnvironment []byte // the extension's bytes, unencoded
 }
 
 func newFake(t *testing.T, f *sigstoretest.Forge, r release) *fakeRelease {
@@ -76,9 +79,24 @@ func newFake(t *testing.T, f *sigstoretest.Forge, r release) *fakeRelease {
 	return &fakeRelease{files: map[string][]byte{
 		latestURL:                            []byte(r.latest),
 		base + "checksums.txt":               []byte(r.sums),
-		base + "checksums.txt.sigstore.json": f.Sign(t, []byte(r.sums), sigstoretest.Leaf{SAN: r.signer, Issuer: SignerIssuer}, sigstoretest.Tree{Index: 3, Size: 7}),
+		base + "checksums.txt.sigstore.json": f.Sign(t, []byte(r.sums), signingLeaf(r), sigstoretest.Tree{Index: 3, Size: 7}),
 		base + name:                          r.archive,
 	}}
+}
+
+// signingLeaf is the certificate r is signed with: the release
+// environment's, unless r says otherwise.
+func signingLeaf(r release) sigstoretest.Leaf {
+	leaf := sigstoretest.Leaf{SAN: r.signer, Issuer: SignerIssuer, Environment: SignerEnvironment}
+	switch {
+	case r.noEnvironment:
+		leaf.Environment = ""
+	case r.rawEnvironment != nil:
+		leaf.Environment, leaf.RawEnvironment = "", r.rawEnvironment
+	case r.environment != "":
+		leaf.Environment = r.environment
+	}
+	return leaf
 }
 
 func archiveWith(t *testing.T, zipped bool, files map[string]string) []byte {

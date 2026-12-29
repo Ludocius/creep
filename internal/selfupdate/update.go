@@ -158,8 +158,9 @@ func verifiedBinary(ctx context.Context, d Deps, tag, goos, goarch string) ([]by
 }
 
 // Signer is the identity creep update requires of tag's checksums.txt: the
-// release workflow at that tag, from GitHub's OIDC issuer. The release
-// workflow checks the same identity (internal/tools/releaseverify).
+// release workflow at that tag, from GitHub's OIDC issuer, in a job of the
+// release environment. The release workflow checks the same identity
+// (internal/tools/releaseverify).
 func Signer(tag string) sigstore.Identity {
-	return sigstore.Identity{SAN: signerSAN + tag, Issuer: SignerIssuer}
+	return sigstore.Identity{SAN: signerSAN + tag, Issuer: SignerIssuer, Environment: SignerEnvironment}
 }

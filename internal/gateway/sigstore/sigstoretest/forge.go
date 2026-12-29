@@ -22,7 +22,10 @@ import (
 // Issuer is the OIDC issuer of GitHub Actions, which signs creep releases.
 const Issuer = "https://token.actions.githubusercontent.com"
 
-var oidIssuer = asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 57264, 1, 8}
+var (
+	oidIssuer      = asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 57264, 1, 8}
+	oidEnvironment = asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 57264, 1, 23}
+)
 
 // Forge holds a CA and a log key; Root and Sign use them.
 type Forge struct {
@@ -98,10 +101,14 @@ func (f *Forge) Root(tb testing.TB) []byte {
 type Leaf struct {
 	SAN string // the URI SAN; "" leaves none
 	// RawSAN writes the URI SAN bytes as given, unparsed (instead of SAN).
-	RawSAN   string
-	Issuer   string // the issuer extension; "" leaves none
-	ExtraDNS string // a second SAN, a DNS name
-	Expired  bool   // the leaf expired before the integrated time
+	RawSAN      string
+	Issuer      string // the issuer extension; "" leaves none
+	Environment string // the deployment environment extension; "" leaves none
+	// RawEnvironment writes that extension's bytes as given (instead of
+	// Environment).
+	RawEnvironment []byte
+	ExtraDNS       string // a second SAN, a DNS name
+	Expired        bool   // the leaf expired before the integrated time
 	// SignedBy is another forge whose CA issues the leaf (an untrusted CA).
 	SignedBy *Forge
 }
@@ -167,17 +174,29 @@ func (f *Forge) leafCert(tb testing.TB, key *ecdsa.PrivateKey, leaf Leaf) []byte
 		tmpl.ExtraExtensions = append(tmpl.ExtraExtensions, rawSANExtension(tb, leaf.RawSAN))
 	}
 	if leaf.Issuer != "" {
-		v, err := asn1.MarshalWithParams(leaf.Issuer, "utf8")
-		if err != nil {
-			tb.Fatal(err)
-		}
-		tmpl.ExtraExtensions = append(tmpl.ExtraExtensions, pkix.Extension{Id: oidIssuer, Value: v})
+		tmpl.ExtraExtensions = append(tmpl.ExtraExtensions, pkix.Extension{Id: oidIssuer, Value: utf8String(tb, leaf.Issuer)})
+	}
+	if leaf.Environment != "" {
+		tmpl.ExtraExtensions = append(tmpl.ExtraExtensions, pkix.Extension{Id: oidEnvironment, Value: utf8String(tb, leaf.Environment)})
+	}
+	if leaf.RawEnvironment != nil {
+		tmpl.ExtraExtensions = append(tmpl.ExtraExtensions, pkix.Extension{Id: oidEnvironment, Value: leaf.RawEnvironment})
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, issuer.caCert, &key.PublicKey, issuer.caKey)
 	if err != nil {
 		tb.Fatal(err)
 	}
 	return der
+}
+
+// utf8String is s as the DER UTF8String Fulcio writes.
+func utf8String(tb testing.TB, s string) []byte {
+	tb.Helper()
+	v, err := asn1.MarshalWithParams(s, "utf8")
+	if err != nil {
+		tb.Fatal(err)
+	}
+	return v
 }
 
 func rekorBody(tb testing.TB, digest, sig, cert []byte) []byte {
