@@ -12,9 +12,10 @@ import (
 // main a review covered; the full commit ID follows.
 const reviewedPrefix = "Reviewed commit:"
 
-// looksRecorded finds a line meant as a record in any case or decoration: a
-// bold prefix, a list item, a quote, no colon before the commit ID.
-var looksRecorded = regexp.MustCompile(`(?i)reviewed\s+commits?\W*(?::|[0-9a-f]{7})`)
+// looksRecorded finds a line meant as a record in another form: other case,
+// bold, a list item, a quote, no colon. It is best effort, and also stops on
+// prose that names a reviewed commit, which a new comment settles.
+var looksRecorded = regexp.MustCompile(`(?i)reviewed.*commit.*(?::|[0-9a-f]{7})`)
 
 // unreviewedFiles are the files the release-prep pull request edits after
 // the reviews (ADR 0045); any other change after them needs a review.
