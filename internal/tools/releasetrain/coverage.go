@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -10,6 +11,10 @@ import (
 // reviewedPrefix starts the line of a comment that records which commit of
 // main a review covered; the full commit ID follows.
 const reviewedPrefix = "Reviewed commit:"
+
+// looksRecorded finds a line meant as a record in any case or decoration: a
+// bold prefix, a list item, a quote, no colon before the commit ID.
+var looksRecorded = regexp.MustCompile(`(?i)reviewed\s+commits?\W*(?::|[0-9a-f]{7})`)
 
 // unreviewedFiles are the files the release-prep pull request edits after
 // the reviews (ADR 0045); any other change after them needs a review.
@@ -58,7 +63,7 @@ func (gh github) reviewedCommit(kind string, number int) (string, error) {
 			continue
 		}
 		if len(records) > 1 || !commitID.MatchString(records[0]) {
-			return "", fmt.Errorf("the newest %q line of the %s, #%d, does not name one full commit ID", reviewedPrefix, kind, number)
+			return "", fmt.Errorf("the newest %q line of the %s, #%d, is not exactly that and one full commit ID; add a new comment", reviewedPrefix, kind, number)
 		}
 		return records[0], nil
 	}
@@ -66,12 +71,16 @@ func (gh github) reviewedCommit(kind string, number int) (string, error) {
 }
 
 // recordedCommits returns what follows reviewedPrefix on each line of body
-// that starts with it.
+// that starts with it, and the whole of a line that only looks like a record,
+// which names no commit: skipping it would fall back to an older record.
 func recordedCommits(body string) []string {
 	var records []string
 	for line := range strings.Lines(body) {
-		if record, ok := strings.CutPrefix(strings.TrimSpace(line), reviewedPrefix); ok {
+		line = strings.TrimSpace(line)
+		if record, ok := strings.CutPrefix(line, reviewedPrefix); ok {
 			records = append(records, strings.TrimSpace(record))
+		} else if looksRecorded.MatchString(line) {
+			records = append(records, line)
 		}
 	}
 	return records

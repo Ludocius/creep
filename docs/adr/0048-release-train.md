@@ -81,7 +81,7 @@ The v0.14 release pentest (#792, P1 and P2) and architecture review (#793, A1) f
 Two of the four conditions are now code. The other two, the App's permissions and the probe, are the maintainer's, so the App stays out of `release-tag-creation.json` and the train is still not live.
 
 1. **Certificate environment.** `creep update` and `releaseverify` require it to be `release` ([ADR 0047, #795 amendment](0047-release-updates.md#amendment-795-2026-12-29-the-release-environment)).
-2. **Review coverage.** Each review issue records the commit of `main` it covered in a maintainer's comment, on a line of its own: `Reviewed commit: <full commit ID>`. The newest comment with such a line counts, so a review is extended by a new comment; if that line is malformed the train refuses instead of using an older one. Before `prep`, `rc` and `final`, the train compares the recorded commit with the one it would prepare from or tag. It refuses unless the recorded commit is that commit or an ancestor, and the only differences are edits of README.md and AGENTS.md.
+2. **Review coverage.** Each review issue records the commit of `main` it covered in a maintainer's comment, on a line of its own: `Reviewed commit: <full commit ID>`. The newest comment with such a line counts, so a review is extended by a new comment; if that line is malformed, or only looks like one (bold, quoted, in a list, in lower case), the train refuses instead of using an older one. Before `prep`, `rc` and `final`, the train compares the recorded commit with the one it would prepare from or tag. It refuses unless the recorded commit is that commit or an ancestor, and the only differences are edits of README.md and AGENTS.md.
 
 | Where the commit is recorded | Pros | Cons |
 |---|---|---|
@@ -89,6 +89,6 @@ Two of the four conditions are now code. The other two, the App's permissions an
 | The issue body | One place | An edit replaces the record |
 | A file in the repository | Reviewed like code | Recording a commit makes a new one, which the record does not cover |
 
-**Limits.** The train proves which commit was recorded, not that the review was good or that it read every change: a maintainer's word is trusted, as it is for closing the issue. The comparison is of the two trees, so a change merged and reverted after the review does not count. Fixes merged after a review need a new record even when they come from it.
+**Limits.** The train proves which commit was recorded, not that the review was good or that it read every change: a maintainer's word is trusted, as it is for closing the issue. The comparison is of the two trees, so a change merged and reverted after the review does not count. Fixes merged after a review need a new record even when they come from it. So does a GIF: one that shows the new version is now re-recorded in its own pull request before the reviews record their commit, not in the release-prep pull request as [ADR 0045](0045-release-prep-docs.md) said.
 
 Fitness function: `tools/releasetrain:TestTrainRequiresReviewedCommit`, `TestTrainChecksEveryReview`, `TestTrainUsesNewestRecord`.

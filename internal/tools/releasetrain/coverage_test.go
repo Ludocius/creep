@@ -27,6 +27,11 @@ func TestTrainRequiresReviewedCommit(t *testing.T) {
 	notes := func(path string, n ...obj) func(*world, string) {
 		return func(w *world, _ string) { w.replies[path] = n }
 	}
+	// newest is a last comment after one with a good record.
+	newest := func(body string) func(*world, string) {
+		return notes(pentestNotes, note("OWNER", line(reviewedSHA)), note("OWNER", body))
+	}
+	const notExact = "is not exactly that and one full commit ID"
 	diff := func(v any) func(*world, string) { return func(w *world, path string) { w.replies[path] = v } }
 	compared := func(key string, v any) obj { c := changes(); c[key] = v; return c }
 	file := func(name, status string) obj {
@@ -41,13 +46,20 @@ func TestTrainRequiresReviewedCommit(t *testing.T) {
 		{"architecture review names no commit", notes(archNotes, note("OWNER", "Closed, no findings.")), "architecture review, #802, has no maintainer's comment"},
 		{"an outsider names the commit", notes(pentestNotes, note("NONE", line(reviewedSHA))), "#801, has no maintainer's comment"},
 		{"a past contributor names it", notes(pentestNotes, note("CONTRIBUTOR", line(reviewedSHA))), "#801, has no maintainer's comment"},
-		{"a quoted line", notes(pentestNotes, note("OWNER", "> "+line(reviewedSHA))), "#801, has no maintainer's comment"},
-		{"short commit ID", notes(pentestNotes, note("OWNER", line(reviewedSHA[:7]))), "does not name one full commit ID"},
-		{"nothing after the prefix", notes(pentestNotes, note("OWNER", reviewedPrefix)), "does not name one full commit ID"},
-		{"a branch", notes(pentestNotes, note("OWNER", line("main"))), "does not name one full commit ID"},
-		{"text after the commit", notes(pentestNotes, note("OWNER", line(reviewedSHA+"/../x"))), "does not name one full commit ID"},
-		{"two commits in one comment", notes(pentestNotes, note("OWNER", line(reviewedSHA)+"\n"+line(otherSHA))), "does not name one full commit ID"},
-		{"newest line malformed after a good one", notes(pentestNotes, note("OWNER", line(reviewedSHA)), note("OWNER", line("bad"))), "does not name one full commit ID"},
+		{"a quoted line", newest("> " + line(reviewedSHA)), notExact},
+		{"bold prefix", newest("**Reviewed commit:** " + otherSHA), notExact},
+		{"bold before the colon", newest("**Reviewed commit**: " + otherSHA), notExact},
+		{"list item", newest("- " + line(otherSHA)), notExact},
+		{"in backticks", newest("`" + line(otherSHA) + "`"), notExact},
+		{"lower case", newest(strings.ToLower(line(otherSHA))), notExact},
+		{"no colon", newest("Reviewed commit " + otherSHA), notExact},
+		{"text before it", newest("Closed. " + line(otherSHA)), notExact},
+		{"short commit ID", notes(pentestNotes, note("OWNER", line(reviewedSHA[:7]))), notExact},
+		{"nothing after the prefix", notes(pentestNotes, note("OWNER", reviewedPrefix)), notExact},
+		{"a branch", notes(pentestNotes, note("OWNER", line("main"))), notExact},
+		{"text after the commit", notes(pentestNotes, note("OWNER", line(reviewedSHA+"/../x"))), notExact},
+		{"two commits in one comment", notes(pentestNotes, note("OWNER", line(reviewedSHA)+"\n"+line(otherSHA))), notExact},
+		{"newest line malformed after a good one", notes(pentestNotes, note("OWNER", line(reviewedSHA)), note("OWNER", line("bad"))), notExact},
 		{"comments cannot be read", func(w *world, _ string) { w.replies[archNotes] = errServer }, "HTTP 502"},
 		{"commit unknown", diff(errNotFound), "release pentest, #801, covered: read compare/"},
 		{"comparison cannot be read", diff(errServer), "HTTP 502"},
@@ -108,7 +120,7 @@ func TestTrainUsesNewestRecord(t *testing.T) {
 	extended := []obj{
 		note("OWNER", reviewedPrefix+" "+otherSHA),
 		note("OWNER", "Extended.\n\n"+reviewedPrefix+" "+reviewedSHA),
-		note("OWNER", "Thanks."),
+		note("OWNER", "Thanks. The reviewed commit is on main."),
 		note("NONE", reviewedPrefix+" "+otherSHA),
 	}
 	identical := changes()
