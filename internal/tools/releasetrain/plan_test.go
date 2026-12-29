@@ -33,10 +33,8 @@ func runTrain(t *testing.T, w *world, o options) (code int, log, output string) 
 
 var dispatchOptions = options{version: testVersion, actor: "Ludocius"}
 
-// The steps of one release in order, by dispatch and by the run that ends
-// each one, so a dispatch always resumes where the train stopped.
+// The steps of one release in order: each dispatch finds the one that is due.
 func TestTrainSteps(t *testing.T) {
-	resume := options{sha: mergeSHA}
 	rcOut := "step=rc\nversion=v0.14.0\ntag=v0.14.0-rc.1\nsha=" + mergeSHA + "\n"
 	finalOut := "step=final\nversion=v0.14.0\ntag=v0.14.0\nsha=" + mergeSHA + "\n"
 	waitOut := "step=wait\nversion=v0.14.0\ntag=\nsha=\n"
@@ -53,26 +51,19 @@ func TestTrainSteps(t *testing.T) {
 			p["state"] = "closed"
 			w.replies[pullsPath] = []obj{p}
 		}, dispatchOptions, "step=prep\nversion=v0.14.0\ntag=\nsha=" + headSHA + "\n", "every precondition"},
-		{"a look-alike pull request is ignored", func(w *world) {
-			p := prepPR("closed")
-			p["user"] = obj{"login": "someone"}
-			w.replies[pullsPath] = []obj{p}
-		}, dispatchOptions, "step=prep\nversion=v0.14.0\ntag=\nsha=" + headSHA + "\n", "every precondition"},
 		{"a longer version's tag is another version", func(w *world) { w.replies[tagsPath] = []obj{ref("v0.14.01", "commit", otherSHA)} }, dispatchOptions, "step=prep\nversion=v0.14.0\ntag=\nsha=" + headSHA + "\n", "every precondition"},
 		{"open prep pull request waits for the merge", func(w *world) {
 			w.replies[pullsPath], w.replies[pullPath] = []obj{prepPR("open")}, prepPR("open")
 		}, dispatchOptions, waitOut, "merge the release-prep pull request #900"},
-		{"green merge tags the candidate there", merged, resume, rcOut, "ci.yml is green"},
-		{"dispatch resumes at the candidate", merged, dispatchOptions, rcOut, "ci.yml is green"},
+		{"green merge tags the candidate there", merged, dispatchOptions, rcOut, "ci.yml is green"},
 		{"merge still in CI waits", func(w *world) { merged(w); w.replies[mergeCI] = runs("main", mergeSHA, "") }, dispatchOptions, waitOut, "ci.yml has not finished"},
-		{"re-run of a failed CI counts", func(w *world) { merged(w); w.replies[mergeCI] = runs("main", mergeSHA, "failure", "success") }, resume, rcOut, "ci.yml is green"},
+		{"re-run of a failed CI counts", func(w *world) { merged(w); w.replies[mergeCI] = runs("main", mergeSHA, "failure", "success") }, dispatchOptions, rcOut, "ci.yml is green"},
 		{"candidate waiting for the approval waits", func(w *world) { published(w); w.replies[rcRun] = runs("v0.14.0-rc.1", mergeSHA, "") }, dispatchOptions, waitOut, "approve the release environment"},
-		{"published candidate tags the final there", published, resume, finalOut, "is published on"},
-		{"dispatch resumes at the final", published, dispatchOptions, finalOut, "is published on"},
+		{"published candidate tags the final there", published, dispatchOptions, finalOut, "is published on"},
 		{"candidate as a lightweight tag", func(w *world) {
 			published(w)
 			w.replies[tagsPath] = []obj{ref("v0.14.0-rc.1", "commit", mergeSHA)}
-		}, resume, finalOut, "is published on"},
+		}, dispatchOptions, finalOut, "is published on"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -87,8 +78,8 @@ func TestTrainSteps(t *testing.T) {
 }
 
 // Protection (#775, ADR 0048): a precondition that does not hold, or cannot
-// be read, exits 1 and writes no step, so no job that holds the App key
-// runs: nothing is opened or tagged.
+// be read, exits 1 and writes no step, so the workflow prints no command that
+// opens or tags anything.
 func TestTrainRefuses(t *testing.T) {
 	set := func(path string, v any) func(*world) { return func(w *world) { w.replies[path] = v } }
 	after := func(base func(*world), path string, v any) func(*world) {
@@ -112,9 +103,7 @@ func TestTrainRefuses(t *testing.T) {
 		{"second line", nil, version("v0.14.0\nstep=final"), "not a final release tag"},
 		{"path", nil, version("v0.14.0/../../x"), "not a final release tag"},
 		{"not from main", nil, options{version: testVersion, actor: "Ludocius", ref: "refs/heads/feat/x"}, "from main only"},
-		{"no version and no commit", nil, options{}, "either -version or -sha"},
-		{"both a version and a commit", nil, options{version: testVersion, actor: "Ludocius", sha: mergeSHA}, "either -version or -sha"},
-		{"commit is not one", nil, options{sha: "main"}, "not a commit"},
+		{"no version", nil, options{actor: "Ludocius"}, "not a final release tag"},
 		{"no actor", nil, options{version: testVersion}, "no login"},
 		{"actor is an App", nil, options{version: testVersion, actor: "creep[bot]"}, "no login"},
 		{"actor only writes", set(adminPath, obj{"permission": "write"}), dispatchOptions, "not an admin"},
@@ -157,30 +146,30 @@ func TestTrainRefuses(t *testing.T) {
 		{"no next milestone", set(openMilestones, []obj{{"number": 17, "title": "v0.14", "state": "open"}}), dispatchOptions, "no open milestone after v0.14"},
 		// Tags.
 		{"final tag exists", set(tagsPath, []obj{ref(testVersion, "tag", tagObject)}), dispatchOptions, "v0.14.0 already exists"},
-		{"final tag exists after the candidate", after(published, tagsPath, []obj{rcTag, ref(testVersion, "tag", otherSHA)}), options{sha: mergeSHA}, "v0.14.0 already exists"},
+		{"final tag exists after the candidate", after(published, tagsPath, []obj{rcTag, ref(testVersion, "tag", otherSHA)}), dispatchOptions, "v0.14.0 already exists"},
 		{"candidate exists without the prep pull request", set(tagsPath, []obj{rcTag}), dispatchOptions, "already tagged"},
 		{"tags cannot be read", set(tagsPath, errServer), dispatchOptions, "HTTP 502"},
 		// After the merge.
-		{"milestone reopened after the merge", after(merged, milestonesPath, []obj{{"number": 17, "title": "v0.14", "state": "open"}}), options{sha: mergeSHA}, "must be closed"},
+		{"milestone reopened after the merge", after(merged, milestonesPath, []obj{{"number": 17, "title": "v0.14", "state": "open"}}), dispatchOptions, "must be closed"},
 		{"red CI on the merge", after(merged, mergeCI, runs("main", mergeSHA, "failure")), dispatchOptions, "is not green"},
 		{"merged by a writer", func(w *world) {
 			merged(w)
 			p := prepPR("closed")
 			p["merged_by"] = obj{"login": "writer"}
 			w.replies[pullPath], w.replies["collaborators/writer/permission"] = p, obj{"permission": "write"}
-		}, options{sha: mergeSHA}, "writer merged the release-prep pull request but is not an admin"},
-		{"merged by the App itself", func(w *world) {
+		}, dispatchOptions, "writer merged the release-prep pull request but is not an admin"},
+		{"merged by an App", func(w *world) {
 			merged(w)
 			p := prepPR("closed")
-			p["merged_by"] = obj{"login": prepAuthor}
+			p["merged_by"] = obj{"login": "creep-release-packages[bot]"}
 			w.replies[pullPath] = p
-		}, options{sha: mergeSHA}, "no login of a person"},
+		}, dispatchOptions, "no login of a person"},
 		{"merger unknown", func(w *world) {
 			merged(w)
 			p := prepPR("closed")
 			delete(p, "merged_by")
 			w.replies[pullPath] = p
-		}, options{sha: mergeSHA}, "does not say who merged"},
+		}, dispatchOptions, "does not say who merged"},
 		{"two prep pull requests", func(w *world) {
 			merged(w)
 			second := prepPR("open")
@@ -188,14 +177,14 @@ func TestTrainRefuses(t *testing.T) {
 			w.replies[pullsPath] = []obj{prepPR("closed"), second}
 		}, dispatchOptions, "two release-prep pull requests"},
 		// Between the candidate and the final tag.
-		{"second candidate by hand", after(published, tagsPath, []obj{rcTag, ref("v0.14.0-rc.2", "commit", otherSHA)}), options{sha: mergeSHA}, "other than v0.14.0-rc.1"},
-		{"candidate on another commit", after(published, tagObjectPath, obj{"object": obj{"type": "commit", "sha": otherSHA}}), options{sha: mergeSHA}, "not on the release-prep merge"},
-		{"candidate names no commit", after(published, tagObjectPath, obj{"object": obj{"type": "tree", "sha": mergeSHA}}), options{sha: mergeSHA}, "does not name a commit"},
+		{"second candidate by hand", after(published, tagsPath, []obj{rcTag, ref("v0.14.0-rc.2", "commit", otherSHA)}), dispatchOptions, "other than v0.14.0-rc.1"},
+		{"candidate on another commit", after(published, tagObjectPath, obj{"object": obj{"type": "commit", "sha": otherSHA}}), dispatchOptions, "not on the release-prep merge"},
+		{"candidate names no commit", after(published, tagObjectPath, obj{"object": obj{"type": "tree", "sha": mergeSHA}}), dispatchOptions, "does not name a commit"},
 		{"Release run failed", after(published, rcRun, runs("v0.14.0-rc.1", mergeSHA, "failure")), dispatchOptions, "did not succeed"},
-		{"candidate is a draft", after(published, releasePath, obj{"draft": true, "prerelease": true, "immutable": true}), options{sha: mergeSHA}, "not a published, immutable prerelease"},
-		{"candidate is not a prerelease", after(published, releasePath, obj{"immutable": true}), options{sha: mergeSHA}, "not a published, immutable prerelease"},
-		{"candidate is mutable", after(published, releasePath, obj{"prerelease": true}), options{sha: mergeSHA}, "not a published, immutable prerelease"},
-		{"candidate has no release", after(published, releasePath, errNotFound), options{sha: mergeSHA}, "not found"},
+		{"candidate is a draft", after(published, releasePath, obj{"draft": true, "prerelease": true, "immutable": true}), dispatchOptions, "not a published, immutable prerelease"},
+		{"candidate is not a prerelease", after(published, releasePath, obj{"immutable": true}), dispatchOptions, "not a published, immutable prerelease"},
+		{"candidate is mutable", after(published, releasePath, obj{"prerelease": true}), dispatchOptions, "not a published, immutable prerelease"},
+		{"candidate has no release", after(published, releasePath, errNotFound), dispatchOptions, "not found"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -214,35 +203,31 @@ func TestTrainRefuses(t *testing.T) {
 	}
 }
 
-// Protection (#775): the runs that start the train on their own name only a
-// commit, and it goes on only from the merge of a pull request the App
-// opened from its release-prep branch; a look-alike of anyone with write
-// access, or a hand-made candidate tag, reaches no tag job.
-func TestTrainResumesOnlyItsOwnMerge(t *testing.T) {
-	fork := obj{"full_name": "someone/creep"}
+// Protection (#775): only a pull request from the version's release-prep
+// branch of this repository into main counts, so a look-alike never puts a
+// tag on its commit: the train still asks for the real one.
+func TestTrainIgnoresLookAlikes(t *testing.T) {
 	tests := []struct {
 		name   string
 		change func(obj)
 	}{
-		{"another author", func(p obj) { p["user"] = obj{"login": "Ludocius"} }},
-		{"another App", func(p obj) { p["user"] = obj{"login": "dependabot[bot]"} }},
-		{"from a fork", func(p obj) { p["head"].(obj)["repo"] = fork }},
+		{"from a fork", func(p obj) { p["head"].(obj)["repo"] = obj{"full_name": "someone/creep"} }},
 		{"from a deleted fork", func(p obj) { p["head"].(obj)["repo"] = nil }},
 		{"another branch", func(p obj) { p["head"].(obj)["ref"] = "packages/creep-v0.14.0" }},
+		{"another version", func(p obj) { p["head"].(obj)["ref"] = "release-prep/v0.14.1" }},
 		{"candidate in the branch name", func(p obj) { p["head"].(obj)["ref"] = "release-prep/v0.14.0-rc.1" }},
 		{"text in the branch name", func(p obj) { p["head"].(obj)["ref"] = "release-prep/v0.14.0;id" }},
 		{"another base", func(p obj) { p["base"] = obj{"ref": "release/v0.14"} }},
-		{"not merged", func(p obj) { p["merged_at"] = nil }},
-		{"commit is not the merge", func(p obj) { p["merge_commit_sha"] = otherSHA }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			p := prepPR("closed")
 			tt.change(p)
-			w := &world{t: t, replies: map[string]any{mergedByCommit: []obj{p}}}
-			code, log, output := runTrain(t, w, options{sha: mergeSHA})
-			if code != 0 || output != "step=none\nversion=\ntag=\nsha=\n" {
-				t.Fatalf("exit %d, log %q, output %q; want the step none", code, log, output)
+			w := newWorld(t)
+			w.replies[pullsPath] = []obj{p}
+			code, log, output := runTrain(t, w, dispatchOptions)
+			if code != 0 || !strings.HasPrefix(output, "step=prep\n") {
+				t.Fatalf("exit %d, log %q, output %q; want the step prep", code, log, output)
 			}
 		})
 	}
@@ -276,5 +261,27 @@ func TestLogKeepsOneLine(t *testing.T) {
 	_, log, _ := runTrain(t, w, dispatchOptions)
 	if strings.Count(log, "\n") != 1 || strings.Contains(log, "\x1b") {
 		t.Errorf("text from GitHub broke the log line: %q", log)
+	}
+}
+
+// A run that only waits says so where the maintainer looks for the commands.
+func TestTrainWaitIsInTheSummary(t *testing.T) {
+	summary := filepath.Join(t.TempDir(), "summary")
+	o := dispatchOptions
+	o.summary = summary
+	w := newWorld(t)
+	if code, log, _ := runTrain(t, w, o); code != 0 {
+		t.Fatalf("exit %d, log %q", code, log)
+	}
+	if _, err := os.Stat(summary); !os.IsNotExist(err) {
+		t.Fatalf("the prep step wrote the summary itself: %v", err)
+	}
+	w.replies[pullsPath], w.replies[pullPath] = []obj{prepPR("open")}, prepPR("open")
+	if code, log, _ := runTrain(t, w, o); code != 0 {
+		t.Fatalf("exit %d, log %q", code, log)
+	}
+	data, err := os.ReadFile(summary)
+	if err != nil || !strings.Contains(string(data), "## Not yet: v0.14.0\n\nmerge the release-prep pull request #900") {
+		t.Fatalf("summary %q, %v", data, err)
 	}
 }

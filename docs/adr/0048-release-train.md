@@ -1,10 +1,10 @@
 # ADR 0048: One dispatched workflow prepares, tags and verifies a release
 
-- **Status:** Accepted (2026-12-28, maintainer: "Aceptar y mergear" for ADR 0048 with its residual risks, answered to Claude Code; recorded after #790 merged). Amended on 2026-12-28 ([below](#amendment-the-app-joins-the-ruleset-last-792-793)): the App is not in `release-tag-creation` yet. The [#795 amendment](#amendment-the-two-checks-are-built-795) is Accepted
+- **Status:** Accepted (2026-12-28, maintainer: "Aceptar y mergear" for ADR 0048 with its residual risks, answered to Claude Code; recorded after #790 merged). Amended on 2026-12-28 ([below](#amendment-the-app-joins-the-ruleset-last-792-793)): the App is not in `release-tag-creation` yet. The [#795 amendment](#amendment-the-two-checks-are-built-795) is Accepted. The [keyless amendment](#amendment-the-train-holds-no-key-795) is Accepted and replaces Decision 2 to 5 and 7 and the four conditions
 - **Date:** 2026-12-27
 - **Deciders:** @Ludocius
-- **Amends:** [ADR 0040](0040-personal-project-move.md) (the release App may create `v*` tags) and [ADR 0044](0044-one-release-approval.md) (a second environment, `release-tag`, holds a key of that App)
-- **Fitness function:** the row "Only checked commits get a release tag" of [architecture.md §9](../architecture.md#9-fitness-functions) (`tools/budget/release_train_test.go:TestReleaseTrainWorkflow`, `TestReleaseTagCreators`; `tools/releasetrain:TestTrainRefuses`; `tools/releasescripts:TestReleaseTagScript`)
+- **Amends:** [ADR 0040](0040-personal-project-move.md) (the release App was to create `v*` tags) and [ADR 0044](0044-one-release-approval.md) (a second environment, `release-tag`, was to hold a key of that App); the keyless amendment drops both
+- **Fitness function:** the row "Only checked commits get a release tag" of [architecture.md §9](../architecture.md#9-fitness-functions) (`tools/budget:TestReleaseTrainWorkflow`, `TestReleaseTagCreators`; `tools/releasetrain:TestTrainRefuses`; `tools/releasescripts:TestReleaseNextScript`)
 - **Threat model:** A9, S7, S15 and P2 ([threat-model.md](../threat-model.md))
 
 ## Context
@@ -92,3 +92,25 @@ Two of the four conditions are now code. The other two, the App's permissions an
 **Limits.** The train proves which commit was recorded, not that the review was good or that it read every change: a maintainer's word is trusted, as it is for closing the issue. The comparison is of the two trees, so a change merged and reverted after the review does not count. Fixes merged after a review need a new record even when they come from it. So does a GIF: one that shows the new version is now re-recorded in its own pull request before the reviews record their commit, not in the release-prep pull request as [ADR 0045](0045-release-prep-docs.md) said.
 
 Fitness function: `tools/releasetrain:TestTrainRequiresReviewedCommit`, `TestTrainChecksEveryReview`, `TestTrainUsesNewestRecord`.
+
+## Amendment: the train holds no key (#795)
+
+- **Status:** Accepted (2026-12-29, maintainer: "sí, añade la etiqueta, acepta la enmienda y mézclalo en verde", answered to Claude Code before #802 merged)
+
+The fourth condition, the probe, failed on 2026-12-29 ([result](https://github.com/Ludocius/creep/issues/795#issuecomment-8190884771)). With exactly Contents write, Pull requests write and Metadata read, the App created a branch and a tag on a commit whose workflow files differ from `main`'s. So the missing Workflows permission does not stop a leaked key from tagging a commit whose `release.yml` signs without the `release` approval. `creep update` refuses that signature since #801; binaries up to v0.14.0 and the documented `cosign` command do not.
+
+The maintainer decided on 2026-12-29 to keep creating the `v*` tags. How the rest of the train works then:
+
+| Option | Pros | Cons |
+|---|---|---|
+| **H. No key: the train reads, checks and prints the commands (chosen)** | Nothing to leak or rotate; nothing can tag, push or open a pull request; no `workflow_run` trigger with its skipped run after every CI | Three dispatches a release, and the maintainer opens the release-prep pull request |
+| I. Keep the App key only to open the release-prep pull request | That pull request opens by itself | A key any workflow merged to `main` can read, without a reviewer, to save one command |
+| J. `GITHUB_TOKEN` opens it | No App key | Its pull requests start no CI, so the required checks never run |
+| K. Add the App and accept the risk | As first planned | One leaked key signs a release that older binaries and the `cosign` command accept |
+
+1. **The workflow only reads.** It starts by a dispatch, has no secret, environment or write permission, and prints what the maintainer runs (`.github/scripts/release-next.sh`): the release-prep branch from the drafted README.md, the candidate's tag, and, only after `verify-rc` passed, the final tag.
+2. **The checks stay** (Decision 1, and the #795 amendment above). The release-prep pull request may come from anyone who can push the branch; what counts is that an admin merged it.
+3. **No App in `release-tag-creation`, ever.** `TestReleaseTagCreators` fails on one. The environment `release-tag` leaves the settings; it holds no secret, and the maintainer deletes it on GitHub.
+4. **Approvals** stay as in Decision 6. The final tag now has a human pause before it, so a fault found in the candidate no longer uses up `vX.Y.Z`.
+
+**Limits.** The printed commands are not bound to the checks: a merge, a reopened issue or an edited command between the run and the tag is not seen again. `release.yml` still checks the ancestry and the README, and nothing is signed without the approval. The package key keeps the power the probe showed, on branches: see threat model S15.

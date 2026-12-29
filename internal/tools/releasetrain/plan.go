@@ -9,19 +9,18 @@ import (
 )
 
 const (
-	stepNone  = "none"
 	stepWait  = "wait"
 	stepPrep  = "prep"
 	stepRC    = "rc"
 	stepFinal = "final"
 
-	// candidate is the one release candidate the train tags; a release that
+	// candidate is the one release candidate the train plans; a release that
 	// needs another is finished by hand (CONTRIBUTING.md, Releasing).
 	candidate = "-rc.1"
 )
 
-// plan is the next step: open the release-prep pull request from sha, or
-// create tag at sha.
+// plan is the maintainer's next step: open the release-prep pull request
+// from sha, or create tag at sha.
 type plan struct {
 	step, version, tag, sha string
 	why                     string // for the log
@@ -45,25 +44,6 @@ func (gh github) dispatched(version, actor, checkout string) (plan, error) {
 	return gh.next(version, checkout)
 }
 
-// resumed plans from the commit of a finished CI or Release run. Most
-// commits on main are no release; only the merge of the App's release-prep
-// pull request, by an admin, carries on what a maintainer dispatched.
-func (gh github) resumed(sha string) (plan, error) {
-	if !commitID.MatchString(sha) {
-		return plan{}, errors.New("-sha is not a commit")
-	}
-	pulls, err := list[pull](gh, "commits/"+sha+"/pulls")
-	if err != nil {
-		return plan{}, err
-	}
-	for _, p := range pulls {
-		if v := p.prepVersion(); v != "" && p.MergedAt != nil && p.MergeCommitSHA == sha {
-			return gh.next(v, "")
-		}
-	}
-	return plan{step: stepNone, why: sha + " is not the merge of a release-prep pull request"}, nil
-}
-
 // next checks the release gates and then finds the first step not done.
 func (gh github) next(version, checkout string) (plan, error) {
 	reviews, err := gh.reviewed(version)
@@ -84,7 +64,7 @@ func (gh github) next(version, checkout string) (plan, error) {
 	case prep == nil:
 		return gh.planPrep(version, checkout, tags, reviews)
 	case prep.MergedAt == nil:
-		return plan{step: stepWait, version: version, why: fmt.Sprintf("merge the release-prep pull request #%d; the release goes on by itself once ci.yml is green on the merge", prep.Number)}, nil
+		return plan{step: stepWait, version: version, why: fmt.Sprintf("merge the release-prep pull request #%d, then dispatch the release again once ci.yml is green on the merge", prep.Number)}, nil
 	}
 	if prep.MergedBy == nil {
 		return plan{}, fmt.Errorf("GitHub does not say who merged the release-prep pull request #%d", prep.Number)
@@ -112,7 +92,7 @@ func (gh github) releaseTags(version string) (map[string]gitRef, error) {
 	return tags, nil
 }
 
-// prepPull returns the App's release-prep pull request for version, merged
+// prepPull returns the release-prep pull request for version, merged
 // or still open, or nil. One closed without a merge does not count.
 func (gh github) prepPull(version string) (*pull, error) {
 	owner, _, _ := strings.Cut(repo, "/")
@@ -142,7 +122,7 @@ func (gh github) prepPull(version string) (*pull, error) {
 // workflow checked out, which must be main's head and green.
 func (gh github) planPrep(version, checkout string, tags map[string]gitRef, reviews []review) (plan, error) {
 	if len(tags) > 0 {
-		return plan{}, fmt.Errorf("a release candidate of %s is already tagged, without a release-prep pull request of the App", version)
+		return plan{}, fmt.Errorf("a release candidate of %s is already tagged, without a release-prep pull request", version)
 	}
 	main, err := read[gitRef](gh, "git/ref/heads/main")
 	if err != nil {
@@ -186,7 +166,7 @@ func (gh github) planTag(version, sha string, tags map[string]gitRef, reviews []
 	case state == runFailed:
 		return plan{}, fmt.Errorf("the ci.yml push run on the release-prep merge %s is not green", sha)
 	case state != runGreen:
-		return plan{step: stepWait, version: version, why: "ci.yml has not finished on the release-prep merge " + sha}, nil
+		return plan{step: stepWait, version: version, why: "ci.yml has not finished on the release-prep merge " + sha + "; dispatch the release again when it is green"}, nil
 	}
 	ref, tagged := tags[rc]
 	if !tagged {
@@ -212,7 +192,7 @@ func (gh github) planFinal(version, rc, sha string, ref gitRef) (plan, error) {
 	case state == runFailed:
 		return plan{}, fmt.Errorf("the Release run of %s did not succeed; re-run its failed jobs", rc)
 	case state != runGreen:
-		return plan{step: stepWait, version: version, why: "the Release run of " + rc + " has not finished: approve the release environment"}, nil
+		return plan{step: stepWait, version: version, why: "the Release run of " + rc + " has not finished: approve the release environment, then dispatch the release again when it is published"}, nil
 	}
 	r, err := read[release](gh, "releases/tags/"+rc)
 	if err != nil {

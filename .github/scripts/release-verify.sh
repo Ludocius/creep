@@ -5,8 +5,8 @@
 # its assets into <dir> and runs the commands of the site's Install page and
 # SECURITY.md, which the README points to, on them, for every archive, then
 # starts the linux/amd64 binary. The release train runs it on the release
-# candidate before it tags the final version, in a job without any secret,
-# because cosign and the binary run there. TestReleaseVerifyMatchesTheDocs
+# candidate before it prints the commands for the final tag, in a job without
+# any secret, because cosign and the binary run there. TestReleaseVerifyMatchesTheDocs
 # (internal/tools/releasescripts) keeps the commands the documented ones.
 set -euo pipefail
 

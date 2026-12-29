@@ -27,7 +27,7 @@ case "$args" in
 "api repos/o/r/actions/permissions --jq .allowed_actions") echo selected ;;
 "api --paginate repos/o/r/environments --jq .environments[].name")
   if [ -n "${FAKE_LIST_FAIL:-}" ]; then echo "gh: Server Error (HTTP 502)" >&2; exit 1; fi
-  for e in release bench-cloud presets-live github-pages release-tag; do has "$e" "${FAKE_MISSING:-}" || echo "$e"; done ;;
+  for e in release bench-cloud presets-live github-pages; do has "$e" "${FAKE_MISSING:-}" || echo "$e"; done ;;
 "api repos/o/r/environments/"*"/deployment-branch-policies --jq "*|"api --paginate repos/o/r/environments/"*"/deployment-branch-policies --jq "*)
   env="${args#*environments/}"; env="${env%%/*}"
   if has "$env" "${FAKE_NULL:-}" || has "$env" "${FAKE_POLICY_FAIL:-}"; then notfound; fi
@@ -70,8 +70,8 @@ func TestSettingsDriftFreshEnvironment(t *testing.T) {
 		{"all configured", nil, 0, []string{"no drift"}, ""},
 		{"github-pages null", map[string]string{"FAKE_NULL": "github-pages"}, 1,
 			[]string{"drift environment github-pages: no custom deployment branch policies"}, "environments/github-pages/deployment-branch-policies"},
-		{"every main-only environment null", map[string]string{"FAKE_NULL": "bench-cloud presets-live github-pages release-tag"}, 1,
-			[]string{"drift environment bench-cloud:", "drift environment presets-live:", "drift environment github-pages:", "drift environment release-tag:"}, "/deployment-branch-policies --jq .branch_policies[] | select(.name != \"main\""},
+		{"every main-only environment null", map[string]string{"FAKE_NULL": "bench-cloud presets-live github-pages"}, 1,
+			[]string{"drift environment bench-cloud:", "drift environment presets-live:", "drift environment github-pages:"}, "/deployment-branch-policies --jq .branch_policies[] | select(.name != \"main\""},
 		{"policies read fails", map[string]string{"FAKE_POLICY_FAIL": "presets-live"}, 2, []string{"cannot read presets-live deployment policies"}, ""},
 		{"environment read fails", map[string]string{"FAKE_ENV_FAIL": "bench-cloud"}, 2, []string{"cannot read environments/bench-cloud"}, ""},
 		{"release policies read fails", map[string]string{"FAKE_POLICY_FAIL": "release"}, 2, []string{"cannot read release deployment policies"}, ""},
@@ -79,8 +79,6 @@ func TestSettingsDriftFreshEnvironment(t *testing.T) {
 			[]string{"drift environment release: no custom deployment branch policies"}, "environments/release/deployment-branch-policies"},
 		{"github-pages not on GitHub", map[string]string{"FAKE_MISSING": "github-pages"}, 1,
 			[]string{"drift environment github-pages: not on GitHub"}, "repos/o/r/environments/github-pages"},
-		{"release-tag not on GitHub", map[string]string{"FAKE_MISSING": "release-tag"}, 1,
-			[]string{"drift environment release-tag: not on GitHub"}, "repos/o/r/environments/release-tag"},
 		{"release not on GitHub", map[string]string{"FAKE_MISSING": "release"}, 1,
 			[]string{"drift environment release: not on GitHub"}, "repos/o/r/environments/release --jq"},
 		{"environment list fails", map[string]string{"FAKE_LIST_FAIL": "1"}, 2, []string{"cannot list environments"}, ""},
