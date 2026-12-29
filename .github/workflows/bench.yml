@@ -74,7 +74,9 @@ jobs:
       BASE_MODEL_DIGEST: dae161e27b0e90dd1856c8bb3209201fd6736d8eb66298e75ed87571486f4364
       # Ends with the digest prefix, so a re-pin is another model to the gate
       # and its baseline must be set again (ADR 0030 amendment).
-      BENCH_MODEL: creep-bench-qwen2.5-coder-7b-dae161e27b0e
+      BENCH_MODEL: creep-bench-haswell-qwen2.5-coder-7b-dae161e27b0e
+      # The CPU library every runner can load; bench-cpu.sh removes the rest.
+      BENCH_CPU: haswell
       BENCH_CONTRACT: openai
       BENCH_ENDPOINT: http://127.0.0.1:11434/v1
       # The nightly and the default dispatch run the half.
@@ -96,11 +98,22 @@ jobs:
           cache: false
       - name: Build creep
         run: go build -trimpath -o "$RUNNER_TEMP/creep" ./cmd/creep
+      - name: One CPU library on every runner
+        env:
+          OLLAMA_CONTAINER: ${{ job.services.ollama.id }}
+        run: bash .github/scripts/bench-cpu.sh pin
       - name: Pinned local model
         run: bash .github/scripts/bench-ollama.sh
       - name: Runner speed
         id: speed
         run: bash .github/scripts/bench-speed.sh
+      # The speed test loaded the model, so the log names the library.
+      - name: The model runs on that CPU library
+        env:
+          OLLAMA_CONTAINER: ${{ job.services.ollama.id }}
+        run: |
+          set -o pipefail
+          bash .github/scripts/bench-cpu.sh check | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Policy, outside the repository
         run: bash .github/scripts/bench-policy.sh "$RUNNER_TEMP/policy.yaml"
       # Exit 4 means some case runs were incomplete: the results still count
