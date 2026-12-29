@@ -263,3 +263,25 @@ func TestLogKeepsOneLine(t *testing.T) {
 		t.Errorf("text from GitHub broke the log line: %q", log)
 	}
 }
+
+// A run that only waits says so where the maintainer looks for the commands.
+func TestTrainWaitIsInTheSummary(t *testing.T) {
+	summary := filepath.Join(t.TempDir(), "summary")
+	o := dispatchOptions
+	o.summary = summary
+	w := newWorld(t)
+	if code, log, _ := runTrain(t, w, o); code != 0 {
+		t.Fatalf("exit %d, log %q", code, log)
+	}
+	if _, err := os.Stat(summary); !os.IsNotExist(err) {
+		t.Fatalf("the prep step wrote the summary itself: %v", err)
+	}
+	w.replies[pullsPath], w.replies[pullPath] = []obj{prepPR("open")}, prepPR("open")
+	if code, log, _ := runTrain(t, w, o); code != 0 {
+		t.Fatalf("exit %d, log %q", code, log)
+	}
+	data, err := os.ReadFile(summary)
+	if err != nil || !strings.Contains(string(data), "## Not yet: v0.14.0\n\nmerge the release-prep pull request #900") {
+		t.Fatalf("summary %q, %v", data, err)
+	}
+}

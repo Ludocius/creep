@@ -38,6 +38,9 @@ TEXT
 prep)
   [[ "$tag" != *-* ]] || fail "the version must be a final vX.Y.Z"
   [[ "${GITHUB_RUN_ID:-}" =~ ^[0-9]{1,20}$ ]] || fail "GITHUB_RUN_ID is not a number"
+  # A folder of its own per run and cp, not mv: Move-Item, which PowerShell
+  # calls mv, does not overwrite README.md.
+  draft="../creep-release-readme-$GITHUB_RUN_ID"
   cat <<TEXT
 ## Next: open the release-prep pull request of \`$tag\`
 
@@ -46,8 +49,8 @@ Every check passed for \`$commit\`. An admin starts from the drafted README.md o
 \`\`\`sh
 git fetch origin main
 git switch -c release-prep/$tag $commit
-gh run download $GITHUB_RUN_ID --name release-readme --dir ../creep-release-readme
-mv ../creep-release-readme/README.md README.md
+gh run download $GITHUB_RUN_ID --name release-readme --dir $draft
+cp $draft/README.md README.md
 \`\`\`
 
 Before you open it:

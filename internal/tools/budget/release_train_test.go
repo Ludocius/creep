@@ -3,116 +3,13 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
 )
 
-const (
-	trainWorkflow = ".github/workflows/release-train.yml"
-	trainVerify   = "        run: |\n          mkdir \"$RUNNER_TEMP/rc\"\n          bash .github/scripts/release-verify.sh \"$VERSION-rc.1\" \"$RUNNER_TEMP/rc\"\n"
-	trainNext     = "        run: bash .github/scripts/release-next.sh tag \"$TAG\" \"$SHA\" >> \"$GITHUB_STEP_SUMMARY\"\n"
-	trainFinal    = "    needs: plan\n    if: needs.plan.outputs.step == 'final'\n"
-	// releaseAppID is the release App (PACKAGE_APP_ID, ADR 0040).
-	releaseAppID = 6058294
-)
-
-// runExpression finds an expression inside a run: block or line, where its
-// value would be shell text; env: is the way in.
-var runExpression = regexp.MustCompile(`(?m)^        run: (?:\|\n(?:          .*\n|\n)*?          .*|.*)\$\{\{`)
-
-// yamlComment is a comment line or the comment that ends a line.
-var yamlComment = regexp.MustCompile(`(?m)(^|\s)#.*$`)
-
-// onSection is the workflow's on: block; onTrigger one trigger in it.
-var (
-	onSection = regexp.MustCompile(`(?m)^on:\n((?:  .*\n|\n)*)`)
-	onTrigger = regexp.MustCompile(`(?m)^  \S.*$`)
-)
-
-// trainTriggers lists the events that start the workflow, one line each.
-func trainTriggers(workflow string) []string {
-	m := onSection.FindStringSubmatch(workflow)
-	if m == nil {
-		return nil
-	}
-	return onTrigger.FindAllString(m[1], -1)
-}
-
-// trainProblem says why release-train.yml could do more than read and print,
-// or print the final tag's commands before the candidate verified, or "".
-func trainProblem(train string) string {
-	text := yamlComment.ReplaceAllString(train, "")
-	head, jobs, ok := strings.Cut(text, "\njobs:\n")
-	switch {
-	case !ok || !strings.Contains(head, "\npermissions: {}\n"):
-		return "must set permissions: {} and jobs:"
-	case !slices.Equal(trainTriggers(text), []string{"  workflow_dispatch:"}):
-		return "must start only by a dispatch"
-	case workflowKeys.MatchString(text):
-		return "must not set a workflow-level env: or defaults:"
-	case statusFunction.MatchString(jobs) || strings.Contains(jobs, "continue-on-error"):
-		return "a status function or continue-on-error would go on after a failed check"
-	case runExpression.MatchString(jobs):
-		return "an expression inside run: is shell text; pass it through env:"
-	case strings.Contains(jobs, "write"):
-		return "no job may hold a write permission"
-	case strings.Contains(strings.ToLower(jobs), "secrets") || strings.Contains(jobs, "vars.") || strings.Contains(jobs, "environment:"):
-		return "must hold no secret, variable or environment"
-	case strings.Contains(jobs, "create-github-app-token"):
-		return "must mint no App token"
-	}
-	verify := jobBody(train, "verify-rc")
-	run, next := strings.Index(verify, trainVerify), strings.Index(verify, trainNext)
-	if !strings.Contains(verify, trainFinal) || run < 0 || next < run {
-		return "the verify-rc job must verify the candidate and only then print the final tag"
-	}
-	if strings.Count(text, trainNext) != 2 || strings.Count(text, "        if: steps.plan.outputs.step == 'rc'\n") != 1 {
-		return "the plan job must print a tag only for the candidate"
-	}
-	return ""
-}
-
-// Protection (#775, #795, ADR 0048): the release train holds nothing that
-// could create a tag, a pull request or a release: it starts only by a
-// dispatch, reads, and prints the final tag's commands only after the
-// published candidate verified.
-func TestReleaseTrainWorkflow(t *testing.T) {
-	train := strings.ReplaceAll(readRepoFile(t, trainWorkflow), "\r\n", "\n")
-	if problem := trainProblem(train); problem != "" {
-		t.Fatalf("release-train.yml: %s", problem)
-	}
-	const planPerms = "      contents: read # tags, releases and main\n"
-	tests := []struct{ name, old, repl, want string }{
-		{"starts after another run", "on:\n  workflow_dispatch:\n", "on:\n  workflow_run:\n    workflows: [CI]\n  workflow_dispatch:\n", "only by a dispatch"},
-		{"starts on a push too", "\non:\n", "\non:\n  push:\n", "only by a dispatch"},
-		{"default permissions", "\npermissions: {}\n", "\n", "permissions: {}"},
-		{"GITHUB_TOKEN writes", planPerms, "      contents: write\n", "write permission"},
-		{"every permission", "    permissions:\n" + planPerms, "    permissions: write-all\n    x:\n", "write permission"},
-		{"a secret", "          VERSION: ${{ inputs.version }}\n", "          VERSION: ${{ inputs.version }}\n          K: ${{ secrets.X }}\n", "no secret"},
-		{"every secret", "          VERSION: ${{ inputs.version }}\n", "          VERSION: ${{ inputs.version }}\n          K: ${{ toJSON(secrets) }}\n", "no secret"},
-		{"an environment", trainFinal, trainFinal + "    environment: release\n", "environment"},
-		{"an App token", "      - uses: sigstore/cosign-installer@", "      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc\n      - uses: sigstore/cosign-installer@", "no App token"},
-		{"final tag without the verification", trainVerify, "        run: true\n", "only then print"},
-		{"final tag before the verification", trainVerify, trainNext + "      - run: true\n" + trainVerify, "only then print"},
-		{"final tag at another step", trainFinal, "    needs: plan\n", "only then print"},
-		{"final tag after a failed check", trainFinal, "    needs: plan\n    if: always()\n", "status function"},
-		{"candidate printed at any step", "        if: steps.plan.outputs.step == 'rc'\n", "", "only for the candidate"},
-		{"dispatch input as shell text", "-version=\"$VERSION\"", "-version=\"${{ inputs.version }}\"", "inside run:"},
-		{"workflow env", "\njobs:\n", "\nenv:\n  BASH_ENV: /tmp/x\n\njobs:\n", "workflow-level"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if !strings.Contains(train, tt.old) {
-				t.Fatalf("release-train.yml lacks %q", tt.old)
-			}
-			if problem := trainProblem(strings.Replace(train, tt.old, tt.repl, 1)); !strings.Contains(problem, tt.want) {
-				t.Fatalf("problem %q, want one naming %q", problem, tt.want)
-			}
-		})
-	}
-}
+// releaseAppID is the release App (PACKAGE_APP_ID, ADR 0040).
+const releaseAppID = 6058294
 
 // tagActor is one bypass actor of a ruleset.
 type tagActor struct {

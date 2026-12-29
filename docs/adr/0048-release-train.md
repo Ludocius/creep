@@ -4,7 +4,7 @@
 - **Date:** 2026-12-27
 - **Deciders:** @Ludocius
 - **Amends:** [ADR 0040](0040-personal-project-move.md) (the release App may create `v*` tags) and [ADR 0044](0044-one-release-approval.md) (a second environment, `release-tag`, holds a key of that App)
-- **Fitness function:** the row "Only checked commits get a release tag" of [architecture.md §9](../architecture.md#9-fitness-functions) (`tools/budget/release_train_test.go:TestReleaseTrainWorkflow`, `TestReleaseTagCreators`; `tools/releasetrain:TestTrainRefuses`; `tools/releasescripts:TestReleaseNextScript`)
+- **Fitness function:** the row "Only checked commits get a release tag" of [architecture.md §9](../architecture.md#9-fitness-functions) (`tools/budget:TestReleaseTrainWorkflow`, `TestReleaseTagCreators`; `tools/releasetrain:TestTrainRefuses`; `tools/releasescripts:TestReleaseNextScript`)
 - **Threat model:** A9, S7, S15 and P2 ([threat-model.md](../threat-model.md))
 
 ## Context

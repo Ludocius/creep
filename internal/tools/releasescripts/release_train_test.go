@@ -35,7 +35,7 @@ func TestReleaseNextScript(t *testing.T) {
 	}{
 		{"candidate", []string{"tag", "v0.14.0-rc.1", fakeHead}, "", 0, []string{"\ngit tag -s v0.14.0-rc.1 -m v0.14.0-rc.1 " + fakeHead + "\ngit push origin refs/tags/v0.14.0-rc.1\n"}},
 		{"final", []string{"tag", "v0.14.0", fakeHead}, "", 0, []string{"\ngit tag -s v0.14.0 -m v0.14.0 " + fakeHead + "\ngit push origin refs/tags/v0.14.0\n"}},
-		{"prep", []string{"prep", "v0.14.0", fakeHead}, "", 0, []string{"\ngit switch -c release-prep/v0.14.0 " + fakeHead + "\ngh run download 42 --name release-readme ", "\ngit push -u origin release-prep/v0.14.0\n"}},
+		{"prep", []string{"prep", "v0.14.0", fakeHead}, "", 0, []string{"\ngit switch -c release-prep/v0.14.0 " + fakeHead + "\ngh run download 42 --name release-readme --dir ../creep-release-readme-42\ncp ../creep-release-readme-42/README.md README.md\n", "\ngit push -u origin release-prep/v0.14.0\n"}},
 		{"prep of a candidate", []string{"prep", "v0.14.0-rc.1", fakeHead}, "", 1, []string{"must be a final"}},
 		{"prep without a run", []string{"prep", "v0.14.0", fakeHead}, "GITHUB_RUN_ID=", 1, []string{"GITHUB_RUN_ID"}},
 		{"no arguments", nil, "", 1, []string{"the tag must be"}},
