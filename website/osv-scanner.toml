@@ -6,29 +6,29 @@
 [[IgnoredVulns]]
 id = "GHSA-42h4-gpjh-8xhf"
 effectiveUntil = 2027-03-29
-reason = "domutils only builds the docs site from our own pages; it is not in the creep binary, the release or the published site, and 4.1.0 breaks cheerio and renderkid (ADR 0042)"
+reason = "domutils is a transitive dependency of the docs site tooling and runs only when the dev server formats a build error; it is not in the creep binary, the release or the published site, and 4.1.0 breaks cheerio and renderkid (ADR 0042)"
 
 [[IgnoredVulns]]
 id = "GHSA-5pwf-qwq7-cwxj"
 effectiveUntil = 2027-03-29
-reason = "domutils only builds the docs site from our own pages; it is not in the creep binary, the release or the published site, and 4.1.0 breaks cheerio and renderkid (ADR 0042)"
+reason = "domutils is a transitive dependency of the docs site tooling and runs only when the dev server formats a build error; it is not in the creep binary, the release or the published site, and 4.1.0 breaks cheerio and renderkid (ADR 0042)"
 
 [[IgnoredVulns]]
 id = "GHSA-67qx-9g9r-35qr"
 effectiveUntil = 2027-03-29
-reason = "domutils only builds the docs site from our own pages; it is not in the creep binary, the release or the published site, and 4.1.0 breaks cheerio and renderkid (ADR 0042)"
+reason = "domutils is a transitive dependency of the docs site tooling and runs only when the dev server formats a build error; it is not in the creep binary, the release or the published site, and 4.1.0 breaks cheerio and renderkid (ADR 0042)"
 
 [[IgnoredVulns]]
 id = "GHSA-f3vc-4w2g-4762"
 effectiveUntil = 2027-03-29
-reason = "domutils only builds the docs site from our own pages; it is not in the creep binary, the release or the published site, and 4.1.0 breaks cheerio and renderkid (ADR 0042)"
+reason = "domutils is a transitive dependency of the docs site tooling and runs only when the dev server formats a build error; it is not in the creep binary, the release or the published site, and 4.1.0 breaks cheerio and renderkid (ADR 0042)"
 
 [[IgnoredVulns]]
 id = "GHSA-pvqx-4ghw-x6gp"
 effectiveUntil = 2027-03-29
-reason = "domutils only builds the docs site from our own pages; it is not in the creep binary, the release or the published site, and 4.1.0 breaks cheerio and renderkid (ADR 0042)"
+reason = "domutils is a transitive dependency of the docs site tooling and runs only when the dev server formats a build error; it is not in the creep binary, the release or the published site, and 4.1.0 breaks cheerio and renderkid (ADR 0042)"
 
 [[IgnoredVulns]]
 id = "GHSA-qx47-vpjg-465w"
 effectiveUntil = 2027-03-29
-reason = "domutils only builds the docs site from our own pages; it is not in the creep binary, the release or the published site, and 4.1.0 breaks cheerio and renderkid (ADR 0042)"
+reason = "domutils is a transitive dependency of the docs site tooling and runs only when the dev server formats a build error; it is not in the creep binary, the release or the published site, and 4.1.0 breaks cheerio and renderkid (ADR 0042)"
