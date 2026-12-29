@@ -14,17 +14,16 @@ import (
 // options are the command line and the parts of the Actions environment it
 // needs.
 type options struct {
-	version, actor, sha string // -version with -actor, or -sha
-	readme, out         string // where a prep step reads and writes README.md
-	ref, checkout       string // GITHUB_REF, GITHUB_SHA
-	output              string // GITHUB_OUTPUT
+	version, actor string // the dispatch form's version and who sent it
+	readme, out    string // where a prep step reads and writes README.md
+	ref, checkout  string // GITHUB_REF, GITHUB_SHA
+	output         string // GITHUB_OUTPUT
 }
 
 func main() {
 	o := options{ref: os.Getenv("GITHUB_REF"), checkout: os.Getenv("GITHUB_SHA"), output: os.Getenv("GITHUB_OUTPUT")}
 	flag.StringVar(&o.version, "version", "", "the final version a maintainer dispatched, such as v0.14.0")
 	flag.StringVar(&o.actor, "actor", "", "the login that dispatched -version")
-	flag.StringVar(&o.sha, "sha", "", "the commit of a finished CI or Release run")
 	flag.StringVar(&o.readme, "readme", "README.md", "README.md of the checkout, read by a prep step")
 	flag.StringVar(&o.out, "out", "", "where a prep step writes the drafted README.md")
 	flag.Parse()
@@ -42,7 +41,7 @@ func run(o options, gh github, now time.Time, out io.Writer) int {
 		err = writeOutput(o.output, p)
 	}
 	if err != nil {
-		fmt.Fprintf(out, "::error::releasetrain: %s; this run opens and tags nothing\n", printable(err.Error()))
+		fmt.Fprintf(out, "::error::releasetrain: %s; the release does not go on\n", printable(err.Error()))
 		return 1
 	}
 	fmt.Fprintf(out, "releasetrain: %s: %s\n", p.step, printable(p.why))
@@ -50,15 +49,10 @@ func run(o options, gh github, now time.Time, out io.Writer) int {
 }
 
 func decide(o options, gh github) (plan, error) {
-	switch {
-	case o.ref != "refs/heads/main":
+	if o.ref != "refs/heads/main" {
 		return plan{}, errors.New("run this workflow from main only")
-	case o.version != "" && o.sha == "":
-		return gh.dispatched(o.version, o.actor, o.checkout)
-	case o.sha != "" && o.version == "":
-		return gh.resumed(o.sha)
 	}
-	return plan{}, errors.New("want either -version or -sha")
+	return gh.dispatched(o.version, o.actor, o.checkout)
 }
 
 func writeOutput(path string, p plan) error {

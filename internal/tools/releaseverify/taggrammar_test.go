@@ -90,7 +90,7 @@ func TestTagGrammarParity(t *testing.T) {
 				t.Errorf("readme-release.sh reads %q as %q, want %q", tt.tag, got, tt.readme)
 			}
 			// The release train tags finals and their first candidate only.
-			check("release-tag.sh", train.MatchString(tt.tag), tt.pushed && (tt.installed || strings.HasSuffix(tt.tag, "-rc.1")))
+			check("release-next.sh", train.MatchString(tt.tag), tt.pushed && (tt.installed || strings.HasSuffix(tt.tag, "-rc.1")))
 			if tt.pushed && tt.installed != (tt.readme == "final") {
 				t.Errorf("%q: the README guard and creep update disagree on a final release", tt.tag)
 			}
@@ -125,17 +125,17 @@ func readmeGuardPattern(t *testing.T) *regexp.Regexp {
 	return regexp.MustCompile(string(m[1]))
 }
 
-// trainTagPattern is the tag pattern of release-tag.sh, which creates the
-// release train's tags (#775).
+// trainTagPattern is the tag pattern of release-next.sh, which prints the
+// commands for the release train's tags (#775).
 func trainTagPattern(t *testing.T) *regexp.Regexp {
 	t.Helper()
-	script, err := os.ReadFile("../../../.github/scripts/release-tag.sh")
+	script, err := os.ReadFile("../../../.github/scripts/release-next.sh")
 	if err != nil {
 		t.Fatal(err)
 	}
 	m := regexp.MustCompile(`(?m)^grammar='([^']+)'\r?$`).FindSubmatch(script)
 	if m == nil || !strings.Contains(string(script), `[[ "$tag" =~ $grammar ]] || fail`) {
-		t.Fatal("release-tag.sh no longer checks its tag with grammar='...'")
+		t.Fatal("release-next.sh no longer checks its tag with grammar='...'")
 	}
 	return regexp.MustCompile(string(m[1]))
 }

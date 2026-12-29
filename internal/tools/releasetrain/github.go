@@ -13,11 +13,8 @@ import (
 
 const (
 	repo = "Ludocius/creep"
-	// prepAuthor is the release App's bot account (ADR 0040): only a
-	// release-prep pull request it opened carries a release on.
-	prepAuthor = "creep-release-packages[bot]"
-	// prepBranch starts the App's branch; the version follows. It is outside
-	// release/*, which only admins write.
+	// prepBranch starts the release-prep branch; the version follows. It is
+	// outside release/*, so it needs no admin: who merges it is what counts.
 	prepBranch = "release-prep/"
 	// perPage is GitHub's largest page; maxPages bounds a list that never ends.
 	perPage  = 100
@@ -120,7 +117,6 @@ func (i issue) has(labels ...string) bool {
 type pull struct {
 	Number         int        `json:"number"`
 	State          string     `json:"state"`
-	User           user       `json:"user"`
 	MergedAt       *time.Time `json:"merged_at"`
 	MergedBy       *user      `json:"merged_by"` // only on a single pull request
 	MergeCommitSHA string     `json:"merge_commit_sha"`
@@ -136,10 +132,10 @@ type pull struct {
 }
 
 // prepVersion returns the version a release-prep pull request prepares, or
-// "" when the App did not open it from this repository into main.
+// "" when it is not one of this repository into main.
 func (p pull) prepVersion() string {
 	version, ok := strings.CutPrefix(p.Head.Ref, prepBranch)
-	if !ok || !isFinal(version) || p.User.Login != prepAuthor || p.Base.Ref != "main" ||
+	if !ok || !isFinal(version) || p.Base.Ref != "main" ||
 		p.Head.Repo == nil || p.Head.Repo.FullName != repo {
 		return ""
 	}

@@ -57,7 +57,6 @@ const (
 	pullsPath      = "pulls?state=all&base=main&head=Ludocius:release-prep/" + testVersion + "&" + page1
 	pullPath       = "pulls/900"
 	mainPath       = "git/ref/heads/main"
-	mergedByCommit = "commits/" + mergeSHA + "/pulls?" + page1
 	releasePath    = "releases/tags/" + testVersion + "-rc.1"
 	tagObjectPath  = "git/tags/" + tagObject
 	pentestNotes   = "issues/801/comments?" + page1
@@ -138,7 +137,7 @@ func goodIssues() []obj {
 }
 
 func prepPR(state string) obj {
-	p := obj{"number": 900, "state": state, "user": obj{"login": prepAuthor}, "merged_at": nil, "merge_commit_sha": otherSHA,
+	p := obj{"number": 900, "state": state, "merged_at": nil, "merge_commit_sha": otherSHA,
 		"head": obj{"ref": "release-prep/" + testVersion, "repo": obj{"full_name": "Ludocius/creep"}}, "base": obj{"ref": "main"}}
 	if state == "closed" {
 		p["merged_at"], p["merged_by"], p["merge_commit_sha"] = "2026-12-27T00:00:00Z", obj{"login": "Ludocius"}, mergeSHA
@@ -173,7 +172,6 @@ func newWorld(t *testing.T) *world {
 func merged(w *world) {
 	w.replies[pullsPath] = []obj{prepPR("closed")}
 	w.replies[pullPath] = prepPR("closed")
-	w.replies[mergedByCommit] = []obj{prepPR("closed")}
 	w.replies[mergeDiff] = changes("README.md", "AGENTS.md")
 	w.replies[mergeCI] = runs("main", mergeSHA, "success")
 }

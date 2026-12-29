@@ -3,8 +3,6 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -13,135 +11,96 @@ import (
 
 const (
 	trainWorkflow = ".github/workflows/release-train.yml"
-	trainEnv      = "    environment: release-tag\n"
-	trainCheckout = "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n"
-	// trainMint mints the App token for this repository with Contents write;
-	// only the prepare job adds Pull requests write.
-	trainMint = "      - name: Mint the release App token\n        id: token\n" +
-		"        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0\n        with:\n" +
-		"          client-id: ${{ vars.RELEASE_APP_ID }}\n          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}\n" +
-		"          owner: ${{ github.repository_owner }}\n          repositories: creep\n          permission-contents: write\n"
-	trainPrepMint = trainMint + "          permission-pull-requests: write\n"
-	trainReadOnly = "    permissions:\n      contents: read # the script\n    steps:\n"
-	trainTagRun   = "          GH_TOKEN: ${{ steps.token.outputs.token }}\n          TAG: ${{ needs.plan.outputs.tag }}\n          SHA: ${{ needs.plan.outputs.sha }}\n" +
-		"        run: bash .github/scripts/release-tag.sh \"$TAG\" \"$SHA\"\n"
+	trainVerify   = "        run: |\n          mkdir \"$RUNNER_TEMP/rc\"\n          bash .github/scripts/release-verify.sh \"$VERSION-rc.1\" \"$RUNNER_TEMP/rc\"\n"
+	trainNext     = "        run: bash .github/scripts/release-next.sh tag \"$TAG\" \"$SHA\" >> \"$GITHUB_STEP_SUMMARY\"\n"
+	trainFinal    = "    needs: plan\n    if: needs.plan.outputs.step == 'final'\n"
 	// releaseAppID is the release App (PACKAGE_APP_ID, ADR 0040).
 	releaseAppID = 6058294
 )
-
-// trainJobs are the jobs that hold the App key, with the only needs and
-// condition each may have, its mint and its one script.
-var trainJobs = []struct{ name, gate, mint, run string }{
-	{"prepare", "    needs: plan\n    if: needs.plan.outputs.step == 'prep'\n", trainPrepMint, "        run: bash .github/scripts/release-prep-pr.sh \"$VERSION\" \"$SHA\" prep/README.md\n"},
-	{"tag-rc", "    needs: plan\n    if: needs.plan.outputs.step == 'rc'\n", trainMint, trainTagRun},
-	{"tag-final", "    needs: [plan, verify-rc]\n    if: needs.plan.outputs.step == 'final'\n", trainMint, trainTagRun},
-}
-
-// trainPlanIf lets only a dispatch, or a green push run of this repository's
-// ci.yml on main or release.yml on an -rc.1 tag, start the train.
-var trainPlanIf = []string{
-	"github.event_name == 'workflow_dispatch' ||\n      (github.event.workflow_run.event == 'push' &&\n",
-	"github.event.workflow_run.conclusion == 'success' &&\n",
-	"github.event.workflow_run.head_repository.full_name == github.repository &&\n",
-	"((github.event.workflow_run.path == '.github/workflows/ci.yml' && github.event.workflow_run.head_branch == 'main') ||\n",
-	"(github.event.workflow_run.path == '.github/workflows/release.yml' && endsWith(github.event.workflow_run.head_branch, '-rc.1'))))\n",
-}
 
 // runExpression finds an expression inside a run: block or line, where its
 // value would be shell text; env: is the way in.
 var runExpression = regexp.MustCompile(`(?m)^        run: (?:\|\n(?:          .*\n|\n)*?          .*|.*)\$\{\{`)
 
-// trainProblem says why release-train.yml would let its App key, which can
-// create v* tags, reach more than its three scripts, or run before the
-// checks, or "" when it does neither.
+// yamlComment is a comment line or the comment that ends a line.
+var yamlComment = regexp.MustCompile(`(?m)(^|\s)#.*$`)
+
+// onSection is the workflow's on: block; onTrigger one trigger in it.
+var (
+	onSection = regexp.MustCompile(`(?m)^on:\n((?:  .*\n|\n)*)`)
+	onTrigger = regexp.MustCompile(`(?m)^  \S.*$`)
+)
+
+// trainTriggers lists the events that start the workflow, one line each.
+func trainTriggers(workflow string) []string {
+	m := onSection.FindStringSubmatch(workflow)
+	if m == nil {
+		return nil
+	}
+	return onTrigger.FindAllString(m[1], -1)
+}
+
+// trainProblem says why release-train.yml could do more than read and print,
+// or print the final tag's commands before the candidate verified, or "".
 func trainProblem(train string) string {
-	_, jobs, ok := strings.Cut(train, "\njobs:\n")
+	text := yamlComment.ReplaceAllString(train, "")
+	head, jobs, ok := strings.Cut(text, "\njobs:\n")
 	switch {
-	case !ok || !strings.Contains(train, "\npermissions: {}\n"):
+	case !ok || !strings.Contains(head, "\npermissions: {}\n"):
 		return "must set permissions: {} and jobs:"
-	case workflowKeys.MatchString(train):
-		return "must not set a workflow-level env: or defaults:, which reach the token steps"
+	case !slices.Equal(trainTriggers(text), []string{"  workflow_dispatch:"}):
+		return "must start only by a dispatch"
+	case workflowKeys.MatchString(text):
+		return "must not set a workflow-level env: or defaults:"
 	case statusFunction.MatchString(jobs) || strings.Contains(jobs, "continue-on-error"):
-		return "a status function or continue-on-error would run a job after a failed check"
+		return "a status function or continue-on-error would go on after a failed check"
 	case runExpression.MatchString(jobs):
 		return "an expression inside run: is shell text; pass it through env:"
-	case strings.Contains(jobs, ": write\n") && strings.Count(jobs, ": write\n") != strings.Count(jobs, "          permission-"):
-		return "no job may give GITHUB_TOKEN a write permission"
-	case strings.Contains(strings.ToLower(train), "tojson(secrets") || strings.Contains(train, "secrets["):
-		return "must not pass every secret"
-	case strings.Count(train, "secrets.") != len(trainJobs) || strings.Count(train, "vars.") != len(trainJobs) ||
-		strings.Count(train, "outputs.token }}") != len(trainJobs) || strings.Count(train, "environment:") != len(trainJobs):
-		return "the App key, its token and the release-tag environment belong to prepare, tag-rc and tag-final alone"
+	case strings.Contains(jobs, "write"):
+		return "no job may hold a write permission"
+	case strings.Contains(strings.ToLower(jobs), "secrets") || strings.Contains(jobs, "vars.") || strings.Contains(jobs, "environment:"):
+		return "must hold no secret, variable or environment"
+	case strings.Contains(jobs, "create-github-app-token"):
+		return "must mint no App token"
 	}
-	plan := jobBody(train, "plan")
-	for _, want := range trainPlanIf {
-		if !strings.Contains(plan, want) {
-			return "the plan job lacks the condition " + strings.TrimSpace(want)
-		}
+	verify := jobBody(train, "verify-rc")
+	run, next := strings.Index(verify, trainVerify), strings.Index(verify, trainNext)
+	if !strings.Contains(verify, trainFinal) || run < 0 || next < run {
+		return "the verify-rc job must verify the candidate and only then print the final tag"
 	}
-	for _, j := range trainJobs {
-		if problem := trainJobProblem(jobBody(train, j.name), j.gate, j.mint, j.run); problem != "" {
-			return "the " + j.name + " job " + problem
-		}
+	if strings.Count(text, trainNext) != 2 || strings.Count(text, "        if: steps.plan.outputs.step == 'rc'\n") != 1 {
+		return "the plan job must print a tag only for the candidate"
 	}
 	return ""
 }
 
-func trainJobProblem(job, gate, mint, run string) string {
-	if problem := packageJobShapeProblem(job, "x"); problem != "" {
-		return "must run on a plain ubuntu-latest runner"
-	}
-	switch {
-	case !strings.Contains(job, gate) || strings.Count(job, "\n    needs:")+strings.Count(job, "\n    if:") != 2:
-		return "must run only for its step, after the plan (and tag-final after verify-rc)"
-	case !strings.Contains(job, trainEnv) || !strings.Contains(job, trainReadOnly+trainCheckout):
-		return "must run in the release-tag environment, read-only, without persisted credentials"
-	case !strings.Contains(job, mint+"      - name: "):
-		return "must mint a token for this repository with only the permissions its script needs"
-	case !strings.HasSuffix(strings.TrimRight(beforeComment(job), "\n")+"\n", run) || strings.Count(job, "run: ") != 1:
-		return "must end with its one script"
-	case !onlyGitHubActions(job):
-		return "must run only GitHub's own actions, pinned by SHA, next to the App key"
-	}
-	return ""
-}
-
-// beforeComment drops the comment lines jobBody keeps from the next job.
-func beforeComment(job string) string {
-	if i := strings.Index(job, "\n  #"); i >= 0 {
-		return job[:i+1]
-	}
-	return job
-}
-
-// Protection (#775, ADR 0048): the key that can create v* tags reaches three
-// jobs of release-train.yml, each after the plan job's checks, from main
-// only, on a runner that ran nothing but GitHub's own actions; cosign, Go
-// and creep run in jobs without it.
+// Protection (#775, #795, ADR 0048): the release train holds nothing that
+// could create a tag, a pull request or a release: it starts only by a
+// dispatch, reads, and prints the final tag's commands only after the
+// published candidate verified.
 func TestReleaseTrainWorkflow(t *testing.T) {
 	train := strings.ReplaceAll(readRepoFile(t, trainWorkflow), "\r\n", "\n")
 	if problem := trainProblem(train); problem != "" {
 		t.Fatalf("release-train.yml: %s", problem)
 	}
-	cosign := "      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4\n"
+	const planPerms = "      contents: read # tags, releases and main\n"
 	tests := []struct{ name, old, repl, want string }{
-		{"final tag without the verification", "    needs: [plan, verify-rc]\n", "    needs: plan\n", "tag-final job must run only for its step"},
-		{"final tag after a failed verification", "    if: needs.plan.outputs.step == 'final'\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n", "    if: always()\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n", "status function"},
-		{"candidate tagged at any step", "    if: needs.plan.outputs.step == 'rc'\n", "    if: needs.plan.outputs.step != 'none'\n", "tag-rc job must run only for its step"},
-		{"tag job without the environment", "    if: needs.plan.outputs.step == 'rc'\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n" + trainEnv, "    if: needs.plan.outputs.step == 'rc'\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n", "belong to prepare, tag-rc and tag-final alone"},
-		{"key in the verify job", "          cosign-release: v3.1.4\n", "          cosign-release: v3.1.4\n      - run: true\n        env:\n          K: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}\n", "alone"},
-		{"cosign next to the key", trainMint + "      - name: Tag the release candidate\n", cosign + trainMint + "      - name: Tag the release candidate\n", "only GitHub's own actions"},
-		{"tag token can open pull requests", trainMint + "      - name: Tag the release candidate\n", trainPrepMint + "      - name: Tag the release candidate\n", "tag-rc job must mint"},
-		{"token for every repository", "          repositories: creep\n", "", "prepare job must mint"},
-		{"tag of the branch, not the commit", "          SHA: ${{ needs.plan.outputs.sha }}\n        run: bash .github/scripts/release-tag.sh", "          SHA: ${{ github.sha }}\n        run: bash .github/scripts/release-tag.sh", "one script"},
-		{"second command with the key", "        run: bash .github/scripts/release-prep-pr.sh \"$VERSION\" \"$SHA\" prep/README.md\n", "        run: bash .github/scripts/release-prep-pr.sh \"$VERSION\" \"$SHA\" prep/README.md\n      - run: true\n", "prepare job must end with its one script"},
+		{"starts after another run", "on:\n  workflow_dispatch:\n", "on:\n  workflow_run:\n    workflows: [CI]\n  workflow_dispatch:\n", "only by a dispatch"},
+		{"starts on a push too", "\non:\n", "\non:\n  push:\n", "only by a dispatch"},
+		{"default permissions", "\npermissions: {}\n", "\n", "permissions: {}"},
+		{"GITHUB_TOKEN writes", planPerms, "      contents: write\n", "write permission"},
+		{"every permission", "    permissions:\n" + planPerms, "    permissions: write-all\n    x:\n", "write permission"},
+		{"a secret", "          VERSION: ${{ inputs.version }}\n", "          VERSION: ${{ inputs.version }}\n          K: ${{ secrets.X }}\n", "no secret"},
+		{"every secret", "          VERSION: ${{ inputs.version }}\n", "          VERSION: ${{ inputs.version }}\n          K: ${{ toJSON(secrets) }}\n", "no secret"},
+		{"an environment", trainFinal, trainFinal + "    environment: release\n", "environment"},
+		{"an App token", "      - uses: sigstore/cosign-installer@", "      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc\n      - uses: sigstore/cosign-installer@", "no App token"},
+		{"final tag without the verification", trainVerify, "        run: true\n", "only then print"},
+		{"final tag before the verification", trainVerify, trainNext + "      - run: true\n" + trainVerify, "only then print"},
+		{"final tag at another step", trainFinal, "    needs: plan\n", "only then print"},
+		{"final tag after a failed check", trainFinal, "    needs: plan\n    if: always()\n", "status function"},
+		{"candidate printed at any step", "        if: steps.plan.outputs.step == 'rc'\n", "", "only for the candidate"},
 		{"dispatch input as shell text", "-version=\"$VERSION\"", "-version=\"${{ inputs.version }}\"", "inside run:"},
-		{"GITHUB_TOKEN writes", "      actions: read # the ci.yml", "      actions: write\n      x: read # the ci.yml", "write permission"},
-		{"pull request CI starts it", "      (github.event.workflow_run.event == 'push' &&\n", "      (true &&\n", "lacks the condition"},
-		{"a fork's CI starts it", "      github.event.workflow_run.head_repository.full_name == github.repository &&\n", "", "lacks the condition"},
-		{"a failed run starts it", "      github.event.workflow_run.conclusion == 'success' &&\n", "", "lacks the condition"},
 		{"workflow env", "\njobs:\n", "\nenv:\n  BASH_ENV: /tmp/x\n\njobs:\n", "workflow-level"},
-		{"tag job on another runner", "    if: needs.plan.outputs.step == 'rc'\n    runs-on: ubuntu-latest\n", "    if: needs.plan.outputs.step == 'rc'\n    runs-on: self-hosted\n", "plain ubuntu-latest"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -185,7 +144,7 @@ func tagCreatorProblem(ruleset string) string {
 		return err.Error()
 	}
 	if slices.ContainsFunc(actors, func(a tagActor) bool { return a.ID == releaseAppID }) {
-		return "the release App may create v* tags; add it only when the four ADR 0048 conditions hold (its permissions, the certificate's environment check, the review coverage check, the probe: CONTRIBUTING.md, #795), and change this test with it"
+		return "the release App may create v* tags, on any commit in the repository and so with another release.yml (the probe of #795); ADR 0048 leaves them to the admins"
 	}
 	if want := []tagActor{{5, "RepositoryRole", "always"}}; !slices.Equal(actors, want) {
 		return fmt.Sprintf("bypass actors %v, want the admin role only", actors)
@@ -245,9 +204,8 @@ func tagRuleProblem(ruleset string, want ...string) string {
 	return ""
 }
 
-// Protection (#775, #792 P1, ADR 0048): only admins may create v* tags until
-// the App's conditions hold, only main deploys to the environment that holds
-// the App's tag key, and no other workflow names either.
+// Protection (#775, #792 P1, #795, ADR 0048): only admins may create v* tags,
+// no App.
 func TestReleaseTagCreators(t *testing.T) {
 	creation := readRepoFile(t, ".github/rulesets/release-tag-creation.json")
 	if problem := tagCreatorProblem(creation); problem != "" {
@@ -258,7 +216,7 @@ func TestReleaseTagCreators(t *testing.T) {
 		t.Fatalf("release-tag-creation.json lacks %s", admin)
 	}
 	for _, tt := range []struct{ name, old, repl, want string }{
-		{"the release App", admin, admin + `, { "actor_id": 6058294, "actor_type": "Integration", "bypass_mode": "always" }`, "four ADR 0048 conditions"},
+		{"the release App", admin, admin + `, { "actor_id": 6058294, "actor_type": "Integration", "bypass_mode": "always" }`, "leaves them to the admins"},
 		{"another App", admin, admin + `, { "actor_id": 7, "actor_type": "Integration", "bypass_mode": "always" }`, "admin role only"},
 		{"the write role instead of admin", admin, strings.Replace(admin, "5", "4", 1), "admin role only"},
 		{"nobody", admin, "", "admin role only"},
@@ -280,26 +238,6 @@ func TestReleaseTagCreators(t *testing.T) {
 				t.Fatalf("problem %q, want one naming %q", problem, tt.want)
 			}
 		})
-	}
-	makefile := readRepoFile(t, "Makefile")
-	if !slices.Contains(strings.Fields(makeVar(t, makefile, "MAIN_ONLY_ENVS")), "release-tag") {
-		t.Error("Makefile: release-tag is not in MAIN_ONLY_ENVS, so make rulesets would not limit it to main")
-	}
-	workflows, err := filepath.Glob(filepath.Join(repoRoot, ".github", "workflows", "*.y*ml"))
-	if err != nil || len(workflows) == 0 {
-		t.Fatalf("no workflows found: %v", err)
-	}
-	for _, path := range workflows {
-		if filepath.Base(path) == filepath.Base(trainWorkflow) {
-			continue
-		}
-		data, err := os.ReadFile(path) //nolint:gosec // G304: the repository's own workflows
-		if err != nil {
-			t.Fatal(err)
-		}
-		if text := string(data); strings.Contains(text, "RELEASE_APP_") || slices.Contains(environmentNames(strings.ReplaceAll(text, "\r\n", "\n")), "release-tag") {
-			t.Errorf("%s names the release App's tag key or its environment; only release-train.yml may", filepath.Base(path))
-		}
 	}
 }
 
