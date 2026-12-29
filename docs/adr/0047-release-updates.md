@@ -3,7 +3,7 @@
 - **Status:** Accepted (2026-12-17, maintainer: "acepto el ADR 0047, sigue" in the session that coordinated #730)
 - **Date:** 2026-12-17
 - **Deciders:** @Ludocius
-- **Amended by:** the #750 amendment below (text and checks brought in step with the code) and the [#795 amendment](#amendment-795-2026-12-29-the-release-environment) (Proposed: the signing job's environment)
+- **Amended by:** the #750 amendment below (text and checks brought in step with the code) and the [#795 amendment](#amendment-795-2026-12-29-the-release-environment) (Accepted: the signing job's environment)
 - **Amends:** AGENTS.md invariant 5 and [architecture.md](../architecture.md) (only once Accepted, and only parts 2 and 3 below)
 - **Fitness function:** part 1: `cli/stalenotice_test.go:TestStaleNotice`, `TestStaleNoticeOnVersion`, `TestStaleNoticeOnScan`, `TestStaleNoticeOnDoctor`, `TestForMCPDropsStaleNotice`, `buildinfo/date_test.go:TestBuiltAt`, `buildinfo/tag_test.go:TestTagged`, and the existing `TestNetImportFailsBudget` and reach checks; parts 2 and 3: the row "creep update installs only a verified newer release" of [architecture.md §9](../architecture.md#9-fitness-functions) (threat model U1 to U5)
 
@@ -74,7 +74,7 @@ The v0.12 architecture review found this text, the exit-code contract and the ne
 
 ## Amendment (#795, 2026-12-29): the release environment
 
-- **Status:** Proposed
+- **Status:** Accepted (maintainer, 2026-12-29, "si" to accepting the #795 amendments of ADR 0047 and ADR 0048, answered to Claude Code; recorded by Claude Code)
 
 Part 2 accepts any bundle whose certificate names `release.yml` at the tag. A tag runs its own commit's copy of that workflow, so a copy without `environment: release` could sign as that identity with no approval ([ADR 0048](0048-release-train.md), threat model S15).
 

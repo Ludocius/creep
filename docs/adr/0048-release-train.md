@@ -1,6 +1,6 @@
 # ADR 0048: One dispatched workflow prepares, tags and verifies a release
 
-- **Status:** Accepted (2026-12-28, maintainer: "Aceptar y mergear" for ADR 0048 with its residual risks, answered to Claude Code; recorded after #790 merged). Amended on 2026-12-28 ([below](#amendment-the-app-joins-the-ruleset-last-792-793)): the App is not in `release-tag-creation` yet. The [#795 amendment](#amendment-the-two-checks-are-built-795) is Proposed
+- **Status:** Accepted (2026-12-28, maintainer: "Aceptar y mergear" for ADR 0048 with its residual risks, answered to Claude Code; recorded after #790 merged). Amended on 2026-12-28 ([below](#amendment-the-app-joins-the-ruleset-last-792-793)): the App is not in `release-tag-creation` yet. The [#795 amendment](#amendment-the-two-checks-are-built-795) is Accepted
 - **Date:** 2026-12-27
 - **Deciders:** @Ludocius
 - **Amends:** [ADR 0040](0040-personal-project-move.md) (the release App may create `v*` tags) and [ADR 0044](0044-one-release-approval.md) (a second environment, `release-tag`, holds a key of that App)
@@ -76,7 +76,7 @@ The v0.14 release pentest (#792, P1 and P2) and architecture review (#793, A1) f
 
 ## Amendment: the two checks are built (#795)
 
-- **Status:** Proposed
+- **Status:** Accepted (maintainer, 2026-12-29, "si" to accepting the #795 amendments of ADR 0047 and ADR 0048, the GIF step included, answered to Claude Code; recorded by Claude Code)
 
 Two of the four conditions are now code. The other two, the App's permissions and the probe, are the maintainer's, so the App stays out of `release-tag-creation.json` and the train is still not live.
 
