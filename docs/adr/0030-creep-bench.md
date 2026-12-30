@@ -134,3 +134,23 @@ Rates are rounded to three decimals. Adding a field is compatible; renaming or r
 
   S finds 11 of 13 in both. Runs 50771503256 and 51022692742 are the same commit (cadbb4e), so the code is not the cause. `benchgate` with a baseline from the first group fails every result of the second at S (false-positive rate 0.600 against 0.467, over the 0.10 threshold); with a baseline from the second group, every result of the first passes. No runner without AVX512 has produced a result yet.
   - **Decision.** `baseline.json` keeps no tiers, so the release gate still checks only that a recent bench on `main` finished. A baseline from one CPU group would fail a release for the runner it got, or hide a real change of the same size.
+- **One CPU library on every runner, and a baseline again (#803, 2026-12-30). Status: Proposed.** It replaces the decision above. Ollama ships one CPU library per processor family and loads the best one the runner has; the two groups above are the libraries `sapphirerapids` and `icelake`. `.github/scripts/bench-cpu.sh` now removes all but `haswell` from the job's Ollama container before the model loads, and fails the job before it measures anything when Ollama's log names another one. `haswell` needs AVX2, which every runner seen so far has.
+
+  Three dispatched runs of the half on commit b8fd995 landed on three processors. Their `results.json` are equal byte for byte, and so are the 190 recorded replies apart from the reply's ID and time:
+
+  | Run | Processor | Prompt tokens/s | `creep bench` step |
+  |---|---|---|---|
+  | [52641540237](https://github.com/Ludocius/creep/actions/runs/52641540237) | AMD EPYC 9V74 | 16.8 | 90 min |
+  | [52641532290](https://github.com/Ludocius/creep/actions/runs/52641532290) | AMD EPYC 7763 | 13.6 | 112 min |
+  | [52641536419](https://github.com/Ludocius/creep/actions/runs/52641536419) | Intel Xeon Platinum 8370C | 15.1 | 120 min |
+
+  | Tier | Found | Safe twins flagged | Silent misses | Incomplete runs |
+  |---|---|---|---|---|
+  | S | 11 of 13 | 8 of 15 | 0 | 12 of 28 |
+  | M | 11 of 13 | 5 of 15 | 0 | 5 of 28 |
+  | L | 11 of 13 | 8 of 15 | 0 | 5 of 28 |
+
+  - **Decision.** `baseline.json` is the `results.json` of run 52641540237, so the nightly and the release gate compare again: a tier fails when a rate gets worse by more than 0.10.
+  - **The library is part of the model name** (`creep-bench-haswell-qwen2.5-coder-7b-dae161e27b0e`), which the gate already compares, so results of another library fail as another model. The first release after this merge needs one new bench on `main`: the older results fail the gate.
+  - **Cost.** All three runs were under the 25 tokens/s that calibration needs (#786), so the nightly no longer calibrates in practice, and its cost (#363) is measured only by a manual `creep bench --recalibrate`. The half takes 90 to 120 minutes; on the fastest runners it took 75 to 84.
+  - **Limits.** No runner with AMX has run `haswell` yet. A new Ollama image or a runner without AVX2 may change the answers or fail the job; then the baseline is measured again. The `injection` dispatch, `live-record.yml` and the cloud job keep Ollama's own choice.

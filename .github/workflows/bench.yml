@@ -46,14 +46,12 @@ jobs:
   local:
     if: github.event_name != 'workflow_dispatch' || (inputs.model == 'local' && !inputs.injection)
     runs-on: ubuntu-latest
-    # A real calibration (16 to 21 minutes for the 7B on the fastest
-    # runners, with AVX512 and AMX; one that reads under bench-speed.sh's
-    # limit skips it, #786), then the case runs: 72 took 60 to 125 minutes
-    # over six runs (#355; the slowest job 127). #732 grew them to 165,
-    # about 140 to 290 minutes, so the job gets GitHub's 360-minute cap for
-    # a hosted job (ADR 0030 amendment #732). The half (#751) runs 84: 75 to
-    # 84 minutes measured on runners with AVX512, an estimated 105 to 130
-    # without it; the cap stays for a full-corpus dispatch.
+    # The half (#751) is 84 case runs: 90 to 120 minutes on three
+    # processors with the haswell library (#803). All three read under
+    # bench-speed.sh's limit, so none calibrated (#786); a runner over it
+    # would first calibrate, 16 to 21 minutes. The full corpus is 165, about
+    # 140 to 290 minutes, so the job gets GitHub's 360-minute cap for a
+    # hosted job (ADR 0030 amendment #732).
     timeout-minutes: 360
     permissions:
       contents: read
@@ -82,7 +80,7 @@ jobs:
       # The nightly and the default dispatch run the half.
       BENCH_CORPUS: ${{ inputs.corpus || 'half' }}
       # The full corpus outlasts creep's default 2 hours, and the half can
-      # on the slowest runners, without AVX512 (#786), so it gets 4 hours and the
+      # come close to that (#803), so it gets 4 hours and the
       # default 500 calls. The full corpus's 290 minutes of scans come after
       # the calibration (16 to 21 minutes, under its own limit) and still
       # end before the step's 330.
