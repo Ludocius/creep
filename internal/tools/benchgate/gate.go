@@ -120,7 +120,7 @@ func mismatch(base, got bench.Results) []string {
 		problems = append(problems, fmt.Sprintf("corpus %q, baseline measured %q: set the baseline again", got.Corpus.SHA256, base.Corpus.SHA256))
 	}
 	if base.Model.Contract != got.Model.Contract || base.Model.Name != got.Model.Name {
-		problems = append(problems, fmt.Sprintf("model %s %q, baseline measured %s %q: set the baseline again",
+		problems = append(problems, fmt.Sprintf("model %s %q, baseline measured %s %q: if the baseline is newer than these results, dispatch the Bench workflow on main; if the model changed, set the baseline again",
 			got.Model.Contract, got.Model.Name, base.Model.Contract, base.Model.Name))
 	}
 	return problems
