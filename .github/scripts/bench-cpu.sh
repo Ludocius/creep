@@ -4,8 +4,8 @@
 # Makes the nightly bench compute the same way on every hosted runner (#803).
 # Ollama ships one CPU library per processor family and loads the best one
 # the runner has, and the pinned model answers some prompts differently with
-# each: six runs with sapphirerapids agree on every count, and one with
-# icelake differs (ADR 0030). BENCH_CPU names the one every runner can load.
+# each: six runs with sapphirerapids agree on every count, and those with
+# icelake or zen4 differ from them (ADR 0030). BENCH_CPU names the one every runner can load.
 #   pin    removes the others from the service container OLLAMA_CONTAINER,
 #          before Ollama loads the model. The container ends with the job.
 #   check  fails unless Ollama's log says it loaded BENCH_CPU and nothing
@@ -18,6 +18,7 @@ cpu="${BENCH_CPU:?}"
 container="${OLLAMA_CONTAINER:?}"
 model="${BENCH_MODEL:?}"
 dir=/usr/lib/ollama
+cpuinfo="${CPUINFO:-/proc/cpuinfo}"
 
 fail() { echo "::error::bench-cpu: $*" >&2; exit 1; }
 
@@ -26,6 +27,10 @@ fail() { echo "::error::bench-cpu: $*" >&2; exit 1; }
 
 case "${1:-}" in
 pin)
+  # Without this, Ollama would load no library and fail later, unnamed.
+  if [ "$cpu" = haswell ] && ! grep -qw avx2 "$cpuinfo"; then
+    fail "this runner has no AVX2, which the CPU library haswell needs; dispatch the bench again"
+  fi
   docker exec "$container" test -f "$dir/libggml-cpu-$cpu.so" ||
     fail "the Ollama image has no CPU library $cpu"
   docker exec "$container" find "$dir" -name 'libggml-cpu-*.so' ! -name "libggml-cpu-$cpu.so" -delete
@@ -37,8 +42,9 @@ check)
   log="$(docker logs "$container" 2>&1)"
   loaded="$(sed -n 's/.*loaded CPU backend from [^ ]*libggml-cpu-\([a-z0-9]*\)\.so.*/\1/p' <<<"$log" | sort -u | paste -sd ' ' -)"
   [ "$loaded" = "$cpu" ] || fail "Ollama loaded '${loaded:-no CPU library}', want $cpu: these results could not be compared"
-  processor="$(sed -n 's/^model name[[:space:]]*: //p' "${CPUINFO:-/proc/cpuinfo}" | sort -u | head -n 1)"
-  echo "CPU library $loaded on ${processor:-an unnamed processor}"
+  processor="$(sed -n 's/^model name[[:space:]]*: //p' "$cpuinfo" | sort -u | head -n 1)"
+  extra="$(grep -owE 'avx512f|amx_int8' "$cpuinfo" | sort -u | paste -sd ' ' - || true)"
+  echo "CPU library $loaded on ${processor:-an unnamed processor} (left unused: ${extra:-no avx512f or amx_int8})"
   ;;
 *) fail "usage: bench-cpu.sh pin|check" ;;
 esac

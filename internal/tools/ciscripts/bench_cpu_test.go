@@ -42,10 +42,12 @@ func TestBenchCPU(t *testing.T) {
 	}{
 		{"pins", "pin", map[string]string{"LIBS": haswell + icelake, "KEPT": haswell}, 0, "can load the CPU library haswell only"},
 		{"the image lacks it", "pin", map[string]string{"LIBS": icelake}, 1, "no CPU library haswell"},
-		{"the removal fails", "pin", map[string]string{"LIBS": haswell, "DELETE_EXIT": "1"}, 1, ""},
+		{"the removal fails", "pin", map[string]string{"LIBS": haswell, "KEPT": haswell, "DELETE_EXIT": "1"}, 1, ""},
 		{"another one stays", "pin", map[string]string{"LIBS": haswell, "KEPT": haswell + "\n" + icelake}, 1, "still has"},
 		{"nothing stays", "pin", map[string]string{"LIBS": haswell}, 1, "still has"},
-		{"loaded it", "check", map[string]string{"LOG": loaded + haswell}, 0, "CPU library haswell on Test CPU 1"},
+		{"a runner without AVX2", "pin", map[string]string{"LIBS": haswell, "KEPT": haswell, "FLAGS": "avx avx2x"}, 1, "has no AVX2"},
+		{"a runner with more", "check", map[string]string{"LOG": loaded + haswell, "FLAGS": "avx2 avx512f amx_int8"}, 0, "(left unused: amx_int8 avx512f)"},
+		{"loaded it", "check", map[string]string{"LOG": loaded + haswell}, 0, "CPU library haswell on Test CPU 1 (left unused: no avx512f or amx_int8)"},
 		{"loaded it twice", "check", map[string]string{"LOG": loaded + haswell + "\n" + loaded + haswell}, 0, "CPU library haswell on"},
 		{"loaded another", "check", map[string]string{"LOG": loaded + icelake}, 1, "loaded 'icelake', want haswell"},
 		{"loaded both", "check", map[string]string{"LOG": loaded + haswell + "\n" + loaded + icelake}, 1, "loaded 'haswell icelake'"},
@@ -57,8 +59,11 @@ func TestBenchCPU(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
-			cpuinfo := filepath.Join(dir, "cpuinfo")
-			if err := os.WriteFile(cpuinfo, []byte("processor\t: 0\nmodel name\t: Test CPU 1\nprocessor\t: 1\nmodel name\t: Test CPU 1\n"), 0o600); err != nil {
+			cpuinfo, flags := filepath.Join(dir, "cpuinfo"), tt.env["FLAGS"]
+			if flags == "" {
+				flags = "avx avx2"
+			}
+			if err := os.WriteFile(cpuinfo, []byte(strings.Repeat("model name\t: Test CPU 1\nflags\t\t: "+flags+"\n", 2)), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			env := map[string]string{
