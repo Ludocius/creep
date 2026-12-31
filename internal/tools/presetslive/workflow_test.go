@@ -49,6 +49,7 @@ var cliJobs = []cliJob{
 var (
 	jobHeader  = regexp.MustCompile(`(?m)^  ([A-Za-z0-9_-]+):[ \t]*$`)
 	secretLine = regexp.MustCompile(`^          ([A-Z][A-Z0-9_]*): \$\{\{ secrets\.([A-Z][A-Z0-9_]*) \}\}$`)
+	secretName = regexp.MustCompile(`secrets\.([A-Za-z0-9_]+)`)
 	// nodeVersionLine is setup-node's input with an exact release.
 	nodeVersionLine = regexp.MustCompile(`(?m)^          node-version: "[0-9]+\.[0-9]+\.[0-9]+"$`)
 )
@@ -81,6 +82,7 @@ func TestPresetsLiveKeysOnlyInDoctorSteps(t *testing.T) {
 		{"any branch", "  codex:\n" + paidHead, "  codex:\n" + strings.Replace(paidHead, " && github.ref == 'refs/heads/main'", "", 1), "main"},
 		{"paid claude-code on the schedule", "  claude-code:\n" + paidHead, "  claude-code:\n" + jobHead, "job claude-code: must start with"},
 		{"paid codex on the schedule", "  codex:\n" + paidHead, "  codex:\n" + jobHead, "job codex: must start with"},
+		{"billed key in the free job", "          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}\n          GEMINI_MODEL: gemini-3.5-flash-lite\n          CREEP_BIN: ${{ runner.temp }}/creep\n          MODEL_CONFIG: \"{preset: gemini", "          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}\n          MODEL_CONFIG: \"{preset: gemini", "job gemini: holds the secret ANTHROPIC_API_KEY"},
 		{"gemini off the schedule", "  gemini:\n" + jobHead, "  gemini:\n" + paidHead, "job gemini: must start with"},
 		{"a fork", "  gemini:\n" + jobHead, "  gemini:\n" + strings.Replace(jobHead, "github.repository == 'Ludocius/creep' && ", "", 1), "main"},
 		{"extra job without environment", "\njobs:\n", "\njobs:\n  leak:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n", "environment"},
@@ -221,7 +223,20 @@ func jobProblems(wf string, versions, expects map[string]string) []string {
 		}
 	}
 	for _, c := range cliJobs {
+		problems = append(problems, foreignKeyProblems(c, jobs[c.job])...)
 		problems = append(problems, cliJobProblems(c, jobs[c.job], versions[c.job], expects[c.job])...)
+	}
+	return problems
+}
+
+// foreignKeyProblems wants each job to hold only its own CLI's key, so no
+// step can spend a billed key in the job the schedule runs (#806).
+func foreignKeyProblems(c cliJob, body string) []string {
+	var problems []string
+	for _, m := range secretName.FindAllStringSubmatch(body, -1) {
+		if m[1] != c.key {
+			problems = append(problems, fmt.Sprintf("job %s: holds the secret %s, want only %s", c.job, m[1], c.key))
+		}
 	}
 	return problems
 }

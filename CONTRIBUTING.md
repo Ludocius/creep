@@ -67,7 +67,7 @@ The canary only sees writes, so `host_reads` is declared, not tested: say `unbou
 
 ### Manual canary check and `verified`
 
-Pull request CI cannot run real model CLIs (only the weekly [scheduled live check](#scheduled-live-check) does). A preset ships with `verified: false` until someone runs this check with the real CLI (installed and logged in); until then `creep doctor` and every scan print a one-line warning that it is unverified. The automatic tool canary runs on every scan either way.
+Pull request CI cannot run real model CLIs (only the [scheduled live check](#scheduled-live-check) does). A preset ships with `verified: false` until someone runs this check with the real CLI (installed and logged in); until then `creep doctor` and every scan print a one-line warning that it is unverified. The automatic tool canary runs on every scan either way.
 
 To verify a preset:
 
