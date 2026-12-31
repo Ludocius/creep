@@ -1,6 +1,6 @@
 <div align="center">
 
-# `creep`
+# <img src="website/static/img/logo.svg" alt="creep" width="384">
 
 **Find vulnerabilities in your own code with whatever model you have — small or large, local or cloud.**
 `creep` measures what your model can actually do, plans around it, sends it only redacted code, and tells you plainly what it did *not* check.

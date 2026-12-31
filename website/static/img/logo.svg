@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 50" width="384" height="100" role="img" aria-label="creep">
+  <title>creep</title>
+  <path fill="#0087d7" d="M0 0h32v10h-32zM0 10h8v10h-8zM0 20h8v10h-8zM0 30h8v10h-8zM0 40h32v10h-32zM40 0h32v10h-32zM40 10h8v10h-8zM64 10h8v10h-8zM40 20h32v10h-32zM40 30h8v10h-8zM56 30h8v10h-8zM40 40h8v10h-8zM64 40h8v10h-8zM160 0h32v10h-32zM160 10h8v10h-8zM184 10h8v10h-8zM160 20h32v10h-32zM160 30h8v10h-8zM160 40h8v10h-8z"/>
+  <path fill="#008700" d="M80 0h32v10h-32zM80 10h8v10h-8zM80 20h24v10h-24zM80 30h8v10h-8zM80 40h32v10h-32zM120 0h32v10h-32zM120 10h8v10h-8zM120 20h24v10h-24zM120 30h8v10h-8zM120 40h32v10h-32z"/>
+</svg>
