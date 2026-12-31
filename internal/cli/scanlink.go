@@ -48,6 +48,9 @@ type scanDeps struct {
 	// getenv reads the CI environment that picks the scan's mode; nil
 	// reads none, so a test never takes its mode from the machine running it.
 	getenv func(string) string
+	// terminal says what w can show; nil asks the operating system
+	// (detectTerminal). A test sets it to stand in for a real terminal.
+	terminal func(w io.Writer) termInfo
 	// connectNoPrompt is connect for creep mcp, whose stdin carries the
 	// protocol: consent is never asked, so an endpoint without stored
 	// consent is refused (ADR 0027). nil keeps connect (tests).

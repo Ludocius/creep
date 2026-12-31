@@ -69,6 +69,7 @@ var execAllowedInTests = []string{
 var syscallAllowed = map[string]string{
 	"internal/scanrun/proc_unix.go":              "puts a scanner in its own process group so a timeout kills its whole tree (ADR 0013)",
 	"internal/cli/open_unix.go":                  "O_NONBLOCK open so a FIFO argument cannot hang the CLI",
+	"internal/cli/console_windows.go":            "reads a console's mode (GetConsoleMode), so no ANSI sequence is written to a console that would print it (#809)",
 	"internal/cli/fifo_unix_test.go":             "creates a FIFO with syscall.Mkfifo",
 	"internal/cli/dirlink_windows_test.go":       "creates a junction with FSCTL_SET_REPARSE_POINT (#214)",
 	"internal/calibrate/dirlink_windows_test.go": "creates a junction with FSCTL_SET_REPARSE_POINT for the calibrations/ dir check (#180)",

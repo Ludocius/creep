@@ -38,3 +38,33 @@ func incompleteHint(reason string, l estimate.Limits) string {
 	}
 	return ""
 }
+
+// incompleteMark states the reason and counts the gaps apart from what was
+// left out by design, which never makes a run incomplete (#209).
+func incompleteMark(rep *report.Report) string {
+	gaps, byDesign := gapCounts(rep)
+	return fmt.Sprintf("INCOMPLETE RUN (reason %s): %d not evaluated or partial, %d left out by design; this is not a clean result",
+		rep.Run.Reason, gaps, byDesign)
+}
+
+// gapCounts counts the gaps (files and sinks not evaluated, verdicts from
+// partial slices) and what was left out by design (vendor, generated and
+// minified files, tier S's low-risk skips).
+func gapCounts(rep *report.Report) (gaps, byDesign int) {
+	for _, g := range rep.Coverage.NotEvaluated {
+		if g.Reason.ByDesign() {
+			byDesign++
+		} else {
+			gaps++
+		}
+	}
+	for _, f := range rep.Findings {
+		switch {
+		case findingGap(f) != "":
+			gaps++
+		case f.Status == report.StatusNotEvaluated:
+			byDesign++
+		}
+	}
+	return gaps, byDesign
+}

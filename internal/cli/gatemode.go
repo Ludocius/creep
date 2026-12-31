@@ -58,31 +58,50 @@ func (g runGate) verifies(w io.Writer) bool {
 	return g.nightly()
 }
 
-// exceeded prints the gate line on w and reports whether a finding trips
-// a gate that judges the run (judging). In a nightly scan a finding no PoC
+// gateVerdict is what the gate decided about one scan.
+type gateVerdict struct {
+	nightly bool
+	rule    string // the gates.* values the findings were judged by, for the terminal summary
+	// blocking holds the ID of every finding that trips a gate.
+	blocking map[string]bool
+}
+
+func (v gateVerdict) exceeded() bool { return len(v.blocking) > 0 }
+
+// judge prints the gate line on w and names each finding that trips a gate
+// that judges the run (judging). In a nightly scan a finding no PoC
 // template can verify (unverifiable) is also judged by gates.nightly read
 // at probable: verification could never try it, so verified:high alone
 // would pass it unseen, and a baseline entry is how an accepted one stops
 // failing the run (ADR 0021, ADR 0022).
-func (g runGate) exceeded(w io.Writer, v report.Verification, findings []report.Finding) (bool, error) {
+func (g runGate) judge(w io.Writer, v report.Verification, findings []report.Finding) (gateVerdict, error) {
 	gates, err := g.judging(w, v)
 	if err != nil {
-		return false, err
+		return gateVerdict{}, err
 	}
+	out := gateVerdict{nightly: g.nightly(), rule: g.ruleText(gates), blocking: map[string]bool{}}
 	for _, gate := range gates {
-		hit, err := gateExceeded(gate, findings)
-		if err != nil || hit {
-			return hit, err
+		if err := gateHits(gate, findings, out.blocking); err != nil {
+			return gateVerdict{}, err
 		}
 	}
 	if !g.nightly() {
-		return false, nil
+		return out, nil
 	}
 	gate, err := config.UnverifiedGate(g.value)
 	if err != nil {
-		return false, err
+		return gateVerdict{}, err
 	}
-	return gateExceeded(gate, unverifiable(findings))
+	return out, gateHits(gate, unverifiable(findings), out.blocking)
+}
+
+// ruleText names the values judging returned; the gate line on stderr has
+// the key, the layer and the reason behind each.
+func (g runGate) ruleText(gates []string) string {
+	if !g.nightly() {
+		return gates[0]
+	}
+	return fmt.Sprintf("%s (gates.nightly) or %s (gates.pr)", gates[0], gates[1])
 }
 
 // unverifiable are the findings whose class has no PoC template (ADR 0019),

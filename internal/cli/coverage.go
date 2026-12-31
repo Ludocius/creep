@@ -157,9 +157,9 @@ func fileGapped(gaps []report.NotEvaluated) bool {
 	return false
 }
 
-// gateExceeded reports whether a finding trips gate (the mode's gates.*
-// value, see runGate).
-func gateExceeded(gate string, findings []report.Finding) (bool, error) {
+// gateHits adds to hits the ID of each finding that trips gate (a gates.*
+// value the run is judged by, see runGate).
+func gateHits(gate string, findings []report.Finding, hits map[string]bool) error {
 	for _, f := range findings {
 		if f.Suppressed() {
 			continue // listed in every format; the baseline keeps it from the gate (#27)
@@ -169,9 +169,12 @@ func gateExceeded(gate string, findings []report.Finding) (bool, error) {
 			severity = "critical"
 		}
 		trips, err := config.GateTrips(gate, string(f.Status), severity)
-		if err != nil || trips {
-			return trips, err
+		if err != nil {
+			return err
+		}
+		if trips {
+			hits[f.ID] = true
 		}
 	}
-	return false, nil
+	return nil
 }
