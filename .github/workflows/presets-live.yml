@@ -1,6 +1,6 @@
 name: Presets live
 
-# A weekly live `creep doctor` for each model CLI preset (#419): a CLI
+# A live `creep doctor` for each model CLI preset (#419): a CLI
 # release that changes flags or output shows here instead of in a user's
 # scan. Each job installs the CLI at the version its preset header says was
 # checked ("Checked with <cli> <x.y.z>"), with `npm ci --ignore-scripts`
@@ -15,6 +15,10 @@ name: Presets live
 # tools-on control from CONTRIBUTING.md, run as a throwaway user, must fail
 # on the canary and name the tools-off flag (#660). Node is pinned to an
 # exact release.
+#
+# This repository pays for no model key on a schedule (#806): only gemini,
+# on a free-tier key, runs weekly. The claude-code and codex keys are
+# billed, so their jobs run only when a maintainer dispatches the workflow.
 #
 # Keys: environment secrets of presets-live, each given only to the doctor
 # steps' env, never on argv; creep passes it to the CLI through model.env.
@@ -35,7 +39,7 @@ concurrency:
 
 jobs:
   claude-code:
-    if: github.repository == 'Ludocius/creep' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'Ludocius/creep' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: presets-live
@@ -140,7 +144,7 @@ jobs:
         run: bash .github/scripts/presets-live.sh confined-doctor tools-on GEMINI_API_KEY --approval-mode
 
   codex:
-    if: github.repository == 'Ludocius/creep' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'Ludocius/creep' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: presets-live

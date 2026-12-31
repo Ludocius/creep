@@ -15,10 +15,16 @@ const (
 	environment  = "presets-live"
 	doctorStep   = "      - name: creep doctor"
 	installRun   = "bash .github/scripts/presets-live.sh install "
-	// jobHead opens every job: this repository's main branch only, so a
+	// freeJob is the one job the schedule may run: its key is on a free
+	// tier. Any other job, a new one included, counts as billed (#806).
+	freeJob = "gemini"
+	// jobHead opens the free job: this repository's main branch only, so a
 	// fork or another branch never reaches the environment's keys.
-	jobHead = "    if: github.repository == 'Ludocius/creep' && github.ref == 'refs/heads/main'\n" +
-		"    runs-on: ubuntu-latest\n    timeout-minutes: 20\n    environment: " + environment + "\n" +
+	jobHead = "    if: github.repository == 'Ludocius/creep' && github.ref == 'refs/heads/main'\n" + jobRest
+	// paidHead opens a job whose key is billed: a dispatch only, so the
+	// schedule never spends money (#806).
+	paidHead = "    if: github.event_name == 'workflow_dispatch' && github.repository == 'Ludocius/creep' && github.ref == 'refs/heads/main'\n" + jobRest
+	jobRest  = "    runs-on: ubuntu-latest\n    timeout-minutes: 20\n    environment: " + environment + "\n" +
 		"    permissions:\n      contents: read\n    steps:\n"
 )
 
@@ -68,11 +74,14 @@ func TestPresetsLiveKeysOnlyInDoctorSteps(t *testing.T) {
 		{"no schedule", "  schedule:\n    - cron: \"41 5 * * 1\"\n", "", "triggers"},
 		{"top-level token", "\npermissions: {}\n", "\npermissions:\n  contents: read\n", "permissions"},
 		{"write token", "  gemini:\n" + jobHead, "  gemini:\n" + strings.Replace(jobHead, "contents: read", "contents: write", 1), "permissions"},
-		{"extra job permission", "  codex:\n" + jobHead, "  codex:\n" + strings.Replace(jobHead, "contents: read\n", "contents: read\n      issues: write\n", 1), "permissions"},
-		{"every permission", "  codex:\n" + jobHead, "  codex:\n" + strings.Replace(jobHead, "    permissions:\n      contents: read\n", "    permissions: write-all\n", 1), "permissions"},
+		{"extra job permission", "  codex:\n" + paidHead, "  codex:\n" + strings.Replace(paidHead, "contents: read\n", "contents: read\n      issues: write\n", 1), "permissions"},
+		{"every permission", "  codex:\n" + paidHead, "  codex:\n" + strings.Replace(paidHead, "    permissions:\n      contents: read\n", "    permissions: write-all\n", 1), "permissions"},
 		{"other environment", "  gemini:\n" + jobHead, "  gemini:\n" + strings.Replace(jobHead, environment, "release", 1), "environment"},
-		{"no environment", "  codex:\n" + jobHead, "  codex:\n" + strings.Replace(jobHead, "    environment: presets-live\n", "", 1), "environment"},
-		{"any branch", "  codex:\n" + jobHead, "  codex:\n" + strings.Replace(jobHead, " && github.ref == 'refs/heads/main'", "", 1), "main"},
+		{"no environment", "  codex:\n" + paidHead, "  codex:\n" + strings.Replace(paidHead, "    environment: presets-live\n", "", 1), "environment"},
+		{"any branch", "  codex:\n" + paidHead, "  codex:\n" + strings.Replace(paidHead, " && github.ref == 'refs/heads/main'", "", 1), "main"},
+		{"paid claude-code on the schedule", "  claude-code:\n" + paidHead, "  claude-code:\n" + jobHead, "job claude-code: must start with"},
+		{"paid codex on the schedule", "  codex:\n" + paidHead, "  codex:\n" + jobHead, "job codex: must start with"},
+		{"gemini off the schedule", "  gemini:\n" + jobHead, "  gemini:\n" + paidHead, "job gemini: must start with"},
 		{"a fork", "  gemini:\n" + jobHead, "  gemini:\n" + strings.Replace(jobHead, "github.repository == 'Ludocius/creep' && ", "", 1), "main"},
 		{"extra job without environment", "\njobs:\n", "\njobs:\n  leak:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n", "environment"},
 		{"secret in the build step", "        run: go build -trimpath -o \"$RUNNER_TEMP/creep\" ./cmd/creep\n", "        env:\n          K: ${{ secrets.ANTHROPIC_API_KEY }}\n        run: go build -trimpath -o \"$RUNNER_TEMP/creep\" ./cmd/creep\n", "secret outside"},
@@ -171,7 +180,7 @@ func triggerProblems(wf string) []string {
 }
 
 // permissionProblems wants no permission at the top and contents: read in
-// each job's head (jobHead), nothing else.
+// each job's head (jobRest), nothing else.
 func permissionProblems(wf string) []string {
 	jobs := len(splitJobs(wf))
 	if !strings.Contains(wf, "\npermissions: {}\n") || strings.Count(wf, "permissions:") != jobs+1 ||
@@ -203,8 +212,12 @@ func jobProblems(wf string, versions, expects map[string]string) []string {
 		if strings.Count(body, "environment:") != 1 || !strings.Contains(body, "\n    environment: "+environment+"\n") {
 			problems = append(problems, fmt.Sprintf("job %s: must run in environment %s", name, environment))
 		}
-		if !strings.HasPrefix(body, "\n"+jobHead) {
-			problems = append(problems, fmt.Sprintf("job %s: must start with %q: this repository's main branch only", name, jobHead))
+		head := paidHead
+		if name == freeJob {
+			head = jobHead
+		}
+		if !strings.HasPrefix(body, "\n"+head) {
+			problems = append(problems, fmt.Sprintf("job %s: must start with %q: this repository's main branch only, and a dispatch only for a billed key", name, head))
 		}
 	}
 	for _, c := range cliJobs {
@@ -349,38 +362,6 @@ func doctorExpects(t *testing.T) map[string]string {
 		}
 	}
 	return expects
-}
-
-// checkedVersion is the version of the last "# Checked with" or
-// "# Re-checked with" header line for cli, or "".
-func checkedVersion(preset, cli string) string {
-	re := regexp.MustCompile(`(?m)^# (?:Re-c|C)hecked with ` + regexp.QuoteMeta(cli) + ` ([0-9]+\.[0-9]+\.[0-9]+) on `)
-	var version string
-	for _, line := range strings.Split(preset, "\n") {
-		if !strings.HasPrefix(line, "#") {
-			break
-		}
-		if m := re.FindStringSubmatch(line); m != nil {
-			version = m[1]
-		}
-	}
-	return version
-}
-
-func TestCheckedVersion(t *testing.T) {
-	tests := []struct{ name, data, want string }{
-		{"checked", "# x\n# Checked with codex-cli 0.171.0 on 2026-11-22 (#272)\nversion: 1\n", "0.171.0"},
-		{"re-checked wins", "# Checked with codex-cli 0.171.0 on 2026-11-22 (#272)\n# Re-checked with codex-cli 0.172.0 on 2026-12-03 (#412)\nversion: 1\n", "0.172.0"},
-		{"other cli", "# Checked with Gemini CLI 0.70.0 on 2026-11-24 (#338)\nversion: 1\n", ""},
-		{"no version", "# Checked with codex-cli on 2026-11-22\nversion: 1\n", ""},
-		{"mid-line", "# then Checked with codex-cli 0.9.0 on 2026-11-22\nversion: 1\n", ""},
-		{"after the header", "version: 1\n# Checked with codex-cli 0.9.0 on 2026-11-22\n", ""},
-	}
-	for _, tt := range tests {
-		if got := checkedVersion(tt.data, "codex-cli"); got != tt.want {
-			t.Errorf("%s: checkedVersion = %q, want %q", tt.name, got, tt.want)
-		}
-	}
 }
 
 func readFile(t *testing.T, path string) string {
