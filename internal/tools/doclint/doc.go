@@ -23,6 +23,18 @@
 // that holds a Go token, so blank lines and comments never count (v0.11
 // review A1).
 //
+// The facts README.md states about creep match the code (#808): which
+// presets are verified, the classes a scan looks for and those with a PoC
+// template, the exit codes, and the number of test apps and languages. They
+// are read from the packages, the embedded preset YAML and testdata/apps,
+// so there is no second list to keep. `-wiki <directory>` checks the same
+// facts, and each preset's command line, in the pages of a local wiki clone
+// instead; pages that record a past version are skipped. It reads only
+// the sentence and table forms in claims.go. A fact, or a preset's state,
+// that no page gives in one of them is a problem; a reworded copy is not
+// noticed while another page or line still gives it. Any other prose is not
+// checked, the bench corpus and its baseline included.
+//
 // It lives apart from internal/tools/budget, which is over its size cap
 // (architecture §6), and is the home for further doc-consistency rules: each
 // is one more entry in checks. `make budget` runs it, and so does the
