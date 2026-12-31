@@ -41,7 +41,7 @@ module.exports = {
       colorMode: {respectPrefersColorScheme: true},
       navbar: {
         title: 'creep',
-        logo: {alt: 'creep', src: 'img/icon.svg'},
+        logo: {src: 'img/icon.svg'},
         items: [
           {type: 'docSidebar', sidebarId: 'guide', position: 'left', label: 'Guide'},
           {to: '/commands/', label: 'Commands', position: 'left'},
