@@ -177,7 +177,7 @@ rulesets:
 # bench-cloud, which holds the cloud bench key (#36), deploys only the main
 # branch (a custom policy: main is protected by a ruleset, not classic branch
 # protection) and needs the maintainer's approval. presets-live, which holds
-# the model CLI keys of the weekly preset check (#419), deploys only main too
+# the model CLI keys of the live preset check (#419), deploys only main too
 # but has no reviewer, or every scheduled run would wait for one. github-pages,
 # which the docs site deploys to (#460, ADR 0042), deploys only main, no
 # reviewer, so every merge publishes the site.

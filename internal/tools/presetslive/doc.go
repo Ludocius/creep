@@ -1,4 +1,4 @@
-// Package presetslive guards the scheduled live doctor run of the model CLI
+// Package presetslive guards the live doctor run of the model CLI
 // presets: .github/workflows/presets-live.yml and its script
 // .github/scripts/presets-live.sh (#419).
 // presets-live.sh sources .github/scripts/presets-live-confined.sh for
@@ -7,7 +7,8 @@
 //
 // The workflow is the only place CI holds model API keys, so its shape is a
 // protection: it runs only on a schedule or a dispatch, never on a pull
-// request; every job runs in the presets-live environment; a secret appears
+// request; a job whose key is billed runs only on a dispatch, so the schedule
+// costs nothing (#806); every job runs in the presets-live environment; a secret appears
 // only in the env of a doctor step, by its own name, never on argv; and each
 // CLI is installed with npm ci, no install script, from a committed lockfile
 // in .github/presets-live/ that pins it at the version its preset header
