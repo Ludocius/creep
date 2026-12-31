@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"io"
 	"io/fs"
@@ -28,15 +29,19 @@ var checks = []check{
 	func(_ fs.FS, docs map[string]string) ([]string, error) { return docLineProblems(docs), nil },
 	securityPathCheck,
 	matrixCheck,
+	factCheck,
 }
 
 func main() {
-	os.Exit(run(".", os.Stdout))
+	wiki := flag.String("wiki", "", "check the pages of this local wiki clone against the code, instead of the repository's docs")
+	flag.Parse()
+	os.Exit(run(".", *wiki, os.Stdout))
 }
 
 // run prints each problem and exits 1 on any, 2 when a check cannot run.
-func run(root string, out io.Writer) int {
-	problems, err := collect(root)
+// With wiki it checks only that directory's pages.
+func run(root, wiki string, out io.Writer) int {
+	problems, err := collectFrom(root, wiki)
 	if err != nil {
 		fmt.Fprintln(out, "doclint:", err)
 		return 2
@@ -49,6 +54,13 @@ func run(root string, out io.Writer) int {
 	}
 	fmt.Fprintln(out, "doclint: ok")
 	return 0
+}
+
+func collectFrom(root, wiki string) ([]string, error) {
+	if wiki != "" {
+		return collectWiki(os.DirFS(root), os.DirFS(wiki))
+	}
+	return collect(root)
 }
 
 func collect(root string) ([]string, error) {
