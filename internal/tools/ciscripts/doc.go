@@ -45,7 +45,10 @@
 // another Go, a not-found answer or a malformed one.
 // .github/scripts/bench-speed.sh, which decides whether the nightly bench
 // calibrates (#786), is tested with a fake curl: only a runner measured too
-// slow skips it, with a warning, and one it cannot measure fails. Every workflow's
+// slow skips it, with a warning, and one it cannot measure fails.
+// .github/scripts/bench-cpu.sh, which leaves Ollama one CPU library so the
+// nightly's answers do not follow the runner (#803), is tested with a fake
+// docker: another library, before or after the model loads, fails. Every workflow's
 // setup-go step sets cache: false, every golangci-lint-action step
 // skip-cache: true, and none uses actions/cache, so no
 // required check links object code a job on main could have saved in

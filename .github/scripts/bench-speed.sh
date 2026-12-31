@@ -3,6 +3,8 @@
 # the calibration it cannot finish (#786). GitHub's hosted runners differ: at
 # about 530 tokens the pinned 7B reads 39 to 40 tokens/s on a CPU with
 # AVX512 and AMX, 24 with AVX512 but no AMX, and 13 to 14 with neither.
+# With the haswell library alone, which the nightly loads since #803, three
+# processors read 13.6 to 16.8, so none of them calibrated.
 # Calibration's first context probe (8 KiB, 5165 tokens) has to be answered
 # within the gateway's 5 minutes. That takes about 18 tokens/s over the
 # whole probe, or about 22 here, since reading slows by a fifth as the
