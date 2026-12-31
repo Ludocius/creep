@@ -121,12 +121,14 @@ func safePath(p string) string { return strings.ReplaceAll(visibleText(p), " ", 
 
 // visibleText is escapeControl that also escapes the runes Unicode calls
 // printable but terminals draw as nothing or as a blank: those it lists as
-// ignorable (Hangul fillers, variation selectors) and the two symbols that
-// are empty by design, the blank Braille pattern and the null notehead.
+// ignorable (Hangul fillers, variation selectors) and the symbols that are
+// empty by design: the blank Braille pattern, the null notehead and the two
+// blank Egyptian hieroglyphs.
 func visibleText(s string) string {
 	var b strings.Builder
 	for _, r := range escapeControl(s) {
-		if unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector) || r == 0x2800 || r == 0x1d159 {
+		if unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector) ||
+			r == 0x2800 || r == 0x1d159 || r == 0x13441 || r == 0x13442 {
 			fmt.Fprintf(&b, `\u%04x`, r)
 			continue
 		}

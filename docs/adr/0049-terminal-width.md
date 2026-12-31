@@ -36,4 +36,4 @@ The guard stays exact:
 
 - License: BSD-3-Clause. Version v0.44.0, the one the MCP SDK already brought in; its notice already ships. It adds no module to the graph.
 - A new use of `x/sys` needs a new name in `sdkAllowed`, and in another file a new entry in `syscallAllowed`.
-- A window made narrower than the line on screen can leave a piece of the old line above, because some terminals wrap it again themselves. The next lines are right.
+- A window made narrower than the line on screen can leave a piece of the old line above, because some terminals wrap it again themselves. The next lines are right. Pressing Enter during a scan leaves the old line in the same way.

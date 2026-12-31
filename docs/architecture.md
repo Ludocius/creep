@@ -352,7 +352,7 @@ Not adopted, one line each:
 - AI or anomaly-detection fitness functions: nondeterministic, so not objective.
 - Coupling metrics (afferent and efferent coupling, instability): noise at about 15 packages; the layer table (#119) governs.
 - Sacrificial architecture: conflicts with the stable contracts of §4.
-- A mechanical license-drift check in `make budget`: two direct dependencies, and `internal/tools/budget` must not grow (§6); the manual license row in §9 replaces it.
+- A mechanical license-drift check in `make budget`: three direct dependencies ([ADR 0049](adr/0049-terminal-width.md) added the third), and `internal/tools/budget` must not grow (§6); the manual license row in §9 replaces it.
 - Version-bump enforcement on golden changes: before v1.0, §4 allows a change with a PR note; revisit at v1.0 (re-checked at v0.8, #414: no change).
 
 ## ADR index

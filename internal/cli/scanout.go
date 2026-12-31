@@ -39,7 +39,7 @@ func (s *session) finish(e env, cal calibrate.Calibration, res scanResult) int {
 	// The terminal summary states the exit code, so it prints once every
 	// file that can change the code is written; the full text prints here.
 	term := e.deps.termStyle(e.stdout)
-	summary := term.tty && s.cfg.Output.Format == "text"
+	summary := term.tty && !term.ci && s.cfg.Output.Format == "text"
 	if !summary {
 		if err := printScan(e, s.cfg.Output.Format, s.limits, cal, rep, written, res.readNote); err != nil {
 			return s.fail(e, "creep scan", err, exitcode.ConfigError)

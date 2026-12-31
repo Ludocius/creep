@@ -77,7 +77,7 @@ Color only repeats what the words say. [`NO_COLOR`](https://no-color.org) turns 
 
 ### The full text
 
-When stdout is a pipe or a file (`creep scan | more`), the text is longer and never changes with the terminal:
+When stdout is a pipe or a file (`creep scan | more`), or in CI (`CI` or your provider's variable is set) even on a terminal, the text is longer and never changes with the terminal:
 
 - `gate:` the rule that decides the exit code (`probable:critical` by default, see [Exit codes](exit-codes.md)).
 - `calibration:` the tier your model got (S, M or L) and when it was calibrated.

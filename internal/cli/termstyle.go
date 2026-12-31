@@ -21,7 +21,8 @@ type termInfo struct {
 
 // termStyle is how much of the terminal look (#809) an output gets.
 type termStyle struct {
-	tty     bool // a terminal: scan prints its summary, not the full text
+	tty     bool // a terminal: outside CI, scan prints its summary, not the full text
+	ci      bool // a CI run, whose stdout keeps the full text even on a terminal
 	live    bool // ANSI may be written: the progress trail and the banner
 	color   bool
 	unicode bool
@@ -51,9 +52,10 @@ func (d scanDeps) termStyle(w io.Writer) termStyle {
 		w = r.w // Run wraps stdout to notice a lost write
 	}
 	info := detect(w)
-	live := info.tty && info.ansi && getenv("TERM") != "dumb" && !config.InCI(getenv)
+	ci := config.InCI(getenv)
+	live := info.tty && info.ansi && getenv("TERM") != "dumb" && !ci
 	return termStyle{
-		tty: info.tty, live: live, color: live && getenv("NO_COLOR") == "",
+		tty: info.tty, ci: ci, live: live, color: live && getenv("NO_COLOR") == "",
 		unicode: info.utf8 || utf8Locale(getenv), width: widthOf(info.width, getenv),
 	}
 }

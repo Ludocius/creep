@@ -70,7 +70,7 @@ Each protection has a test that is proven able to fail, run by the required CI j
 
 ## Dependencies
 
-Two direct dependencies, each with an ADR (`docs/adr/dependencies.txt`): `go.yaml.in/yaml/v3` (ADR 0001) and, since v0.3, `github.com/modelcontextprotocol/go-sdk` for `creep mcp` (ADR 0027). `wazero` (ADR 0008) was removed at #265 (ADR 0017); `golang.org/x/sys` is back only as the MCP SDK's indirect dependency. JSON Schema is validated in tests only, not in the binary. State is JSONL files. External scanners are optional programs on `PATH`; when missing, refused or not run, the report lists them and the classes they would cover.
+Three direct dependencies, each with an ADR (`docs/adr/dependencies.txt`): `go.yaml.in/yaml/v3` (ADR 0001), since v0.3 `github.com/modelcontextprotocol/go-sdk` for `creep mcp` (ADR 0027), and since v0.15 `golang.org/x/sys`, only to read a terminal's width and mode (ADR 0049). `wazero` (ADR 0008) was removed at #265 (ADR 0017). JSON Schema is validated in tests only, not in the binary. State is JSONL files. External scanners are optional programs on `PATH`; when missing, refused or not run, the report lists them and the classes they would cover.
 
 ## Changes since the original design
 

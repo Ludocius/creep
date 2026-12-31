@@ -16,6 +16,7 @@ import (
 var reviewedFields = map[reflect.Type]string{
 	reflect.TypeFor[report.Report]():   "SchemaVersion Tool Run Findings Coverage DataHandling Discovery Verification Incremental Baseline",
 	reflect.TypeFor[report.RunInfo]():  "Incomplete Reason UnreliableModel RunModel",
+	reflect.TypeFor[report.Finding]():  "ID Class Status Path Line Reason Partial Confidence Evidence SourceLine PoC Stability Fingerprint Suppression UnreliableModel FileRole",
 	reflect.TypeFor[report.Coverage](): "Classes NotEvaluated Scanners NotLookedFor CalibrationScope VendorSkipped VendorNotProven",
 }
 

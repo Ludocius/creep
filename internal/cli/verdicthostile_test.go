@@ -10,7 +10,7 @@ import (
 )
 
 // drawnBlank are printable runes a terminal draws as nothing or as a blank.
-const drawnBlank = "\u2800\u3164\u115f\u1160\uffa0\ufe0f\U0001d159"
+const drawnBlank = "\u2800\u3164\u115f\u1160\uffa0\ufe0f\U0001d159\U00013441\U00013442"
 
 // Protection (#809, threat model R35): neither a repository name nor the
 // free-text reason of an accepted risk can forge or break a line, on a
@@ -35,6 +35,7 @@ func TestVerdictHostileNames(t *testing.T) {
 		"braille blank":      strings.Repeat("a", 78) + "Gate\u2800passed,\u2800exit\u28000",
 		"hangul fillers":     strings.Repeat("a", 78) + "Gate\u3164passed,\u115f\u1160exit\uffa00",
 		"null notehead":      "Gate\U0001d159passed",
+		"blank hieroglyphs":  strings.Repeat("a", 78) + "Gate\U00013441passed,\U00013442exit",
 		"variation selector": "Gate\ufe0fpassed",
 	}
 	for name, hostile := range names {

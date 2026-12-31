@@ -238,6 +238,44 @@ func TestVerdictFooterNamesClassesNotLookedFor(t *testing.T) {
 	}
 }
 
+// Protection (#809): in CI nothing changes even when the runner gives creep
+// a pseudo-terminal: it prints the piped text, byte for byte.
+func TestFullTextInCI(t *testing.T) {
+	for _, name := range []string{"CI", "GITHUB_ACTIONS"} {
+		t.Run(name, func(t *testing.T) {
+			cfg := scanRepo(t, map[string]string{"app.py": "@flask"}, "")
+			deps := fakeDeps(&fakeModel{}, calibrate.TierM)
+			deps.getenv = ciEnv(map[string]string{name: "true"})
+			runScanWith(deps, "scan", "--config", cfg) // later scans read this one's cache, so their counts agree
+			pipeCode, pipe, _ := runScanWith(deps, "scan", "--config", cfg)
+			code, out, errOut := runScanWith(liveDeps(deps), "scan", "--config", cfg)
+			if code != pipeCode || out != pipe || !strings.Contains(out, "\ncoverage: ") {
+				t.Errorf("exit %d, want %d, and\n%s\nwant\n%s", code, pipeCode, out, pipe)
+			}
+			if strings.Contains(out+errOut, "\x1b") {
+				t.Error("ANSI in CI")
+			}
+		})
+	}
+}
+
+// A resumed run follows the same rule: the summary on a terminal, the full
+// text in CI.
+func TestFullTextInCIOnResume(t *testing.T) {
+	for _, ci := range []string{"", "true"} {
+		t.Run("CI="+ci, func(t *testing.T) {
+			cfg, id := killedRun(t, resumeFiles(t), "", tierMDeps)
+			deps := onTerminal(tierMDeps(newCutModel(sqliVulnerable, "", 0)))
+			deps.getenv = ciEnv(map[string]string{"CI": ci})
+			_, out, errOut := runScanWith(deps, "resume", id, "--config", cfg)
+			full := strings.Contains(out, "\ncoverage: ")
+			if summary := gateLinePattern.MatchString(out); full != (ci != "") || summary == full {
+				t.Errorf("full text %v, summary %v:\n%s\n%s", full, summary, out, errOut)
+			}
+		})
+	}
+}
+
 // Lists are capped with a count and a pointer, blocking findings first; with
 // no report file to point at, every row prints.
 func TestVerdictCapsLists(t *testing.T) {
