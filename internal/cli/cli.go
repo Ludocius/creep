@@ -95,6 +95,7 @@ func runCommand(cmd command, args []string, opts globalOptions, e env) int {
 		return exitcode.OK
 	}
 	e.opts = opts
+	welcome(cmd.name, positional, e)
 	checkForUpdate(cmd.name, e)
 	return cmd.run(e, positional)
 }

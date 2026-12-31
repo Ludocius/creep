@@ -6,7 +6,7 @@ description: The report files, finding statuses, coverage, what makes a run inco
 
 # Reading the report
 
-`creep scan` prints a summary on stderr and writes its reports to `.creep/` in the scanned directory. Reports from earlier runs are removed first, so `.creep/` always holds the last run.
+`creep scan` prints a summary (on a terminal a [short one](first-scan.md), through a pipe the [full text](first-scan.md#the-full-text)) and writes its reports to `.creep/` in the scanned directory. Reports from earlier runs are removed first, so `.creep/` always holds the last run.
 
 | File | For | Written when |
 |---|---|---|

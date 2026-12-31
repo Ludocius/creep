@@ -4,7 +4,7 @@
 - **Date:** 2026-11-16
 - **Deciders:** @Ludocius
 - **Changes:** the CLI contract (`scan`, `why`), the JSON report schema v1 (architecture §4), report file locations
-- **Amended by:** the HTML report amendment below (Accepted, #411), [ADR 0034](0034-classes-not-looked-for.md) (Accepted: `coverage.not_looked_for` and the classes `code_injection` and `insecure_deserialization`), [ADR 0032](0032-resume.md) (`creep resume` continues an interrupted scan), [ADR 0020](0020-poc-repetitions-and-bundle.md) (a PoC's rate in text, Markdown and SARIF; `creep reproduce`), [ADR 0022](0022-baseline-and-accepted-risks.md) (the gate skips suppressed findings; report v1 gains `fingerprint` and `suppression`; `creep accept`), [ADR 0021](0021-gate-per-mode.md) (a gate per scan mode; the sandbox runs only in a nightly scan), [ADR 0024](0024-discovery-stability.md) (`--stability N`; report v1 gains `stability` on a finding), [ADR 0039](0039-vendor-totals-and-vendortree.md) (Accepted: report v1 gains `coverage.vendor_skipped`, additive), [ADR 0043](0043-scan-lists-vendor-trees-once.md) (Accepted: report v1 gains the `not_evaluated` reason `vendor_tree`, additive)
+- **Amended by:** the terminal summary amendment below (Proposed, #809), the HTML report amendment below (Accepted, #411), [ADR 0034](0034-classes-not-looked-for.md) (Accepted: `coverage.not_looked_for` and the classes `code_injection` and `insecure_deserialization`), [ADR 0032](0032-resume.md) (`creep resume` continues an interrupted scan), [ADR 0020](0020-poc-repetitions-and-bundle.md) (a PoC's rate in text, Markdown and SARIF; `creep reproduce`), [ADR 0022](0022-baseline-and-accepted-risks.md) (the gate skips suppressed findings; report v1 gains `fingerprint` and `suppression`; `creep accept`), [ADR 0021](0021-gate-per-mode.md) (a gate per scan mode; the sandbox runs only in a nightly scan), [ADR 0024](0024-discovery-stability.md) (`--stability N`; report v1 gains `stability` on a finding), [ADR 0039](0039-vendor-totals-and-vendortree.md) (Accepted: report v1 gains `coverage.vendor_skipped`, additive), [ADR 0043](0043-scan-lists-vendor-trees-once.md) (Accepted: report v1 gains the `not_evaluated` reason `vendor_tree`, additive)
 
 ## Context
 
@@ -221,3 +221,18 @@ Since the [ADR 0011](0011-estimate-and-stats.md) #545 amendment a scan calibrate
 #482 asks `creep why` to print the source and sink lines it used. Report v1 stored the sink line (`line`) and the ranges the reader cited (`evidence`), but not the line the reader's slice was built from (`reader.Target.SourceLine`: the route's first line, or the sink's own for a file-level route), so why could print only the sink.
 
 **Decision:** report v1 gains one optional finding field under the additive rule of the #26 amendment, `source_line`: a 1-based line number, written only on a finding the reader answered (probable, discarded or inconclusive) and only with a sink line. `report.New` and `report.ReadJSON` refuse a negative value, one on a whole-file finding (`line` 0) and one on a finding the reader did not answer (`Finding.ReaderAnswered`, the predicate `creep why` and the scan use too); the schema publishes it as an integer of at least 1, so text, markup or escapes in it fail to decode. It is a number, never the line's text, so no repository text or secret reaches it and nothing is escaped. `creep why` prints it under the sink line, and the MCP `why` tool returns it as `source_line` (an optional result field, ADR 0027); a report written before it has none, and why then prints no source line. Markdown, HTML and SARIF do not show it, as they do not show `confidence`. The gate, the fingerprint, the incompleteness rules and the exit codes do not read it.
+
+## Amendment (Proposed, #809, 2026-12-31): the summary on a terminal
+
+- **Status:** Proposed. The maintainer chose the design on #809; this text waits for approval with its PR.
+
+`--format text` printed the same 40 or more lines everywhere, with the verdict in the middle.
+
+**Decision:**
+
+- When stdout is a terminal, `creep scan` and `creep resume` print a short summary instead: scan status, gate and exit code, findings, what was left out, the next step and what no scan covers. The exit code in it is the value the process returns, computed once after every report file is written. Everything that weakens a result stays visible; long lists are capped with a count and a pointer to the report files.
+- Text through a pipe or into a file does not change by a byte. Neither do the other formats, the report files, the flags and the exit codes. Scripts should read `--format json`; the summary's words are not a contract.
+- When stderr is a terminal that shows ANSI, a progress trail replaces the phase lines, and messages print above it. Without a terminal, with `TERM=dumb`, with `CI` set or on a Windows console without ANSI, the phase lines print as before. creep reads the console mode with the standard library and never changes it. The standard library cannot tell the terminal's width without `unsafe`, so it comes from `COLUMNS`, else 80.
+- The first command that talks to a model on such a terminal prints a banner once. An empty file, `welcome`, in creep's user configuration directory records it. It is created exclusively, through no link, holds nothing and is never sent, so invariant 5 holds.
+
+**Consequences:** two text renderings of one report must be kept in step: a new report field that weakens a result has to reach both `printScanText` and `printVerdict`.

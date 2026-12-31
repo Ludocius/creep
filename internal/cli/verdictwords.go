@@ -44,6 +44,9 @@ func reasonText(reason string) string {
 	return "reason " + escapeControl(reason)
 }
 
+// stopWords is reasonText as the end of the progress trail says it.
+func stopWords(reason string) string { return strings.TrimPrefix(reasonText(reason), "the ") }
+
 func incompleteWords(rep *report.Report) string {
 	why := reasonText(rep.Run.Reason)
 	gaps, _ := gapCounts(rep)

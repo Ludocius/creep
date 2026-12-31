@@ -31,6 +31,7 @@ func (s *session) finish(e env, cal calibrate.Calibration, res scanResult) int {
 	}
 	written, unwritten := writeReports(s.store.Root(), s.cfg.Report.Formats, rep)
 	done()
+	s.live.done(rep.Run.Incomplete)
 	gate, err := s.gate.judge(e.stderr, res.verify, rep.Findings)
 	if err != nil {
 		return s.fail(e, "creep scan", err, exitcode.ConfigError)
@@ -266,6 +267,7 @@ func (s *session) printStats(e env) {
 // all on stderr. A run that fails after spending tokens is when the cost
 // matters most (#222).
 func (s *session) fail(e env, prefix string, err error, code int) int {
+	s.live.failed(code)
 	printError(e.stderr, prefix, err)
 	code = reportCode(e, code, s.staleReports)
 	if s.opts.stats {

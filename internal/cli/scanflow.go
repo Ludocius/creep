@@ -42,6 +42,7 @@ func runScan(e env, args []string) int {
 // from its recordings (session.respond), so it reaches the report an
 // uninterrupted run would.
 func (s *session) runPipeline(ctx context.Context, cancel context.CancelCauseFunc, e env) int {
+	e.stderr = s.errOut(e.stderr)
 	s.resume.cancel = cancel
 	warnPreset(s.log.warn(), s.cfg.Model)
 	files, scanned, err := s.walk(ctx, s.log.info())
@@ -111,6 +112,7 @@ func (s *session) toolsAndCalibration(ctx context.Context) (calibrate.Calibratio
 			return cal, "creep resume", err
 		}
 	}
+	s.live.enter(phaseCalibrate) // the canary is the model's first call, after the walk
 	if err := s.checkTools(ctx); err != nil {
 		return cal, "creep scan: tool canary", err
 	}
