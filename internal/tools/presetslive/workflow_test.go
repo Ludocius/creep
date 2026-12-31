@@ -49,7 +49,7 @@ var cliJobs = []cliJob{
 var (
 	jobHeader  = regexp.MustCompile(`(?m)^  ([A-Za-z0-9_-]+):[ \t]*$`)
 	secretLine = regexp.MustCompile(`^          ([A-Z][A-Z0-9_]*): \$\{\{ secrets\.([A-Z][A-Z0-9_]*) \}\}$`)
-	secretName = regexp.MustCompile(`secrets\.([A-Za-z0-9_]+)`)
+	secretName = regexp.MustCompile(`(?i:secrets)\.([A-Za-z0-9_]+)`)
 	// nodeVersionLine is setup-node's input with an exact release.
 	nodeVersionLine = regexp.MustCompile(`(?m)^          node-version: "[0-9]+\.[0-9]+\.[0-9]+"$`)
 )
@@ -83,6 +83,7 @@ func TestPresetsLiveKeysOnlyInDoctorSteps(t *testing.T) {
 		{"paid claude-code on the schedule", "  claude-code:\n" + paidHead, "  claude-code:\n" + jobHead, "job claude-code: must start with"},
 		{"paid codex on the schedule", "  codex:\n" + paidHead, "  codex:\n" + jobHead, "job codex: must start with"},
 		{"billed key in the free job", "          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}\n          GEMINI_MODEL: gemini-3.5-flash-lite\n          CREEP_BIN: ${{ runner.temp }}/creep\n          MODEL_CONFIG: \"{preset: gemini", "          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}\n          MODEL_CONFIG: \"{preset: gemini", "job gemini: holds the secret ANTHROPIC_API_KEY"},
+		{"secrets in another case", "          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}\n          GEMINI_MODEL: gemini-3.5-flash-lite\n          CREEP_BIN: ${{ runner.temp }}/creep\n          MODEL_CONFIG: \"{preset: gemini", "          ANTHROPIC_API_KEY: ${{ Secrets.ANTHROPIC_API_KEY }}\n          MODEL_CONFIG: \"{preset: gemini", "secret outside a doctor step's env"},
 		{"gemini off the schedule", "  gemini:\n" + jobHead, "  gemini:\n" + paidHead, "job gemini: must start with"},
 		{"a fork", "  gemini:\n" + jobHead, "  gemini:\n" + strings.Replace(jobHead, "github.repository == 'Ludocius/creep' && ", "", 1), "main"},
 		{"extra job without environment", "\njobs:\n", "\njobs:\n  leak:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n", "environment"},
@@ -327,7 +328,7 @@ func secretProblems(wf string) []string {
 		case !strings.HasPrefix(line, "          "):
 			inEnv = false
 		}
-		if !strings.Contains(line, "secrets") || strings.HasPrefix(strings.TrimSpace(line), "#") {
+		if !strings.Contains(strings.ToLower(line), "secrets") || strings.HasPrefix(strings.TrimSpace(line), "#") {
 			continue
 		}
 		m := secretLine.FindStringSubmatch(line)

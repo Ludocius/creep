@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Steps of .github/workflows/presets-live.yml (#419): the scheduled live
+# Steps of .github/workflows/presets-live.yml (#419): the live
 # `creep doctor` run for each model CLI preset.
 #
 #   presets-live.sh install PRESET VERSION PROGRAM ENTRY

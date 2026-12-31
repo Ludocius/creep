@@ -1,4 +1,4 @@
-// Package presetslive guards the scheduled live doctor run of the model CLI
+// Package presetslive guards the live doctor run of the model CLI
 // presets: .github/workflows/presets-live.yml and its script
 // .github/scripts/presets-live.sh (#419).
 // presets-live.sh sources .github/scripts/presets-live-confined.sh for
