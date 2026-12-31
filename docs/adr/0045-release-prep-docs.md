@@ -41,7 +41,7 @@ Since #730 a build past a tag prints a staleness notice, so a GIF re-recorded in
 
 ## Amendment: the wiki's facts are checked from a local clone (#808, 2026-12-31)
 
-- **Status:** Accepted (2026-12-31, maintainer: "aprobado todo, confio en vos", to Claude Code)
+- **Status:** Proposed (2026-12-31)
 
 The maintainer asked, on 2026-12-31, for evaluations of the README, the wiki and the artifact that validate their coherence, without paying for a model in this project's own pipeline. So the last consequence above no longer holds for the wiki. A first evaluation on 2026-12-31 found the README, the wiki and the artifact contradicting the code on presets, classes and the bench baseline.
 
