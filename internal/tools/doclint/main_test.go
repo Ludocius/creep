@@ -25,11 +25,23 @@ func writeTree(t *testing.T, files map[string]string) string {
 	return root
 }
 
+// factText states creep's facts for a tree with no test apps.
+func factText(t *testing.T) string {
+	t.Helper()
+	f := repoFacts(t)
+	f.apps, f.languages = 0, nil
+	text := ""
+	for _, c := range claims {
+		text += c.example(f) + "\n"
+	}
+	return text
+}
+
 // A doc tree with a broken link exits 1; a missing root doc, an oversized
 // doc or a missing ruleset exits 2, never a silent pass.
 func TestRun(t *testing.T) {
 	good := map[string]string{
-		"README.md": "[a](AGENTS.md)\n", "AGENTS.md": "13 required CI jobs\n\n## Current state\n", "CONTRIBUTING.md": "",
+		"README.md": "[a](AGENTS.md)\n" + factText(t), "AGENTS.md": "13 required CI jobs\n\n## Current state\n", "CONTRIBUTING.md": "",
 		"SECURITY.md": "", "GOVERNANCE.md": "", "docs/architecture.md": "## 6. Maintainability matrix\n\n## 9. Fitness functions\n\n## ADR index\n",
 		"docs/threat-model.md":       "```trust-boundary-packages\ninternal/gateway\n```\n\n## 4. Threats and mitigations\n",
 		".github/rulesets/main.json": rulesetWith(13),
@@ -44,6 +56,9 @@ func TestRun(t *testing.T) {
 	}{
 		{"clean", func(map[string]string) {}, "doclint: ok", 0},
 		{"broken link", func(f map[string]string) { f["docs/x.md"] = "[a](y.md)" }, `doclint: docs/x.md: link "y.md"`, 1},
+		{"stale README fact", func(f map[string]string) {
+			f["README.md"] = strings.Replace(f["README.md"], "0 test apps", "9 test apps", 1)
+		}, "doclint: README.md:", 1},
 		{"stale count", func(f map[string]string) { f["AGENTS.md"] = "12 required checks" }, `"12 required checks"`, 1},
 		{"missing root doc", func(f map[string]string) { delete(f, "GOVERNANCE.md") }, "doclint: read GOVERNANCE.md", 2},
 		{"oversized doc", func(f map[string]string) { f["docs/big.md"] = strings.Repeat("x", maxDocBytes+1) }, "over 1048576 bytes", 2},
@@ -61,7 +76,7 @@ func TestRun(t *testing.T) {
 			}
 			tt.edit(files)
 			var out bytes.Buffer
-			if code := run(writeTree(t, files), &out); code != tt.code || !strings.Contains(out.String(), tt.want) {
+			if code := run(writeTree(t, files), "", &out); code != tt.code || !strings.Contains(out.String(), tt.want) {
 				t.Errorf("run = %d, %q; want %d containing %q", code, out.String(), tt.code, tt.want)
 			}
 		})

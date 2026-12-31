@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"io"
 	"io/fs"
@@ -28,15 +29,35 @@ var checks = []check{
 	func(_ fs.FS, docs map[string]string) ([]string, error) { return docLineProblems(docs), nil },
 	securityPathCheck,
 	matrixCheck,
+	factCheck,
 }
 
 func main() {
-	os.Exit(run(".", os.Stdout))
+	os.Exit(start(".", os.Args[1:], os.Stdout))
+}
+
+// start reads the arguments. Anything it does not know exits 2: a wiki
+// named the wrong way must not pass because the repository's docs do.
+func start(root string, args []string, out io.Writer) int {
+	flags := flag.NewFlagSet("doclint", flag.ContinueOnError)
+	flags.SetOutput(out)
+	wiki := flags.String("wiki", "", "check the pages of this local wiki clone against the code, instead of the repository's docs")
+	if err := flags.Parse(args); err != nil {
+		return 2
+	}
+	wikiSet := false
+	flags.Visit(func(*flag.Flag) { wikiSet = true })
+	if flags.NArg() > 0 || (wikiSet && *wiki == "") {
+		fmt.Fprintln(out, "doclint: usage: doclint [-wiki <directory of a wiki clone>]")
+		return 2
+	}
+	return run(root, *wiki, out)
 }
 
 // run prints each problem and exits 1 on any, 2 when a check cannot run.
-func run(root string, out io.Writer) int {
-	problems, err := collect(root)
+// With wiki it checks only that directory's pages.
+func run(root, wiki string, out io.Writer) int {
+	problems, checked, err := collectFrom(root, wiki)
 	if err != nil {
 		fmt.Fprintln(out, "doclint:", err)
 		return 2
@@ -47,8 +68,18 @@ func run(root string, out io.Writer) int {
 	if len(problems) > 0 {
 		return 1
 	}
-	fmt.Fprintln(out, "doclint: ok")
+	fmt.Fprintf(out, "doclint: ok (%s)\n", checked)
 	return 0
+}
+
+// collectFrom returns the problems and what it checked.
+func collectFrom(root, wiki string) (problems []string, checked string, err error) {
+	if wiki == "" {
+		problems, err = collect(root)
+		return problems, "repository docs", err
+	}
+	problems, pages, err := collectWiki(os.DirFS(root), os.DirFS(wiki))
+	return problems, fmt.Sprintf("wiki, %d pages", pages), err
 }
 
 func collect(root string) ([]string, error) {

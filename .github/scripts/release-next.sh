@@ -57,7 +57,7 @@ Before you open it:
 
 - README.md: rewrite the drafted release note. It lists this milestone's merged pull requests by release-note label; keep the line's start as it is.
 - AGENTS.md, Current state only: \`$tag\` is the latest release.
-- The wiki (Roadmap row, progress page) and the claude.ai artifact.
+- The wiki (Roadmap row, progress page), checked before you push it with \`go run ./internal/tools/doclint -wiki <clone>\`, and the claude.ai artifact.
 - Change nothing else: the train refuses to go on when any other file, a GIF included, changed after the commit the release reviews recorded.
 
 \`\`\`sh

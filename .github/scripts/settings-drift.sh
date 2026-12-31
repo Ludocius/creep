@@ -111,7 +111,7 @@ check_env() {
 
 # release deploys only v* tags. bench-cloud holds the cloud bench key (#36):
 # reviewer approval, the main branch only, by a custom deployment policy.
-# presets-live holds the model CLI keys of the weekly preset check (#419): the
+# presets-live holds the model CLI keys of the live preset check (#419): the
 # main branch only, no reviewer. github-pages publishes the docs site (#460):
 # the main branch only, no reviewer.
 check_env release tag 'v*'
