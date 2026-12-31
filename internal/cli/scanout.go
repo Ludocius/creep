@@ -52,7 +52,7 @@ func (s *session) finish(e env, cal calibrate.Calibration, res scanResult) int {
 	code := finalCode(exitcode.ForReport(rep.Run.Incomplete, gate.exceeded()), lost)
 	if summary {
 		printVerdict(e.stdout, verdictInput{rep: rep, gate: gate, code: code, lost: len(lost) > 0,
-			written: written, readNote: res.readNote, limits: s.limits, color: term.color})
+			written: written, readNote: res.readNote, limits: s.limits, color: term.color, width: term.width})
 	}
 	s.printStats(e)
 	return reportCode(e, code, lost)

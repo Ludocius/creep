@@ -110,6 +110,22 @@ func TestNoBanner(t *testing.T) {
 	}
 }
 
+// creep scan 2>/dev/null shows no banner, so it must not count as the first
+// use: the null device is a character device, but no terminal.
+func TestNoMarkerWithStderrDiscarded(t *testing.T) {
+	cfg := scanRepo(t, map[string]string{"app.py": "@flask"}, "")
+	t.Setenv("TERM", "xterm")
+	null, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer null.Close()
+	runWith([]string{"scan", "--config", cfg}, io.Discard, null, fakeDeps(&fakeModel{}, calibrate.TierM))
+	if _, err := os.Lstat(markerPath(t)); err == nil {
+		t.Error("a marker was written for a banner nobody saw")
+	}
+}
+
 // Protection (#809): a link planted at the marker, or at its directory, is
 // never followed.
 func TestBannerFollowsNoLink(t *testing.T) {

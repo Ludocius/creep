@@ -244,6 +244,31 @@ func TestLiveLineRedraws(t *testing.T) {
 	}
 }
 
+// The width is asked per redraw, so the trail takes the form that fits a
+// window resized during the scan, the last line included.
+func TestLiveLineFollowsResize(t *testing.T) {
+	width := 120
+	tl := newTestLive(t, termStyle{width: width}, 200)
+	tl.width = func() int { return width }
+	tl.enter(phaseDiscover)
+	for _, step := range []struct {
+		width int
+		whole bool
+	}{{120, true}, {60, false}, {100, true}} {
+		width = step.width
+		tl.tick(1)
+		if got := strings.HasPrefix(tl.screen.rows[0], "walk "); got != step.whole {
+			t.Errorf("at %d columns: %q", step.width, tl.screen.rows[0])
+		}
+	}
+	width = 60
+	tl.enter(phaseReport)
+	tl.done(false)
+	if got := tl.screen.rows[0]; !strings.HasPrefix(got, "report ") {
+		t.Errorf("last line at 60 columns: %q", got)
+	}
+}
+
 // A terminal narrower than creep believes cuts the line, never wraps it.
 func TestLiveLineNeverWraps(t *testing.T) {
 	for _, width := range []int{5, 20, 40, 79} {

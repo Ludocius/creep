@@ -24,6 +24,7 @@ type verdictInput struct {
 	readNote string
 	limits   estimate.Limits
 	color    bool
+	width    int // the terminal's columns
 }
 
 // verdictView prints verdictInput: the verdict first, then what to look at,
@@ -45,7 +46,7 @@ const (
 )
 
 func printVerdict(w io.Writer, in verdictInput) {
-	v := &verdictView{verdictInput: in, textBlock: textBlock{palette: palette{on: in.color}}}
+	v := &verdictView{verdictInput: in, textBlock: newTextBlock(in.color, in.width)}
 	v.split()
 	v.blank()
 	if v.rep.Run.UnreliableModel {
@@ -104,7 +105,7 @@ func (v *verdictView) gateLine() {
 	failed := fmt.Sprintf("FAILED, exit %d", v.code)
 	switch v.code {
 	case exitcode.OK:
-		v.mark("Gate", fmt.Sprintf("passed, exit %d", v.code), green, ": no open finding at "+v.gate.rule)
+		v.mark("Gate", fmt.Sprintf("passed, exit %d", v.code), green, ": "+v.gate.passedWords())
 	case exitcode.GateExceeded:
 		v.mark("Gate", failed, red, ": "+blocking)
 	case exitcode.Incomplete:
@@ -196,7 +197,7 @@ func (v *verdictView) leftOut() {
 	case v.gate.nightly:
 		v.field("Sandbox", "verification did not run (sandbox.enabled is false); findings stay probable")
 	}
-	for _, note := range []string{v.rep.Coverage.VendorNotProven.Text(), escapeControl(v.readNote)} {
+	for _, note := range []string{v.rep.Coverage.VendorNotProven.Text(), visibleText(v.readNote)} {
 		if note != "" {
 			v.field("Note", note)
 		}
@@ -272,7 +273,7 @@ func (v *verdictView) suppressedLists() {
 				notes = append(notes, "until "+f.Suppression.Expires)
 			}
 			if f.Suppression.Reason != "" {
-				notes = append(notes, escapeControl(f.Suppression.Reason))
+				notes = append(notes, visibleText(f.Suppression.Reason))
 			}
 			rows[i].notes = append(notes, rows[i].notes...)
 		}
@@ -311,7 +312,7 @@ func (v *verdictView) list(head string, rows []row, total int) {
 		return
 	}
 	v.blank()
-	v.line(head)
+	v.indented(0, head)
 	v.rows(rows)
 	if more := total - len(rows); more > 0 {
 		v.line(fmt.Sprintf("  and %d more, %s", more, v.listed()))
@@ -362,5 +363,10 @@ func (v *verdictView) footer() {
 		v.field("Details", "no report file was written; piped output (creep scan | more) is the full text")
 		return
 	}
-	v.line(pad("Details", labelWidth) + strings.Join(v.written, "  "))
+	details := strings.Join(v.written, "  ")
+	if labelWidth+columns(details) > v.textBlock.width {
+		v.field("Details", details)
+		return
+	}
+	v.line(pad("Details", labelWidth) + details)
 }

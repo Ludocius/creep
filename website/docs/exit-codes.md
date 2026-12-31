@@ -22,6 +22,8 @@ An incomplete run never exits `0`, even when the gate also trips: a verdict over
 
 ![A terminal session: creep scan prints its gate line and two probable critical findings and exits 1; creep scan --stability 9 is refused with exit 2; creep accept records both findings as accepted risks for 30 days; creep scan --baseline creep-baseline.json lists both findings as suppressed and exits 0; cat shows a GitHub Actions workflow that uses the creep Action.](/gifs/exit-codes.gif)
 
+The recording shows the output of an earlier version: on a terminal, `creep scan` now ends with a [shorter summary](first-scan.md).
+
 <figcaption>Exit <code>1</code> on a blocking finding, <code>2</code> on a bad flag, <code>0</code> once the reviewed findings are accepted risks in a baseline, and the workflow that turns these codes into a CI check. Recorded with a local stub model.</figcaption>
 </figure>
 

@@ -45,7 +45,8 @@ type liveLine struct {
 	out    io.Writer
 	color  bool
 	trail  *trail
-	shown  string // the trail line on screen, "" for none
+	width  func() int // asked per redraw, so a resize is followed; nil keeps the first
+	shown  string     // the trail line on screen, "" for none
 	drawn  time.Time
 	held   bool // a prompt is open
 	broken bool // the last text printed did not end its line
@@ -99,12 +100,19 @@ func (l *liveLine) frame() {
 	if l.held || l.broken || l.closed || (!l.drawn.IsZero() && t.Sub(l.drawn) < minRedraw) {
 		return
 	}
+	l.resize()
 	line := l.trail.frame(t, l.snapshot())
 	if line == "" || line == l.shown {
 		return
 	}
 	_, _ = io.WriteString(l.out, l.over()+drawn(line))
 	l.shown, l.drawn = line, t
+}
+
+func (l *liveLine) resize() {
+	if l.width != nil {
+		l.trail.style.width = l.width()
+	}
 }
 
 // over moves to the start of the trail line on screen, to write over it.
@@ -285,6 +293,7 @@ func (l *liveLine) finish() {
 	if l.closed {
 		return
 	}
+	l.resize()
 	line := l.trail.frame(l.now(), l.snapshot())
 	if line != "" && !l.broken {
 		_, _ = io.WriteString(l.out, l.over()+drawn(line))
@@ -309,11 +318,13 @@ func (l *liveLine) close() {
 // that can show it, and returns the writer the scan prints to. At
 // log.level warn or error there is no progress, so none starts.
 func (s *session) startLive(e env) io.Writer {
-	style := e.deps.termStyle(e.stderr)
+	out := e.stderr
+	style := e.deps.termStyle(out)
 	if !style.live || s.log.info() == io.Discard {
 		return e.stderr
 	}
 	s.live = newLiveLine(e.stderr, style, trailPhases(s.cfg, s.gate.nightly()), e.deps.now)
+	s.live.width = func() int { return e.deps.termStyle(out).width }
 	s.live.start()
 	return s.live
 }

@@ -1,9 +1,14 @@
 package cli
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+	"unicode"
+)
 
 const (
 	blockWidth = 100 // columns no line passes, but for a path longer itself
+	minBlock   = 30  // a narrower terminal wraps the lines itself
 	labelWidth = 10
 	rowIndent  = 2
 	noteIndent = 6
@@ -31,11 +36,17 @@ func (p palette) paint(text, color string) string {
 }
 
 // textBlock builds the summary's lines: labeled fields and aligned rows,
-// wrapped at blockWidth. Text it wraps must already be escaped; a row's
-// path is escaped here.
+// wrapped at the terminal's width, or blockWidth on a wider one, so the
+// terminal itself wraps nothing to column 0 but a path. Text it wraps must
+// already be escaped; a row's path is escaped here.
 type textBlock struct {
 	palette
-	b strings.Builder
+	width int
+	b     strings.Builder
+}
+
+func newTextBlock(color bool, columns int) textBlock {
+	return textBlock{palette: palette{on: color}, width: min(max(columns, minBlock), blockWidth)}
 }
 
 func (t *textBlock) line(s string) { t.b.WriteString(s + "\n") }
@@ -46,7 +57,7 @@ func (t *textBlock) field(label, text string) { t.mark(label, "", "", text) }
 // mark is a labeled field that starts with colored words, short enough to
 // stay on its first line.
 func (t *textBlock) mark(label, words, color, rest string) {
-	for i, l := range wrap(words+rest, blockWidth-labelWidth) {
+	for i, l := range wrap(words+rest, t.width-labelWidth) {
 		if i == 0 {
 			l = t.paint(words, color) + strings.TrimPrefix(l, words)
 		}
@@ -56,7 +67,7 @@ func (t *textBlock) mark(label, words, color, rest string) {
 }
 
 func (t *textBlock) indented(n int, text string) {
-	for _, l := range wrap(text, blockWidth-n) {
+	for _, l := range wrap(text, t.width-n) {
 		t.line(strings.Repeat(" ", n) + l)
 	}
 }
@@ -88,13 +99,13 @@ func (t *textBlock) rows(rows []row) {
 		path := t.paint(paths[i], r.color)
 		rest := strings.TrimRight(pad(r.class, classPad)+"  "+r.id, " ")
 		notes := strings.Join(r.notes, "; ")
-		used := rowIndent + max(columns(paths[i]), pathPad) + 4 + columns(rest)
+		used := rowIndent + max(widest(paths[i]), pathPad) + 4 + columns(rest)
 		line := indent + path + strings.Repeat(" ", max(pathPad-columns(paths[i]), 0)+4) + rest
 		switch {
-		case used > blockWidth:
+		case used > t.width:
 			t.line(indent + path)
 			t.indented(noteIndent, strings.TrimRight(rest+"  "+notes, " "))
-		case notes == "" || used+2+columns(notes) <= blockWidth:
+		case notes == "" || used+2+widest(notes) <= t.width:
 			t.line(strings.TrimRight(line+"  "+notes, " "))
 		default:
 			t.line(line)
@@ -103,23 +114,29 @@ func (t *textBlock) rows(rows []row) {
 	}
 }
 
-// safePath escapes a repository path for a row. Spaces print as \x20 where
-// they could draw something that is not there: in a run of two or more,
-// which could imitate columns, and in a path the terminal has to wrap,
-// which could imitate a line.
-func safePath(p string) string {
-	p = escapeControl(p)
-	if columns(p)+rowIndent > blockWidth {
-		return strings.ReplaceAll(p, " ", `\x20`)
+// safePath escapes a repository path for a row. Every space prints as \x20:
+// a run of them could imitate columns, and a terminal wraps a long path
+// where it likes, so a tail with spaces could imitate a line of the summary.
+func safePath(p string) string { return strings.ReplaceAll(visibleText(p), " ", `\x20`) }
+
+// visibleText is escapeControl that also escapes the runes Unicode calls
+// printable but terminals draw as nothing or as a blank: those it lists as
+// ignorable (Hangul fillers, variation selectors) and the two symbols that
+// are empty by design, the blank Braille pattern and the null notehead.
+func visibleText(s string) string {
+	var b strings.Builder
+	for _, r := range escapeControl(s) {
+		if unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector) || r == 0x2800 || r == 0x1d159 {
+			fmt.Fprintf(&b, `\u%04x`, r)
+			continue
+		}
+		b.WriteRune(r)
 	}
-	for strings.Contains(p, "  ") {
-		p = strings.ReplaceAll(p, "  ", `\x20\x20`)
-	}
-	return p
+	return b.String()
 }
 
-// columns is at least the cells s takes: every rune from the first wide
-// block on counts two, so no line is wider than it was measured.
+// columns is the cells s takes in most terminals, for aligning rows: every
+// rune from the first wide block on counts two.
 func columns(s string) int {
 	n := 0
 	for _, r := range s {
@@ -135,6 +152,23 @@ func runeColumns(r rune) int {
 	return 1
 }
 
+// widest is the most cells s takes in any terminal: some draw every rune
+// outside ASCII two wide. Lines are broken by it.
+func widest(s string) int {
+	n := 0
+	for _, r := range s {
+		n += widestRune(r)
+	}
+	return n
+}
+
+func widestRune(r rune) int {
+	if r > unicode.MaxASCII {
+		return 2
+	}
+	return 1
+}
+
 func pad(s string, width int) string {
 	return s + strings.Repeat(" ", max(width-columns(s), 0))
 }
@@ -145,7 +179,7 @@ func wrap(text string, width int) []string {
 	var lines []string
 	line, used := "", 0
 	for _, word := range strings.Fields(text) {
-		w := columns(word)
+		w := widest(word)
 		if used > 0 && used+1+w > width {
 			lines, line, used = append(lines, line), "", 0
 		}
@@ -155,7 +189,7 @@ func wrap(text string, width int) []string {
 		for w > width {
 			head := cutColumns(word, width)
 			lines, word = append(lines, head), word[len(head):]
-			w = columns(word)
+			w = widest(word)
 		}
 		line, used = line+word, used+w
 	}
@@ -166,7 +200,7 @@ func wrap(text string, width int) []string {
 func cutColumns(s string, width int) string {
 	used := 0
 	for i, r := range s {
-		used += runeColumns(r)
+		used += widestRune(r)
 		if used > width {
 			return s[:i]
 		}

@@ -38,8 +38,9 @@ func isSysPrimitive(sym string) bool {
 
 // isRawSysEdge reports third-party code outside x/sys calling a raw
 // system-call entry point, or any function of x/sys/unix or x/sys/windows:
-// creep links neither today (x/sys only for cpu), so each new edge must be
-// reviewed in linkReviewed. The standard library and x/sys's own wrappers
+// only creep's own internal/terminal may call them (ADR 0049, held to
+// sdkAllowed's names), so each new edge must be reviewed in
+// linkReviewed. The standard library and x/sys's own wrappers
 // make raw calls all the time; only the third-party caller is judged.
 func isRawSysEdge(modPath, from, to string) bool {
 	fromPkg := symbolPackage(from)

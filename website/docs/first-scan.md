@@ -40,6 +40,8 @@ creep scan       # scan the current directory; reports go to .creep/
 
 ![A terminal session in a small demo Flask app: cat shows three routes, one building SQL by string concatenation and one passing a request value to a shell command; creep estimate prints calls and tokens per tier; creep scan prints the gate, the calibration tier, two probable findings (sqli at app.py line 15 and command_injection at line 30), the coverage and the report files; head shows the Markdown report; creep why sink-2 prints the finding's evidence lines.](/gifs/first-scan.gif)
 
+The recording shows the output of an earlier version: on a terminal, `creep scan` now ends with the summary below.
+
 <figcaption>A first scan of a three-route demo app: estimate, scan, the Markdown report and <code>creep why</code>. The model in this recording is a local stub that answers from fixed rules, so its tier and findings say nothing about any real model.</figcaption>
 </figure>
 
@@ -64,10 +66,10 @@ listed in the report. Optional scanners are off: secrets, vulnerable dependencie
 Details   .creep/report.json  .creep/report.md  .creep/report.sarif
 ```
 
-- The progress line names the phases this scan has (`walk`, `calibrate`, `discover`, `read`, `scanners` and `verify` when they are on, `report`; planning counts as `read`), with the requests sent so far, or the questions answered while reading, and the time. It holds counts only, never a file name. If the scan stops early it says why, as in `stopped: budget ran out`. Under 90 columns only the current phase prints. creep reads the width from `COLUMNS` and takes 80 when it is not set, so run `export COLUMNS` in a wide terminal to see the whole line.
+- The progress line names the phases this scan has (`walk`, `calibrate`, `discover`, `read`, `scanners` and `verify` when they are on, `report`; planning counts as `read`), with the requests sent so far, or the questions answered while reading, and the time. It holds counts only, never a file name. If the scan stops early it says why, as in `stopped: budget ran out`. In a window under 90 columns only the current phase prints; widen it and the whole line comes back.
 - `Scan` says `complete` only when nothing was left unevaluated; otherwise `INCOMPLETE` and the reason.
 - `Gate` is the rule and the exit code creep returns (see [Exit codes](exit-codes.md)).
-- `Findings` counts what is open, and apart from it accepted risks and baseline entries. Each open finding has its `file:line`, class and ID.
+- `Findings` counts what is open, and apart from it accepted risks and baseline entries. Each open finding has its `file:line`, class and ID; a space in a file name prints as `\x20`.
 - `Skipped`, `Scanner`, `Sandbox`, `Model` and `Note` lines print only when they have something to say, such as files left out by design, or a model that failed calibration (`UNRELIABLE`).
 - `Next` is the command or step to take now.
 

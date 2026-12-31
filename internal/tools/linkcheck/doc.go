@@ -16,7 +16,7 @@
 // into any x/sys/unix or x/sys/windows function, unless that exact edge is
 // in linkReviewed with its reason. Assembly and go:linkname into the
 // runtime are not seen; ADR 0027 keeps them to review. It also parses every
-// .go file of the module and refuses any SDK name outside sdkAllowed, so
+// .go file of the module and refuses any SDK or x/sys name outside sdkAllowed, so
 // tests cannot use a network transport either.
 //
 // `make budget` runs it after internal/tools/budget. It is stdlib-only

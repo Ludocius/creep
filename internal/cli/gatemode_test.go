@@ -104,6 +104,11 @@ func TestNightlyNeverPassesUnverified(t *testing.T) {
 			}
 			assertContains(t, "stdout", stdout, []string{"probable  ssrf"})
 			assertContains(t, "stderr", stderr, []string{tt.want})
+			if len(tt.fb.app.Unavailable) > 0 || tt.fb.port == 0 {
+				return
+			}
+			_, summary, _ := runScanWith(onTerminal(deps), "--config", cfg, "scan", "--mode", tt.mode)
+			assertContains(t, "summary", joinFields(summary), []string{"exit 1: 1 open finding at verified:high (gates.nightly; probable:high for classes with no PoC template) or probable:critical (gates.pr)\n"})
 		})
 	}
 }

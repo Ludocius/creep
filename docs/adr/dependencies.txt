@@ -4,3 +4,4 @@
 # or whose ADR file does not exist. See AGENTS.md invariant 6.
 go.yaml.in/yaml/v3 docs/adr/0001-yaml-parser.md
 github.com/modelcontextprotocol/go-sdk docs/adr/0027-mcp-server.md
+golang.org/x/sys docs/adr/0049-terminal-width.md

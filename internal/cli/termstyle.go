@@ -7,13 +7,16 @@ import (
 	"strings"
 
 	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/terminal"
 )
 
 // termInfo is what the operating system says about an output.
 type termInfo struct {
-	tty  bool // a terminal, by isTerminal
+	tty  bool // a terminal, not just a character device
 	ansi bool // it obeys ANSI sequences
 	utf8 bool // it shows Unicode whatever the locale says
+	// width is its columns, 0 when it does not say.
+	width int
 }
 
 // termStyle is how much of the terminal look (#809) an output gets.
@@ -25,8 +28,8 @@ type termStyle struct {
 	width   int
 }
 
-// Widths of a terminal that does not say its own: the standard library
-// cannot ask, so an exported COLUMNS is believed, within reason.
+// Widths of a terminal that does not say its own: an exported COLUMNS is
+// believed, within reason, and without one it is taken as 80.
 const (
 	defaultColumns = 80
 	maxColumns     = 1000
@@ -51,17 +54,17 @@ func (d scanDeps) termStyle(w io.Writer) termStyle {
 	live := info.tty && info.ansi && getenv("TERM") != "dumb" && !config.InCI(getenv)
 	return termStyle{
 		tty: info.tty, live: live, color: live && getenv("NO_COLOR") == "",
-		unicode: info.utf8 || utf8Locale(getenv), width: columnsFrom(getenv),
+		unicode: info.utf8 || utf8Locale(getenv), width: widthOf(info.width, getenv),
 	}
 }
 
 func detectTerminal(w io.Writer) termInfo {
-	if !isTerminal(w) {
+	f, ok := w.(*os.File)
+	if !ok {
 		return termInfo{}
 	}
-	f, _ := w.(*os.File) // isTerminal accepts nothing else
-	ansi, unicode := consoleSupport(f)
-	return termInfo{tty: true, ansi: ansi, utf8: unicode}
+	info, ok := terminal.Look(f)
+	return termInfo{tty: ok, ansi: info.ANSI, utf8: info.Unicode, width: info.Columns}
 }
 
 // utf8Locale reads the locale as POSIX does: the first variable set wins.
@@ -74,7 +77,11 @@ func utf8Locale(getenv func(string) string) bool {
 	return false
 }
 
-func columnsFrom(getenv func(string) string) int {
+// widthOf is the terminal's own answer, then COLUMNS, then 80.
+func widthOf(asked int, getenv func(string) string) int {
+	if asked > 0 {
+		return min(asked, maxColumns)
+	}
 	n, err := strconv.Atoi(getenv("COLUMNS"))
 	if err != nil || n < 1 || n > maxColumns {
 		return defaultColumns

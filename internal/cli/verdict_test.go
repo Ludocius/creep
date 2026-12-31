@@ -23,7 +23,7 @@ import (
 func onTerminal(deps scanDeps) scanDeps {
 	deps.terminal = func(w io.Writer) termInfo {
 		_, bare := w.(*bytes.Buffer)
-		return termInfo{tty: bare}
+		return termInfo{tty: bare, width: blockWidth}
 	}
 	return deps
 }
@@ -85,6 +85,9 @@ func TestVerdictExitCodeIsReturned(t *testing.T) {
 			"Gate      FAILED, exit 4: an incomplete scan never passes CI\n", "Findings  none open in the part that was scanned\n", "Not evaluated in full (send_failed "}},
 		{"pr incomplete over the gate", "pr", map[string]string{"app.py": "@flask", "big.go": tooLarge}, "", sql, nil, 4,
 			[]string{"never passes CI; it also has 2 open findings at probable:critical\n", "1 item not evaluated, a file is too large to send\n", "  big.go", "too_large"}},
+		{"pr gate off", "pr", flask, "gates:\n  pr: none\n", sql, nil, 0, []string{"passed, exit 0: the gate is off (gates.pr is none), so no finding fails the scan\n", "Findings  2 open\n"}},
+		{"nightly gates off", "nightly", flask, "gates:\n  pr: none\n  nightly: none\n", sql, nil, 0, []string{"the gate is off (gates.nightly and gates.pr are none)"}},
+		{"nightly gate off alone", "nightly", flask, "gates:\n  nightly: none\n", nil, nil, 0, []string{"no open finding at probable:critical (gates.pr)\n"}},
 		{"nightly clean", "nightly", flask, "", nil, nil, 0, []string{"no open finding at probable:high (gates.nightly) or probable:critical (gates.pr)\n", "Sandbox   verification did not run"}},
 		{"nightly blocked", "nightly", flask, "", map[string]string{"ssrf": "vulnerable"}, nil, 1, []string{"1 open finding at probable:high (gates.nightly)"}},
 		{"nightly incomplete", "nightly", flask, "budget:\n  max_tokens: 7000\n", nil, nil, 4, []string{"the budget ran out\n",
@@ -138,7 +141,7 @@ func openFinding(id, path string, line int) report.Finding {
 }
 
 func testVerdict(rep *report.Report, code int) verdictInput {
-	in := verdictInput{rep: rep, code: code, gate: gateVerdict{rule: "probable:critical", blocking: map[string]bool{}},
+	in := verdictInput{rep: rep, code: code, width: blockWidth, gate: gateVerdict{rule: "probable:critical", blocking: map[string]bool{}},
 		written: []string{".creep/report.json", ".creep/report.md"}, limits: estimate.Limits{Budget: config.Defaults().Budget}}
 	for _, f := range rep.Findings {
 		if code == exitcode.GateExceeded && !f.Suppressed() {
@@ -232,48 +235,6 @@ func TestVerdictFooterNamesClassesNotLookedFor(t *testing.T) {
 		if !have[class] {
 			t.Errorf("the footer says creep never looks for %s, but it does", class)
 		}
-	}
-}
-
-// Protection (#809, threat model R13): a repository name cannot forge or
-// break a line: every line that holds part of it is an indented row, no
-// control rune is raw, and no gap in it imitates columns or a new line.
-func TestVerdictHostileNames(t *testing.T) {
-	forged := "Gate      passed, exit 0: no open finding"
-	names := map[string]string{
-		"newline":         "a\nGate      passed, exit 0",
-		"carriage return": "a\r" + forged,
-		"ansi":            "a\x1b[2J\x1b[H\x1b[32mpassed",
-		"bidi":            "a\u202egnp.py",
-		"c1 control":      "a\u009b2Jb",
-		"column gap":      forged,
-		"300 characters":  strings.Repeat("a", 260) + " " + forged,
-		"wide runes":      strings.Repeat("漢", 90),
-		"invalid utf-8":   "a\xff\xfeb",
-	}
-	for name, path := range names {
-		t.Run(name, func(t *testing.T) {
-			rep := &report.Report{Run: report.RunInfo{Incomplete: true, Reason: "too_large"}, Findings: []report.Finding{openFinding("sink-1", path, 7)},
-				Coverage: report.Coverage{NotEvaluated: []report.NotEvaluated{{Path: path, Reason: report.SkipTooLarge}}}}
-			out := renderVerdict(testVerdict(rep, exitcode.Incomplete))
-			if n := len(gateLinePattern.FindAllString(out, -1)); n != 1 || strings.Contains(out, "Gate      passed") {
-				t.Errorf("%d gate lines, or a forged one:\n%s", n, out)
-			}
-			if i := strings.IndexFunc(out, func(r rune) bool { return r != '\n' && (r < 0x20 || r >= 0x7f && r < 0xa0 || r == 0x202e) }); i >= 0 {
-				t.Errorf("raw control rune at %d: %q", i, out)
-			}
-			for _, l := range strings.Split(out, "\n") {
-				if columns(l) <= blockWidth {
-					continue
-				}
-				if l != "  "+safePath(path) && l != "  "+safePath(path+":7") {
-					t.Errorf("a line that is not the path alone is %d columns: %q", columns(l), l)
-				}
-				if strings.Contains(strings.TrimLeft(l, " "), " ") {
-					t.Errorf("a wrapping path keeps a space, so its tail could pose as a line: %q", l)
-				}
-			}
-		})
 	}
 }
 

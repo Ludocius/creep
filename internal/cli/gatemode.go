@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/Ludocius/creep/internal/config"
 	"github.com/Ludocius/creep/internal/report"
@@ -95,13 +96,40 @@ func (g runGate) judge(w io.Writer, v report.Verification, findings []report.Fin
 	return out, gateHits(gate, unverifiable(findings), out.blocking)
 }
 
+// gateOff is the gates.* value that never fails a run.
+const gateOff = "none"
+
 // ruleText names the values judging returned; the gate line on stderr has
-// the key, the layer and the reason behind each.
+// the key, the layer and the reason behind each. A gate that is off judges
+// nothing, so it is no rule; "" means every gate is off.
 func (g runGate) ruleText(gates []string) string {
 	if !g.nightly() {
-		return gates[0]
+		return strings.TrimPrefix(gates[0], gateOff)
 	}
-	return fmt.Sprintf("%s (gates.nightly) or %s (gates.pr)", gates[0], gates[1])
+	var rules []string
+	if gates[0] != gateOff {
+		rule := gates[0] + " (gates.nightly"
+		// judge reads the same value next and returns its error.
+		if read, err := config.UnverifiedGate(gates[0]); err == nil && read != gates[0] {
+			rule += "; " + read + " for classes with no PoC template"
+		}
+		rules = append(rules, rule+")")
+	}
+	if gates[1] != gateOff {
+		rules = append(rules, gates[1]+" (gates.pr)")
+	}
+	return strings.Join(rules, " or ")
+}
+
+// passedWords says what passing means: nothing, when every gate is off.
+func (v gateVerdict) passedWords() string {
+	switch {
+	case v.rule != "":
+		return "no open finding at " + v.rule
+	case v.nightly:
+		return "the gate is off (gates.nightly and gates.pr are none), so no finding fails the scan"
+	}
+	return "the gate is off (gates.pr is none), so no finding fails the scan"
 }
 
 // unverifiable are the findings whose class has no PoC template (ADR 0019),

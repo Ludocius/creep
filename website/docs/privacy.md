@@ -46,6 +46,8 @@ Delete the file to be asked again for every endpoint. This folder is not `~/.cre
 
 ![A terminal session: sed shows line 8 of the demo app holding an e-mail address; creep scan asks for consent to send redacted source code to the stub model's endpoint and the user types y; ls lists egress.log, events.jsonl and payloads in the run folder; grep counts requests by purpose; one discovery request is shown field by field with its redaction counts and payload file; grep on the payloads shows the e-mail replaced by a marker.](/gifs/consent-egress.gif)
 
+The recording shows the output of an earlier version: on a terminal, `creep scan` now ends with a [shorter summary](first-scan.md).
+
 <figcaption>The consent prompt on the first send, then the run's <code>egress.log</code> and payloads: every request by purpose, one discovery request with its hash and redaction counts, and the e-mail address replaced by a marker in what the model received. Recorded with a local stub model.</figcaption>
 </figure>
 

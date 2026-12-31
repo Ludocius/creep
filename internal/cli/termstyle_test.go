@@ -27,6 +27,8 @@ func TestTermStyle(t *testing.T) {
 		{"LC_ALL wins over LANG", full, map[string]string{"LC_ALL": "C", "LANG": "en_US.UTF-8"}, termStyle{tty: true, live: true, color: true, width: 80}},
 		{"COLUMNS", full, map[string]string{"COLUMNS": "120"}, termStyle{tty: true, live: true, color: true, width: 120}},
 		{"hostile COLUMNS", full, map[string]string{"COLUMNS": "-1"}, termStyle{tty: true, live: true, color: true, width: 80}},
+		{"the terminal's own width wins", termInfo{tty: true, ansi: true, width: 132}, map[string]string{"COLUMNS": "70"}, termStyle{tty: true, live: true, color: true, width: 132}},
+		{"absurd own width", termInfo{tty: true, width: 60000}, nil, termStyle{tty: true, width: maxColumns}},
 		{"huge COLUMNS", full, map[string]string{"COLUMNS": "999999999999"}, termStyle{tty: true, live: true, color: true, width: 80}},
 	}
 	for _, tt := range tests {
@@ -47,7 +49,12 @@ func TestDetectTerminalNotATerminal(t *testing.T) {
 	}
 	defer r.Close()
 	defer w.Close()
-	for name, out := range map[string]io.Writer{"buffer": &bytes.Buffer{}, "pipe": w, "nil file": (*os.File)(nil)} {
+	null, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer null.Close()
+	for name, out := range map[string]io.Writer{"null device": null, "buffer": &bytes.Buffer{}, "pipe": w, "nil file": (*os.File)(nil)} {
 		if got := detectTerminal(out); got != (termInfo{}) {
 			t.Errorf("%s: %+v", name, got)
 		}
