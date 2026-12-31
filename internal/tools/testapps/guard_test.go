@@ -44,16 +44,21 @@ func checkNoExecution(fsys fs.FS) ([]string, error) {
 	return problems, err
 }
 
+// siteOutputs are the trees a local docs site build writes, tens of
+// thousands of files (#814). website/.gitignore keeps them untracked; full
+// paths, so the same names anywhere else are still read.
+var siteOutputs = []string{"website/node_modules", "website/build"}
+
 // skipWalk leaves out .git, the apps themselves, the recorded replies under
-// testdata/replay, the root build outputs and nested modules, such as a git
-// worktree checked out inside the repository, which are not this
-// repository's files. Every other testdata tree is checked: a script under
+// testdata/replay, the root build outputs, siteOutputs and nested modules,
+// such as a git worktree checked out inside the repository, which are not
+// this repository's files. Every other testdata tree is checked: a script under
 // internal/<pkg>/testdata can name ../../../testdata/apps too.
 func skipWalk(fsys fs.FS, name string, d fs.DirEntry) error {
 	switch {
 	case name == ".":
 		return nil
-	case d.Name() == ".git", name == appsDir, name == "testdata/replay":
+	case d.Name() == ".git", name == appsDir, name == "testdata/replay", slices.Contains(siteOutputs, name):
 		return fs.SkipDir
 	case path.Dir(name) == "." && (d.Name() == "bin" || d.Name() == "dist"):
 		return fs.SkipDir

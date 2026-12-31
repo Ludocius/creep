@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -182,6 +183,16 @@ func TestCheckNoExecution(t *testing.T) {
 		{"only the root apps tree skipped", fstest.MapFS{"internal/p/testdata/apps/run.sh": {Data: []byte("node testdata/apps\n")}}, "run.sh"},
 		{"replay skipped", fstest.MapFS{"testdata/replay/x/run.sh": {Data: []byte("node testdata/apps\n")}}, ""},
 		{"only the root replay tree skipped", fstest.MapFS{"internal/p/testdata/replay/run.sh": {Data: []byte("node testdata/apps\n")}}, "run.sh"},
+		// #814: only the site's own ignored outputs are skipped.
+		{"site packages skipped", runner("website/node_modules/x/install.sh"), ""},
+		{"site build skipped", runner("website/build/x.sh"), ""},
+		{"site root still read", runner("website/package.json"), "website/package.json"},
+		{"site subdirectory still read", runner("website/tapes/demo/run.sh"), "website/tapes/demo/run.sh"},
+		{"site name prefix still read", runner("website/build-tools/run.sh"), "website/build-tools/run.sh"},
+		{"nested site build still read", runner("website/src/build/run.sh"), "website/src/build/run.sh"},
+		{"root node_modules still read", runner("node_modules/x/install.sh"), "node_modules/x/install.sh"},
+		{"node_modules elsewhere still read", runner("internal/p/node_modules/x/install.sh"), "internal/p/node_modules/x/install.sh"},
+		{"nested website still read", runner("internal/website/build/run.sh"), "internal/website/build/run.sh"},
 		{"a plain comment may name the apps", fstest.MapFS{"p/a.go": {Data: []byte("package p\n\n// Reads testdata/apps; see go:generate.\n")}}, ""},
 		{"tasks.json outside .vscode is not run", runner("config/tasks.json"), ""},
 		{"go generate elsewhere is fine", fstest.MapFS{"p/gen.go": {Data: []byte("package p\n\n//go:generate stringer -type=Kind\n")}}, ""},
@@ -197,6 +208,21 @@ func TestCheckNoExecution(t *testing.T) {
 			}
 			assertProblems(t, problems, tt.want)
 		})
+	}
+}
+
+// A tree the guard skips must stay ignored by git, or a commit could hide a
+// script in it.
+func TestSiteOutputsAreIgnored(t *testing.T) {
+	data, err := os.ReadFile(path.Join(repoRoot, "website/.gitignore"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Fields(string(data))
+	for _, dir := range siteOutputs {
+		if want := strings.TrimPrefix(dir, "website") + "/"; !slices.Contains(lines, want) {
+			t.Errorf("website/.gitignore does not ignore %s, which the guard skips", want)
+		}
 	}
 }
 
