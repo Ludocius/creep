@@ -218,7 +218,12 @@ func TestSiteOutputsAreIgnored(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lines := strings.Fields(string(data))
+	lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
+	for _, line := range lines {
+		if strings.HasPrefix(line, "!") {
+			t.Errorf("website/.gitignore: %q may bring back a tree the guard skips", line)
+		}
+	}
 	for _, dir := range siteOutputs {
 		if want := strings.TrimPrefix(dir, "website") + "/"; !slices.Contains(lines, want) {
 			t.Errorf("website/.gitignore does not ignore %s, which the guard skips", want)
