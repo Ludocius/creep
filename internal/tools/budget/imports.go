@@ -66,17 +66,21 @@ var execAllowedInTests = []string{
 
 // syscallAllowed lists module-relative files that may import syscall, each
 // with its reason. Files, not packages, so new socket code needs a review here.
+// A "file package" entry allows that one x/sys package instead; linkcheck
+// holds the names used of it to a list (ADR 0049).
 var syscallAllowed = map[string]string{
-	"internal/scanrun/proc_unix.go":              "puts a scanner in its own process group so a timeout kills its whole tree (ADR 0013)",
-	"internal/cli/open_unix.go":                  "O_NONBLOCK open so a FIFO argument cannot hang the CLI",
-	"internal/cli/fifo_unix_test.go":             "creates a FIFO with syscall.Mkfifo",
-	"internal/cli/dirlink_windows_test.go":       "creates a junction with FSCTL_SET_REPARSE_POINT (#214)",
-	"internal/calibrate/dirlink_windows_test.go": "creates a junction with FSCTL_SET_REPARSE_POINT for the calibrations/ dir check (#180)",
-	"internal/state/open_unix.go":                "O_NONBLOCK open so a FIFO swapped in for a state file cannot hang creep",
-	"internal/tools/benchgate/open_unix.go":      "O_NONBLOCK open so a FIFO named as bench results cannot hang the gate",
-	"internal/state/fifo_unix_test.go":           "creates a FIFO with syscall.Mkfifo",
-	"internal/state/lock_flock.go":               "non-blocking flock on the state directory's lock file",
-	"internal/state/lock_windows.go":             "opens the state directory's lock file with no sharing (CreateFile), the Windows lock",
+	"internal/scanrun/proc_unix.go":                                  "puts a scanner in its own process group so a timeout kills its whole tree (ADR 0013)",
+	"internal/cli/open_unix.go":                                      "O_NONBLOCK open so a FIFO argument cannot hang the CLI",
+	"internal/cli/fifo_unix_test.go":                                 "creates a FIFO with syscall.Mkfifo",
+	"internal/cli/dirlink_windows_test.go":                           "creates a junction with FSCTL_SET_REPARSE_POINT (#214)",
+	"internal/calibrate/dirlink_windows_test.go":                     "creates a junction with FSCTL_SET_REPARSE_POINT for the calibrations/ dir check (#180)",
+	"internal/state/open_unix.go":                                    "O_NONBLOCK open so a FIFO swapped in for a state file cannot hang creep",
+	"internal/tools/benchgate/open_unix.go":                          "O_NONBLOCK open so a FIFO named as bench results cannot hang the gate",
+	"internal/state/fifo_unix_test.go":                               "creates a FIFO with syscall.Mkfifo",
+	"internal/state/lock_flock.go":                                   "non-blocking flock on the state directory's lock file",
+	"internal/state/lock_windows.go":                                 "opens the state directory's lock file with no sharing (CreateFile), the Windows lock",
+	"internal/terminal/terminal_unix.go golang.org/x/sys/unix":       "reads a terminal's width",
+	"internal/terminal/terminal_windows.go golang.org/x/sys/windows": "reads a console's width and mode",
 }
 
 // collectSources parses the imports and watched calls of every .go file under fsys, including
@@ -161,17 +165,15 @@ func netExcepted(modPath, pkg, imp string) bool {
 
 func forbiddenImport(modPath string, f sourceFile, imp string) string {
 	switch {
-	case imp == "net/netip":
-		// Pure IP address value types: parsing and comparison, no I/O.
-		return ""
-	case netExcepted(modPath, f.Pkg, imp):
+	// net/netip is pure IP address value types: parsing and comparison, no I/O.
+	case imp == "net/netip", netExcepted(modPath, f.Pkg, imp):
 		return ""
 	case !f.Test && slices.Contains(testOnly, strings.TrimPrefix(imp, modPath+"/")):
 		return "a test helper; only _test.go files may import it"
 	case underPath(imp, "net"), imp == "crypto/tls", imp == "log/syslog",
 		underPath(imp, "golang.org/x/net"):
 		return "network access lives only in " + gatewayDir
-	case imp == "syscall" && syscallAllowed[f.Name] != "":
+	case imp == "syscall" && syscallAllowed[f.Name] != "", syscallAllowed[f.Name+" "+imp] != "":
 		return ""
 	case underPath(imp, "syscall"), underPath(imp, "golang.org/x/sys"):
 		return "raw system calls can open sockets"

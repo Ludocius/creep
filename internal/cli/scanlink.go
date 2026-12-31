@@ -48,6 +48,9 @@ type scanDeps struct {
 	// getenv reads the CI environment that picks the scan's mode; nil
 	// reads none, so a test never takes its mode from the machine running it.
 	getenv func(string) string
+	// terminal says what w can show; nil asks the operating system
+	// (detectTerminal). A test sets it to stand in for a real terminal.
+	terminal func(w io.Writer) termInfo
 	// connectNoPrompt is connect for creep mcp, whose stdin carries the
 	// protocol: consent is never asked, so an endpoint without stored
 	// consent is refused (ADR 0027). nil keeps connect (tests).
@@ -107,7 +110,7 @@ func productionDeps() scanDeps {
 // write-ahead egress.log and the allowlisted client, in the run directory.
 // A command model runs through the same log with gateway.EgressLog.Exec.
 func connectGateway(r *config.Resolved, runDir string, stderr io.Writer) (modelLink, error) {
-	return connectWithPrompt(r, runDir, stderr, gateway.TerminalPrompt(os.Stdin, stderr))
+	return connectWithPrompt(r, runDir, stderr, holdPrompt(stderr, gateway.TerminalPrompt(os.Stdin, stderr)))
 }
 
 // connectWithoutPrompt is connectGateway with no consent prompt: a nil

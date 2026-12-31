@@ -63,6 +63,8 @@ func TestLinkReachCatchesNet(t *testing.T) {
 		{"fork and exec", []string{sdkMcp + ".f -> syscall.ForkExec"}, "links syscall.ForkExec"},
 		{"Windows process", []string{sdkMcp + ".f -> syscall.CreateProcess", sdkMcp + ".g -> syscall.CreateProcessAsUser"}, "links syscall.CreateProcessAsUser"},
 		{"x/sys socket", []string{sdkMcp + ".f -> golang.org/x/sys/unix.Socket"}, "golang.org/x/sys/unix.Socket"},
+		{"creep's own code calls an x/sys socket", []string{testMod + "/internal/terminal.f -> golang.org/x/sys/unix.Socket", "golang.org/x/sys/unix.Socket -> syscall.RawSyscall"}, "links golang.org/x/sys/unix.Socket"},
+		{"creep reads a terminal's width", []string{testMod + "/internal/terminal.Look -> golang.org/x/sys/unix.IoctlGetWinsize", "golang.org/x/sys/unix.IoctlGetWinsize -> syscall.Syscall"}, ""},
 		{"x/sys wrapper of a socket", []string{"golang.org/x/sys/unix.Connect -> golang.org/x/sys/unix.connect", "golang.org/x/sys/unix.connect -> syscall.RawSyscall"}, "links golang.org/x/sys/unix.Connect"},
 		{"x/sys exec", []string{"github.com/x/y.f -> golang.org/x/sys/unix.Exec"}, "golang.org/x/sys/unix.Exec"},
 		{"x/sys Windows shell", []string{"github.com/x/y.f -> golang.org/x/sys/windows.ShellExecute"}, "golang.org/x/sys/windows.ShellExecute"},
@@ -151,6 +153,13 @@ func TestSDKUsesAllowlisted(t *testing.T) {
 		{"in-memory transport", `import "` + sdkMcp + `"; var _ = mcp.NewInMemoryTransports`, ".NewInMemoryTransports"},
 		{"dot import", `import . "` + sdkMcp + `"; var _ = NewServer`, sdkMcp + ".*"},
 		{"blank import", `import _ "` + sdkMcp + `"`, sdkMcp + ".*"},
+		{"terminal width", `import "` + xsysUnix + `"; var _ = unix.IoctlGetWinsize`, ""},
+		{"x/sys socket", `import "` + xsysUnix + `"; var _ = unix.Socket`, xsysUnix + ".Socket"},
+		{"x/sys raw call", `import u "` + xsysUnix + `"; var _ = u.Syscall`, xsysUnix + ".Syscall"},
+		{"x/sys DLL by name", `import "` + xsysWin + `"; var _ = windows.NewLazyDLL`, xsysWin + ".NewLazyDLL"},
+		{"x/sys mode change", `import "` + xsysWin + `"; var _ = windows.SetConsoleMode`, xsysWin + ".SetConsoleMode"},
+		{"x/sys dot import", `import . "` + xsysUnix + `"; var _ = Exec`, xsysUnix + ".*"},
+		{"another x/sys package", `import "golang.org/x/sys/windows/registry"; var _ = registry.OpenKey`, "registry.OpenKey"},
 		{"another SDK package", `import "github.com/modelcontextprotocol/go-sdk/auth"; var _ = auth.RequireBearerToken`, "go-sdk/auth.RequireBearerToken"},
 	}
 	for _, tt := range tests {

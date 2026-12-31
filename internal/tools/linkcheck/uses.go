@@ -21,17 +21,21 @@ const sdkModule = "github.com/modelcontextprotocol/go-sdk"
 // and for tests the client. The HTTP, SSE, command and in-memory
 // transports, OAuth and every other SDK package stay unused, so they are
 // never linked and no test opens a socket or starts a program through
-// them.
+// them. golang.org/x/sys wraps every system call, so creep may use only
+// what reads a terminal's width and mode (ADR 0049); the budget's
+// syscallAllowed names the files that may.
 var sdkAllowed = map[string][]string{
 	sdkModule + "/mcp": {
 		"AddTool", "CallToolParams", "CallToolRequest", "CallToolResult", "ClientSession",
 		"IOTransport", "Implementation", "NewClient", "NewServer", "Server", "ServerOptions", "TextContent",
 		"Tool", "ToolAnnotations",
 	},
+	xsysUnix: {"IoctlGetWinsize", "TIOCGWINSZ"},
+	xsysWin:  {"ConsoleScreenBufferInfo", "ENABLE_VIRTUAL_TERMINAL_PROCESSING", "GetConsoleMode", "GetConsoleScreenBufferInfo", "Handle"},
 }
 
 // checkSourceUses parses every .go file of the module, tests included, and
-// reports each SDK name sdkAllowed does not list.
+// reports each SDK or x/sys name sdkAllowed does not list.
 func checkSourceUses(root string) ([]string, error) {
 	var problems []string
 	fset := token.NewFileSet()
@@ -71,9 +75,12 @@ func skipDir(path, root, name string) error {
 func importsSDK(file *ast.File) bool {
 	return slices.ContainsFunc(file.Imports, func(spec *ast.ImportSpec) bool {
 		imp, err := strconv.Unquote(spec.Path.Value)
-		return err == nil && underPath(imp, sdkModule)
+		return err == nil && listedModule(imp)
 	})
 }
+
+// listedModule reports a package whose names sdkAllowed lists.
+func listedModule(imp string) bool { return underPath(imp, sdkModule) || underPath(imp, xsysModule) }
 
 // sdkUses returns each name file uses from an SDK package, as
 // "<import path>.<name>". A dot or blank import is "<import path>.*",
@@ -83,7 +90,7 @@ func sdkUses(file *ast.File) []string {
 	var uses []string
 	for _, spec := range file.Imports {
 		imp, err := strconv.Unquote(spec.Path.Value)
-		if err != nil || !underPath(imp, sdkModule) {
+		if err != nil || !listedModule(imp) {
 			continue
 		}
 		name := imp[strings.LastIndexByte(imp, '/')+1:]
@@ -113,7 +120,7 @@ func checkUses(name string, uses []string) []string {
 	for _, use := range uses {
 		dot := strings.LastIndexByte(use, '.')
 		if !slices.Contains(sdkAllowed[use[:dot]], use[dot+1:]) {
-			problems = append(problems, fmt.Sprintf("%s uses %s, which sdkAllowed does not list: only the stdio server and its test client may be used (ADR 0027)", name, use))
+			problems = append(problems, fmt.Sprintf("%s uses %s, which sdkAllowed does not list: only the MCP stdio server, its test client and a terminal's width and mode may be used (ADR 0027, 0049)", name, use))
 		}
 	}
 	return problems

@@ -40,14 +40,45 @@ creep scan       # scan the current directory; reports go to .creep/
 
 ![A terminal session in a small demo Flask app: cat shows three routes, one building SQL by string concatenation and one passing a request value to a shell command; creep estimate prints calls and tokens per tier; creep scan prints the gate, the calibration tier, two probable findings (sqli at app.py line 15 and command_injection at line 30), the coverage and the report files; head shows the Markdown report; creep why sink-2 prints the finding's evidence lines.](/gifs/first-scan.gif)
 
+The recording shows the output of an earlier version: on a terminal, `creep scan` now ends with the summary below.
+
 <figcaption>A first scan of a three-route demo app: estimate, scan, the Markdown report and <code>creep why</code>. The model in this recording is a local stub that answers from fixed rules, so its tier and findings say nothing about any real model.</figcaption>
 </figure>
 
 The first scan calibrates your model before it reads any of your code. Calibration takes 64 task calls plus a few probes: seconds per call on a hosted model, about 7 minutes for a small local model on a CPU. The result is cached for 30 days, so later scans start at once.
 
-What `creep scan` prints on stderr:
+On a terminal, one line on stderr shows where the scan is while it runs, then a short summary prints:
 
-- While it runs, on a terminal only: the phase it is in (`walk`, `calibrate`, `discover`, `plan`, `read`, `scanners`, `verify`, `report`) and, at most once a second, how many requests the phase has sent, how many are still in flight and, while reading, how many hypotheses were planned. A line also comes every second or so while a slow model request is still out, so a long model call does not look like a hung run. These lines hold counts only, never a file name, and are not printed when stderr is piped or redirected, so CI logs and `--format json` or `sarif` output are unchanged.
+```text
+walk ━━━ calibrate ━━━ discover ━━━ read ━━━ report ●●   done · 2m14s
+
+Scan      complete: 12 files, every kind of flaw creep looks for
+Gate      FAILED, exit 1: 1 open finding at probable:critical
+Findings  1 open
+
+Open findings (probable: the model traced input to a sink; nothing was run to prove it)
+  app/orders.py:42    sqli  sink-2
+
+Next      creep why sink-2
+
+No scan proves code safe. Outside creep's scope: XSS, CSRF, missing authentication and others,
+listed in the report. Optional scanners are off: secrets, vulnerable dependencies.
+Details   .creep/report.json  .creep/report.md  .creep/report.sarif
+```
+
+- The progress line names the phases this scan has (`walk`, `calibrate`, `discover`, `read`, `scanners` and `verify` when they are on, `report`; planning counts as `read`), with the requests sent so far, or the questions answered while reading, and the time. It holds counts only, never a file name. If the scan stops early it says why, as in `stopped: budget ran out`. In a window under 90 columns only the current phase prints; widen it and the whole line comes back.
+- `Scan` says `complete` only when nothing was left unevaluated; otherwise `INCOMPLETE` and the reason.
+- `Gate` is the rule and the exit code creep returns (see [Exit codes](exit-codes.md)).
+- `Findings` counts what is open, and apart from it accepted risks and baseline entries. Each open finding has its `file:line`, class and ID; a space in a file name prints as `\x20`.
+- `Skipped`, `Scanner`, `Sandbox`, `Model` and `Note` lines print only when they have something to say, such as files left out by design, or a model that failed calibration (`UNRELIABLE`).
+- `Next` is the command or step to take now.
+
+Color only repeats what the words say. [`NO_COLOR`](https://no-color.org) turns it off. With `TERM=dumb`, with `CI` set, or on a Windows console without ANSI support there is no color and no moving line: plain phase lines with counts print instead, at most one a second. With `--log-level warn` no progress prints. The first time you use creep on a terminal it also prints its name once; an empty file, `welcome`, in [creep's user folder](troubleshooting.md) records that.
+
+### The full text
+
+When stdout is a pipe or a file (`creep scan | more`), or in CI (`CI` or your provider's variable is set) even on a terminal, the text is longer and never changes with the terminal:
+
 - `gate:` the rule that decides the exit code (`probable:critical` by default, see [Exit codes](exit-codes.md)).
 - `calibration:` the tier your model got (S, M or L) and when it was calibrated.
 - `findings:` how many are `verified`, `probable`, `discarded` and `not evaluated`, then one line per finding that counts: its ID (`sink-2`), status, class and `file:line`.

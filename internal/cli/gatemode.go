@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/Ludocius/creep/internal/config"
 	"github.com/Ludocius/creep/internal/report"
@@ -58,31 +59,77 @@ func (g runGate) verifies(w io.Writer) bool {
 	return g.nightly()
 }
 
-// exceeded prints the gate line on w and reports whether a finding trips
-// a gate that judges the run (judging). In a nightly scan a finding no PoC
+// gateVerdict is what the gate decided about one scan.
+type gateVerdict struct {
+	nightly bool
+	rule    string // the gates.* values the findings were judged by, for the terminal summary
+	// blocking holds the ID of every finding that trips a gate.
+	blocking map[string]bool
+}
+
+func (v gateVerdict) exceeded() bool { return len(v.blocking) > 0 }
+
+// judge prints the gate line on w and names each finding that trips a gate
+// that judges the run (judging). In a nightly scan a finding no PoC
 // template can verify (unverifiable) is also judged by gates.nightly read
 // at probable: verification could never try it, so verified:high alone
 // would pass it unseen, and a baseline entry is how an accepted one stops
 // failing the run (ADR 0021, ADR 0022).
-func (g runGate) exceeded(w io.Writer, v report.Verification, findings []report.Finding) (bool, error) {
+func (g runGate) judge(w io.Writer, v report.Verification, findings []report.Finding) (gateVerdict, error) {
 	gates, err := g.judging(w, v)
 	if err != nil {
-		return false, err
+		return gateVerdict{}, err
 	}
+	out := gateVerdict{nightly: g.nightly(), rule: g.ruleText(gates), blocking: map[string]bool{}}
 	for _, gate := range gates {
-		hit, err := gateExceeded(gate, findings)
-		if err != nil || hit {
-			return hit, err
+		if err := gateHits(gate, findings, out.blocking); err != nil {
+			return gateVerdict{}, err
 		}
 	}
 	if !g.nightly() {
-		return false, nil
+		return out, nil
 	}
 	gate, err := config.UnverifiedGate(g.value)
 	if err != nil {
-		return false, err
+		return gateVerdict{}, err
 	}
-	return gateExceeded(gate, unverifiable(findings))
+	return out, gateHits(gate, unverifiable(findings), out.blocking)
+}
+
+// gateOff is the gates.* value that never fails a run.
+const gateOff = "none"
+
+// ruleText names the values judging returned; the gate line on stderr has
+// the key, the layer and the reason behind each. A gate that is off judges
+// nothing, so it is no rule; "" means every gate is off.
+func (g runGate) ruleText(gates []string) string {
+	if !g.nightly() {
+		return strings.TrimPrefix(gates[0], gateOff)
+	}
+	var rules []string
+	if gates[0] != gateOff {
+		rule := gates[0] + " (gates.nightly"
+		// judge reads the same value next and returns its error.
+		if read, err := config.UnverifiedGate(gates[0]); err == nil && read != gates[0] {
+			rule += "; " + read + " for classes with no PoC template"
+		}
+		rules = append(rules, rule+")")
+	}
+	if gates[1] != gateOff {
+		rules = append(rules, gates[1]+" (gates.pr)")
+	}
+	return strings.Join(rules, " or ")
+}
+
+// passedWords says what passing means: nothing, when every gate is off.
+func (v gateVerdict) passedWords() string {
+	switch {
+	case v.rule != "":
+		return "no open finding at " + v.rule
+	case v.nightly:
+		return "the gate is off (gates.nightly and gates.pr are none), so no finding fails the scan"
+	}
+	return "the gate is off (gates.pr is none), so no finding fails the scan"
 }
 
 // unverifiable are the findings whose class has no PoC template (ADR 0019),

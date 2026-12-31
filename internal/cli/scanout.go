@@ -31,18 +31,40 @@ func (s *session) finish(e env, cal calibrate.Calibration, res scanResult) int {
 	}
 	written, unwritten := writeReports(s.store.Root(), s.cfg.Report.Formats, rep)
 	done()
-	gate, err := s.gate.exceeded(e.stderr, res.verify, rep.Findings)
+	s.live.done(rep.Run.Incomplete)
+	gate, err := s.gate.judge(e.stderr, res.verify, rep.Findings)
 	if err != nil {
 		return s.fail(e, "creep scan", err, exitcode.ConfigError)
 	}
-	if err := printScan(e, s.cfg.Output.Format, s.limits, cal, rep, written, res.readNote); err != nil {
-		return s.fail(e, "creep scan", err, exitcode.ConfigError)
+	// The terminal summary states the exit code, so it prints once every
+	// file that can change the code is written; the full text prints here.
+	term := e.deps.termStyle(e.stdout)
+	summary := term.tty && !term.ci && s.cfg.Output.Format == "text"
+	if !summary {
+		if err := printScan(e, s.cfg.Output.Format, s.limits, cal, rep, written, res.readNote); err != nil {
+			return s.fail(e, "creep scan", err, exitcode.ConfigError)
+		}
 	}
 	if err := s.baseline.save(s.log.info(), rep); err != nil {
 		unwritten = append(unwritten, err)
 	}
+	lost := append(slices.Clip(s.staleReports), unwritten...)
+	code := finalCode(exitcode.ForReport(rep.Run.Incomplete, gate.exceeded()), lost)
+	if summary {
+		printVerdict(e.stdout, verdictInput{rep: rep, gate: gate, code: code, lost: len(lost) > 0,
+			written: written, readNote: res.readNote, limits: s.limits, color: term.color, width: term.width})
+	}
 	s.printStats(e)
-	return reportCode(e, exitcode.ForReport(rep.Run.Incomplete, gate), append(s.staleReports, unwritten...))
+	return reportCode(e, code, lost)
+}
+
+// finalCode is the exit code of a run that could not remove or write the
+// files in lost: its own, but never 0 (#209).
+func finalCode(code int, lost []error) int {
+	if len(lost) > 0 && code == exitcode.OK {
+		return exitcode.ConfigError
+	}
+	return code
 }
 
 // reportCode names on stderr, after the result, each report file the run
@@ -52,10 +74,7 @@ func reportCode(e env, code int, failed []error) int {
 	for _, err := range failed {
 		printError(e.stderr, "creep scan: reports", err)
 	}
-	if len(failed) > 0 && code == exitcode.OK {
-		return exitcode.ConfigError
-	}
-	return code
+	return finalCode(code, failed)
 }
 
 func (s *session) buildReport(cal calibrate.Calibration, res scanResult) (*report.Report, error) {
@@ -248,37 +267,13 @@ func (s *session) printStats(e env) {
 // all on stderr. A run that fails after spending tokens is when the cost
 // matters most (#222).
 func (s *session) fail(e env, prefix string, err error, code int) int {
+	s.live.failed(code)
 	printError(e.stderr, prefix, err)
 	code = reportCode(e, code, s.staleReports)
 	if s.opts.stats {
 		s.stats.print(e.stderr, pricingFor(s.opts, s.cfg.Model.Contract))
 	}
 	return code
-}
-
-// incompleteMark states the reason and counts the gaps (files and sinks not
-// evaluated, verdicts from partial slices) apart from what was left out by
-// design (vendor, generated and minified files, tier S's low-risk skips),
-// which never makes a run incomplete (#209).
-func incompleteMark(rep *report.Report) string {
-	gaps, byDesign := 0, 0
-	for _, g := range rep.Coverage.NotEvaluated {
-		if g.Reason.ByDesign() {
-			byDesign++
-		} else {
-			gaps++
-		}
-	}
-	for _, f := range rep.Findings {
-		switch {
-		case findingGap(f) != "":
-			gaps++
-		case f.Status == report.StatusNotEvaluated:
-			byDesign++
-		}
-	}
-	return fmt.Sprintf("INCOMPLETE RUN (reason %s): %d not evaluated or partial, %d left out by design; this is not a clean result",
-		rep.Run.Reason, gaps, byDesign)
 }
 
 // printDiscovery prints the inventory, discovery's whole-file egress and

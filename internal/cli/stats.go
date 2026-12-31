@@ -50,7 +50,8 @@ type runStats struct {
 	spent     int64           // usage's tokens in plus out, exact on a 32-bit int
 	maxTokens int             // budget.max_tokens; 0 prints no overrun line
 	readNote  string          // tier L read at tier M's step (#545): counts and tier names only
-	progress  *phaseProgress  // terminal phase lines (#572); nil prints nothing
+	progress  *phaseProgress  // plain terminal phase lines (#572); nil prints nothing
+	live      *liveLine       // the progress trail that replaces them (#809); nil draws nothing
 	log       stderrLog       // debug phase lines at log.level debug (#714)
 	cmd       string          // the command those lines name
 	// batches holds what became of each discovery batch this run: a call
@@ -84,15 +85,17 @@ func (st *runStats) start(name string) func() {
 	began := st.now()
 	return func() {
 		took := st.now().Sub(began)
-		// emit holds the progress writer's lock, so the debug line never
-		// lands inside a terminal progress line.
+		var debug string
 		st.emit(func() string {
 			st.progress.leave()
 			st.phases = append(st.phases, phaseTime{name: name, took: took})
-			st.log.debugf(st.cmd, "phase %s took %s; requests so far: %d, %d sent, %d refused, %d from cache, %d failed",
+			debug = fmt.Sprintf("phase %s took %s; requests so far: %d, %d sent, %d refused, %d from cache, %d failed",
 				name, took.Round(time.Millisecond), st.requests, st.sent, st.refused, st.cached, st.failed)
 			return ""
 		})
+		// Printed after the unlock: a stalled terminal never holds the lock
+		// every model call takes.
+		st.log.debugf(st.cmd, "%s", debug)
 	}
 }
 
@@ -101,6 +104,7 @@ func (st *runStats) enter(name string) {
 	if st == nil {
 		return
 	}
+	st.live.enter(name)
 	st.emit(func() string { return st.progress.enter(name, st.sent) })
 }
 
@@ -109,6 +113,7 @@ func (st *runStats) planRead(hypotheses int) {
 	if st == nil {
 		return
 	}
+	st.live.plan(hypotheses)
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	st.progress.plan(hypotheses)
@@ -224,6 +229,7 @@ func (st *runStats) addSent(c gateway.Call, r *gateway.Reply, err error) {
 	st.emit(func() string {
 		st.inFlight = max(st.inFlight-1, 0)
 		st.recordSentLocked(c, r, err)
+		st.live.sent(st.sent)
 		return st.progress.sent(st.sent, st.inFlight)
 	})
 }

@@ -44,6 +44,8 @@
 /internal/mcp/           @Ludocius
 # A committed baseline can hide findings (threat model R24).
 /internal/baseline/      @Ludocius
+# The only package that may import golang.org/x/sys, which wraps every system call (ADR 0049).
+/internal/terminal/      @Ludocius
 # File roles order a partial budget; only a table row demotes (threat model R31, ADR 0017 #568, #676).
 /internal/filerole/      @Ludocius
 # Prompts sit next to each package that sends them (internal/reader/prompts, internal/calibrate/prompts).

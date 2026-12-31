@@ -48,3 +48,21 @@ func TestProcessReachExemptOnlyForMCP(t *testing.T) {
 		t.Errorf("got %v, want only internal/cli flagged", got)
 	}
 }
+
+// golang.org/x/sys is exempt from the process reach check only where
+// internal/terminal imports it (ADR 0049).
+func TestProcessReachExemptXsysOnlyForTerminal(t *testing.T) {
+	const xsys = "golang.org/x/sys"
+	const unix = xsys + "/unix"
+	pkgs := graph([]string{"internal/terminal", "internal/cli"}, "internal/terminal>"+unix, "internal/cli>"+unix)
+	p := pkgs[unix]
+	p.Module = &struct {
+		Path string
+		Main bool
+	}{xsys, false}
+	pkgs[unix] = p
+	got := checkProcessReach(testMod, pkgs, map[string]string{unix: "asm.s is not Go"})
+	if len(got) != 1 || !strings.Contains(got[0], "internal/cli reaches a process start") {
+		t.Errorf("got %v, want only internal/cli flagged", got)
+	}
+}

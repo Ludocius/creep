@@ -46,9 +46,11 @@ type session struct {
 	stats  *runStats
 	// stopProgress ends the in-flight progress ticker (#605).
 	stopProgress func()
-	cmd          string    // "creep scan" or "creep resume", the prefix of its notices
-	log          stderrLog // stderr by log.level (#714): warnings, notices, debug lines
-	gate         runGate   // the mode and the gate that judges the run (#28)
+	// live is the progress trail on a terminal (#809), nil elsewhere.
+	live *liveLine
+	cmd  string    // "creep scan" or "creep resume", the prefix of its notices
+	log  stderrLog // stderr by log.level (#714): warnings, notices, debug lines
+	gate runGate   // the mode and the gate that judges the run (#28)
 	// changed is the --changed list, nil for a full scan, and incremental
 	// the scope the walk applied it with (#26).
 	changed     *changedList
@@ -106,6 +108,9 @@ func openSession(ctx context.Context, e env, in scanInputs, cmd string, open fun
 	s := &session{cfg: r.Config, limits: estimate.NewLimits(r), opts: e.opts, deps: e.deps, stats: newRunStats(e.deps.now),
 		gate: in.gate, changed: in.changed, baseline: in.baseline, installed: in.recipes, cmd: cmd}
 	s.log = newStderrLog(e.stderr, r.Config.Log.Level)
+	e.stderr = s.startLive(e)
+	s.log.w = e.stderr
+	s.stats.live = s.live
 	s.stats.maxTokens = r.Config.Budget.MaxTokens
 	s.stats.log, s.stats.cmd = s.log, cmd
 	s.stats.progress = newPhaseProgress(s.log.info(), cmd, e.deps.now)
@@ -248,6 +253,7 @@ func (s *session) close() {
 	if s.stopProgress != nil {
 		s.stopProgress()
 	}
+	s.live.close()
 	if s.repo != nil {
 		_ = s.repo.Close()
 	}
@@ -304,6 +310,7 @@ func (s *session) planAndRead(ctx context.Context, tier calibrate.Tier, rs repoS
 	plan, err := planSinks(rs, st.ptier, st.budget, findings, s.deps.planned)
 	done()
 	if errors.Is(err, planner.ErrInput) {
+		s.live.stopAt(stopWords(reasonPlannerRejected))
 		return rejectedScan(findings, rs.gaps), nil
 	}
 	if err != nil {
@@ -311,13 +318,16 @@ func (s *session) planAndRead(ctx context.Context, tier calibrate.Tier, rs repoS
 	}
 	reads := newDeadlineReads(ctx, readRepoFile(s.repo))
 	stage := readStage{model: s.model, reruns: s.reruns, tier: rtier, reads: reads, slicer: reader.Slicer{Redactor: s.red, Tier: rtier, Read: reads.Read},
-		kept: map[int]reader.Slice{}, votes: map[int]uint8{}, recipes: s.recipes}
+		kept: map[int]reader.Slice{}, votes: map[int]uint8{}, recipes: s.recipes, answered: s.live.answered}
 	done = s.stats.start(phaseRead)
 	s.stats.planRead(len(plan.Hypotheses))
 	gaps, stop, err := stage.run(ctx, plan, rs, findings)
 	done()
 	if err != nil {
 		return scanResult{}, err
+	}
+	if stop != "" {
+		s.live.stopAt(stopWords(stop))
 	}
 	labelStability(findings, rs.res.Sinks, stage.votes, 1+len(s.reruns))
 	note := st.readNote(len(plan.Hypotheses))

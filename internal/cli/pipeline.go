@@ -104,6 +104,9 @@ type readStage struct {
 	// votes, when set, gets for each finding every sample answered the
 	// samples whose answer was vulnerable, bit k for sample k+1.
 	votes map[int]uint8
+	// answered, when set, is told of each question the run got past, for
+	// the progress trail (#809).
+	answered func()
 	// recipes are the installed recipes that passed their fixtures this
 	// run (ADR 0028); a hypothesis gets the hint of the first that covers
 	// its class and file extension.
@@ -186,6 +189,9 @@ func (r readStage) evaluate(ctx context.Context, slices []reader.Slice, sinkOf m
 	for i, s := range slices {
 		at := sinkOf[s.Hypothesis]
 		reason, stop := r.evaluateSamples(ctx, s, at, &findings[at])
+		if r.answered != nil && !stop {
+			r.answered()
+		}
 		r.keep(at, s, findings[at])
 		if !stop {
 			continue

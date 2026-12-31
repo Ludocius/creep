@@ -11,10 +11,11 @@ import (
 // import them. The net and process reach checks skip such an import there
 // because internal/tools/linkcheck proves, on the linked binary of every
 // release target, that no third-party code creep links reaches a function
-// that opens a connection or starts a program (ADR 0027). Any other
+// that opens a connection or starts a program (ADR 0027, 0049). Any other
 // package importing the module still fails both checks.
 var linkProven = map[string]string{
 	"github.com/modelcontextprotocol/go-sdk": "internal/mcp",
+	"golang.org/x/sys":                       "internal/terminal", // ADR 0049
 }
 
 // linkExempt reports an import of a linkProven module by the one package

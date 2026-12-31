@@ -82,6 +82,12 @@ func TestCheckImports(t *testing.T) {
 		{"net in tests", "internal/cli/x_test.go", "net/http/httptest", "network access"},
 		{"allowlisted syscall file", "internal/cli/open_unix.go", "syscall", ""},
 		{"allowlisted file may not use x/sys", "internal/cli/open_unix.go", "golang.org/x/sys/unix", "raw system calls"},
+		{"terminal file may use x/sys/unix", "internal/terminal/terminal_unix.go", "golang.org/x/sys/unix", ""},
+		{"terminal file may use x/sys/windows", "internal/terminal/terminal_windows.go", "golang.org/x/sys/windows", ""},
+		{"terminal file may use no other x/sys package", "internal/terminal/terminal_unix.go", "golang.org/x/sys/windows/registry", "raw system calls"},
+		{"terminal file may not use syscall", "internal/terminal/terminal_unix.go", "syscall", "raw system calls"},
+		{"other terminal file may not use x/sys", "internal/terminal/x.go", "golang.org/x/sys/unix", "raw system calls"},
+		{"nested look-alike terminal", "internal/cli/internal/terminal/terminal_unix.go", "golang.org/x/sys/unix", "raw system calls"},
 		{"plain stdlib", "internal/cli/x.go", "os", ""},
 	}
 	for _, tt := range tests {
