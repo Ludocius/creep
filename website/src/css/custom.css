@@ -1,23 +1,23 @@
 /* Site colors; everything else is the Docusaurus classic theme. */
 :root {
-  --ifm-color-primary: #6d28d9;
-  --ifm-color-primary-dark: #6223c3;
-  --ifm-color-primary-darker: #5d21b8;
-  --ifm-color-primary-darkest: #4c1b98;
-  --ifm-color-primary-light: #7c3aed;
-  --ifm-color-primary-lighter: #8344ee;
-  --ifm-color-primary-lightest: #9b6bf1;
+  --ifm-color-primary: #006bab;
+  --ifm-color-primary-dark: #00609a;
+  --ifm-color-primary-darker: #005b91;
+  --ifm-color-primary-darkest: #004b78;
+  --ifm-color-primary-light: #1a7ab3;
+  --ifm-color-primary-lighter: #2681b8;
+  --ifm-color-primary-lightest: #4c97c4;
   --ifm-code-font-size: 95%;
 }
 
 [data-theme='dark'] {
-  --ifm-color-primary: #a78bfa;
-  --ifm-color-primary-dark: #8f6cf8;
-  --ifm-color-primary-darker: #845cf7;
-  --ifm-color-primary-darkest: #5f2ff4;
-  --ifm-color-primary-light: #bfaafc;
-  --ifm-color-primary-lighter: #cbbafc;
-  --ifm-color-primary-lightest: #ede7fe;
+  --ifm-color-primary: #4db2f0;
+  --ifm-color-primary-dark: #45a0d8;
+  --ifm-color-primary-darker: #4197cc;
+  --ifm-color-primary-darkest: #367da8;
+  --ifm-color-primary-light: #5fbaf2;
+  --ifm-color-primary-lighter: #68bef2;
+  --ifm-color-primary-lightest: #82c9f4;
 }
 
 /* A recorded terminal session and its caption. */
