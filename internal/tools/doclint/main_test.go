@@ -29,15 +29,12 @@ func writeTree(t *testing.T, files map[string]string) string {
 func factText(t *testing.T) string {
 	t.Helper()
 	f := repoFacts(t)
-	names := func(list []string) string { return "`" + strings.Join(list, "`, `") + "`" }
-	text := "Verified with the real CLI: " + names(f.presetsWith(true)) + ". Unverified: " + names(f.presetsWith(false)) + ".\n" +
-		"creep looks for " + names(f.classes) + ", plus the optional scanners' classes.\n" +
-		"<!-- not-looked-for:start -->\n" + f.notLookedFor + "<!-- not-looked-for:end -->\n" +
-		"Only " + names(f.pocClasses) + " have a PoC template.\n0 test apps in 0 languages\nExit codes:"
-	for _, code := range sortedKeys(f.exits) {
-		text += " `" + code + "` " + f.exits[code]
+	f.apps, f.languages = 0, nil
+	text := ""
+	for _, c := range claims {
+		text += c.example(f) + "\n"
 	}
-	return text + "\n"
+	return text
 }
 
 // A doc tree with a broken link exits 1; a missing root doc, an oversized

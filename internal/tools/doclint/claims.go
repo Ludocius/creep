@@ -9,26 +9,52 @@ import (
 )
 
 // statement is one place a page states a fact: its 0-based line, and why it
-// is stale, or "" when it holds.
+// is stale, or "" when it holds. presets are the ones whose state it gives.
 type statement struct {
 	line    int
 	problem string
+	presets []string
 }
 
-// claim finds every statement of one fact in a page.
+// claim finds every statement of one fact in a page. example is text that
+// states it correctly, for the message when no page does.
 type claim struct {
-	fact string
-	find func(f facts, lines []string) []statement
+	fact    string
+	find    func(f facts, lines []string) []statement
+	example func(f facts) string
 }
 
 var claims = []claim{
-	{"which presets are verified", presetClaims},
-	{"the classes creep looks for", perLine(classClaim)},
-	{"the classes creep does not look for", notLookedForClaim},
-	{"the classes with a PoC template", perLine(pocClaim)},
-	{"the exit codes", exitClaims},
-	{"the number of test apps and languages", perLine(appClaim)},
+	{"which presets are verified", presetClaims, func(f facts) string {
+		return "Verified with the real CLI: " + spans(f.presetsWith(true)) + ". Unverified: " + spans(f.presetsWith(false)) + "."
+	}},
+	{"the classes creep looks for", perLine(classClaim), func(f facts) string {
+		return "creep looks for " + spans(f.classes) + ", plus the optional scanners' classes."
+	}},
+	{"the classes creep does not look for", notLookedForClaim, func(f facts) string {
+		return notLookedForStart + "\n" + f.notLookedFor + notLookedForEnd
+	}},
+	{"the classes with a PoC template", perLine(pocClaim), func(f facts) string {
+		return "Only " + spans(f.pocClasses) + " have a PoC template."
+	}},
+	{"the exit codes", exitClaims, func(f facts) string {
+		var items []string
+		for _, code := range sortedKeys(f.exits) {
+			items = append(items, "`"+code+"` "+f.exits[code])
+		}
+		return "Exit codes: " + strings.Join(items, ", ")
+	}},
+	{"the number of test apps and languages", perLine(appClaim), func(f facts) string {
+		return fmt.Sprintf("%d test apps in %d languages.", f.apps, len(f.languages))
+	}},
 }
+
+const (
+	notLookedForStart = "<!-- not-looked-for:start -->"
+	notLookedForEnd   = "<!-- not-looked-for:end -->"
+)
+
+func spans(names []string) string { return "`" + strings.Join(names, "`, `") + "`" }
 
 // releaseNote starts the README line that announces a version (ADR 0045):
 // it says what was true at that release.
@@ -44,7 +70,7 @@ func perLine(check func(f facts, line string) (stated bool, problem string)) fun
 				continue
 			}
 			if stated, problem := check(f, line); stated {
-				out = append(out, statement{i, problem})
+				out = append(out, statement{line: i, problem: problem})
 			}
 		}
 		return out
@@ -56,11 +82,11 @@ var (
 	presetState   = regexp.MustCompile("`([a-z-]+)`(?: preset)? (?:is|stays) (?:also |still )?(unverified|not verified|verified)\\b")
 	presetHeader  = regexp.MustCompile(`^\| Preset \|.*\| Verified with the real CLI \|$`)
 	classList     = regexp.MustCompile("creep looks for (?:these classes: )?(`.+?),? plus the optional scanners")
-	pocList       = regexp.MustCompile("[Oo]nly (`[^.;]+?) have a PoC template")
+	pocList       = regexp.MustCompile("[Oo]nly (`[^.;]+?) have (?:a PoC template|PoC templates)")
 	noPoCList     = regexp.MustCompile("no PoC template \\((`[^)]+)\\)")
 	exitList      = regexp.MustCompile("^Exit codes: (`\\d.*)$")
 	exitItem      = regexp.MustCompile("`(\\d+)` ([^`]*(?:`[^`\\d][^`]*`[^`]*)*)")
-	appCount      = regexp.MustCompile(`(\d+) (?:small |test )*apps,? in (\d+) languages(?:(?:: | \()([^.)]+))?`)
+	appCount      = regexp.MustCompile(`(\d+) (?:small |test )*apps,? (?:in|across) (\d+) languages(?:(?:: | \()([^.)]+))?`)
 	languageCount = regexp.MustCompile(`test apps cover (\d+) languages`)
 	parenthetical = regexp.MustCompile(`\([^)]*\)`)
 	codeName      = regexp.MustCompile("`([a-z_-]+)`")
@@ -68,28 +94,39 @@ var (
 )
 
 func presetClaims(f facts, lines []string) []statement {
-	return append(perLine(presetProse)(f, lines), presetTable(f, lines)...)
+	var out []statement
+	for i, line := range lines {
+		if !strings.HasPrefix(line, releaseNote) {
+			out = append(out, presetLine(f, i, line)...)
+		}
+	}
+	return append(out, presetTable(f, lines)...)
 }
 
-func presetProse(f facts, line string) (bool, string) {
+// presetLine reads the two lists and then every single state, so a sentence
+// after the lists cannot contradict them unread.
+func presetLine(f facts, i int, line string) []statement {
+	var out []statement
 	if m := presetLists.FindStringSubmatch(line); m != nil {
-		if p := listProblem("verified presets", m[1], f.presetsWith(true)); p != "" {
-			return true, p
+		for _, l := range []struct {
+			what, text string
+			verified   bool
+		}{{"verified presets", m[1], true}, {"unverified presets", m[2], false}} {
+			out = append(out, statement{i, listProblem(l.what, l.text, f.presetsWith(l.verified)), codeNames(l.text)})
 		}
-		return true, listProblem("unverified presets", m[2], f.presetsWith(false))
 	}
-	stated := false
 	for _, m := range presetState.FindAllStringSubmatch(line, -1) {
 		verified, known := f.verified[m[1]]
 		if !known {
 			continue
 		}
-		stated = true
+		problem := ""
 		if (m[2] == "verified") != verified {
-			return true, fmt.Sprintf("says preset %s is %s, but its YAML says verified: %t", m[1], m[2], verified)
+			problem = fmt.Sprintf("says preset %s is %s, but its YAML says verified: %t", m[1], m[2], verified)
 		}
+		out = append(out, statement{i, problem, m[1:2]})
 	}
-	return stated, ""
+	return out
 }
 
 func (f facts) presetsWith(verified bool) []string {
@@ -115,7 +152,7 @@ func presetTable(f facts, lines []string) []statement {
 		cells := tableCells(lines[i])
 		name := strings.Join(codeNames(cells[0]), " ")
 		rows = append(rows, "`"+name+"`")
-		out = append(out, statement{i, presetRowProblem(f, name, cells)})
+		out = append(out, statement{i, presetRowProblem(f, name, cells), []string{name}})
 	}
 	out[0].problem = listProblem("presets", strings.Join(rows, " "), sortedKeys(f.verified))
 	return out
@@ -160,16 +197,16 @@ func pocClaim(f facts, line string) (bool, string) {
 }
 
 func notLookedForClaim(f facts, lines []string) []statement {
-	start := slices.Index(lines, "<!-- not-looked-for:start -->")
+	start := slices.Index(lines, notLookedForStart)
 	if start < 0 {
 		return nil
 	}
-	n := slices.Index(lines[start:], "<!-- not-looked-for:end -->")
+	n := slices.Index(lines[start:], notLookedForEnd)
 	if n < 0 {
-		return []statement{{start, "the not-looked-for list has no end marker"}}
+		return []statement{{line: start, problem: "the not-looked-for list has no end marker"}}
 	}
 	if strings.Join(lines[start+1:start+n], "\n")+"\n" != f.notLookedFor {
-		return []statement{{start, "the not-looked-for list is not the one every report prints:\n" + f.notLookedFor}}
+		return []statement{{line: start, problem: "the not-looked-for list is not the one every report prints:\n" + f.notLookedFor}}
 	}
 	return []statement{{line: start}}
 }
@@ -180,7 +217,7 @@ func exitClaims(f facts, lines []string) []statement {
 	var out []statement
 	for i, line := range lines {
 		if m := exitList.FindStringSubmatch(line); m != nil {
-			out = append(out, statement{i, exitProblem(f, exitItem.FindAllStringSubmatch(m[1], -1))})
+			out = append(out, statement{line: i, problem: exitProblem(f, exitItem.FindAllStringSubmatch(m[1], -1))})
 		}
 		if line != "| Code | Meaning |" {
 			continue
@@ -190,7 +227,7 @@ func exitClaims(f facts, lines []string) []statement {
 			cells := append(tableCells(lines[j]), "")
 			items = append(items, []string{"", strings.Trim(cells[0], "`"), cells[1]})
 		}
-		out = append(out, statement{i, exitProblem(f, items)})
+		out = append(out, statement{line: i, problem: exitProblem(f, items)})
 	}
 	return out
 }

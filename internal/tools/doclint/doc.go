@@ -29,10 +29,11 @@
 // are read from the packages, the embedded preset YAML and testdata/apps,
 // so there is no second list to keep. `-wiki <directory>` checks the same
 // facts, and each preset's command line, in the pages of a local wiki clone
-// instead; pages that record a past version are skipped. It recognizes only
-// the sentence and table forms in claims.go, and a fact stated in none of
-// them is a problem, so a reworded sentence cannot pass unread. Prose in
-// any other form is not checked.
+// instead; pages that record a past version are skipped. It reads only
+// the sentence and table forms in claims.go. A fact, or a preset's state,
+// that no page gives in one of them is a problem; a reworded copy is not
+// noticed while another page or line still gives it. Any other prose is not
+// checked, the bench corpus and its baseline included.
 //
 // It lives apart from internal/tools/budget, which is over its size cap
 // (architecture §6), and is the home for further doc-consistency rules: each

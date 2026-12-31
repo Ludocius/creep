@@ -49,6 +49,7 @@ func TestFactClaims(t *testing.T) {
 		{"preset in prose", "The `bad` preset stays unverified.", ""},
 		{"stale preset in prose", "x\nThe `good` preset is also unverified.", "p.md:2: says preset good is unverified"},
 		{"stale second preset in prose", "`good` is verified and `bad` is verified.", "says preset bad is verified"},
+		{"lists contradicted on their line", "Verified with the real CLI: `good`. Unverified: `bad`. The `bad` preset is verified.", "p.md:1: says preset bad is verified"},
 		{"not a preset", "`other` is verified.", "unread"},
 		{"preset table", table + goodRow + badRow, ""},
 		{"preset table state", table + strings.Replace(goodRow, "yes", "no", 1) + badRow, `p.md:3: the verified column of preset good must start with "yes"`},
@@ -60,6 +61,7 @@ func TestFactClaims(t *testing.T) {
 		{"class missing", "creep looks for these classes: `sqli` and `ssrf`, plus the optional scanners' classes.", "p.md:1: classes looked for are sqli, ssrf"},
 		{"poc", "only `sqli` have a PoC template", ""},
 		{"poc class added", "Only `sqli` and `ssrf` have a PoC template", "classes with a PoC template are sqli, ssrf"},
+		{"poc plural", "only `sqli` have PoC templates", ""},
 		{"no poc", "the class has no PoC template (`ssrf`, `xpath`, scanner findings)", ""},
 		{"no poc class missing", "the class has no PoC template (`ssrf`)", "classes without a PoC template are ssrf"},
 		{"not looked for", "<!-- not-looked-for:start -->\n- cross-site scripting (`xss`, CWE-79)\n<!-- not-looked-for:end -->", ""},
@@ -73,6 +75,7 @@ func TestFactClaims(t *testing.T) {
 		{"exit table row missing", exits + "| `0` | Nothing blocking |\n", "p.md:1: lists exit codes [0]"},
 		{"counts", "cover 3 test apps in 2 languages: C# and Go.", ""},
 		{"counts, other form", "the 3 small apps, in 2 languages (Go, C#), are", ""},
+		{"counts across", "3 apps across 2 languages", ""},
 		{"app count", "cover 4 test apps in 2 languages", "p.md:1: says 4 apps in 2 languages, but testdata/apps has 3 in 2"},
 		{"language list", "cover 3 test apps in 2 languages: Go and Rust.", "languages are go, rust"},
 		{"language count alone", "the test apps cover 5 languages", "testdata/apps has 2 languages"},
@@ -101,6 +104,33 @@ func TestFactClaims(t *testing.T) {
 				t.Errorf("problems = %q, want %q", joined, tt.want)
 			}
 		})
+	}
+}
+
+// Each example that a "does not state" message prints is read as a
+// statement that holds, and one preset's state does not stand for the rest.
+func TestClaimExamples(t *testing.T) {
+	f := repoFacts(t)
+	var all []string
+	for _, c := range claims {
+		text := c.example(f)
+		all = append(all, text)
+		if got := c.find(f, strings.Split(text, "\n")); len(got) == 0 || got[0].problem != "" {
+			t.Errorf("%s: example %q gives %+v", c.fact, text, got)
+		}
+		got := strings.Join(factProblems(f, "README.md", map[string]string{"README.md": "x"}), "\n")
+		if !strings.Contains(got, "does not state "+c.fact) || !strings.Contains(got, text) {
+			t.Errorf("message without %s or its example: %q", c.fact, got)
+		}
+	}
+	pages := map[string]string{"README.md": strings.Join(all, "\n")}
+	if got := factProblems(f, "README.md", pages); len(got) != 0 {
+		t.Fatalf("all examples: %q", got)
+	}
+	pages["README.md"] = strings.Replace(pages["README.md"], all[0], "The `ollama` preset is unverified.", 1)
+	got := factProblems(f, "README.md", pages)
+	if len(got) != 1 || !strings.Contains(got[0], "whether these presets are verified: claude-code, codex, gemini") {
+		t.Errorf("one preset stated: %q", got)
 	}
 }
 
@@ -162,9 +192,9 @@ func TestCollectWiki(t *testing.T) {
 		want  string
 		code  int
 	}{
-		{"clean", nil, "doclint: ok", 0},
+		{"clean", nil, "doclint: ok (wiki, 2 pages)", 0},
 		{"stale page", map[string]string{"FAQ.md": stale}, "doclint: FAQ.md:2: says preset ollama is verified", 1},
-		{"past version", map[string]string{"v0.4-Progress.md": stale, "Roadmap.md": stale}, "doclint: ok", 0},
+		{"past version", map[string]string{"v0.4-Progress.md": stale, "Roadmap.md": stale}, "doclint: ok (wiki, 2 pages)", 0},
 		{"not a page", map[string]string{"notes.txt": stale}, "doclint: ok", 0},
 		{"oversized page", map[string]string{"Big.md": strings.Repeat("x", maxDocBytes+1)}, "over 1048576 bytes", 2},
 	}
@@ -182,6 +212,35 @@ func TestCollectWiki(t *testing.T) {
 		if code := run(repoRoot, dir, &bytes.Buffer{}); code == 0 {
 			t.Errorf("run on %s passed", dir)
 		}
+	}
+}
+
+// A mistyped wiki argument stops with exit 2: the repository's docs pass, so
+// checking them instead would read as a checked wiki.
+func TestStartArguments(t *testing.T) {
+	wiki := writeTree(t, goodWiki(t))
+	tests := []struct {
+		name string
+		args []string
+		want string
+		code int
+	}{
+		{"repository", nil, "doclint: ok (repository docs)", 0},
+		{"wiki", []string{"-wiki", wiki}, "doclint: ok (wiki, 2 pages)", 0},
+		{"empty wiki", []string{"-wiki", ""}, "usage", 2},
+		{"empty wiki with equals", []string{"-wiki="}, "usage", 2},
+		{"directory without the flag", []string{wiki}, "usage", 2},
+		{"extra argument", []string{"-wiki", wiki, "x"}, "usage", 2},
+		{"flag without a value", []string{"-wiki"}, "needs an argument", 2},
+		{"unknown flag", []string{"-wikis", wiki}, "not defined", 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var out bytes.Buffer
+			if code := start(repoRoot, tt.args, &out); code != tt.code || !strings.Contains(out.String(), tt.want) {
+				t.Errorf("start = %d, %q; want %d containing %q", code, out.String(), tt.code, tt.want)
+			}
+		})
 	}
 }
 

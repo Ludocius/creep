@@ -5,7 +5,7 @@
 - **Deciders:** @Ludocius
 - **Amends:** [ADR 0041](0041-agent-definitions.md) (the developer and auditor definitions name the docs site)
 - **Amended by:** the [ADR 0048 #795 amendment](0048-release-train.md#amendment-the-two-checks-are-built-795) (Accepted): a GIF is re-recorded before the release reviews record their commit, not in the release-prep pull request
-- **Amended by:** the [#808 amendment](#amendment-the-wikis-facts-are-checked-from-a-local-clone-808-2026-12-31) (Proposed): the wiki's facts are checked from a local clone
+- **Amended by:** the [#808 amendment](#amendment-the-wikis-facts-are-checked-from-a-local-clone-808-2026-12-31) (Accepted): the wiki's facts are checked from a local clone
 - **Fitness function:** the row "A final tag's README announces it" of [architecture.md §9](../architecture.md#9-fitness-functions) (`tools/releasescripts:TestReadmeReleaseNote`, `TestCommittedReadmeAnnouncesItsVersion`, `TestReleaseRunsReadmeGuard`)
 
 ## Context
@@ -41,9 +41,9 @@ Since #730 a build past a tag prints a staleness notice, so a GIF re-recorded in
 
 ## Amendment: the wiki's facts are checked from a local clone (#808, 2026-12-31)
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-31, maintainer: "aprobado todo, confio en vos", to Claude Code)
 
-The last consequence above no longer holds for the wiki. An evaluation on 2026-12-31 found the README, the wiki and the artifact contradicting the code on presets, classes and the bench baseline.
+The maintainer asked, on 2026-12-31, for evaluations of the README, the wiki and the artifact that validate their coherence, without paying for a model in this project's own pipeline. So the last consequence above no longer holds for the wiki. A first evaluation on 2026-12-31 found the README, the wiki and the artifact contradicting the code on presets, classes and the bench baseline.
 
 | Option | Pros | Cons |
 |---|---|---|
@@ -51,4 +51,4 @@ The last consequence above no longer holds for the wiki. An evaluation on 2026-1
 | B. A CI job clones the wiki | Runs by itself | A wiki edit would turn unrelated pull requests red; network in a required check |
 | C. A model judges the prose | Reads any wording | Costs money on every run (#806) and can be wrong |
 
-CONTRIBUTING.md's release-prep step and the train's printed checklist run `go run ./internal/tools/doclint -wiki <clone>` before the wiki is pushed. A fact stated in no form the check reads is a problem, so rewording a sentence cannot switch the check off. Pages that record past versions, and Architecture, which the architecture review updates (ADR 0005), are skipped. The artifact stays unchecked. Tested by `tools/doclint:TestFactClaims`, `TestRepoFactsDrift` and `TestCollectWiki`.
+CONTRIBUTING.md's release-prep step and the train's printed checklist run `go run ./internal/tools/doclint -wiki <clone>` before the wiki is pushed. A fact, or a preset's state, that no page gives in a form the check reads is a problem; a reworded copy is not noticed while another remains. The bench baseline is not checked. Pages that record past versions, and Architecture, which the architecture review updates (ADR 0005), are skipped. The artifact stays unchecked. Tested by `tools/doclint:TestFactClaims`, `TestClaimExamples`, `TestRepoFactsDrift` and `TestCollectWiki`.

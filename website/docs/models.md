@@ -80,8 +80,8 @@ model:
 
 Behind a corporate proxy, list the proxy variables too (`env: [HTTPS_PROXY, NO_PROXY]`): creep never passes them on its own.
 
-:::warning Presets that read host files
-The tool canary catches a CLI that writes files or runs commands, not one that reads. With `gemini` or `codex`, code you scan could steer the CLI to read files such as `~/.ssh` or `~/.aws` and send them to its provider, unredacted and outside `egress.log`. creep warns at `creep doctor` and on every scan. Prefer `claude-code` or `ollama` for untrusted code.
+:::warning Presets that reach host files
+The tool canary catches a CLI that writes files or runs commands, not one that reads. With `gemini`, code you scan could steer the CLI to read files such as `~/.ssh` or `~/.aws`, through the tools and include directories your `~/.gemini/settings.json` allows, and send them to its provider, unredacted and outside `egress.log`. With `codex`, `apply_patch` tells whether a host file exists and holds a given line, also outside `egress.log`. creep warns at `creep doctor` and on every scan. For untrusted code prefer `claude-code`, or `ollama`, which has no tools but is unverified.
 :::
 
 ## An HTTP API

@@ -105,15 +105,15 @@ func factCheck(fsys fs.FS, docs map[string]string) ([]string, error) {
 }
 
 // collectWiki checks the pages of a local wiki clone against the facts of
-// the repository at root.
-func collectWiki(repo, wiki fs.FS) ([]string, error) {
+// the repository, and counts the pages it read.
+func collectWiki(repo, wiki fs.FS) (problems []string, read int, err error) {
 	f, err := loadFacts(repo)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	names, err := fs.Glob(wiki, "*.md")
 	if err != nil {
-		return nil, fmt.Errorf("list wiki pages: %w", err)
+		return nil, 0, fmt.Errorf("list wiki pages: %w", err)
 	}
 	pages := map[string]string{}
 	for _, name := range names {
@@ -122,32 +122,55 @@ func collectWiki(repo, wiki fs.FS) ([]string, error) {
 		}
 		data, err := readBoundedFile(wiki, name)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		pages[name] = string(data)
 	}
-	return factProblems(f, "wiki", pages), nil
+	return factProblems(f, "wiki", pages), len(pages), nil
 }
 
 // factProblems runs every claim over the pages and names file and line. A
-// fact that no page states is a problem too: a reworded sentence that the
-// check no longer recognizes must not pass unread.
+// fact that no page states in a form the claims read is a problem too, and
+// so is a preset whose state no page gives.
 func factProblems(f facts, where string, pages map[string]string) []string {
 	var problems []string
 	for _, c := range claims {
-		stated := false
+		var found []statement
 		for _, name := range sortedKeys(pages) {
 			lines := strings.Split(strings.ReplaceAll(pages[name], "\r\n", "\n"), "\n")
 			for _, s := range c.find(f, lines) {
-				stated = true
+				found = append(found, s)
 				if s.problem != "" {
 					problems = append(problems, name+":"+strconv.Itoa(s.line+1)+": "+s.problem)
 				}
 			}
 		}
-		if !stated {
-			problems = append(problems, fmt.Sprintf("%s: does not state %s in a form doclint reads (internal/tools/doclint/claims.go)", where, c.fact))
+		if missing := unstated(f, c, found); missing != "" {
+			problems = append(problems, fmt.Sprintf("%s: does not state %s in a form doclint reads (internal/tools/doclint/claims.go), such as:\n%s", where, missing, c.example(f)))
 		}
 	}
 	return problems
+}
+
+// unstated names what the statements found leave out of c's fact, or "".
+func unstated(f facts, c claim, found []statement) string {
+	if len(found) == 0 {
+		return c.fact
+	}
+	var presets, missing []string
+	for _, s := range found {
+		presets = append(presets, s.presets...)
+	}
+	if len(presets) == 0 {
+		return ""
+	}
+	for _, name := range sortedKeys(f.verified) {
+		if !slices.Contains(presets, name) {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) == 0 {
+		return ""
+	}
+	return "whether these presets are verified: " + strings.Join(missing, ", ")
 }
