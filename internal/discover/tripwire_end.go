@@ -128,14 +128,16 @@ func goesOnBelow(text []byte, j int, c byte) bool {
 		j++
 	}
 	line = skipComments(line[j:])
-	rest := bytes.TrimPrefix(line, []byte("."))
-	dot := len(rest) < len(line)
+	rest, dot := bytes.CutPrefix(bytes.TrimLeft(line, ")?!"), []byte(".")) // "?.", "!!." and ")." too
+	if !dot {
+		rest = line
+	}
 	rest = skipComments(rest)
 	if bytes.HasPrefix(rest, []byte("/*")) {
 		return true
 	}
 	ends := len(rest) == 0 || bytes.IndexByte([]byte("\r/#\\"), rest[0]) >= 0
-	return ends && (c == '/' || c == '#' || dot && isIdentByte(c))
+	return ends && (c == '/' || c == '#' || dot && (isIdentByte(c) || c == '<' || c == '$'))
 }
 
 // skipComments returns line after its leading blanks and closed block
