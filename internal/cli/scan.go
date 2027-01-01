@@ -39,6 +39,8 @@ type session struct {
 	run    *state.Run
 	link   modelLink
 	model  *models.HTTP
+	// readable is models.Options.Readable of the run's model.
+	readable func(body []byte) bool
 	// reruns are the clients of --stability's samples 2 to N (ADR 0024).
 	reruns []*models.HTTP
 	red    *redact.Redactor
@@ -222,6 +224,7 @@ func (s *session) sampleModel(k int) (*models.HTTP, error) {
 	if err != nil {
 		return nil, err
 	}
+	opts.Rejected, s.readable = s.stats.reject, opts.Readable
 	return models.NewHTTP(opts)
 }
 
@@ -321,7 +324,8 @@ func (s *session) planAndRead(ctx context.Context, tier calibrate.Tier, rs repoS
 		return scanResult{}, err
 	}
 	reads := newDeadlineReads(ctx, readRepoFile(s.repo))
-	stage := readStage{model: s.model, reruns: s.reruns, tier: rtier, reads: reads, slicer: reader.Slicer{Redactor: s.red, Tier: rtier, Read: reads.Read},
+	model, reruns := s.phaseModels("the reader")
+	stage := readStage{model: model, reruns: reruns, tier: rtier, reads: reads, slicer: reader.Slicer{Redactor: s.red, Tier: rtier, Read: reads.Read},
 		kept: map[int]reader.Slice{}, votes: map[int]uint8{}, recipes: s.recipes, answered: s.live.answered}
 	done = s.stats.start(phaseRead)
 	s.stats.planRead(len(plan.Hypotheses))

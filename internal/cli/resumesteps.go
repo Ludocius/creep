@@ -95,7 +95,7 @@ func (s *session) respond(k state.Key, call func() ([]byte, error)) ([]byte, err
 	if len(s.resume.owed) > 0 {
 		return nil, s.refuse(errOutOfOrder)
 	}
-	b, err := s.store.Respond(s.mode(), k, call)
+	b, err := s.store.Respond(s.askMode(k), k, func() ([]byte, error) { return s.askFresh(k, call) })
 	if err != nil {
 		return nil, err
 	}
@@ -103,6 +103,38 @@ func (s *session) respond(k state.Key, call func() ([]byte, error)) ([]byte, err
 		return nil, err
 	}
 	return b, nil
+}
+
+// unreadable reports a reply to k that is not in the contract's envelope,
+// such as a CLI's own error or a proxy's page. The discovery seed shares
+// the cache and is no reply.
+func (s *session) unreadable(k state.Key, body []byte) bool {
+	return k != seedKey && s.readable != nil && !s.readable(body)
+}
+
+// askFresh calls the model and keeps an unreadable reply out of the cache
+// and out of the run's finished steps, so a later scan asks again instead
+// of failing on it for good (#832 review T1). A resume asks again too, or is
+// refused when later steps finished after it, as for any failed call. The
+// caller still gets the reply, and the gateway has logged and charged it.
+func (s *session) askFresh(k state.Key, call func() ([]byte, error)) ([]byte, error) {
+	b, err := call()
+	if err == nil && s.unreadable(k, b) {
+		return nil, errNotRecordable
+	}
+	return b, err
+}
+
+// askMode is the run's mode, but a live run asks again past an unreadable
+// reply an older creep cached. A replay still fails on one: it never calls.
+func (s *session) askMode(k state.Key) state.Mode {
+	if s.mode() != state.ModeLive {
+		return s.mode()
+	}
+	if b, ok, err := s.store.Lookup(k); err == nil && ok && s.unreadable(k, b) {
+		return state.ModeRecord
+	}
+	return state.ModeLive
 }
 
 // refuse stops the run on a refusal found mid-pipeline: it cancels the

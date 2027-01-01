@@ -95,13 +95,18 @@ func (anthropic) parse(body []byte, s Structured) (reply, error) {
 	if s == StructuredTools {
 		return findToolUse(r), nil
 	}
+	return reply{content: []byte(textOf(r))}, nil
+}
+
+// textOf joins the text blocks of r.
+func textOf(r anthropicResponse) string {
 	var text strings.Builder
 	for _, b := range r.Content {
 		if b.Type == "text" {
 			text.WriteString(b.Text)
 		}
 	}
-	return reply{content: []byte(text.String())}, nil
+	return text.String()
 }
 
 // findToolUse returns the input of the first call to the output tool.
@@ -111,7 +116,7 @@ func findToolUse(r anthropicResponse) reply {
 			return reply{content: b.Input}
 		}
 	}
-	return reply{problem: reasonNoTool}
+	return reply{problem: reasonNoTool, prose: textOf(r)}
 }
 
 func (anthropic) usage(body []byte) (gateway.Usage, bool) {

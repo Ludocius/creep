@@ -171,7 +171,8 @@ func (s *session) discover(ctx context.Context, tier calibrate.Tier, files repoF
 	if err != nil {
 		return repoScan{}, err
 	}
-	d := discover.Discoverer{Redactor: s.red, Model: s.model, Reruns: s.reruns, Tier: dtier, Seed: seed, Read: readRepoFile(s.repo)}
+	model, reruns := s.phaseModels("discovery")
+	d := discover.Discoverer{Redactor: s.red, Model: model, Reruns: reruns, Tier: dtier, Seed: seed, Read: readRepoFile(s.repo)}
 	done := s.stats.start(phaseDiscover)
 	defer done()
 	return discoverRepo(ctx, d, files, s.stats.batchOrigin)

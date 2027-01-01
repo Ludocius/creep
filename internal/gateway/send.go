@@ -112,6 +112,9 @@ type Reply struct {
 	// TokensEstimated marks Tokens estimated from bytes (a command model,
 	// #483) rather than reported by the model.
 	TokensEstimated bool
+	// Cached marks a reply a caller served from its own recording; Send and
+	// Exec never set it.
+	Cached bool
 }
 
 // requestLine is written and synced before any byte is sent.
@@ -361,7 +364,8 @@ func post(ctx context.Context, client *http.Client, call Call) (int, []byte, err
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil {
-		return resp.StatusCode, nil, err
+		// An HTTP/2 stream reset has no type of its own to know it by.
+		return resp.StatusCode, nil, &url.Error{Op: "Post", URL: withoutCredentials(req.URL), Err: err}
 	}
 	if len(body) > maxResponseBytes {
 		return resp.StatusCode, nil, ErrResponseTooLarge

@@ -42,6 +42,7 @@ type scanDeps struct {
 	// code that starts a program (ADR 0013).
 	runScanner func(ctx context.Context, job scanrun.Job) scanrun.Result
 	sandbox    sandboxDeps
+	retryWait  retryWaiter // the pause before a failed call is sent again
 	// planned sees the planner input scan builds; nil in production. The
 	// holistic protection test walks the real input through it (#188).
 	planned func(planner.Input)
@@ -193,7 +194,8 @@ func calibrateWithUserCache(ctx context.Context, opts calibrate.CacheOptions) (c
 	return calibrate.RunCached(ctx, opts)
 }
 
-// errNotRecordable marks a reply the store must not record (not 200).
+// errNotRecordable marks a reply the store must not record: not a 200, or
+// not in the contract's envelope (session.askFresh).
 var errNotRecordable = errors.New("reply not recordable")
 
 // recordedSend puts the run-state cache in front of send: --replay serves
@@ -243,7 +245,7 @@ func respondingSend(respond responder, send models.SendFunc) models.SendFunc {
 		if hit, ok := ctx.Value(cacheHitMark{}).(*bool); ok {
 			*hit = true
 		}
-		return &gateway.Reply{ID: "replay", Status: 200, Body: body}, nil
+		return &gateway.Reply{ID: "replay", Status: 200, Body: body, Cached: true}, nil
 	}
 }
 
