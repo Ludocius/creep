@@ -45,7 +45,7 @@ creep scan       # scan the current directory; reports go to .creep/
 
 The first scan calibrates your model before it reads any of your code. Calibration takes 64 task calls plus a few probes: seconds per call on a hosted model, about 7 minutes for a small local model on a CPU. The result is cached for 30 days, so later scans start at once.
 
-On a terminal, one line on stderr shows where the scan is while it runs, then a short summary prints:
+On a terminal, one line on stderr shows where the scan is while it runs, then a short summary prints. Notices, such as how many source files discovery sends, come before it and are left out here:
 
 ```text
 walk ━━━ calibrate ━━━ discover ━━━ read ━━━ report ●●   done · 2m14s
