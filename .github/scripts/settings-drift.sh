@@ -86,7 +86,8 @@ live_envs="$(gh api --paginate "repos/$repo/environments" --jq '.environments[].
 # policies to be exactly the TYPE named NAME.
 check_env() {
   local env="$1" type="$2" name="$3" custom policies n
-  if ! printf '%s\n' "$live_envs" | grep -qxF -- "$env"; then
+  # No pipe: under pipefail, grep -q leaving early can fail printf (#835).
+  if ! grep -qxF -- "$env" <<<"$live_envs"; then
     report "environment $env: not on GitHub"
     return
   fi
