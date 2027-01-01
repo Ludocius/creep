@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -17,10 +19,12 @@ import (
 // verified: true adds the pin; a later change to program or args fails
 // TestVerifiedPresetsArePinned until it sets verified: false again (#229).
 //
-// Both pins cover the --output-format json args of #561, re-checked live
-// on 2026-12-14 (#643).
+// The claude-code and gemini pins cover the --output-format json args of
+// #561, re-checked live on 2026-12-14 (#643); codex passed the manual check
+// on Windows (#412) and Linux (#804).
 var verifiedPins = map[string]string{
 	"claude-code": "0ac300f54aed9b1441d87fe212b056a468c87d0c3e828023d32fe30e83370ec4",
+	"codex":       "28cba0945bc712e9f2cd7872551386935d1d8f36abfc53456cfcf894c031eaca",
 	"gemini":      "17d45c4ea41de57b2606fe4bb2b44505271c8d1fec2a45f12e09f7bf708f8b14",
 }
 
@@ -225,10 +229,49 @@ func TestPresetArgsPinned(t *testing.T) {
 	}
 }
 
+// Protection (#804 A2): the docs site gives codex on Linux as an own command,
+// with a permission profile in place of --sandbox. An override the preset
+// gains later must reach that command too, or its users keep the tool on.
+func TestSiteCodexCommandKeepsPresetOverrides(t *testing.T) {
+	page, err := os.ReadFile(filepath.Join("..", "..", "website", "docs", "models.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, _ := strings.Cut(string(page), "### Codex on Linux")
+	_, command, _ := strings.Cut(section, "run: >-")
+	command, _, found := strings.Cut(command, "```")
+	if !found {
+		t.Fatal("no command under \"### Codex on Linux\"")
+	}
+	command = strings.Join(strings.Fields(strings.ReplaceAll(command, "'", "")), " ") + " "
+	p, err := Lookup("codex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < len(p.Args); i++ {
+		want := p.Args[i]
+		switch want {
+		case "--sandbox":
+			i++ // the profile replaces it
+			continue
+		case "-c":
+			i++
+			want += " " + p.Args[i]
+		}
+		if !strings.Contains(command, " "+want+" ") {
+			t.Errorf("the site's codex command lacks %q: %s", want, command)
+		}
+	}
+	if strings.Contains(command, "--sandbox") {
+		t.Errorf("the site's codex command sets --sandbox beside the profile: %s", command)
+	}
+}
+
 // verifiedCLIs names the CLI each verified preset's header records, as its
 // release prints itself.
 var verifiedCLIs = map[string]string{
 	"claude-code": "Claude Code",
+	"codex":       "codex-cli",
 	"gemini":      "Gemini CLI",
 }
 

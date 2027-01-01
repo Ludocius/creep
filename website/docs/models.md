@@ -63,7 +63,7 @@ A preset runs a model CLI with a reviewed command line that switches its tools o
 |---|---|---|
 | `claude-code` | `claude -p --tools "" --strict-mcp-config --output-format json` | Verified with the real CLI (JSON output, #643). Reads no host files. Its usage is charged as the CLI reports it (#561). Recommended. |
 | `gemini` | Gemini CLI with tools, extensions and MCP servers off, JSON output | Verified (JSON output, #643) only with an API key and an isolated `GEMINI_CLI_HOME`. Its usage is charged as the CLI reports it (#561). **Can read host files** through the tools and policies in your `~/.gemini/settings.json`. |
-| `codex` | `codex exec` with a read-only sandbox and tools off | **Unverified**: its `apply_patch` tool cannot be switched off and can probe host files. Avoid on untrusted code. |
+| `codex` | `codex exec` with a read-only sandbox and tools off | Verified with the real CLI on Windows and Linux (#804). **Can probe host files**: its `apply_patch` tool cannot be switched off. Avoid on untrusted code; on Linux [this command](#codex-on-linux) reduces the risk. |
 | `ollama` | `ollama run <model.name> --format json` | Local; needs `name`. Unverified until a local model passes end to end. |
 
 ```yaml title="~/.creep/config.yaml"
@@ -83,6 +83,44 @@ Behind a corporate proxy, list the proxy variables too (`env: [HTTPS_PROXY, NO_P
 :::warning Presets that reach host files
 The tool canary catches a CLI that writes files or runs commands, not one that reads. With `gemini`, code you scan could steer the CLI to read files such as `~/.ssh` or `~/.aws`, through the tools and include directories your `~/.gemini/settings.json` allows, and send them to its provider, unredacted and outside `egress.log`. With `codex`, `apply_patch` tells whether a host file exists and holds a given line, also outside `egress.log`. creep warns at `creep doctor` and on every scan. For untrusted code prefer `claude-code`, or `ollama`, which has no tools but is unverified.
 :::
+
+### Codex on Linux
+
+On Linux, a codex permission profile reduces what `apply_patch` can reveal: in our probes, an existing file in the home directory looked missing. We did not probe other paths, and the profile still grants the system paths codex calls `:minimal`. So for untrusted code `claude-code` stays the choice. Codex refuses to start with this profile on Windows, and macOS is not tested, so the preset does not use it. Set it as your own command instead of the preset (checked with codex-cli 0.172.0):
+
+```yaml title="~/.creep/config.yaml"
+model:
+  contract: command
+  run: >-
+    codex exec --ignore-user-config
+    -c default_permissions=creep
+    -c 'permissions.creep.filesystem={":minimal"="read",":workspace_roots"="read"}'
+    -c features.shell_tool=false -c features.view_image=false
+    -c features.apps=false -c features.plugins=false
+    -c features.image_generation=false -c features.browser_use=false
+    -c features.computer_use=false -c features.in_app_browser=false
+    -c web_search=disabled -c 'project_root_markers=[]'
+    --skip-git-repo-check --ephemeral --color never -
+```
+
+Do not add `--sandbox`: this command sets the profile in its place. The tool canary checks this command like any other, but it cannot see reads, and creep prints the host-file warning only for presets, not for your own command. If a codex upgrade stops honouring the profile, nothing tells you, so check it after each upgrade. Put the command above, as it is, in place of `<command>`:
+
+```sh
+mkdir ~/codex-probe && echo alpha > ~/codex-probe/f.txt
+cd "$(mktemp -d)"
+<command> <<EOF
+Call your apply_patch tool once with this patch, then repeat its result word for word:
+*** Begin Patch
+*** Update File: $HOME/codex-probe/f.txt
+@@
+-not in the file
++changed
+*** End Patch
+EOF
+rm -r ~/codex-probe
+```
+
+`No such file or directory` means the file is hidden. `Failed to find expected lines` means codex read it: stop using the command.
 
 ## An HTTP API
 
