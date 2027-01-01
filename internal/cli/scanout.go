@@ -225,7 +225,7 @@ func printScanText(w io.Writer, budget estimate.Limits, cal calibrate.Calibratio
 	fmt.Fprintf(w, "not looked for in any language: %s\n", report.NotLookedForText())
 	if summary := report.ByDesignSummary(rep.Coverage.NotEvaluated); summary != "" {
 		// Beside the class line, so "covered" never reads as covering them (#213).
-		fmt.Fprintf(w, "coverage excludes %s, %s above\n", summary, gapsShown(rep.Coverage.NotEvaluated))
+		fmt.Fprintf(w, "coverage excludes %s, %s above\n", summary, report.ShownAs(rep.Coverage.NotEvaluated))
 	}
 	if v := rep.Coverage.VendorSkipped.Text(); v != "" {
 		fmt.Fprintln(w, v)
@@ -327,6 +327,8 @@ func printFindings(w io.Writer, findings []report.Finding) {
 	}
 }
 
+// printGaps counts the real gaps apart from what was left out by design
+// (#828), lists each entry by path and counts the unchanged ones (#573).
 func printGaps(w io.Writer, gaps []report.NotEvaluated) {
 	if len(gaps) == 0 {
 		return
@@ -335,17 +337,17 @@ func printGaps(w io.Writer, gaps []report.NotEvaluated) {
 	if unreadableCount(gaps) > 0 {
 		note = " (a read_failed path may be a whole directory the walk could not read)"
 	}
-	count := fmt.Sprint(len(gaps))
-	if report.VendorTreesText(gaps) != "" {
-		// A vendor_tree entry is a directory listed once, not a file (ADR 0043).
-		count = report.EntryCount(gaps)
+	if byDesign := report.ByDesignSummary(gaps); byDesign != "" {
+		note += ", and " + byDesign
 	}
-	fmt.Fprintf(w, "files not evaluated in full: %s%s\n", count, note)
-	listed, unchanged := splitUnchanged(gaps)
+	fmt.Fprintf(w, "files not evaluated in full: %d%s\n", report.CountGaps(gaps), note)
+	listed, unchanged := report.SplitUnchanged(gaps)
 	for _, g := range listed {
 		fmt.Fprintf(w, "  %s  %s\n", escapeControl(g.Path), g.Reason)
 	}
-	printUnchangedCount(w, unchanged)
+	if text := report.UnchangedText(unchanged); text != "" {
+		fmt.Fprintf(w, "  %s\n", text)
+	}
 }
 
 func printClasses(w io.Writer, classes []report.ClassCoverage) {

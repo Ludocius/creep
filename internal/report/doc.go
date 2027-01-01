@@ -10,8 +10,10 @@
 //   - Every finding has one of four statuses: verified, probable, discarded
 //     or not evaluated. Every class is covered, partial or not evaluated.
 //   - Every file the walk, discovery, the gateway or the reader did not evaluate
-//     in full is listed as not evaluated with its closed-enum reason. An
-//     unknown reason is an error, never dropped. Files left out by design
+//     in full is listed as not evaluated with its closed-enum reason, except
+//     that only JSON lists the unchanged files outside a --changed list: the
+//     other formats count them (SplitUnchanged, #828). An unknown reason is
+//     an error, never dropped. The real gaps are counted apart (CountGaps). Files left out by design
 //     (vendor, generated, minified, and unchanged files outside a --changed
 //     list: SkipReason.ByDesign) are also counted beside the class coverage
 //     in Markdown, HTML and SARIF (ByDesignSummary), so a covered class never

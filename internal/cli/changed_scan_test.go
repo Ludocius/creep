@@ -242,6 +242,41 @@ func TestScanChangedGapInListedFileIsIncomplete(t *testing.T) {
 	}
 }
 
+// TestScanChangedNamesGapInEveryFormat (#828): beside unchanged files that
+// are only counted, a listed file with a gap keeps its path and reason in
+// every format, and the run still exits 4.
+func TestScanChangedNamesGapInEveryFormat(t *testing.T) {
+	cfg := scanRepo(t, map[string]string{"app.py": "@flask", "lib/jobs.py": "print(1)\n", "big.go": tooLarge}, "")
+	list := changedListFile(t, "big.go\n")
+	tests := []struct {
+		format       string
+		want         []string
+		countsOthers bool
+	}{
+		{"text", []string{"files not evaluated in full: 1, and 2 files left out by design (unchanged 2)\n  big.go  too_large\n"}, true},
+		{"markdown", []string{"1 file was not evaluated in full, and 2 files left out by design", "| `big.go` | `too large` |"}, true},
+		{"html", []string{"1 file was not evaluated in full, and 2 files left out by design", "<code>big.go</code></td><td><code>too large</code>"}, true},
+		{"sarif", []string{`"creep/not-evaluated/too_large"`, `"uri": "big.go"`, `"unchanged_files": 2`}, true},
+		{"json", []string{`"path": "big.go"`, `"path": "lib/jobs.py"`}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.format, func(t *testing.T) {
+			code, out, errOut := runScanWith(fakeDeps(&fakeModel{}, calibrate.TierM), "scan", "--format", tt.format, "--changed", list, "--config", cfg)
+			if code != exitcode.Incomplete {
+				t.Fatalf("exit %d, want %d\n%s\n%s", code, exitcode.Incomplete, out, errOut)
+			}
+			for _, want := range tt.want {
+				if !strings.Contains(out, want) {
+					t.Errorf("stdout lacks %q:\n%s", want, out)
+				}
+			}
+			if strings.Contains(out, "lib/jobs.py") == tt.countsOthers {
+				t.Errorf("unchanged file named = %v, want %v:\n%s", tt.countsOthers, !tt.countsOthers, out)
+			}
+		})
+	}
+}
+
 // TestChangedFlagRules: --changed limits scan and estimate only, needs a
 // readable file, and an estimate measures only the listed files.
 func TestChangedFlagRules(t *testing.T) {

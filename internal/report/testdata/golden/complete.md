@@ -52,7 +52,7 @@ vendor: 2 files, 48213 bytes listed without being read (ignored, untracked trees
 
 ## Not evaluated
 
-10 files were not evaluated in full; do not read this report as covering them.
+7 files were not evaluated in full, and 3 files left out by design (vendor 2, generated 1); do not read this report as covering them.
 
 | File | Reason |
 |---|---|

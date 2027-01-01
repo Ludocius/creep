@@ -16,14 +16,14 @@ func WriteMarkdown(w io.Writer, r *Report) error {
 	bw := bufio.NewWriter(w)
 	fmt.Fprintf(bw, "# creep report\n\n%s %s (commit %s) · report schema %d\n\n",
 		r.Tool.Name, codeSpan(r.Tool.Version), codeSpan(r.Tool.Commit), r.SchemaVersion)
-	writeRunStatus(bw, r.Run)
+	writeRunStatus(bw, r.Run, ShownAs(r.Coverage.NotEvaluated))
 	writeIncremental(bw, r.Incremental.Text(r.Coverage.NotEvaluated))
 	writeFindings(bw, r.Findings)
 	writeNeedsReview(bw, r.Findings)
 	writeSuppressions(bw, r.Baseline, r.Findings)
 	writeClasses(bw, r.Coverage.Classes)
 	writeNotLookedFor(bw)
-	writeByDesign(bw, ByDesignSummary(r.Coverage.NotEvaluated))
+	writeByDesign(bw, r.Coverage.NotEvaluated)
 	writeVendorSkipped(bw, r.Coverage.VendorSkipped)
 	if v := VendorTreesText(r.Coverage.NotEvaluated); v != "" {
 		fmt.Fprintf(bw, "%s; each is listed under Not evaluated.\n\n", v)
@@ -42,7 +42,7 @@ func WriteMarkdown(w io.Writer, r *Report) error {
 	return nil
 }
 
-func writeRunStatus(w io.Writer, run RunInfo) {
+func writeRunStatus(w io.Writer, run RunInfo, shown string) {
 	if run.UnreliableModel {
 		fmt.Fprint(w, "> **"+UnreliableModelNote+"**\n\n")
 	}
@@ -50,7 +50,7 @@ func writeRunStatus(w io.Writer, run RunInfo) {
 		fmt.Fprint(w, line+"\n\n")
 	}
 	if !run.Incomplete {
-		fmt.Fprint(w, "**Run complete.** Every planned step and file was evaluated, except the files listed under Not evaluated.\n\n")
+		fmt.Fprintf(w, "**Run complete.** Every planned step and file was evaluated, except the files %s under Not evaluated.\n\n", shown)
 		return
 	}
 	fmt.Fprintf(w, "> **INCOMPLETE RUN** (reason %s): not everything was evaluated. This is not a clean result, whatever the findings below say.\n\n",
@@ -102,11 +102,12 @@ func writeNotLookedFor(w io.Writer) {
 
 // writeByDesign says, under the class table, which files no class covers
 // although the run is complete: those left out by design (#213).
-func writeByDesign(w io.Writer, summary string) {
+func writeByDesign(w io.Writer, files []NotEvaluated) {
+	summary := ByDesignSummary(files)
 	if summary == "" {
 		return
 	}
-	fmt.Fprintf(w, "**No class covers the %s**, listed under Not evaluated.\n\n", summary)
+	fmt.Fprintf(w, "**No class covers the %s**, %s under Not evaluated.\n\n", summary, ShownAs(files))
 }
 
 // writeVendorSkipped states how much the vendor rule left unread (R9).
@@ -117,22 +118,26 @@ func writeVendorSkipped(w io.Writer, v *VendorSkipped) {
 	fmt.Fprintf(w, "%s; each is listed under Not evaluated.\n\n", v.Text())
 }
 
-// writeNotEvaluated lists the files not evaluated in full.
+// writeNotEvaluated lists the files not evaluated in full, and counts the
+// unchanged ones on one line (#828).
 func writeNotEvaluated(w io.Writer, files []NotEvaluated) {
 	fmt.Fprint(w, "## Not evaluated\n\n")
 	if len(files) == 0 {
 		fmt.Fprint(w, "Every file was evaluated.\n\n")
 		return
 	}
-	verb := "were"
-	if len(files) == 1 {
-		verb = "was"
+	fmt.Fprintf(w, "%s\n\n", notEvaluatedSentence(files))
+	listed, unchanged := SplitUnchanged(files)
+	if len(listed) > 0 {
+		fmt.Fprint(w, "| File | Reason |\n|---|---|\n")
+		for _, n := range listed {
+			fmt.Fprintf(w, "| %s | %s |\n", codeSpan(n.Path), statusText(string(n.Reason)))
+		}
+		fmt.Fprint(w, "\n")
 	}
-	fmt.Fprintf(w, "%s %s not evaluated in full; do not read this report as covering them.\n\n| File | Reason |\n|---|---|\n", EntryCount(files), verb)
-	for _, n := range files {
-		fmt.Fprintf(w, "| %s | %s |\n", codeSpan(n.Path), statusText(string(n.Reason)))
+	if note := unchangedNote(unchanged); note != "" {
+		fmt.Fprintf(w, "%s.\n\n", note)
 	}
-	fmt.Fprint(w, "\n")
 }
 
 func writeScanners(w io.Writer, scanners []ScannerCoverage) {

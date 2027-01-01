@@ -4,7 +4,7 @@
 - **Date:** 2026-11-16
 - **Deciders:** @Ludocius
 - **Changes:** the CLI contract (`scan`, `why`), the JSON report schema v1 (architecture §4), report file locations
-- **Amended by:** the terminal summary amendment below (Accepted, #809), the HTML report amendment below (Accepted, #411), [ADR 0034](0034-classes-not-looked-for.md) (Accepted: `coverage.not_looked_for` and the classes `code_injection` and `insecure_deserialization`), [ADR 0032](0032-resume.md) (`creep resume` continues an interrupted scan), [ADR 0020](0020-poc-repetitions-and-bundle.md) (a PoC's rate in text, Markdown and SARIF; `creep reproduce`), [ADR 0022](0022-baseline-and-accepted-risks.md) (the gate skips suppressed findings; report v1 gains `fingerprint` and `suppression`; `creep accept`), [ADR 0021](0021-gate-per-mode.md) (a gate per scan mode; the sandbox runs only in a nightly scan), [ADR 0024](0024-discovery-stability.md) (`--stability N`; report v1 gains `stability` on a finding), [ADR 0039](0039-vendor-totals-and-vendortree.md) (Accepted: report v1 gains `coverage.vendor_skipped`, additive), [ADR 0043](0043-scan-lists-vendor-trees-once.md) (Accepted: report v1 gains the `not_evaluated` reason `vendor_tree`, additive)
+- **Amended by:** the unchanged files amendment below (Proposed, #828), the terminal summary amendment below (Accepted, #809), the HTML report amendment below (Accepted, #411), [ADR 0034](0034-classes-not-looked-for.md) (Accepted: `coverage.not_looked_for` and the classes `code_injection` and `insecure_deserialization`), [ADR 0032](0032-resume.md) (`creep resume` continues an interrupted scan), [ADR 0020](0020-poc-repetitions-and-bundle.md) (a PoC's rate in text, Markdown and SARIF; `creep reproduce`), [ADR 0022](0022-baseline-and-accepted-risks.md) (the gate skips suppressed findings; report v1 gains `fingerprint` and `suppression`; `creep accept`), [ADR 0021](0021-gate-per-mode.md) (a gate per scan mode; the sandbox runs only in a nightly scan), [ADR 0024](0024-discovery-stability.md) (`--stability N`; report v1 gains `stability` on a finding), [ADR 0039](0039-vendor-totals-and-vendortree.md) (Accepted: report v1 gains `coverage.vendor_skipped`, additive), [ADR 0043](0043-scan-lists-vendor-trees-once.md) (Accepted: report v1 gains the `not_evaluated` reason `vendor_tree`, additive)
 
 ## Context
 
@@ -237,3 +237,21 @@ Since the [ADR 0011](0011-estimate-and-stats.md) #545 amendment a scan calibrate
 - The first command that talks to a model on such a terminal prints a banner once. An empty file, `welcome`, in creep's user configuration directory records it; `--log-level warn` or `error`, and `--replay`, print none and create no file. The file is created exclusively, through no link, holds nothing and is never sent, so invariant 5 holds.
 
 **Consequences:** two text renderings of one report must be kept in step: a new report field that weakens a result has to reach both `printScanText` and `printVerdict`; `TestTextViewsReviewEveryReportField` fails until a new field is reviewed.
+
+## Amendment (Proposed, #828, 2027-01-01): unchanged files are counted, not listed
+
+- **Status:** Proposed.
+
+The #26 amendment lists every walked file outside a `--changed` list in every format. With 687 files in scope of about 12,000, `report.md` was 1.73 MB, of which 145 KB were not `unchanged` rows, and `report.sarif` was 10.1 MB, with each unchanged file in it twice. The 136 files that were real gaps sat among 11,323 left out on purpose, under one sentence that counted both. #573 had already made the text output count them.
+
+**Decision:** this replaces, for every format but JSON, what the #26 amendment says about listing `unchanged` files.
+
+- **Markdown and HTML** print one line, `unchanged: N files outside --changed; only the JSON report lists their paths`, and no path of an unchanged file.
+- **SARIF** has one `creep/not-evaluated/unchanged` notification (level `warning`, as before) with the count and no location, in place of one per file. `properties.coverage.not_evaluated` leaves the `unchanged` entries out, and a new `properties.coverage.unchanged_files` holds their number when there is one. A consumer that read the unchanged paths from SARIF must read them from JSON.
+- **The real gaps are counted apart.** In Markdown, HTML and the full text output, the sentence on files not evaluated in full counts only the entries whose reason is not by design (`report.SkipReason.ByDesign`), then those left out by design with their reasons: `files not evaluated in full: 9, and 11867 files left out by design (unchanged 11867)`. This holds for a full scan too (`vendor`, `generated` and the others). The text line changes through a pipe as well. The terminal summary already counted them apart and does not change.
+- **Every other reason**, by design or not, is still listed by path in every format.
+- **JSON does not change by a byte**: it is the machine-readable record, and v1 keeps every path.
+
+The incompleteness rules, the gate and the exit codes do not change: a gap in a listed file still exits 4. A finding keeps its path even in an unchanged file, since optional scanners scan the whole tree.
+
+**Consequences:** a wrong `--changed` list shows in Markdown, HTML and SARIF only as counts; the paths it left out are in `report.json`. Tests: `TestUnchangedCountedOnce`, `TestGolden` (its `incremental.json` was written by the code before this change) and `TestScanChangedNamesGapInEveryFormat`.

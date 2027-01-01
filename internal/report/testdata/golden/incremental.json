@@ -1,0 +1,211 @@
+{
+  "schema_version": 1,
+  "tool": {
+    "name": "creep",
+    "version": "v0.0.0-test",
+    "commit": "0000000"
+  },
+  "run": {
+    "incomplete": false,
+    "tier": "M",
+    "contract": "openai",
+    "model": "m-large",
+    "calibration": "measured"
+  },
+  "findings": [
+    {
+      "id": "f1",
+      "class": "sqli",
+      "status": "verified",
+      "path": "app/db.py",
+      "line": 12,
+      "confidence": 90,
+      "evidence": [
+        {
+          "start": 10,
+          "end": 12
+        }
+      ],
+      "source_line": 4,
+      "stability": {
+        "runs": 3,
+        "seen": 3,
+        "unstable": false
+      }
+    },
+    {
+      "id": "f2",
+      "class": "path_traversal",
+      "status": "probable",
+      "path": "app/`tick`|pipe.py",
+      "line": 7,
+      "stability": {
+        "runs": 3,
+        "seen": 2,
+        "unstable": true
+      }
+    },
+    {
+      "id": "f5",
+      "class": "command_injection",
+      "status": "probable",
+      "path": "bad�utf8 #?%.py",
+      "line": 0
+    },
+    {
+      "id": "f3",
+      "class": "sqli",
+      "status": "discarded",
+      "path": "app/db.py",
+      "line": 40,
+      "partial": true
+    },
+    {
+      "id": "f4",
+      "class": "ssrf",
+      "status": "not_evaluated",
+      "path": "svc/fetch.js",
+      "line": 9,
+      "reason": "step_cap"
+    }
+  ],
+  "coverage": {
+    "classes": [
+      {
+        "class": "sqli",
+        "status": "covered",
+        "detected": 9,
+        "tasks": 10,
+        "ci_low": 0.596,
+        "ci_high": 0.982
+      },
+      {
+        "class": "path_traversal",
+        "status": "partial",
+        "detected": 3,
+        "tasks": 6,
+        "ci_low": 0.188,
+        "ci_high": 0.812
+      },
+      {
+        "class": "ssrf",
+        "status": "not_evaluated",
+        "detected": 0,
+        "tasks": 0,
+        "ci_low": 0,
+        "ci_high": 1
+      }
+    ],
+    "not_evaluated": [
+      {
+        "path": "node_modules/pkg/index.js",
+        "reason": "vendor"
+      },
+      {
+        "path": "app/old.py",
+        "reason": "unchanged"
+      },
+      {
+        "path": "www.evil.example/[link](http://x)\u003cscript\u003e.js",
+        "reason": "unchanged"
+      }
+    ],
+    "not_looked_for": [
+      {
+        "class": "memory_safety",
+        "cwe": "CWE-119"
+      },
+      {
+        "class": "xss",
+        "cwe": "CWE-79"
+      },
+      {
+        "class": "xxe",
+        "cwe": "CWE-611"
+      },
+      {
+        "class": "csrf",
+        "cwe": "CWE-352"
+      },
+      {
+        "class": "open_redirect",
+        "cwe": "CWE-601"
+      },
+      {
+        "class": "idor",
+        "cwe": "CWE-639"
+      },
+      {
+        "class": "missing_auth",
+        "cwe": "CWE-306"
+      },
+      {
+        "class": "broken_auth",
+        "cwe": "CWE-287"
+      },
+      {
+        "class": "prototype_pollution",
+        "cwe": "CWE-1321"
+      },
+      {
+        "class": "weak_crypto",
+        "cwe": "CWE-327"
+      },
+      {
+        "class": "race_condition",
+        "cwe": "CWE-362"
+      },
+      {
+        "class": "redos",
+        "cwe": "CWE-1333"
+      },
+      {
+        "class": "business_logic",
+        "cwe": "CWE-840"
+      }
+    ],
+    "calibration_scope": "language_neutral",
+    "vendor_skipped": {
+      "files": 1,
+      "bytes": 48213
+    }
+  },
+  "data_handling": {
+    "requests": 3,
+    "bytes": 2050,
+    "endpoints": [
+      {
+        "endpoint": "http://127.0.0.1:8080/v1/chat/completions",
+        "models": [
+          "local|model"
+        ],
+        "requests": 1,
+        "bytes": 50,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "outcomes": {
+          "http_error": 1
+        }
+      },
+      {
+        "endpoint": "https://api.example.com/v1/messages",
+        "models": [
+          "m-large",
+          "m-small"
+        ],
+        "requests": 2,
+        "bytes": 2000,
+        "input_tokens": 300,
+        "output_tokens": 40,
+        "outcomes": {
+          "no_result": 1,
+          "ok": 1
+        }
+      }
+    ],
+    "redactions": {
+      "AWS_KEY": 3,
+      "EMAIL": 1
+    }
+  }
+}
