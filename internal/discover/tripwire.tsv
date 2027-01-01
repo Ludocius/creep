@@ -12,7 +12,20 @@
 # identifier byte is such a call that must not close with no argument:
 # "execute(+" matches "execute(sql)", not "execute()", which runs a
 # statement whose SQL was given elsewhere (a prepared statement, or a
-# type-safe query builder such as jOOQ, #481). A signature ending in "(?"
+# type-safe query builder such as jOOQ, #481). Its receiver may still hold
+# the value (#826), so two endings match only a call with no argument:
+# "()." when ".", "?." or "!!." follows, on that line or a later one, or a
+# comment or "\" that may hide one (".find()." matches
+# "coll.find().filter(f)", not "matcher.find()"), and "()!;" unless the
+# call is a whole statement ended by ";" (".open()!;" matches
+# "with path.open() as f:" and "in = entry.open();", not
+# "this.data.open();"). A signature ending in "|" is a type name with an
+# end boundary (#826): a longer name matches only when a "(", "<", "=",
+# "::", member access, or "{" or "[" with content follows it on its line,
+# or the next line goes on from it, so "HttpClient|" matches "HttpClients.createDefault()",
+# "new HttpClientBuilder()" and "HttpClientResponse r = req.send()", not
+# "HttpClientBuilder builder;" or "catch (HttpClientErrorException e) {".
+# A signature ending in "(?"
 # after an identifier byte is such a call whose first argument is a
 # plain-SQL string (#665): a lower-case bare name that ends the argument
 # or is concatenated, a double-quoted literal followed by "+", or a
@@ -30,7 +43,11 @@
 # tell-tale argument ("from subprocess import run", then "run(argv)":
 # "run(" and "call(" alone would hit most files, and an import line is
 # never a candidate, #481; "run(cmd, shell=True)" and "shell = True"
-# hit rows of their own, #507); calls split across lines; Swift Process and NSTask (the names are too
+# hit rows of their own, #507); calls split across lines; a "find()"
+# whose chain does not go on ("for u in coll.find():") and a longer name
+# of a "|" row that comes after the request on its line, with nothing
+# called after it (#826; the full list is in ADR 0017 amendment #826);
+# Swift Process and NSTask (the names are too
 # common to match alone); string-interpolated SQL literals with no call
 # name (Scala sql"...", Kotlin and Groovy GString queries); the #785
 # spellings under the names their rows do not take: a URL read in one
@@ -97,7 +114,8 @@ sql	ctx.fetch(?	Result<Record> r = ctx.fetch(sql);
 sql	create.fetch(?	create.fetch("SELECT * FROM t WHERE id = " + id)
 #
 # NoSQL
-nosql	.find(	db.users.find({ name: req.query.name })
+nosql	.find().	coll.find().filter(Document.parse(q))
+nosql	.find(+	db.users.find({ name: req.query.name })
 nosql	.findOne(	await User.findOne({ username })
 nosql	.findOneAndUpdate(	Model.findOneAndUpdate(filter, update)
 nosql	.findOneAndDelete(	Model.findOneAndDelete(filter)
@@ -186,7 +204,10 @@ deserialize	torch.load(	model = torch.load(path)
 deserialize	joblib.load(	model = joblib.load(path)
 #
 # Files opened, read, written or served by path
-file	open(	with open(path) as f:
+file	.open()!;	with path.open() as f:
+file	->open()!;	$f = $file->open();
+file	::open()!;	let f = Store::open()?;
+file	open(+	with open(path) as f:
 file	fopen(	$f = fopen($path, 'r');
 file	send_file(	return send_file(os.path.join(UPLOAD_DIR, name))
 file	send_from_directory(	return send_from_directory(DIR, name)
@@ -268,11 +289,12 @@ http_client	curl_exec(	$r = curl_exec($ch);
 http_client	fsockopen(	$s = fsockopen($host, 80);
 http_client	file_get_contents($	$s = file_get_contents($url);
 http_client	GuzzleHttp	$c = new GuzzleHttp\Client();
-http_client	HttpClient	var c = HttpClient.newHttpClient();
-http_client	RestTemplate	restTemplate = new RestTemplate();
-http_client	WebClient	WebClient.create(url)
-http_client	OkHttpClient	OkHttpClient c = new OkHttpClient();
-http_client	HttpURLConnection	HttpURLConnection c = (HttpURLConnection) u.openConnection();
+http_client	HttpClientRequest	final HttpClientRequest request = await client.getUrl(uri);
+http_client	HttpClient|	var c = HttpClient.newHttpClient();
+http_client	RestTemplate|	restTemplate = new RestTemplate();
+http_client	WebClient|	WebClient.create(url)
+http_client	OkHttpClient|	OkHttpClient c = new OkHttpClient();
+http_client	HttpURLConnection|	HttpURLConnection c = (HttpURLConnection) u.openConnection();
 http_client	new URL(	URL u = new URL(target);
 http_client	.openConnection(	URLConnection c = u.openConnection();
 http_client	.GetAsync(	var r = await client.GetAsync(url);
