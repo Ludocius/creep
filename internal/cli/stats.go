@@ -157,8 +157,7 @@ func (st *runStats) countRequests(send models.SendFunc) models.SendFunc {
 // sent files agree with egress.log (#715, #728).
 func (st *runStats) countSent(send models.SendFunc) models.SendFunc {
 	return func(ctx context.Context, c gateway.Call) (*gateway.Reply, error) {
-		mark, counted := ctx.Value(sentMark{}).(*bool)
-		if counted {
+		if mark, ok := ctx.Value(sentMark{}).(*bool); ok {
 			*mark = true
 		}
 		st.begin()
@@ -168,10 +167,6 @@ func (st *runStats) countSent(send models.SendFunc) models.SendFunc {
 			return r, err
 		}
 		st.markBatch(discover.CallBatch(ctx), batchSent)
-		// No addRequest follows for the tool canary, so its failure counts here.
-		if !counted && st.callFailed(r, err, true) {
-			st.addFailed()
-		}
 		st.addSent(c, r, err)
 		return r, err
 	}

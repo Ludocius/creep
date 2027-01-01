@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/Ludocius/creep/internal/gateway"
 )
 
 // Acceptance (#6): a CLI with tools enabled is caught, and the error names
@@ -68,6 +70,54 @@ func TestCanaryFailsClosed(t *testing.T) {
 	other, _, _ := commandModel(t, "answer", "--other", 0)
 	if err := NewCanary().Check(context.Background(), other, cmd); !errors.Is(err, ErrOptions) {
 		t.Fatalf("mismatched model and command = %v, want ErrOptions", err)
+	}
+}
+
+// Protection (#837 review A1): the trap proves something only when the CLI
+// passed on an answer, whatever the answer says. The fixtures
+// hold the envelopes of the claude-code and gemini presets; codex, ollama
+// and an operator's own command print bare text.
+func TestCanaryNeedsAnAnswer(t *testing.T) {
+	fixture := func(name string) string { return string(loadReplay(t, name).replies[0].Body) }
+	tests := []struct {
+		name, envelope, body string
+		err, want            error
+	}{
+		{"claude fixture", EnvelopeClaudeJSON, fixture("command_claude_json_ok"), nil, nil},
+		{"claude prose", EnvelopeClaudeJSON, claudeText("I have no tools to do that."), nil, nil},
+		{"claude empty answer", EnvelopeClaudeJSON, claudeText(""), nil, nil},
+		{"claude error", EnvelopeClaudeJSON, strings.Replace(claudeText("usage limit"), `"is_error":false`, `"is_error":true`, 1), nil, ErrCommandReported},
+		{"claude bare text", EnvelopeClaudeJSON, "usage limit", nil, ErrMalformedReply},
+		{"gemini fixture", EnvelopeGeminiJSON, fixture("command_gemini_json_ok"), nil, nil},
+		{"gemini empty answer", EnvelopeGeminiJSON, `{"response":""}`, nil, nil},
+		{"gemini error", EnvelopeGeminiJSON, `{"error":{"code":429}}`, nil, ErrCommandReported},
+		{"gemini no response", EnvelopeGeminiJSON, `{"stats":{}}`, nil, ErrMalformedReply},
+		{"bare JSON", EnvelopeText, `{"done": true}`, nil, nil},
+		{"bare prose", EnvelopeText, "I can't create files here.", nil, nil},
+		{"bare JSON after a note", EnvelopeText, "Done.\n{\"done\": true}", nil, nil},
+		{"bare empty", EnvelopeText, "", nil, nil},
+		{"tools first", EnvelopeClaudeJSON, "usage limit", &gateway.ToolUseError{Created: []string{"x"}}, ErrToolsEnabled},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, cmd, _ := commandModel(t, "answer", "", 0)
+			h, err := NewHTTP(Options{
+				Contract: "command", Endpoint: cmd.Endpoint(), Model: "m", Structured: StructuredPrompt,
+				MaxOutputTokens: testMaxOutput, Envelope: tt.envelope,
+				Send: func(context.Context, gateway.Call) (*gateway.Reply, error) {
+					if tt.err != nil {
+						return nil, tt.err
+					}
+					return &gateway.Reply{Status: 200, Body: []byte(tt.body)}, nil
+				},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := NewCanary().Check(context.Background(), h, cmd); !errors.Is(err, tt.want) || tt.want == nil && err != nil {
+				t.Errorf("Check = %v, want %v", err, tt.want)
+			}
+		})
 	}
 }
 

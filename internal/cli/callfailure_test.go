@@ -270,7 +270,11 @@ func TestCallAdvice(t *testing.T) {
 		{"file error, endpoint", disk, false, neutral},
 	}
 	for _, tt := range tests {
-		if got := callAdvice(tt.err, tt.command); !strings.Contains(got, tt.want) || strings.Contains(got, "ZZ") {
+		link := modelLink{}
+		if tt.command {
+			link.command = &gateway.Command{}
+		}
+		if got := callAdvice(tt.err, link); !strings.Contains(got, tt.want) || strings.Contains(got, "ZZ") {
 			t.Errorf("%s: %q, want it to hold %q", tt.name, got, tt.want)
 		}
 	}

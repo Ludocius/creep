@@ -21,15 +21,24 @@ var cliExitMeanings = map[string]map[int]string{
 // explainCLIExit adds the meaning of a known model CLI exit status to err.
 // The result still wraps err, so the exit code creep returns is unchanged.
 func explainCLIExit(program string, err error) error {
+	meaning := cliExitMeaning(program, err)
+	if meaning == "" {
+		return err
+	}
+	return fmt.Errorf("%w (%s)", err, meaning)
+}
+
+// cliExitMeaning is the meaning of the exit status in err, or "".
+func cliExitMeaning(program string, err error) string {
 	var exit *gateway.CommandExitError
 	if !errors.As(err, &exit) {
-		return err
+		return ""
 	}
 	meaning, ok := cliExitMeanings[program][exit.Code]
 	if !ok {
-		return err
+		return ""
 	}
-	return fmt.Errorf("%w (%s exit %d: %s)", err, program, exit.Code, meaning)
+	return fmt.Sprintf("%s exit %d: %s", program, exit.Code, meaning)
 }
 
 // commandProgram is the model CLI's program name, or "" for an HTTP model.

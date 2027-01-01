@@ -42,7 +42,7 @@ The run finished and wrote its report, but did not evaluate everything. The repo
 
 ## My scan stopped on a failed call
 
-In discovery and the reader, creep sends a call that may work on another try up to three times in all, waiting 2 and then 8 seconds, and says so once per phase (`a model call failed; trying it again`). The tool canary, calibration and PoC calls are sent once; when the canary or calibration fails, the scan exits `3` and its error line ends with the same advice, as does `creep doctor`'s. If it still fails, or the failure is one that no retry fixes, discovery or the reader stops, everything left is listed `send_failed`, and stderr says why once per phase:
+In discovery and the reader, creep sends a call that may work on another try up to three times in all, waiting 2 and then 8 seconds, and says so once per phase (`a model call failed; trying it again`). The tool canary, calibration and PoC calls are sent once; when the canary or calibration fails, the scan exits `3`. If the model CLI failed or timed out, or the endpoint answered `401`, `403` or `429`, that error line also says what to check, and so does `creep doctor`'s. If it still fails, or the failure is one that no retry fixes, discovery or the reader stops, everything left is listed `send_failed`, and stderr says why once per phase:
 
 ```output
 creep scan: the reader stopped: the model command exited with status 1; creep never shows the CLI's own output, so run the CLI by hand to see why: a usage limit or an expired login are common causes. Once that is fixed, scan again: the finished calls are served from .creep/cache and not sent again

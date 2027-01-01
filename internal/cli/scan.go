@@ -234,7 +234,11 @@ func (s *session) checkTools(ctx context.Context) error {
 	if s.mode() == state.ModeReplay {
 		return nil
 	}
-	return adviseCall(s.link, checkTools(ctx, models.NewCanary(), s.cfg.Model, modelLink{send: s.stats.countSent(s.link.send), command: s.link.command}))
+	err := checkTools(ctx, models.NewCanary(), s.cfg.Model, modelLink{send: s.stats.countSent(s.link.send), command: s.link.command})
+	if err != nil && !errors.Is(err, gateway.ErrNotSent) {
+		s.stats.addFailed() // countRequests, which counts the others, never sees it
+	}
+	return adviseCall(s.link, err)
 }
 
 // scanRetries is how often the scan retries an invalid reply, for every

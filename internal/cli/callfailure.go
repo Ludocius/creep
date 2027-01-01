@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -56,7 +57,7 @@ func (s *session) failureNotice(phase string, err error) string {
 	if alsoUnlogged(err) {
 		cause += ", and egress.log could not be written"
 	}
-	line := fmt.Sprintf("%s: %s stopped: %s; %s", s.cmd, phase, cause, callAdvice(err, s.cfg.Model.Contract == "command"))
+	line := fmt.Sprintf("%s: %s stopped: %s; %s", s.cmd, phase, cause, callAdvice(err, s.link))
 	if s.mode() == state.ModeLive {
 		// --record calls the model again for every request.
 		line += ". Once that is fixed, scan again: the finished calls are served from .creep/cache and not sent again"
@@ -102,45 +103,60 @@ func alsoUnlogged(err error) bool {
 	return errors.Is(err, gateway.ErrEgressLog) && callCause(err) != unknownCause
 }
 
+// advisedError is a failed call's error in the words the operator reads.
+// It wraps the error, so the exit code creep returns is unchanged.
+type advisedError struct {
+	text string
+	err  error
+}
+
+func (e *advisedError) Error() string { return e.text }
+func (e *advisedError) Unwrap() error { return e.err }
+
 // adviseCall adds to a failed tool canary, calibration or doctor call what
 // the exit status means or, as for a phase, what to check by hand (#834).
 // Any other error says what to do itself: tools left on, consent, a budget,
-// or an endpoint that creep doctor, which also calls this, checks. The
-// result wraps err, so the exit code creep returns is unchanged.
+// or an endpoint that creep doctor, which also calls this, checks.
 func adviseCall(link modelLink, err error) error {
-	var exit *gateway.CommandExitError
-	if errors.As(err, &exit) && cliExitMeanings[commandProgram(link)][exit.Code] != "" {
-		return explainCLIExit(commandProgram(link), err)
-	}
 	var status *models.StatusError
 	refused := errors.As(err, &status) && (status.Status == 401 || status.Status == 403 || status.Status == 429)
-	command := link.command != nil
+	// A call and egress.log that both failed are joined with a newline.
+	text := strings.ReplaceAll(fmt.Sprint(explainCLIExit(commandProgram(link), err)), "\n", "; ")
 	switch {
-	case refused, errors.Is(err, gateway.ErrCommandFailed), errors.Is(err, gateway.ErrCommandTimeout), command && errors.Is(err, models.ErrMalformedReply):
-		return fmt.Errorf("%w; %s", err, callAdvice(err, command))
+	case cliExitMeaning(commandProgram(link), err) != "":
+	case link.command != nil && errors.Is(err, models.ErrMalformedReply):
+		// Its own text reads like a protocol problem of creep's.
+		text = callCause(err) + "; " + callAdvice(err, link)
+	case refused, errors.Is(err, gateway.ErrCommandFailed), errors.Is(err, gateway.ErrCommandTimeout):
+		text += "; " + callAdvice(err, link)
+	case !errors.Is(err, gateway.ErrEgressLog):
+		return err
 	}
-	return err
+	return &advisedError{text: text, err: err}
 }
 
 // callAdvice is failureAdvice, and names the log too when that failed.
-func callAdvice(err error, command bool) string {
+func callAdvice(err error, link modelLink) string {
 	if alsoUnlogged(err) {
-		return failureAdvice(err, command) + "; also check that the disk is not full and that .creep can be written"
+		return failureAdvice(err, link) + "; also check that the disk is not full and that .creep can be written"
 	}
-	return failureAdvice(err, command)
+	return failureAdvice(err, link)
 }
 
 // failureAdvice says what to check by hand. A CLI that failed or answered
 // with its own error keeps the reason unseen, so the usual ones are named;
 // any other failure is not the CLI's, and must not send the operator there.
-func failureAdvice(err error, command bool) string {
+func failureAdvice(err error, link modelLink) string {
+	if meaning := cliExitMeaning(commandProgram(link), err); meaning != "" {
+		return meaning
+	}
 	var status *models.StatusError
 	switch {
 	case errors.Is(err, gateway.ErrToolUse):
 		return "turn its tools off or use a preset"
 	case errors.Is(err, gateway.ErrCommandTimeout):
 		return "raise model.timeout_seconds in your user config if the model needs longer, or run the CLI by hand to see whether it hangs"
-	case errors.Is(err, gateway.ErrCommandFailed), command && errors.Is(err, models.ErrMalformedReply):
+	case errors.Is(err, gateway.ErrCommandFailed), link.command != nil && errors.Is(err, models.ErrMalformedReply):
 		return "creep never shows the CLI's own output, so run the CLI by hand to see why: a usage limit or an expired login are common causes"
 	case errors.As(err, &status) && status.Status == 429:
 		return "check the provider's rate and usage limits"
