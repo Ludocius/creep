@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/Ludocius/creep/internal/redact/rulefile"
 )
 
 const tokenChars = alnum + "_-"
@@ -82,7 +84,7 @@ func TestLocalRulesIgnoreOrdinaryCode(t *testing.T) {
 func TestCompileRulesRejectsSharedID(t *testing.T) {
 	t.Parallel()
 	file := []byte("[[rules]]\nid = \"a\"\nregex = '''x'''\n")
-	_, err := compileRules(ruleFile{"a.toml", file}, ruleFile{"b.toml", file})
+	_, err := compileRules(rulefile.File{Name: "a.toml", Data: file}, rulefile.File{Name: "b.toml", Data: file})
 	if err == nil || !strings.Contains(err.Error(), "duplicate id") {
 		t.Fatalf("compileRules error = %v, want duplicate id", err)
 	}
@@ -94,7 +96,7 @@ func TestCompileRulesRejectsSharedID(t *testing.T) {
 // re-vendor that adds one fails here.
 func TestTrailingBoundaryAfterDash(t *testing.T) {
 	t.Parallel()
-	specs, err := parseRules(gitleaksTOML)
+	specs, err := rulefile.Parse(rulefile.File{Name: "rules/gitleaks.toml", Data: gitleaksTOML})
 	if err != nil {
 		t.Fatal(err)
 	}

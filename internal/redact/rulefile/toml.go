@@ -1,4 +1,4 @@
-package redact
+package rulefile
 
 import (
 	"fmt"
@@ -8,13 +8,19 @@ import (
 	"strings"
 )
 
-// ruleSpec is the part of a gitleaks rule creep uses.
-type ruleSpec struct {
+// File is one rules file and the name its errors carry.
+type File struct {
+	Name string
+	Data []byte
+}
+
+// Rule is the part of a gitleaks rule creep uses.
+type Rule struct {
 	ID          string
 	Regex       string
 	SecretGroup int
 	Keywords    []string // lowercase; the rule only runs when one occurs
-	file        string   // the rules file it came from, for error messages
+	File        string   // the rules file it came from, for error messages
 }
 
 // section is the table the reader is in; only [[rules]] keys are used.
@@ -57,17 +63,34 @@ var (
 
 // tomlReader reads the rules file line by line.
 type tomlReader struct {
-	rules []ruleSpec
+	rules []Rule
 	sec   section
 	seen  map[string]bool // keys already set in the current table
 	array string          // key of the open multi-line array, "" when none
+}
+
+// Parse reads each rules file and rejects an id that two files share, so a
+// local rule cannot shadow a vendored one.
+func Parse(files ...File) ([]Rule, error) {
+	var rules []Rule
+	for _, f := range files {
+		r, err := parseRules(f.Data)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", f.Name, err)
+		}
+		for i := range r {
+			r[i].File = f.Name
+		}
+		rules = append(rules, r...)
+	}
+	return rules, validateRules(rules)
 }
 
 // parseRules reads the subset of TOML that the gitleaks default config uses.
 // Anything outside that subset is an error, so an upstream format change fails
 // the tests instead of silently dropping rules: an unknown or repeated key, a
 // rule key after an allowlist block, and an indented line outside an array.
-func parseRules(data []byte) ([]ruleSpec, error) {
+func parseRules(data []byte) ([]Rule, error) {
 	p := &tomlReader{seen: map[string]bool{}}
 	for i, line := range strings.Split(string(data), "\n") {
 		if err := p.line(strings.TrimSuffix(line, "\r")); err != nil {
@@ -77,7 +100,7 @@ func parseRules(data []byte) ([]ruleSpec, error) {
 	if p.array != "" {
 		return nil, fmt.Errorf("array %s is not closed", p.array)
 	}
-	return p.rules, validateSpecs(p.rules)
+	return p.rules, validateRules(p.rules)
 }
 
 func (p *tomlReader) line(line string) error {
@@ -102,7 +125,7 @@ func (p *tomlReader) line(line string) error {
 func (p *tomlReader) table(line string) error {
 	switch line {
 	case "[[rules]]":
-		p.rules = append(p.rules, ruleSpec{})
+		p.rules = append(p.rules, Rule{})
 		p.enter(sectionRule)
 	case "[[rules.allowlists]]":
 		if p.sec != sectionRule && p.sec != sectionRuleAllowlist {
@@ -180,7 +203,7 @@ func (p *tomlReader) arrayLine(line string) error {
 	return nil
 }
 
-func setRuleKey(r *ruleSpec, key, value string) error {
+func setRuleKey(r *Rule, key, value string) error {
 	var err error
 	switch key {
 	case "id":
@@ -240,7 +263,7 @@ func literalString(v string) (string, error) {
 	return s, nil
 }
 
-func validateSpecs(rules []ruleSpec) error {
+func validateRules(rules []Rule) error {
 	seen := make(map[string]bool, len(rules))
 	for i, r := range rules {
 		if !ruleIDRe.MatchString(r.ID) || len(r.ID) > maxRuleID {
