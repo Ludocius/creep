@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -186,6 +187,34 @@ func TestFailureNoticeByMode(t *testing.T) {
 	code, _, errOut := runScanWith(flakyDeps(&flakyModel{}), "scan", "--replay", "--config", cfg)
 	if code != exitcode.Incomplete || strings.Contains(errOut, " stopped: ") {
 		t.Errorf("--replay: exit %d\n%s", code, errOut)
+	}
+}
+
+// A replay calls no model, so a recorded failure is served once: it neither
+// waits nor says the call is tried again (#832 review T6).
+func TestReplayNeverRetries(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		opts  globalOptions
+		calls int
+	}{{"live", globalOptions{}, 3}, {"record", globalOptions{record: true}, 3}, {"replay", globalOptions{replay: true}, 1}} {
+		t.Run(tt.name, func(t *testing.T) {
+			calls := 0
+			model, err := models.NewHTTP(modelOptions(config.Model{Contract: "openai", Endpoint: "https://models.example.invalid/v1", Name: "test-model"}, models.Key{},
+				func(context.Context, gateway.Call) (*gateway.Reply, error) { calls++; return nil, exited }))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var stderr bytes.Buffer
+			s := &session{opts: tt.opts, model: model, cmd: "creep scan", log: newStderrLog(&stderr, "info"), deps: scanDeps{retryWait: noWait}}
+			phase, _ := s.phaseModels("the reader")
+			if _, err := models.Complete[map[string]any](t.Context(), phase, models.Request{Purpose: "reader", Prompt: "q", Schema: json.RawMessage(`{"type":"object"}`)}); err == nil {
+				t.Fatal("a failed call was accepted")
+			}
+			if said := strings.Contains(stderr.String(), "trying it again"); calls != tt.calls || said != (tt.calls > 1) {
+				t.Errorf("%d calls, said so %t; want %d calls\n%s", calls, said, tt.calls, stderr.String())
+			}
+		})
 	}
 }
 

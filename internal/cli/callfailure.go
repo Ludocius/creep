@@ -28,7 +28,11 @@ func (s *session) phaseModels(phase string) (*models.HTTP, []*models.HTTP) {
 	again := sync.OnceFunc(func() {
 		fmt.Fprintf(s.log.info(), "%s: %s: a model call failed; trying it again, at most %d more times, each counted in the budget\n", s.cmd, phase, len(failedCallWaits))
 	})
-	retry := models.FailureRetry{Waits: failedCallWaits, Sleep: s.deps.retryWait, Again: again, GaveUp: func(err error) {
+	waits := failedCallWaits
+	if s.mode() == state.ModeReplay {
+		waits = nil // the recording would only serve the same failure again
+	}
+	retry := models.FailureRetry{Waits: waits, Sleep: s.deps.retryWait, Again: again, GaveUp: func(err error) {
 		if notice := s.failureNotice(phase, err); notice != "" {
 			fmt.Fprintln(s.log.warn(), notice)
 		}
