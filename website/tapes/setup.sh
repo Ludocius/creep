@@ -8,6 +8,9 @@
 #   install  leave creep off PATH, for the tape that installs it.
 
 export HOME=/home/demo
+# The image sets no locale; most terminals are UTF-8, and creep reads the
+# locale to choose between its Unicode and its ASCII progress line.
+export LC_ALL=C.UTF-8
 export PS1='\[\e[1;36m\]\W\[\e[0m\] $ '
 mkdir -p "$HOME/.creep" "$HOME/shop" "$HOME/.local/bin"
 export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin"
@@ -25,6 +28,10 @@ EOF
 
 cp /vhs/tapes/demo/app.py "$HOME/shop/app.py"
 cp /vhs/tapes/demo/mcp.json /vhs/tapes/demo/mcp-requests.jsonl "$HOME/"
+# An empty repository, made by hand because the image has no git: outside one
+# creep warns that it expects a repository root.
+mkdir -p "$HOME/shop/.git/objects" "$HOME/shop/.git/refs"
+echo "ref: refs/heads/main" >"$HOME/shop/.git/HEAD"
 mkdir -p "$HOME/shop/.github/workflows"
 cp /vhs/tapes/demo/creep.yml "$HOME/shop/.github/workflows/creep.yml"
 

@@ -27,7 +27,7 @@ Enter
 Type "# estimate: what a scan would send, without calling a model."
 Enter
 Sleep 1s
-Type "creep estimate 2>&1 | head -n 6"
+Type "creep estimate 2>&1 | head -n 7"
 Enter
 Wait
 Sleep 6s
@@ -57,7 +57,7 @@ Enter
 Type "# why: the evidence behind one finding (line 11 is the route, 15 the sink)."
 Enter
 Sleep 1s
-Type "creep why sink-2"
+Type "creep why sink-1"
 Enter
 Wait
 Sleep 3s

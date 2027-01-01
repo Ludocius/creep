@@ -10,7 +10,7 @@ description: creep mcp serves read-only scan, findings and why tools over stdio 
 
 <figure className="gif">
 
-![A terminal session: cat shows an MCP client config that starts creep mcp; the JSON-RPC requests initialize, a scan tool call with changed app.py and a why call for sink-2 are piped into creep mcp; the replies show the server info, a scan result with exit code 1, outcome gate_exceeded and four findings, and the evidence of sink-2.](/gifs/mcp.gif)
+![A terminal session: cat shows an MCP client config that starts creep mcp; the JSON-RPC requests initialize, a scan tool call with changed app.py and a why call for sink-1 are piped into creep mcp; the replies show the server info, a scan result with exit code 1, outcome gate_exceeded and three findings, and the evidence of sink-1.](/gifs/mcp.gif)
 
 <figcaption>Playing the agent by hand: the JSON-RPC requests an MCP client sends, and the read-only replies of <code>creep mcp</code>. Recorded with a local stub model after a CLI scan granted consent and calibrated it.</figcaption>
 </figure>

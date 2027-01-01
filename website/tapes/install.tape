@@ -46,12 +46,14 @@ Sleep 1s
 Type "creep version"
 Enter
 Wait
-Sleep 3s
+Sleep 4s
+Type "clear"
+Enter
 
-Type "# Every command, its global flags and the exit codes:"
+Type "# Every command (the global flags and the exit codes follow it):"
 Enter
 Sleep 1s
-Type "creep help | head -n 19"
+Type "creep help | head -n 22"
 Enter
 Wait
 Sleep 6s

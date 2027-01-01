@@ -38,10 +38,10 @@ Enter
 Type "# After review, record each finding as an accepted risk that expires."
 Enter
 Sleep 1s
-Type `creep accept sink-2 --expires 30d --reason "demo: fix tracked in the issue tracker"`
+Type `creep accept sink-1 --expires 30d --reason "demo: fix tracked in the issue tracker"`
 Enter
 Wait
-Type `creep accept sink-4 --expires 30d --reason "demo: fix tracked in the issue tracker"`
+Type `creep accept sink-3 --expires 30d --reason "demo: fix tracked in the issue tracker"`
 Enter
 Wait
 Sleep 3s
