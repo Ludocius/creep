@@ -1,7 +1,8 @@
 # Known advisories that do not apply to this site. OpenSSF Scorecard and
 # osv-scanner read this file next to package-lock.json. List single advisories,
 # never a package, so a new one is still reported; effectiveUntil brings each back
-# for review. Why domutils cannot be lifted to 4.1.0: docs/adr/0042-docs-site-toolchain.md.
+# for review. Why domutils cannot be lifted to 4.1.0, and why
+# the html-minifier-terser ones do not apply: docs/adr/0042-docs-site-toolchain.md.
 
 [[IgnoredVulns]]
 id = "GHSA-42h4-gpjh-8xhf"
@@ -32,3 +33,43 @@ reason = "domutils is a transitive dependency of the docs site tooling and runs 
 id = "GHSA-qx47-vpjg-465w"
 effectiveUntil = 2027-03-29
 reason = "domutils is a transitive dependency of the docs site tooling and runs only when the dev server formats a build error; it is not in the creep binary, the release or the published site, and 4.1.0 breaks cheerio and renderkid (ADR 0042)"
+
+[[IgnoredVulns]]
+id = "GHSA-64vc-xmc6-68xc"
+effectiveUntil = 2027-03-29
+reason = "html-minifier-terser has no fixed version and needs untrusted text in the page; the docs site build minifies only reviewed pages of this repository, no template engine reads the output, and it is not in the creep binary, the release or the published site (ADR 0042)"
+
+[[IgnoredVulns]]
+id = "GHSA-8hjf-fpv2-qp3w"
+effectiveUntil = 2027-03-29
+reason = "html-minifier-terser has no fixed version and needs untrusted text in the page; the docs site build minifies only reviewed pages of this repository, no template engine reads the output, and it is not in the creep binary, the release or the published site (ADR 0042)"
+
+[[IgnoredVulns]]
+id = "GHSA-8qm5-hj8f-2jcg"
+effectiveUntil = 2027-03-29
+reason = "html-minifier-terser has no fixed version and needs untrusted text in the page; the docs site build minifies only reviewed pages of this repository, no template engine reads the output, and it is not in the creep binary, the release or the published site (ADR 0042)"
+
+[[IgnoredVulns]]
+id = "GHSA-fqqw-8w82-9whr"
+effectiveUntil = 2027-03-29
+reason = "html-minifier-terser has no fixed version and needs untrusted text in the page; the docs site build minifies only reviewed pages of this repository, no template engine reads the output, and it is not in the creep binary, the release or the published site (ADR 0042)"
+
+[[IgnoredVulns]]
+id = "GHSA-rhj3-8v7v-9x9v"
+effectiveUntil = 2027-03-29
+reason = "html-minifier-terser has no fixed version and needs untrusted text in the page; the docs site build minifies only reviewed pages of this repository, no template engine reads the output, and it is not in the creep binary, the release or the published site (ADR 0042)"
+
+[[IgnoredVulns]]
+id = "GHSA-w94h-pxwq-2r67"
+effectiveUntil = 2027-03-29
+reason = "html-minifier-terser has no fixed version and needs untrusted text in the page; the docs site build minifies only reviewed pages of this repository, no template engine reads the output, and it is not in the creep binary, the release or the published site (ADR 0042)"
+
+[[IgnoredVulns]]
+id = "GHSA-xj2w-hgmw-33h3"
+effectiveUntil = 2027-03-29
+reason = "html-minifier-terser has no fixed version and needs untrusted text in the page; the docs site build minifies only reviewed pages of this repository, no template engine reads the output, and it is not in the creep binary, the release or the published site (ADR 0042)"
+
+[[IgnoredVulns]]
+id = "GHSA-xwg2-h89f-j6f4"
+effectiveUntil = 2027-03-29
+reason = "html-minifier-terser has no fixed version and needs untrusted text in the page; the docs site build minifies only reviewed pages of this repository, no template engine reads the output, and it is not in the creep binary, the release or the published site (ADR 0042)"
