@@ -23,12 +23,16 @@ const (
 	reasonRefused   = "it was a refusal"
 	reasonEmpty     = "it was empty"
 	reasonNoTool    = `it did not call the "output" tool`
+	reasonCutJSON   = "it was truncated JSON"
 )
 
 // reply is a parsed envelope: the model's output, or why there is none.
 type reply struct {
 	content []byte
 	problem string
+	// prose is what the model wrote where it had to call the output tool.
+	// It only tells rejectionOf why, and is never decoded, quoted or sent.
+	prose string
 }
 
 // decodeReply returns the output as a T, or the reason it is invalid.
@@ -84,7 +88,7 @@ func jsonReason(err error) string {
 	case errors.As(err, &typ):
 		return "a field must be a JSON " + jsonKind(typ.Type.Kind().String())
 	case errors.Is(err, io.ErrUnexpectedEOF):
-		return "it was truncated JSON"
+		return reasonCutJSON
 	case strings.HasPrefix(err.Error(), "json: unknown field "):
 		return "it had a field the schema does not allow"
 	}

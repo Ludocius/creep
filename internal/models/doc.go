@@ -48,7 +48,17 @@
 // *ToolsEnabledError, naming the flag to fix for known CLIs, when the CLI
 // acted on it; a CLI that leaves files on any later call fails that call.
 //
-// Transport failures, non-2xx statuses, malformed envelopes, consent and
-// budget refusals are not retried: they are the endpoint's or the user's
-// problem, not the model's.
+// A call that failed is not the model's fault, so Complete returns it at
+// once unless the client was made with RetryFailures (the scan's discovery
+// and reader, #825). Then a failure that may pass (a CLI that exited
+// non-zero or timed out, a connection that failed or stalled, HTTP 429 or
+// 5xx) is sent again after a short wait, a fixed number of times per
+// Complete, each try a whole gateway call; the wait ends with the context.
+// Consent and budget refusals, the allowlist, a tool-use violation, every
+// other status and a malformed envelope are never sent again.
+//
+// Options.Rejected is told why each invalid reply was rejected (Rejection),
+// so a model that refuses is not taken for one that cannot write JSON
+// (#827). A command model has no refusal mark, so a reply with no JSON
+// object in it is RejectedProse; no phrase is matched.
 package models

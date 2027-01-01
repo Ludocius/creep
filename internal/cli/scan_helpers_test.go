@@ -153,8 +153,12 @@ func fakeDeps(m *fakeModel, tier calibrate.Tier) scanDeps {
 			return modelLink{send: m.send, close: func() error { return nil }}, nil
 		},
 		calibrate: fixedCalibration(tier, nil),
+		retryWait: noWait,
 	}
 }
+
+// noWait stands in for the pause before a failed call is sent again.
+func noWait(ctx context.Context, _ time.Duration) error { return ctx.Err() }
 
 // scanRepo makes a repository in a temporary directory, changes into it,
 // and returns the path of a model config outside it. files maps names to

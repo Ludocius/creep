@@ -27,4 +27,6 @@ Scans the repository in the current directory: calibrate the model (first run, o
 
 Before the first model call it prints how many whole files discovery will send. In a terminal, the first send to a new endpoint asks for [consent](../privacy.md#consent); in CI only the policy grants it.
 
+A call to the model that fails for a reason that may pass (the CLI exited with an error or timed out, the connection failed, HTTP `429` or `5xx`) is sent again up to two times, after 2 and 8 seconds. Each try counts against `budget.max_calls` and has its own lines in `egress.log`. When the last try fails too, discovery or the reader stops, stderr says why, and the scan ends incomplete with exit `4`; see [My scan stopped on a failed call](../troubleshooting.md#my-scan-stopped-on-a-failed-call).
+
 **Exit codes:** `0` nothing blocking, `1` gate exceeded, `2` usage, configuration or consent, `3` model, tool canary, calibration or sandbox, `4` incomplete. See [Exit codes and the gate](../exit-codes.md).

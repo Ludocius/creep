@@ -34,10 +34,31 @@ The run finished and wrote its report, but did not evaluate everything. The repo
 
 - `too_large`: a file did not fit one discovery call at the model's tier. Use a model with a larger tier, or accept the gap.
 - `budget`: the token or call budget, or the `budget.max_seconds` deadline (default 7200 s), ran out. The scan prints the three keys and their values; see [Sizing the budget for a large repository](#sizing-the-budget-for-a-large-repository).
+- `send_failed`: a model call failed and stopped discovery or the reader; see [My scan stopped on a failed call](#my-scan-stopped-on-a-failed-call).
 - `redact_failed`: creep could not redact a file, so it never sent it. One case is a file whose redaction would cost too much work, counted before it starts: a large file that wakes most secret rules, such as code crafted to stall the scan or a big list of credential names. The same file is refused on every machine, and no setting raises the limit. Files under the limit can still take minutes each, so many of them can use up `budget.max_seconds`; the scan then fails closed with exit 4 and lists the files it did not read. Look at the file yourself: in the Action's pull request mode the job fails, and only a person's review of that file can clear it, since a retry is refused the same way.
 - `step_cap`: the tier plans at most 32 (S), 256 (M) or 1024 (L) sinks per run, and no budget raises that. Scan a subdirectory or with `--changed`, or use a model that calibrates to a larger tier.
 - `not_regular`: a link or Windows junction that could point outside the repository. creep never follows links.
 - A missed discovery canary or a model reply outside the schema: try `--stability`, a larger model, or a larger context for a local model.
+
+## My scan stopped on a failed call
+
+creep sends a call that may work on another try up to three times in all, waiting 2 and then 8 seconds. If it still fails, or the failure is one that no retry fixes, discovery or the reader stops, everything left is listed `send_failed`, and stderr says why once per phase:
+
+```output
+creep scan: the reader stopped: the model command exited with status 1; creep never shows the CLI's own output, so run the CLI by hand to see why: a usage limit or an expired login are common causes. Once that is fixed, scan again: the finished calls are served from .creep/cache and not sent again
+```
+
+- **A model CLI** (`the model command exited with status …`): run the CLI yourself with a short prompt. A usage limit says when it resets, and an expired login asks you to sign in. creep discards the CLI's output because it may repeat your code.
+- **`the endpoint answered 429`**: a rate or usage limit at the provider. **`401` or `403`**: check `CREEP_API_KEY` and that the account may use the model. **Another status, or a failed connection**: `creep doctor` checks the endpoint.
+- Then run the same `creep scan` again. Calls that finished are served from `.creep/cache`, so only the rest is sent and counted against the budget. With `--record` every call is sent again, so the line leaves that part out.
+
+## creep says model replies were refusals
+
+```output
+creep scan: model replies that were a refusal, or prose that may be one: 4; check that the provider allows security review with this model and account, or choose another model
+```
+
+The model declined some requests, or answered in sentences where creep asked for JSON. creep asks once more, as for any invalid reply, and never rewords a request to get past a refusal. A model that refuses part of your code gives uneven coverage: check the provider's usage policy for your account, or use another model. `--stats` counts every rejected reply by reason.
 
 ## Sizing the budget for a large repository
 

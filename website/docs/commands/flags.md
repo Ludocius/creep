@@ -28,7 +28,7 @@ Every flag is global: it may come before or after the command (`creep --config m
 `--log-level <level>`: `debug`, `info` (default), `warn` or `error`: what creep prints on stderr. Same as `log.level` in a config file; the flag wins. A repository's `creep.yaml` may only make it louder than your own setting, never quieter.
 
 - `info` prints warnings and notices: what a run sends and to where, the `no .git` note, progress on a terminal, the baseline file written.
-- `warn` hides the notices and keeps warnings, such as an unverified preset, an unfit model scanned with `--allow-unfit-model`, a failed scanner or sandbox step, a passed deadline.
+- `warn` hides the notices and keeps warnings, such as an unverified preset, an unfit model scanned with `--allow-unfit-model`, a failed scanner or sandbox step, a passed deadline, why a failed call stopped the scan, replies that may be refusals.
 - `error` hides warnings too.
 - `debug` adds one line per scan phase (after the command name: `debug: phase read took 2.1s; requests so far: …`) and a summary line for `estimate`: phase IDs, durations and counts only, never text from your repository.
 
@@ -52,7 +52,7 @@ Calibrate the model again even if a calibration is cached (calibrations are kept
 
 ## `--stats`
 
-`scan`: print phase times, model calls, cache hits and tokens, what calibration spent and, when the tokens this invocation sent passed `budget.max_tokens`, by how much. `sent` counts only the requests `egress.log` records; a request the gateway refused before sending anything (no consent, no budget left) is counted `failed` and on its own `refused by the gateway before sending` line, which also counts a refused tool canary. With `--price-in` and `--price-out`, a cost. The block goes to stdout in `text`, and to stderr in any other format or when the run fails.
+`scan`: print phase times, model calls, cache hits and tokens, what calibration spent and, when the tokens this invocation sent passed `budget.max_tokens`, by how much. `sent` counts only the requests `egress.log` records; a request the gateway refused before sending anything (no consent, no budget left) is counted `failed` and on its own `refused by the gateway before sending` line, which also counts a refused tool canary. When the model's replies were rejected, a `replies rejected` line counts them by reason: not valid JSON, cut off, marked a refusal by the API, answered in prose (possibly a refusal) or outside the schema. With `--price-in` and `--price-out`, a cost. The block goes to stdout in `text`, and to stderr in any other format or when the run fails.
 
 ## `--changed`
 

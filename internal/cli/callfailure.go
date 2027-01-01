@@ -1,0 +1,102 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"time"
+
+	"github.com/Ludocius/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/models"
+	"github.com/Ludocius/creep/internal/redact"
+	"github.com/Ludocius/creep/internal/state"
+)
+
+// failedCallWaits are the pauses before discovery or the reader sends a
+// call that failed again: three tries in all, over 10 s. They bridge a
+// dropped connection or a busy endpoint; a used-up quota or an expired
+// login outlasts any wait worth making, so the run then stops the phase
+// and says why (#825).
+var failedCallWaits = []time.Duration{2 * time.Second, 8 * time.Second}
+
+// phaseModels are the clients discovery or the reader asks: the run's own,
+// with failed calls sent again. The first call a phase gives up on ends
+// the phase, so its cause is printed on w once.
+func (s *session) phaseModels(w io.Writer, phase string) (*models.HTTP, []*models.HTTP) {
+	retry := models.FailureRetry{Waits: failedCallWaits, Sleep: s.deps.retryWait, GaveUp: func(err error) {
+		if notice := s.failureNotice(phase, err); notice != "" {
+			fmt.Fprintln(w, notice)
+		}
+	}}
+	reruns := make([]*models.HTTP, len(s.reruns))
+	for i, m := range s.reruns {
+		reruns[i] = m.RetryFailures(retry)
+	}
+	return s.model.RetryFailures(retry), reruns
+}
+
+// failureNotice is the line that says why phase stopped, in fixed text and
+// a status number, or "" when the run already says it: a spent budget, the
+// redaction cap, or a replay with no recording. The CLI's output and the
+// endpoint's body are never shown: they may hold the prompt (ADR 0014).
+func (s *session) failureNotice(phase string, err error) string {
+	cause := callCause(err)
+	if cause == "" {
+		return ""
+	}
+	line := fmt.Sprintf("%s: %s stopped: %s; %s", s.cmd, phase, cause, callAdvice(err, s.cfg.Model.Contract == "command"))
+	if s.mode() == state.ModeLive {
+		// --record calls the model again for every request.
+		line += ". Once that is fixed, scan again: the finished calls are served from .creep/cache and not sent again"
+	}
+	return line
+}
+
+// callCause names a failed call in fixed text, or "" for one the run
+// explains elsewhere. A try the budget refused after a failure names the
+// failure, which the budget reason alone would hide.
+func callCause(err error) string {
+	var exit *gateway.CommandExitError
+	var status *models.StatusError
+	switch {
+	case errors.As(err, &exit) && exit.Code < 0:
+		return "the model command did not start or was killed"
+	case errors.As(err, &exit):
+		return fmt.Sprintf("the model command exited with status %d", exit.Code)
+	case errors.Is(err, gateway.ErrCommandTimeout):
+		return "the model command ran past model.timeout_seconds"
+	case errors.Is(err, gateway.ErrToolUse):
+		return "the model command left files in its working directory, so it has tools enabled"
+	case errors.As(err, &status):
+		return fmt.Sprintf("the endpoint answered %d", status.Status)
+	case errors.Is(err, models.ErrMalformedReply):
+		return "the reply was not in the format of model.contract"
+	case gateway.Transient(err):
+		return "the connection to the endpoint failed or timed out"
+	case errors.Is(err, gateway.ErrBudgetExhausted), errors.Is(err, redact.ErrRunFull), errors.Is(err, state.ErrNotRecorded):
+		return ""
+	}
+	return "a model call failed"
+}
+
+// callAdvice says what to check by hand. Only a CLI's reasons stay unseen,
+// so its usual ones are named.
+func callAdvice(err error, command bool) string {
+	var status *models.StatusError
+	switch {
+	case errors.Is(err, gateway.ErrToolUse):
+		return "turn its tools off or use a preset"
+	case command:
+		return "creep never shows the CLI's own output, so run the CLI by hand to see why: a usage limit or an expired login are common causes"
+	case errors.As(err, &status) && status.Status == 429:
+		return "check the provider's rate and usage limits"
+	case errors.As(err, &status) && (status.Status == 401 || status.Status == 403):
+		return "check CREEP_API_KEY and the account's access to the model"
+	}
+	return "check the endpoint with creep doctor"
+}
+
+// retryWaiter pauses between tries; nil is models.Wait. Tests inject one,
+// so none waits on the clock.
+type retryWaiter func(ctx context.Context, d time.Duration) error

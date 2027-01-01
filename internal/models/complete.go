@@ -82,21 +82,26 @@ type Request struct {
 
 // Complete asks h's model for a JSON object and decodes it into a T. Output
 // that is invalid (see InvalidOutputError) is retried up to h's Retries with
-// the reason appended to the prompt; any other failure returns at once.
+// the reason appended to the prompt. A failed call is sent again only under
+// h's FailureRetry, and only when the failure may pass; any other returns
+// at once.
 func Complete[T any](ctx context.Context, h *HTTP, req Request) (T, error) {
 	var zero T
 	if err := h.checkRequest(req); err != nil {
 		return zero, err
 	}
-	reason := ""
+	reason, waits := "", h.failures.Waits
 	for attempt := 1; ; attempt++ {
-		r, err := h.attempt(ctx, req, reason)
+		r, err := h.answer(ctx, req, reason, &waits)
 		if err != nil {
 			return zero, err
 		}
 		out, invalid := decodeReply[T](r)
 		if invalid == "" {
 			return out, nil
+		}
+		if h.rejected != nil {
+			h.rejected(rejectionOf(r, invalid))
 		}
 		if attempt > h.retries {
 			return zero, &InvalidOutputError{Attempts: attempt, Reason: invalid, Truncated: invalid == reasonTruncated}
@@ -141,7 +146,7 @@ func isJSONObject(b []byte) bool {
 }
 
 // attempt sends one call and returns the model's output, or a reply that
-// says why there is none. Errors are the non-retryable failures.
+// says why there is none. Errors are the calls that failed (answer).
 func (h *HTTP) attempt(ctx context.Context, req Request, reason string) (reply, error) {
 	payload, err := h.wire.body(h, req, withReason(req.Prompt, reason))
 	if err != nil {

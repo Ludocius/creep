@@ -73,6 +73,9 @@ type Options struct {
 	// command contract takes one.
 	Envelope string
 	Send     SendFunc
+	// Rejected, when set, is told why each invalid reply was rejected,
+	// retried or not. It gets the reason only, never the reply.
+	Rejected func(Rejection)
 }
 
 // HTTP is a configured client for one model endpoint. It is safe for
@@ -87,6 +90,8 @@ type HTTP struct {
 	maxOutput  int
 	retries    int
 	send       SendFunc
+	rejected   func(Rejection)
+	failures   FailureRetry
 }
 
 // usageReader is what each call's gateway.Call.Usage gets: the wire's
@@ -115,7 +120,7 @@ func NewHTTP(opts Options) (*HTTP, error) {
 	return &HTTP{
 		contract: opts.Contract, wire: w, url: url, model: opts.Model, key: opts.Key,
 		structured: opts.Structured, maxOutput: opts.MaxOutputTokens,
-		retries: opts.Retries, send: opts.Send,
+		retries: opts.Retries, send: opts.Send, rejected: opts.Rejected,
 	}, nil
 }
 

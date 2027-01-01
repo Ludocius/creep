@@ -54,6 +54,7 @@ func (s *session) finish(e env, cal calibrate.Calibration, res scanResult) int {
 		printVerdict(e.stdout, verdictInput{rep: rep, gate: gate, code: code, lost: len(lost) > 0,
 			written: written, readNote: res.readNote, limits: s.limits, color: term.color, width: term.width})
 	}
+	s.stats.noticeRefusals(s.log.warn(), s.cmd)
 	s.printStats(e)
 	return reportCode(e, code, lost)
 }
@@ -270,6 +271,7 @@ func (s *session) fail(e env, prefix string, err error, code int) int {
 	s.live.failed(code)
 	printError(e.stderr, prefix, err)
 	code = reportCode(e, code, s.staleReports)
+	s.stats.noticeRefusals(s.log.warn(), s.cmd)
 	if s.opts.stats {
 		s.stats.print(e.stderr, pricingFor(s.opts, s.cfg.Model.Contract))
 	}

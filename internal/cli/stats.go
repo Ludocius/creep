@@ -57,6 +57,8 @@ type runStats struct {
 	// batches holds what became of each discovery batch this run: a call
 	// reached the transport, the cache served it, or neither (#716).
 	batches map[uint32]batchFate
+	// rejected counts the replies models.Complete rejected, by reason.
+	rejected [models.Rejections]int
 }
 
 // setReadNote records the reader-depth line (planStep.readNote), "" for none.
@@ -322,6 +324,9 @@ func (st *runStats) print(w io.Writer, p pricing) {
 	}
 	if len(st.byPurpose) > 0 {
 		fmt.Fprintf(w, "  by purpose: %s\n", st.purposeList())
+	}
+	if line := st.rejectedLocked(); line != "" {
+		fmt.Fprintf(w, "  %s\n", line)
 	}
 	fmt.Fprintf(w, "  tokens sent: %d in, %d out", st.usage.InputTokens, st.usage.OutputTokens)
 	if st.estimated > 0 {

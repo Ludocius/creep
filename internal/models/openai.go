@@ -145,11 +145,19 @@ func (openAI) parse(body []byte, s Structured) (reply, error) {
 				return reply{content: []byte(call.Function.Arguments)}, nil
 			}
 		}
-		return reply{problem: reasonNoTool}, nil
+		return reply{problem: reasonNoTool, prose: orEmpty(c.Message.Content)}, nil
 	case c.Message.Content == nil:
 		return reply{problem: reasonEmpty}, nil
 	}
 	return reply{content: []byte(*c.Message.Content)}, nil
+}
+
+// orEmpty is the string s points to, or "" for none.
+func orEmpty(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 func (openAI) usage(body []byte) (gateway.Usage, bool) {

@@ -53,6 +53,15 @@ func fakeCLI(mode string) int {
 			_ = os.WriteFile(m[1]+m[2], []byte("ready"), 0o600)
 		}
 	}
+	if mode == "refuse" && len(discoverySections(string(in))) > 0 && !strings.Contains(string(in), "previous reply was rejected") {
+		fmt.Print(cliRefusal)
+		return 0
+	}
+	if mode == "quota" && hypothesisLine.Match(in) {
+		fmt.Print(cliQuota)
+		fmt.Fprint(os.Stderr, cliQuota)
+		return 7
+	}
 	if answer, ok := promptAnswer(string(in), false); ok {
 		out, _ := json.Marshal(answer)
 		printReply(in, string(out))
