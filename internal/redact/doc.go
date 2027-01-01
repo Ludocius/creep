@@ -135,8 +135,8 @@
 // after a receiver and a value repeated in the same input.
 //
 // The rules file is read by a tiny reader for the TOML subset it uses
-// (toml.go) instead of a generator that converts it to JSON. Both need the same
-// parsing, but this way the embedded file stays identical to upstream and can
+// (package rulefile) instead of a generator that converts it to JSON. Both
+// need the same parsing, but this way the embedded file stays identical to upstream and can
 // be verified by hash, there is no second artifact to keep in sync, and any
 // syntax outside the subset is an error caught by the tests: an unknown or
 // repeated key, a rule key (id, regex, secretGroup, keywords) after an

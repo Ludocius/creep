@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/Ludocius/creep/internal/redact/rulefile"
 )
 
 // Bump these together with NOTICE (version, URL, hash) when re-vendoring
@@ -27,7 +29,7 @@ func TestVendoredRulesUnchanged(t *testing.T) {
 
 func TestVendoredRulesCount(t *testing.T) {
 	t.Parallel()
-	specs, err := parseRules(gitleaksTOML)
+	specs, err := rulefile.Parse(rulefile.File{Name: "rules/gitleaks.toml", Data: gitleaksTOML})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,33 +85,6 @@ func TestMarkersMatchNoRule(t *testing.T) {
 	}
 }
 
-func TestParseRulesRejectsUnsupportedSyntax(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name, toml string
-	}{
-		{"multiline regex", "[[rules]]\nid = \"a\"\nregex = '''abc\n"},
-		{"basic string regex", "[[rules]]\nid = \"a\"\nregex = \"abc\"\n"},
-		{"escaped id", "[[rules]]\nid = \"a\\\"b\"\n"},
-		{"bad id", "[[rules]]\nid = \"A B\"\n"},
-		{"duplicate id", "[[rules]]\nid = \"a\"\n[[rules]]\nid = \"a\"\n"},
-		{"unknown table", "[extend]\n"},
-		{"unknown syntax", "[[rules]]\nid.x = \"a\"\n"},
-		{"bad secretGroup", "[[rules]]\nid = \"a\"\nsecretGroup = x\n"},
-		{"negative secretGroup", "[[rules]]\nid = \"a\"\nsecretGroup = -1\n"},
-		{"keyword with quote", "[[rules]]\nid = \"a\"\nkeywords = [\"a\\\"b\"]\n"},
-		{"keywords not array", "[[rules]]\nid = \"a\"\nkeywords = \"a\"\n"},
-		{"bad keyword line", "[[rules]]\nid = \"a\"\nkeywords = [\n    abc,\n]\n"},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			if _, err := parseRules([]byte(tc.toml)); err == nil {
-				t.Fatalf("parseRules(%q) succeeded, want error", tc.toml)
-			}
-		})
-	}
-}
-
 func TestCompileRulesErrors(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -121,32 +96,11 @@ func TestCompileRulesErrors(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := compileRules(ruleFile{"t.toml", []byte(tc.toml)})
+			_, err := compileRules(rulefile.File{Name: "t.toml", Data: []byte(tc.toml)})
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("compileRules error = %v, want %q", err, tc.want)
 			}
 		})
-	}
-}
-
-func TestParseRulesIgnoresAllowlists(t *testing.T) {
-	t.Parallel()
-	toml := "[allowlist]\nregexes = [\n    '''x''',\n]\n" +
-		"[[rules]]\nid = \"r\"\nregex = '''abc'''\nkeywords = [\"Abc\", \"<add key=\"]\n" +
-		"[[rules.allowlists]]\nregexTarget = \"match\"\nregexes = ['''ignored''']\nstopwords = [\n    \"zzz\", \"yyy\",\n]\n" +
-		"[[rules]]\nid = \"s\"\nregex = '''def'''\nkeywords = [\n    \"de\",\n    \"ef\",\n]\nsecretGroup = 0\n"
-	specs, err := parseRules([]byte(toml))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(specs) != 2 || specs[0].Regex != "abc" || specs[1].Regex != "def" {
-		t.Fatalf("specs = %+v, want rules abc and def", specs)
-	}
-	if got := strings.Join(specs[0].Keywords, "|"); got != "abc|<add key=" {
-		t.Errorf("single-line keywords = %q", got)
-	}
-	if got := strings.Join(specs[1].Keywords, "|"); got != "de|ef" {
-		t.Errorf("multi-line keywords = %q", got)
 	}
 }
 

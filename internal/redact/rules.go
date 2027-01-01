@@ -7,6 +7,8 @@ import (
 	"regexp/syntax"
 	"strings"
 	"sync"
+
+	"github.com/Ludocius/creep/internal/redact/rulefile"
 )
 
 // gitleaksTOML is the gitleaks default config, vendored byte for byte.
@@ -33,12 +35,6 @@ type secretRule struct {
 	keywords    []string
 }
 
-// ruleFile is one embedded rules file and the name its errors carry.
-type ruleFile struct {
-	name string
-	data []byte
-}
-
 var (
 	loadOnce    sync.Once
 	loadedRules []secretRule
@@ -49,36 +45,19 @@ var (
 func defaultRules() ([]secretRule, error) {
 	loadOnce.Do(func() {
 		loadedRules, loadErr = compileRules(
-			ruleFile{"rules/gitleaks.toml", gitleaksTOML},
-			ruleFile{"rules/local.toml", localTOML},
+			rulefile.File{Name: "rules/gitleaks.toml", Data: gitleaksTOML},
+			rulefile.File{Name: "rules/local.toml", Data: localTOML},
 		)
 	})
 	return loadedRules, loadErr
-}
-
-// parseRuleFiles parses each rules file and rejects an id that two files
-// share, so a local rule cannot shadow a vendored one.
-func parseRuleFiles(files []ruleFile) ([]ruleSpec, error) {
-	var specs []ruleSpec
-	for _, f := range files {
-		s, err := parseRules(f.data)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", f.name, err)
-		}
-		for i := range s {
-			s[i].file = f.name
-		}
-		specs = append(specs, s...)
-	}
-	return specs, validateSpecs(specs)
 }
 
 // compileRules parses and compiles every rule that has a regex. Rules without
 // one (path-only rules such as pkcs12-file) do not apply to text and are
 // skipped. A regex that fails to compile is an error: dropping a rule silently
 // would let that secret type through.
-func compileRules(files ...ruleFile) ([]secretRule, error) {
-	specs, err := parseRuleFiles(files)
+func compileRules(files ...rulefile.File) ([]secretRule, error) {
+	specs, err := rulefile.Parse(files...)
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +68,7 @@ func compileRules(files ...ruleFile) ([]secretRule, error) {
 		}
 		rule, err := compileRule(s)
 		if err != nil {
-			return nil, fmt.Errorf("%s: rule %s: %w", s.file, s.ID, err)
+			return nil, fmt.Errorf("%s: rule %s: %w", s.File, s.ID, err)
 		}
 		rules = append(rules, rule)
 	}
@@ -98,7 +77,7 @@ func compileRules(files ...ruleFile) ([]secretRule, error) {
 
 // compileRule compiles one rule and reads the facts find needs from its
 // syntax tree.
-func compileRule(s ruleSpec) (secretRule, error) {
+func compileRule(s rulefile.Rule) (secretRule, error) {
 	re, err := regexp.Compile(s.Regex)
 	if err != nil {
 		return secretRule{}, fmt.Errorf("compile: %w", err)
