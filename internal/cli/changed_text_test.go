@@ -65,6 +65,32 @@ func TestPrintGapsCountsUnchanged(t *testing.T) {
 	}
 }
 
+// #828: the terminal summary says where the skipped files are listed, and
+// only the JSON report lists the unchanged ones.
+func TestVerdictSkippedListed(t *testing.T) {
+	minified := []report.NotEvaluated{{Path: "a.min.js", Reason: report.SkipMinified}}
+	tests := []struct {
+		name    string
+		gaps    []report.NotEvaluated
+		written []string
+		want    string
+	}{
+		{"no unchanged", minified, []string{".creep/report.md"}, "(minified 1); listed in the report"},
+		{"unchanged with JSON", unchangedGaps(2), []string{".creep/report.json", ".creep/report.md"}, "(unchanged 2); listed in report.json"},
+		{"unchanged without JSON", unchangedGaps(2), []string{".creep/report.md"}, "(unchanged 2); unchanged files are only counted in the report"},
+		{"no report written", unchangedGaps(2), nil, "(unchanged 2); no report file lists them"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			in := testVerdict(&report.Report{Coverage: report.Coverage{NotEvaluated: tt.gaps}}, exitcode.OK)
+			in.written = tt.written
+			if out := strings.Join(strings.Fields(renderVerdict(in)), " "); !strings.Contains(out, tt.want) {
+				t.Errorf("summary lacks %q:\n%s", tt.want, out)
+			}
+		})
+	}
+}
+
 // #573 acceptance: an incremental scan's text output (with or without
 // --stats) counts the unchanged files on one line. #828: so do Markdown,
 // HTML and SARIF; only JSON lists each one.

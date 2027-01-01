@@ -35,13 +35,16 @@ type Finding struct {
 
 // ScanResult is the scan tool's reply.
 type ScanResult struct {
-	ExitCode     int       `json:"exit_code"`
-	Outcome      string    `json:"outcome"`
-	Report       string    `json:"report,omitempty"`
-	Findings     []Finding `json:"findings"`
-	More         int       `json:"more,omitempty"`
-	NotEvaluated int       `json:"not_evaluated"`
-	Log          string    `json:"log,omitempty"`
+	ExitCode int       `json:"exit_code"`
+	Outcome  string    `json:"outcome"`
+	Report   string    `json:"report,omitempty"`
+	Findings []Finding `json:"findings"`
+	More     int       `json:"more,omitempty"`
+	// NotEvaluated counts every entry, left out by design or not; Gaps only
+	// the ones that make the run incomplete (#828).
+	NotEvaluated int    `json:"not_evaluated" jsonschema:"every file not evaluated in full, including those left out by design such as files outside the changed list"`
+	Gaps         int    `json:"not_evaluated_gaps" jsonschema:"how many of not_evaluated are real gaps, not left out by design"`
+	Log          string `json:"log,omitempty"`
 }
 
 // FindingsResult is one page of the findings tool.
@@ -84,6 +87,7 @@ func (t tools) scan(ctx context.Context, _ *sdk.CallToolRequest, a ScanArgs) (*s
 		return nil, ScanResult{}, safeError("scan: read the report", err)
 	}
 	res.Report, res.NotEvaluated = reportPath, len(rep.Coverage.NotEvaluated)
+	res.Gaps = report.CountGaps(rep.Coverage.NotEvaluated)
 	for i, f := range rep.Findings {
 		if i == maxScanFindings {
 			res.More = len(rep.Findings) - i

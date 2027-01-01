@@ -178,7 +178,7 @@ func (v *verdictView) leftOut() {
 		if report.VendorTreesText(gaps) != "" {
 			files += "; a vendor_tree directory counts once, whatever it holds"
 		}
-		v.field("Skipped", files+"; "+v.listed())
+		v.field("Skipped", files+"; "+v.skippedListed())
 	}
 	if n := lowRiskSkips(v.rep.Findings); n > 0 {
 		v.field("Skipped", fmt.Sprintf("%s rated low risk, by design at tier S; %s", count(n, "sink"), v.listed()))
@@ -210,6 +210,19 @@ func (v *verdictView) listed() string {
 		return "no report file lists them"
 	}
 	return "listed in the report"
+}
+
+// skippedListed is listed for the files left out by design: only the JSON
+// report lists the unchanged ones, the others count them (#828).
+func (v *verdictView) skippedListed() string {
+	_, unchanged := report.SplitUnchanged(v.rep.Coverage.NotEvaluated)
+	switch {
+	case unchanged == 0 || len(v.written) == 0:
+		return v.listed()
+	case slices.Contains(v.written, stateDir+"/"+reportNames["json"]):
+		return "listed in " + reportNames["json"]
+	}
+	return "unchanged files are only counted in the report"
 }
 
 // openLists prints one list per kind of evidence, so a verified finding, a
