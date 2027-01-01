@@ -56,12 +56,12 @@ func chainGoesOn(text []byte, j int) bool {
 	return false
 }
 
-// startsStatement reports whether only a plain receiver ("this.data")
+// startsStatement reports whether only a plain receiver ("this.data", "$a->b")
 // stands between text[at] and the end of the statement or block before
 // it, so that with a ";" after the call nothing reads the result. In doubt
 // (a comment, a ")" or "=" before it) it is false and the call stays a hit.
 func startsStatement(text []byte, at int) bool {
-	for at > 0 && (isIdentByte(text[at-1]) || text[at-1] == '.') {
+	for at > 0 && (isIdentByte(text[at-1]) || bytes.IndexByte([]byte(".$->:"), text[at-1]) >= 0) {
 		at--
 	}
 	at = backSpace(text, at)
@@ -91,6 +91,10 @@ func nameEnds(text []byte, j int) bool {
 			return j < len(text) && bytes.IndexByte([]byte(".?!=:("), text[j]) >= 0
 		case '(', '<', '=':
 			return true
+		case '{', '[':
+			if holdsValue(text[:end], j+1) {
+				return true
+			}
 		case ':':
 			if nextIs(text, j+1, ':') {
 				return true
@@ -102,6 +106,14 @@ func nameEnds(text []byte, j int) bool {
 		}
 	}
 	return end < len(text)
+}
+
+// holdsValue reports whether the "{" or "[" that ends just before text[j]
+// opens a literal or an index on its line ("HttpClientConfig{URL: u}"),
+// not a body, an empty pair, a comment or a Javadoc tag.
+func holdsValue(text []byte, j int) bool {
+	j = skipBlanks(text, j)
+	return j < len(text) && bytes.IndexByte([]byte("\r\n}]/#@"), text[j]) < 0
 }
 
 // readsMember reports whether a member other than Java's "class" literal

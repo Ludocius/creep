@@ -21,8 +21,8 @@
 # "with path.open() as f:" and "in = entry.open();", not
 # "this.data.open();"). A signature ending in "|" is a type name with an
 # end boundary (#826): a longer name matches only when a "(", "<", "=",
-# "::" or member access follows it on its line, or the next line goes on
-# from it, so "HttpClient|" matches "HttpClients.createDefault()",
+# "::", member access, or "{" or "[" with content follows it on its line,
+# or the next line goes on from it, so "HttpClient|" matches "HttpClients.createDefault()",
 # "new HttpClientBuilder()" and "HttpClientResponse r = req.send()", not
 # "HttpClientBuilder builder;" or "catch (HttpClientErrorException e) {".
 # A signature ending in "(?"
@@ -205,6 +205,8 @@ deserialize	joblib.load(	model = joblib.load(path)
 #
 # Files opened, read, written or served by path
 file	.open()!;	with path.open() as f:
+file	->open()!;	$f = $file->open();
+file	::open()!;	let f = Store::open()?;
 file	open(+	with open(path) as f:
 file	fopen(	$f = fopen($path, 'r');
 file	send_file(	return send_file(os.path.join(UPLOAD_DIR, name))
