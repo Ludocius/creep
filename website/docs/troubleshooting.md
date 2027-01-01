@@ -42,7 +42,7 @@ The run finished and wrote its report, but did not evaluate everything. The repo
 
 ## My scan stopped on a failed call
 
-creep sends a call that may work on another try up to three times in all, waiting 2 and then 8 seconds. If it still fails, or the failure is one that no retry fixes, discovery or the reader stops, everything left is listed `send_failed`, and stderr says why once per phase:
+In discovery and the reader, creep sends a call that may work on another try up to three times in all, waiting 2 and then 8 seconds. The tool canary, calibration and PoC calls are sent once. If it still fails, or the failure is one that no retry fixes, discovery or the reader stops, everything left is listed `send_failed`, and stderr says why once per phase:
 
 ```output
 creep scan: the reader stopped: the model command exited with status 1; creep never shows the CLI's own output, so run the CLI by hand to see why: a usage limit or an expired login are common causes. Once that is fixed, scan again: the finished calls are served from .creep/cache and not sent again
@@ -50,6 +50,7 @@ creep scan: the reader stopped: the model command exited with status 1; creep ne
 
 - **A model CLI** (`the model command exited with status …`): run the CLI yourself with a short prompt. A usage limit says when it resets, and an expired login asks you to sign in. creep discards the CLI's output because it may repeat your code.
 - **`the endpoint answered 429`**: a rate or usage limit at the provider. **`401` or `403`**: check `CREEP_API_KEY` and that the account may use the model. **Another status, or a failed connection**: `creep doctor` checks the endpoint.
+- **`a model call failed`**: creep refused the call or could not write its log. Run `creep doctor`, and check that the disk is not full and `.creep/` can be written.
 - Then run the same `creep scan` again. Calls that finished are served from `.creep/cache`, so only the rest is sent and counted against the budget. With `--record` every call is sent again, so the line leaves that part out.
 
 ## creep says model replies were refusals

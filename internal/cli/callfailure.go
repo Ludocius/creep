@@ -80,21 +80,24 @@ func callCause(err error) string {
 	return "a model call failed"
 }
 
-// callAdvice says what to check by hand. Only a CLI's reasons stay unseen,
-// so its usual ones are named.
+// callAdvice says what to check by hand. A CLI that failed or answered
+// with its own error keeps the reason unseen, so the usual ones are named;
+// any other failure is not the CLI's, and must not send the operator there.
 func callAdvice(err error, command bool) string {
 	var status *models.StatusError
 	switch {
 	case errors.Is(err, gateway.ErrToolUse):
 		return "turn its tools off or use a preset"
-	case command:
+	case errors.Is(err, gateway.ErrCommandFailed), errors.Is(err, gateway.ErrCommandTimeout), command && errors.Is(err, models.ErrMalformedReply):
 		return "creep never shows the CLI's own output, so run the CLI by hand to see why: a usage limit or an expired login are common causes"
 	case errors.As(err, &status) && status.Status == 429:
 		return "check the provider's rate and usage limits"
 	case errors.As(err, &status) && (status.Status == 401 || status.Status == 403):
 		return "check CREEP_API_KEY and the account's access to the model"
+	case status != nil, gateway.Transient(err), errors.Is(err, models.ErrMalformedReply):
+		return "check the endpoint with creep doctor"
 	}
-	return "check the endpoint with creep doctor"
+	return "run creep doctor to check the model's settings, and check that .creep can be written"
 }
 
 // retryWaiter pauses between tries; nil is models.Wait. Tests inject one,

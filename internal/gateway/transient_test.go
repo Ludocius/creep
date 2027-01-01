@@ -4,11 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"os"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -87,6 +92,8 @@ func TestTransientExchange(t *testing.T) {
 // next to a transient one: a doubt never sends the code again.
 func TestTransientCommandAndRefusals(t *testing.T) {
 	exit := &CommandExitError{Code: 1}
+	full := &fs.PathError{Op: "write", Path: "egress.log", Err: syscall.ENOSPC}
+	refused := &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}
 	tests := []struct {
 		name string
 		err  error
@@ -103,6 +110,16 @@ func TestTransientCommandAndRefusals(t *testing.T) {
 		{"budget", notSent(&BudgetError{Limit: LimitRunCalls}), false},
 		{"budget after an exit", errors.Join(notSent(&BudgetError{}), exit), false},
 		{"wait for a slot timed out", notSent(&url.Error{Op: "Post", Err: context.DeadlineExceeded}), false},
+		{"refused connection", fmt.Errorf("dial pinned addresses: %w", errors.Join(refused)), true},
+		{"reset connection", &url.Error{Op: "Post", Err: &net.OpError{Op: "read", Net: "tcp", Err: syscall.ECONNRESET}}, true},
+		{"disk full", fmt.Errorf("egress log: write: %w", full), false},
+		{"exit, then disk full", errors.Join(exit, fmt.Errorf("egress log: write: %w", full)), false},
+		{"refused connection, then disk full", errors.Join(refused, full), false},
+		{"link error", errors.Join(exit, &os.LinkError{Op: "rename", Err: syscall.EIO}), false},
+		{"system call on a file", errors.Join(exit, os.NewSyscallError("fsync", syscall.EIO)), false},
+		{"bare errno", fmt.Errorf("sync: %w", syscall.EIO), false},
+		{"exit, then bare errno", errors.Join(exit, syscall.EIO), false},
+		{"exit, then short write", errors.Join(exit, io.ErrShortWrite), false},
 		{"tool use", &ToolUseError{Created: []string{"x"}}, false},
 		{"reply too large", ErrResponseTooLarge, false},
 	}
@@ -110,6 +127,45 @@ func TestTransientCommandAndRefusals(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := Transient(tt.err); got != tt.want {
 				t.Errorf("Transient(%v) = %v, want %v", tt.err, got, tt.want)
+			}
+		})
+	}
+}
+
+// Protection (#832 review A1): a call that was sent, whose result line
+// egress.log could not take, is never sent again, whether or not the
+// exchange itself failed in a way that may pass.
+func TestUnloggedResultIsNotTransient(t *testing.T) {
+	for _, drop := range []bool{false, true} {
+		t.Run(fmt.Sprintf("connection dropped %v", drop), func(t *testing.T) {
+			var log *EgressLog
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_ = log.f.Close() // the request line is in; the result line cannot be
+				if conn, _, err := w.(http.Hijacker).Hijack(); drop && err == nil {
+					_ = conn.Close()
+				} else if err == nil {
+					_, _ = io.WriteString(conn, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}")
+					_ = conn.Close()
+				}
+			}))
+			t.Cleanup(srv.Close)
+			var err error
+			log, err = OpenEgressLog(runDir(t), allowAllConsent(t), roomyBudget(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = log.Close() })
+			client, err := NewClient(Options{Allow: []string{strings.TrimPrefix(srv.URL, "http://")}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(client.CloseIdleConnections)
+			_, err = log.Send(context.Background(), client, Call{Endpoint: srv.URL, Model: "m", Purpose: "reader", Payload: []byte("{}"), ReserveTokens: 1})
+			if !errors.Is(err, os.ErrClosed) || errors.Is(err, ErrNotSent) {
+				t.Fatalf("err = %v, want a sent call whose result line failed", err)
+			}
+			if Transient(err) {
+				t.Errorf("Transient(%v) = true", err)
 			}
 		})
 	}

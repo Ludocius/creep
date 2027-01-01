@@ -3,6 +3,9 @@ package models
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io/fs"
+	"os"
 	"slices"
 	"testing"
 	"time"
@@ -23,6 +26,14 @@ var (
 	exitStep    = step{err: &gateway.CommandExitError{Code: 1}}
 	budgetStep  = step{err: errors.Join(&gateway.BudgetError{Limit: gateway.LimitRunCalls}, gateway.ErrNotSent)}
 )
+
+// errUnlogged is a result line egress.log could not write: the call was
+// sent. It wraps a real system error number, as a full disk's does, which
+// satisfies net.Error (this package may not import syscall to name one).
+var errUnlogged = func() error {
+	_, err := os.Stat("no-such-dir/egress.log")
+	return fmt.Errorf("egress log: write: %w", err)
+}()
 
 // script answers calls from steps, the last one for good, and counts them.
 func script(calls *int, steps []step) SendFunc {
@@ -65,6 +76,8 @@ func TestRetryFailures(t *testing.T) {
 		{"allowlist", []step{{err: gateway.ErrNotAllowed}}, 1, 0, gateway.ErrNotAllowed, true},
 		{"budget", []step{budgetStep}, 1, 0, gateway.ErrBudgetExhausted, true},
 		{"run_full or another local error", []step{{err: errors.New("redact: run full")}}, 1, 0, nil, true},
+		{"result line not written", []step{{err: errUnlogged}}, 1, 0, fs.ErrNotExist, true},
+		{"exit, and its result line not written", []step{{err: errors.Join(exitStep.err, errUnlogged)}}, 1, 0, fs.ErrNotExist, true},
 		{"tool use", []step{{err: &gateway.ToolUseError{Created: []string{"x"}}}}, 1, 0, gateway.ErrToolUse, true},
 		{"not the contract's envelope", []step{{status: 200, body: `{}`}}, 1, 0, ErrMalformedReply, true},
 		{"budget refuses the second try", []step{exitStep, budgetStep}, 2, 1, gateway.ErrBudgetExhausted, true},

@@ -127,7 +127,7 @@ func TestLastingFailureStopsThePhase(t *testing.T) {
 		{"reader 429", &flakyModel{purpose: "reader", at: 1, reply: overload}, tries, "the endpoint answered 429; check the provider's rate and usage limits"},
 		{"discovery 401", &flakyModel{purpose: "discover", at: 1, reply: &gateway.Reply{Status: 401, Body: overload.Body}}, 1, "the endpoint answered 401; check CREEP_API_KEY"},
 		{"reader tool use", &flakyModel{purpose: "reader", at: 2, err: &gateway.ToolUseError{Created: []string{"ZZBODY"}}}, 1, "so it has tools enabled; turn its tools off"},
-		{"discovery allowlist", &flakyModel{purpose: "discover", at: 2, err: fmt.Errorf("ZZBODY: %w", gateway.ErrNotAllowed)}, 1, "discovery stopped: a model call failed; check the endpoint"},
+		{"discovery allowlist", &flakyModel{purpose: "discover", at: 2, err: fmt.Errorf("ZZBODY: %w", gateway.ErrNotAllowed)}, 1, "discovery stopped: a model call failed; run creep doctor to check the model's settings"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -192,6 +192,33 @@ func TestCallCause(t *testing.T) {
 	for _, tt := range tests {
 		if got := callCause(tt.err); got != tt.want {
 			t.Errorf("callCause(%v) = %q, want %q", tt.err, got, tt.want)
+		}
+	}
+}
+
+// The CLI is blamed only for what the CLI did (#832 review A2).
+func TestCallAdvice(t *testing.T) {
+	const cli, endpoint, neutral = "run the CLI by hand", "check the endpoint", "check that .creep can be written"
+	_, disk := os.Stat("no-such-dir/ZZ")
+	tests := []struct {
+		name    string
+		err     error
+		command bool
+		want    string
+	}{
+		{"exit", exited, true, cli},
+		{"timeout", gateway.ErrCommandTimeout, true, cli},
+		{"CLI error in its envelope", models.ErrMalformedReply, true, cli},
+		{"endpoint's malformed reply", models.ErrMalformedReply, false, endpoint},
+		{"503", &models.StatusError{Status: 503}, false, endpoint},
+		{"no reply", gateway.ErrNoReply, false, endpoint},
+		{"file error, CLI", disk, true, neutral},
+		{"no consent, CLI", &gateway.ConsentError{Err: gateway.ErrNoConsent}, true, neutral},
+		{"file error, endpoint", disk, false, neutral},
+	}
+	for _, tt := range tests {
+		if got := callAdvice(tt.err, tt.command); !strings.Contains(got, tt.want) || strings.Contains(got, "ZZ") {
+			t.Errorf("%s: %q, want it to hold %q", tt.name, got, tt.want)
 		}
 	}
 }
