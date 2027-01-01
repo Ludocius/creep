@@ -93,11 +93,14 @@ func TestReusedDetectionEqualsFresh(t *testing.T) {
 // Protection (#823): only the exact content reuses a detection. A
 // neighbor of a known text (moved, edited, longer, re-encoded) and a text of
 // the same length are detected on their own and give what a fresh call gives.
+// The filler is long, so a key made of only the start of the text fails.
 func TestReuseKeyIsTheExactContent(t *testing.T) {
-	const base = "xxxxxxxxxxxx\ntoken = \"" + reuseSecret + "\"\n"
+	filler := strings.Repeat("xxxxxxxxxxxx\n", 400)
+	base := filler + "token = \"" + reuseSecret + "\"\n"
 	texts := map[string]string{
-		"secret moved, same length":    "token = \"" + reuseSecret + "\"\nxxxxxxxxxxxx\n",
+		"secret moved, same length":    "token = \"" + reuseSecret + "\"\n" + filler,
 		"one byte of the value":        strings.Replace(base, "Q7x", "Q8x", 1),
+		"letter case of the value":     strings.Replace(base, "Q7x", "q7x", 1),
 		"one byte more before":         "x" + base,
 		"second secret, same prefix":   base + "a = " + reuseToken + "\n",
 		"byte order mark":              "\ufeff" + base,
