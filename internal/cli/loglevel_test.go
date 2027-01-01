@@ -20,8 +20,9 @@ const (
 )
 
 // debugLine is the whole of a scan's diagnostic line: a phase ID, a
-// duration and counts, never repository text (#714).
-var debugLine = regexp.MustCompile(`^creep scan: debug: phase (walk|calibrate|discover|plan|read|report) took [0-9.]+[a-zµ]+; requests so far: \d+, \d+ sent, \d+ refused, \d+ from cache, \d+ failed$`)
+// duration and counts, or the count of detections (#823), never repository
+// text (#714).
+var debugLine = regexp.MustCompile(`^creep scan: debug: (?:phase (walk|calibrate|discover|plan|read|report) took [0-9.]+[a-zµ]+; requests so far: \d+, \d+ sent, \d+ refused, \d+ from cache, \d+ failed|\d+ redaction detections)$`)
 
 // Acceptance (#714): --log-level and log.level change what a scan prints
 // on stderr; stdout and the exit code stay the same. The flag wins over
@@ -71,7 +72,7 @@ func TestLogLevelChangesScanStderr(t *testing.T) {
 	}
 }
 
-// checkDebugLines fails on a debug line that is not a phase line, so no
+// checkDebugLines fails on a debug line that is not a debugLine, so no
 // path, name or other repository text can reach one.
 func checkDebugLines(t *testing.T, errOut string) {
 	t.Helper()

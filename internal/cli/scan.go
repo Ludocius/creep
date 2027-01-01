@@ -42,8 +42,11 @@ type session struct {
 	// reruns are the clients of --stability's samples 2 to N (ADR 0024).
 	reruns []*models.HTTP
 	red    *redact.Redactor
-	repo   *os.Root
-	stats  *runStats
+	// detections are red's: the slicer reads files discovery already
+	// redacted, so each content is detected once (#823).
+	detections redact.Detections
+	repo       *os.Root
+	stats      *runStats
 	// stopProgress ends the in-flight progress ticker (#605).
 	stopProgress func()
 	// live is the progress trail on a terminal (#809), nil elsewhere.
@@ -206,7 +209,7 @@ func (s *session) openModel(ctx context.Context) error {
 	if s.reruns, err = rerunModels(s.opts.stability, s.sampleModel); err != nil {
 		return err
 	}
-	s.red, err = redact.NewWithContext(ctx)
+	s.red, err = s.detections.NewRedactor(ctx)
 	return err
 }
 
@@ -284,6 +287,7 @@ func (s *session) scan(ctx context.Context, tier calibrate.Tier, files repoFiles
 		return scanResult{}, err
 	}
 	res, err := s.planAndRead(ctx, tier, rs)
+	s.log.debugf(s.cmd, "%d redaction detections", s.detections.Count())
 	res.disc = rs.disc
 	return res, err
 }

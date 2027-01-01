@@ -81,7 +81,8 @@ func TestFileStopsInsideCraftedFile(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 			defer cancel()
-			r, err := NewWithContext(ctx)
+			var d Detections
+			r, err := d.NewRedactor(ctx)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -92,6 +93,9 @@ func TestFileStopsInsideCraftedFile(t *testing.T) {
 			}
 			if !errors.Is(err, context.DeadlineExceeded) || out != "" {
 				t.Fatalf("File = %d bytes, %v; want no text and the deadline", len(out), err)
+			}
+			if len(d.byText) != 0 || d.Count() != 0 {
+				t.Fatalf("the cut detection was kept: %d files, %d detections", len(d.byText), d.Count())
 			}
 		})
 	}

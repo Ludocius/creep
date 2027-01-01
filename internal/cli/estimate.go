@@ -70,6 +70,9 @@ type estimateRun struct {
 	// them: their fixture checks and hints cost tokens (#488).
 	installed []installedRecipe
 	tiers     []tierEstimate
+	// detections are shared by every tier's redactor and read, so each
+	// file's secrets are searched for once (#823).
+	detections *redact.Detections
 	// progress goes to stderr on a terminal, nil otherwise (#472).
 	progress *walkProgress
 
@@ -102,7 +105,7 @@ func runEstimate(e env, args []string) int {
 	est.progress = newWalkProgress(log.info(), "creep estimate", est.repo)
 	err = est.run(ctx, e.deps)
 	cut := stop()
-	log.debugf("creep estimate", "walked %d files; measured %d tiers; deadline passed %t", len(est.files.paths), len(est.tiers), cut)
+	log.debugf("creep estimate", "walked %d files; measured %d tiers; %d redaction detections; deadline passed %t", len(est.files.paths), len(est.tiers), est.detections.Count(), cut)
 	if err != nil {
 		printError(e.stderr, "creep estimate", err)
 		return exitcode.ConfigError
@@ -135,7 +138,7 @@ func newEstimate(e env, args []string) (*estimateRun, error) {
 	if err != nil {
 		return nil, err
 	}
-	est := &estimateRun{cfg: resolved.Config, limits: estimate.NewLimits(resolved), opts: e.opts}
+	est := &estimateRun{cfg: resolved.Config, limits: estimate.NewLimits(resolved), opts: e.opts, detections: new(redact.Detections)}
 	if est.installed, err = loadInstalledRecipes(resolved); err != nil {
 		return nil, err // the scan would refuse to start too (exit 2)
 	}
@@ -205,7 +208,7 @@ func (est *estimateRun) run(ctx context.Context, deps scanDeps) error {
 // plan over its candidates and each reader request the plan leads to.
 func (est *estimateRun) tier(ctx context.Context, tier calibrate.Tier) (tierEstimate, error) {
 	t := tierEstimate{tier: tier, calibrated: est.cal.cached && est.cal.tier == tier, skipped: map[string]int{}}
-	red, err := redact.NewWithContext(ctx)
+	red, err := est.detections.NewRedactor(ctx)
 	if err != nil {
 		return t, err
 	}

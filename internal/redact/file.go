@@ -57,7 +57,8 @@ var (
 // found by two chunks is masked once, with one marker. A file holding a
 // format character after its start goes through all of it twice (format.go).
 // A Redactor from NewWithContext stops between detectors and chunks once its
-// context is done and returns the context's cause, never partial text.
+// context is done and returns the context's cause, never partial text. One
+// from Detections.NewRedactor reuses the spans found in the same content.
 func (r *Redactor) File(content []byte) (string, error) {
 	if len(content) > MaxFileBytes {
 		return "", fmt.Errorf("redact file of %d bytes: %w", len(content), ErrFileTooLarge)
@@ -66,12 +67,8 @@ func (r *Redactor) File(content []byte) (string, error) {
 	if n := longestLine(text); n > MaxLineBytes {
 		return "", fmt.Errorf("redact file with a %d-byte line: %w", n, ErrLineTooLong)
 	}
-	sets := r.gatedPasses(text)
-	if err := checkWork(sets, MaxFileWork); err != nil {
-		return "", err
-	}
-	found := withoutFormat(text, func(t string) []span { return r.detectFile(t, sets) })
-	if err := r.stopped(); err != nil {
+	found, err := r.fileSpans(text)
+	if err != nil {
 		return "", err
 	}
 	return r.finish(text, found)

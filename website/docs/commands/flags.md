@@ -30,7 +30,7 @@ Every flag is global: it may come before or after the command (`creep --config m
 - `info` prints warnings and notices: what a run sends and to where, the `no .git` note, progress on a terminal, the baseline file written.
 - `warn` hides the notices and keeps warnings, such as an unverified preset, an unfit model scanned with `--allow-unfit-model`, a failed scanner or sandbox step, a passed deadline.
 - `error` hides warnings too.
-- `debug` adds one line per scan phase (after the command name: `debug: phase read took 2.1s; requests so far: …`) and a summary line for `estimate`: phase IDs, durations and counts only, never text from your repository.
+- `debug` adds one line per scan phase (after the command name: `debug: phase read took 2.1s; requests so far: …`) and a summary line for `estimate` and the scan's count of files searched for secrets: phase IDs, durations and counts only, never text from your repository.
 
 At every level, errors, the consent prompt and the result always print: the gate, the incomplete mark, the `--stats` block and, in a format other than `text`, the notes that go beside the report. stdout never changes.
 
