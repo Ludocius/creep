@@ -73,6 +73,31 @@ func TestTripwireEndBoundary(t *testing.T) {
 		{"ok client", "OkHttpClient c", SinkHTTPClient, true},
 		{"static factory", "c = HttpClients.createDefault();", SinkHTTPClient, true},
 		{"static factory below", "c = HttpClients\n    .custom()", SinkHTTPClient, true},
+		{"factory, dot above", "c := HttpClientFactory.\n\tNew(url)", SinkHTTPClient, true},
+		{"factory, dot above CRLF", "c := HttpClientFactory. \r\n\tNew(url)", SinkHTTPClient, true},
+		{"factory, dot and comment above", "c := HttpClientFactory. // pooled\n\tNew(url)", SinkHTTPClient, true},
+		{"static factory under a comment", "c = HttpClients\n    // pooled\n    .custom()", SinkHTTPClient, true},
+		{"static factory under two comments", "c = HttpClients // a\n    // b\n    .custom()", SinkHTTPClient, true},
+		{"static factory under a hash comment", "c = (HttpClients\n  # pooled\n  .custom())", SinkHTTPClient, true},
+		{"static factory under a block comment", "c = HttpClientHelper /* a\n  */ .get(url)", SinkHTTPClient, true},
+		{"factory, comment before the dot", "c := HttpClientFactory /* x */ .\n\tNew(url)", SinkHTTPClient, true},
+		{"factory, comment after the dot", "c := HttpClientFactory. /* x */ /* y */\n\tNew(url)", SinkHTTPClient, true},
+		{"field with a comment above a comment", "HttpClientHolder /* x */ h;\n// next", SinkHTTPClient, false},
+		{"optional call, dot above", "await HttpClientInstance?.\n\tGetAsync(url)", SinkHTTPClient, true},
+		{"asserted call, dot above", "HttpClientHolder!!.\n\tget(url)", SinkHTTPClient, true},
+		{"parenthesized, dot above", "(HttpClientHelper).\n\tget(url)", SinkHTTPClient, true},
+		{"type argument below the dot", "HttpClientHelper.\n\t<User>get(url)", SinkHTTPClient, true},
+		{"dollar name below the dot", "HttpClientHelper.\n\t$get(url)", SinkHTTPClient, true},
+		{"dot and hash comment above", "HttpClientHelper. # a\n  get(url)", SinkHTTPClient, true},
+		{"dot and backslash above", "HttpClientHelper.\\\n  get(url)", SinkHTTPClient, true},
+		{"Kotlin declaration above another", "val h: HttpClientHolder\nval x = 1", SinkHTTPClient, false},
+		{"parameter list above a comment", "void f(HttpClientHolder)\n// next", SinkHTTPClient, false},
+		{"comment after the dot, then code", "HttpClientHolder. /* x */ h;\nint x;", SinkHTTPClient, false},
+		{"prose, dot at the line end", " * Uses the HttpClientHolder.\n * It is closed.", SinkHTTPClient, false},
+		{"prose, name at the line end", " * Uses the HttpClientHolder\n * of the caller.", SinkHTTPClient, false},
+		{"field above a comment", "HttpClientHolder h;\n// next", SinkHTTPClient, false},
+		{"import above a comment", "import a.HttpClientHolder;\n/** Doc. */", SinkHTTPClient, false},
+		{"body opens with a comment", "class HttpClientHolder {\n  // state", SinkHTTPClient, false},
 		{"static helper", "return HttpClientUtil.get(url);", SinkHTTPClient, true},
 		{"scoped helper", "return HttpClientHelper::get($url);", SinkHTTPClient, true},
 		{"builder made", "c = HttpClientBuilder.create().build();", SinkHTTPClient, true},
@@ -177,7 +202,7 @@ func TestTripwireEndBoundaryCut(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := strings.Join([]string{"a.find( )?.b", "a.open() ;", "HttpClientX.a?.get (u)", "HttpClientX<", "HttpClientX b\n =", "HttpClientX::y"}, "\n")
+	text := strings.Join([]string{"a.find( )?.b", "a.open() ;", "HttpClientX.a?.get (u)", "HttpClientX<", "HttpClientX b\n =", "HttpClientX::y", "HttpClientX. /* a", "b */ c"}, "\n")
 	for i := range len(text) + 1 {
 		tripwire(rows, []byte(text[:i]))
 	}

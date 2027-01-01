@@ -80,7 +80,8 @@ const maxNameTail = 256
 // the whole identifier, or the start of a longer one whose line may make
 // or set up a request (#826): after it the line calls, sets or reads
 // something, or the next line goes on from it ("HttpClients" above
-// ".custom()"). A line that only names the type, such as
+// ".custom()"), also from under a dot or a comment that ends this one
+// (#838). A line that only names the type, such as
 // "class HttpClientHolder {", "HttpClientHolder h;" or "HttpClientHolder.class",
 // is no match.
 func nameEnds(text []byte, j int) bool {
@@ -88,11 +89,11 @@ func nameEnds(text []byte, j int) bool {
 	if j == end || !isIdentByte(text[j]) {
 		return true
 	}
-	for ; j < end; j++ {
+	for name := j; j < end; j++ {
 		switch text[j] {
 		case '\n':
 			j = skipSpace(text, j)
-			return j < len(text) && bytes.IndexByte([]byte(".?!=:("), text[j]) >= 0
+			return j < len(text) && goesOnBelow(text[:end], name, text[j])
 		case '(', '<', '=':
 			return true
 		case '{', '[':
@@ -110,6 +111,50 @@ func nameEnds(text []byte, j int) bool {
 		}
 	}
 	return end < len(text)
+}
+
+// goesOnBelow reports whether the line of a longer type name, whose tail is
+// text[j:], goes on with c, the first byte below it. A name, or a name and
+// its dot, that ends the line but for comments leaves the call to the next
+// line, so there a comment may hide the call, a dot is followed by the
+// member, and a block comment left open hides whatever comes.
+func goesOnBelow(text []byte, j int, c byte) bool {
+	if bytes.IndexByte([]byte(".?!=:("), c) >= 0 {
+		return true
+	}
+	line, _, _ := bytes.Cut(text[j:], []byte("\n"))
+	j = 0
+	for j < len(line) && isIdentByte(line[j]) {
+		j++
+	}
+	line = skipComments(line[j:])
+	rest, dot := bytes.CutPrefix(bytes.TrimLeft(line, ")?!"), []byte(".")) // "?.", "!!." and ")." too
+	if !dot {
+		rest = line
+	}
+	rest = skipComments(rest)
+	if bytes.HasPrefix(rest, []byte("/*")) {
+		return true
+	}
+	ends := len(rest) == 0 || bytes.IndexByte([]byte("\r/#\\"), rest[0]) >= 0
+	return ends && (c == '/' || c == '#' || dot && (isIdentByte(c) || c == '<' || c == '$'))
+}
+
+// skipComments returns line after its leading blanks and closed block
+// comments.
+func skipComments(line []byte) []byte {
+	for {
+		line = line[skipBlanks(line, 0):]
+		body, ok := bytes.CutPrefix(line, []byte("/*"))
+		if !ok {
+			return line
+		}
+		_, after, closed := bytes.Cut(body, []byte("*/"))
+		if !closed {
+			return line
+		}
+		line = after
+	}
 }
 
 // holdsValue reports whether the "{" or "[" that ends just before text[j]
