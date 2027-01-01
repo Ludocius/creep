@@ -114,6 +114,32 @@ func TestExecFailsClosed(t *testing.T) {
 	}
 }
 
+// A call that failed and whose result line egress.log could not take says
+// both (#834), and is not one that was never sent.
+func TestExecKeepsBothErrors(t *testing.T) {
+	dir := runDir(t)
+	l := openLog(t, dir)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		// The request line is in; the result line cannot be.
+		for ctx.Err() == nil {
+			if b, err := os.ReadFile(filepath.Join(dir, egressLogName)); err == nil && bytes.Contains(b, []byte("\n")) {
+				break
+			}
+			time.Sleep(time.Millisecond)
+		}
+		l.mu.Lock() // the line is written and synced under mu
+		_ = l.f.Close()
+		l.mu.Unlock()
+		cancel()
+	}()
+	c := fakeCommand(t, "sleep", treeTimeout)
+	if _, err := l.Exec(ctx, c, commandCall(c, "x")); !errors.Is(err, context.Canceled) || !errors.Is(err, ErrEgressLog) || errors.Is(err, ErrNotSent) {
+		t.Errorf("err = %v, want the run's error and ErrEgressLog", err)
+	}
+}
+
 func TestExecToolUseNamesEntries(t *testing.T) {
 	l := openLog(t, runDir(t))
 	c := fakeCommand(t, "touch", treeTimeout)

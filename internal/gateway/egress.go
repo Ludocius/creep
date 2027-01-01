@@ -25,6 +25,10 @@ const (
 // while being opened.
 var ErrUnsafeLogPath = errors.New("unsafe egress log path")
 
+// ErrEgressLog means a line could not be written to egress.log. A call that
+// failed before its result line did carries both errors (#834).
+var ErrEgressLog = errors.New("egress log")
+
 // testHookBeforeOpen runs between the Lstat of egress.log and its open, so
 // tests can swap the file in that window.
 var testHookBeforeOpen = func(string) {}
@@ -291,7 +295,7 @@ func checkOpenLog(f *os.File, info fs.FileInfo) error {
 func (l *EgressLog) writeLine(v any) error {
 	line, err := json.Marshal(v)
 	if err != nil {
-		return fmt.Errorf("egress log: encode: %w", err)
+		return fmt.Errorf("%w: encode: %w", ErrEgressLog, err)
 	}
 	line = append(line, '\n')
 	l.mu.Lock()
@@ -302,11 +306,11 @@ func (l *EgressLog) writeLine(v any) error {
 	n, err := l.f.Write(line)
 	if err != nil {
 		l.freshLine = l.freshLine || n > 0
-		return fmt.Errorf("egress log: write: %w", err)
+		return fmt.Errorf("%w: write: %w", ErrEgressLog, err)
 	}
 	l.freshLine = false
 	if err := l.f.Sync(); err != nil {
-		return fmt.Errorf("egress log: sync: %w", err)
+		return fmt.Errorf("%w: sync: %w", ErrEgressLog, err)
 	}
 	return nil
 }

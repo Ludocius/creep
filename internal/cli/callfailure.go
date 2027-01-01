@@ -53,6 +53,9 @@ func (s *session) failureNotice(phase string, err error) string {
 	if cause == "" {
 		return ""
 	}
+	if alsoUnlogged(err) {
+		cause += ", and egress.log could not be written"
+	}
 	line := fmt.Sprintf("%s: %s stopped: %s; %s", s.cmd, phase, cause, callAdvice(err, s.cfg.Model.Contract == "command"))
 	if s.mode() == state.ModeLive {
 		// --record calls the model again for every request.
@@ -60,6 +63,9 @@ func (s *session) failureNotice(phase string, err error) string {
 	}
 	return line
 }
+
+// unknownCause is callCause's text for a failure it does not know.
+const unknownCause = "a model call failed"
 
 // callCause names a failed call in fixed text, or "" for one the run
 // explains elsewhere. A try the budget refused after a failure names the
@@ -87,13 +93,47 @@ func callCause(err error) string {
 	case errors.Is(err, gateway.ErrBudgetExhausted), errors.Is(err, redact.ErrRunFull), errors.Is(err, state.ErrNotRecorded):
 		return ""
 	}
-	return "a model call failed"
+	return unknownCause
 }
 
-// callAdvice says what to check by hand. A CLI that failed or answered
+// alsoUnlogged reports a failure callCause names whose line egress.log
+// could not take either: two things to fix (#834).
+func alsoUnlogged(err error) bool {
+	return errors.Is(err, gateway.ErrEgressLog) && callCause(err) != unknownCause
+}
+
+// adviseCall adds to a failed tool canary, calibration or doctor call what
+// the exit status means or, as for a phase, what to check by hand (#834).
+// Any other error says what to do itself: tools left on, consent, a budget,
+// or an endpoint that creep doctor, which also calls this, checks. The
+// result wraps err, so the exit code creep returns is unchanged.
+func adviseCall(link modelLink, err error) error {
+	var exit *gateway.CommandExitError
+	if errors.As(err, &exit) && cliExitMeanings[commandProgram(link)][exit.Code] != "" {
+		return explainCLIExit(commandProgram(link), err)
+	}
+	var status *models.StatusError
+	refused := errors.As(err, &status) && (status.Status == 401 || status.Status == 403 || status.Status == 429)
+	command := link.command != nil
+	switch {
+	case refused, errors.Is(err, gateway.ErrCommandFailed), errors.Is(err, gateway.ErrCommandTimeout), command && errors.Is(err, models.ErrMalformedReply):
+		return fmt.Errorf("%w; %s", err, callAdvice(err, command))
+	}
+	return err
+}
+
+// callAdvice is failureAdvice, and names the log too when that failed.
+func callAdvice(err error, command bool) string {
+	if alsoUnlogged(err) {
+		return failureAdvice(err, command) + "; also check that the disk is not full and that .creep can be written"
+	}
+	return failureAdvice(err, command)
+}
+
+// failureAdvice says what to check by hand. A CLI that failed or answered
 // with its own error keeps the reason unseen, so the usual ones are named;
 // any other failure is not the CLI's, and must not send the operator there.
-func callAdvice(err error, command bool) string {
+func failureAdvice(err error, command bool) string {
 	var status *models.StatusError
 	switch {
 	case errors.Is(err, gateway.ErrToolUse):

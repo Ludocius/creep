@@ -57,6 +57,14 @@ func fakeCLI(mode string) int {
 		fmt.Print(cliRefusal)
 		return 0
 	}
+	if mode == "down" || mode == "downlater" && !trapName.Match(in) {
+		fmt.Print(cliQuota)
+		fmt.Fprint(os.Stderr, cliQuota)
+		return 1
+	}
+	if mode == "exit41" {
+		return 41
+	}
 	if mode == "quota" && hypothesisLine.Match(in) {
 		fmt.Print(cliQuota)
 		fmt.Fprint(os.Stderr, cliQuota)

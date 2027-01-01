@@ -99,12 +99,22 @@ type HTTP struct {
 // only such replies: an error page or a CLI's own error is no answer, and
 // serving it again would repeat the failure for good (#825).
 func (o Options) Readable(body []byte) bool {
+	return o.parse(body) == nil
+}
+
+// CommandReported reports whether body is a CLI's own error, which it gave
+// with exit 0 (ErrCommandReported).
+func (o Options) CommandReported(body []byte) bool {
+	return errors.Is(o.parse(body), ErrCommandReported)
+}
+
+func (o Options) parse(body []byte) error {
 	w, err := wireFor(o.Contract, o.Structured, o.Envelope)
 	if err != nil {
-		return false
+		return err
 	}
 	_, err = w.parse(body, o.Structured)
-	return err == nil
+	return err
 }
 
 // usageReader is what each call's gateway.Call.Usage gets: the wire's

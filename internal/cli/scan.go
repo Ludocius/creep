@@ -224,7 +224,7 @@ func (s *session) sampleModel(k int) (*models.HTTP, error) {
 	if err != nil {
 		return nil, err
 	}
-	opts.Rejected, s.readable = s.stats.reject, opts.Readable
+	opts.Rejected, s.readable, s.stats.commandReported = s.stats.reject, opts.Readable, opts.CommandReported
 	return models.NewHTTP(opts)
 }
 
@@ -234,7 +234,7 @@ func (s *session) checkTools(ctx context.Context) error {
 	if s.mode() == state.ModeReplay {
 		return nil
 	}
-	return checkTools(ctx, models.NewCanary(), s.cfg.Model, modelLink{send: s.stats.countSent(s.link.send), command: s.link.command})
+	return adviseCall(s.link, checkTools(ctx, models.NewCanary(), s.cfg.Model, modelLink{send: s.stats.countSent(s.link.send), command: s.link.command}))
 }
 
 // scanRetries is how often the scan retries an invalid reply, for every
@@ -280,7 +280,8 @@ func (s *session) calibrate(ctx context.Context) (calibrate.Calibration, error) 
 	defer s.stats.start(phaseCalibrate)()
 	opts := calibrationOptions(s.cfg, s.model, s.red, os.Getenv)
 	opts.Recalibrate = s.opts.recalibrate
-	return s.deps.calibrate(ctx, opts)
+	cal, err := s.deps.calibrate(ctx, opts)
+	return cal, adviseCall(s.link, err)
 }
 
 // scan runs discovery, the planner and the reader over the walked files.
