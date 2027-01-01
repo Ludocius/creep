@@ -240,7 +240,7 @@ Since the [ADR 0011](0011-estimate-and-stats.md) #545 amendment a scan calibrate
 
 ## Amendment (Accepted, #828, 2027-01-01): unchanged files are counted, not listed
 
-- **Status:** Accepted (2027-01-01). The maintainer accepted the ADR for #828 in advance, before reading this text, on condition that the tester and the auditor passed it. Both did, and the maintainer was then told its three main effects: SARIF loses the `unchanged` entries, the number in the piped text means real gaps only, and `creep mcp` gains a field. #845 was merged while this text still said Proposed; the acceptance was recorded afterwards, with the auditor's corrections to the SARIF and JSON wording.
+- **Status:** Accepted (2027-01-01). The maintainer accepted the ADR for #828 in advance, before reading this text. The coordinating Claude Code session undertook to record it only once the tester and the auditor had passed it, which both did, and then told the maintainer its three main effects: SARIF loses the `unchanged` entries, the number in the piped text means real gaps only, and `creep mcp` gains a field. #845 was merged while this text still said Proposed; the acceptance was recorded afterwards, with the auditor's corrections to the SARIF and JSON wording.
 
 The #26 amendment lists every walked file outside a `--changed` list in every format. With 687 files in scope of about 12,000, `report.md` was 1.73 MB, of which 145 KB were not `unchanged` rows, and `report.sarif` was 10.1 MB, with each unchanged file in it twice. The 136 files that were real gaps sat among 11,323 left out on purpose, under one sentence that counted both. #573 had already made the text output count them.
 
