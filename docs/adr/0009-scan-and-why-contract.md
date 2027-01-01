@@ -4,7 +4,7 @@
 - **Date:** 2026-11-16
 - **Deciders:** @Ludocius
 - **Changes:** the CLI contract (`scan`, `why`), the JSON report schema v1 (architecture §4), report file locations
-- **Amended by:** the unchanged files amendment below (Proposed, #828), the terminal summary amendment below (Accepted, #809), the HTML report amendment below (Accepted, #411), [ADR 0034](0034-classes-not-looked-for.md) (Accepted: `coverage.not_looked_for` and the classes `code_injection` and `insecure_deserialization`), [ADR 0032](0032-resume.md) (`creep resume` continues an interrupted scan), [ADR 0020](0020-poc-repetitions-and-bundle.md) (a PoC's rate in text, Markdown and SARIF; `creep reproduce`), [ADR 0022](0022-baseline-and-accepted-risks.md) (the gate skips suppressed findings; report v1 gains `fingerprint` and `suppression`; `creep accept`), [ADR 0021](0021-gate-per-mode.md) (a gate per scan mode; the sandbox runs only in a nightly scan), [ADR 0024](0024-discovery-stability.md) (`--stability N`; report v1 gains `stability` on a finding), [ADR 0039](0039-vendor-totals-and-vendortree.md) (Accepted: report v1 gains `coverage.vendor_skipped`, additive), [ADR 0043](0043-scan-lists-vendor-trees-once.md) (Accepted: report v1 gains the `not_evaluated` reason `vendor_tree`, additive)
+- **Amended by:** the unchanged files amendment below (Accepted, #828), the terminal summary amendment below (Accepted, #809), the HTML report amendment below (Accepted, #411), [ADR 0034](0034-classes-not-looked-for.md) (Accepted: `coverage.not_looked_for` and the classes `code_injection` and `insecure_deserialization`), [ADR 0032](0032-resume.md) (`creep resume` continues an interrupted scan), [ADR 0020](0020-poc-repetitions-and-bundle.md) (a PoC's rate in text, Markdown and SARIF; `creep reproduce`), [ADR 0022](0022-baseline-and-accepted-risks.md) (the gate skips suppressed findings; report v1 gains `fingerprint` and `suppression`; `creep accept`), [ADR 0021](0021-gate-per-mode.md) (a gate per scan mode; the sandbox runs only in a nightly scan), [ADR 0024](0024-discovery-stability.md) (`--stability N`; report v1 gains `stability` on a finding), [ADR 0039](0039-vendor-totals-and-vendortree.md) (Accepted: report v1 gains `coverage.vendor_skipped`, additive), [ADR 0043](0043-scan-lists-vendor-trees-once.md) (Accepted: report v1 gains the `not_evaluated` reason `vendor_tree`, additive)
 
 ## Context
 
@@ -238,9 +238,9 @@ Since the [ADR 0011](0011-estimate-and-stats.md) #545 amendment a scan calibrate
 
 **Consequences:** two text renderings of one report must be kept in step: a new report field that weakens a result has to reach both `printScanText` and `printVerdict`; `TestTextViewsReviewEveryReportField` fails until a new field is reviewed.
 
-## Amendment (Proposed, #828, 2027-01-01): unchanged files are counted, not listed
+## Amendment (Accepted, #828, 2027-01-01): unchanged files are counted, not listed
 
-- **Status:** Proposed.
+- **Status:** Accepted (2027-01-01). The maintainer accepted the ADR for #828 in advance, before reading this text, on condition that the tester and the auditor passed it. Both did, and the maintainer was then told its three main effects: SARIF loses the `unchanged` entries, the number in the piped text means real gaps only, and `creep mcp` gains a field. #845 was merged while this text still said Proposed; the acceptance was recorded afterwards, with the auditor's corrections to the SARIF and JSON wording.
 
 The #26 amendment lists every walked file outside a `--changed` list in every format. With 687 files in scope of about 12,000, `report.md` was 1.73 MB, of which 145 KB were not `unchanged` rows, and `report.sarif` was 10.1 MB, with each unchanged file in it twice. The 136 files that were real gaps sat among 11,323 left out on purpose, under one sentence that counted both. #573 had already made the text output count them.
 

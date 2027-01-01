@@ -2,6 +2,9 @@ package cli
 
 import (
 	"bytes"
+	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -88,6 +91,31 @@ func TestVerdictSkippedListed(t *testing.T) {
 				t.Errorf("summary lacks %q:\n%s", tt.want, out)
 			}
 		})
+	}
+}
+
+// #828: with json left out of report.formats, the other reports count the
+// unchanged files and do not say that a JSON report was written.
+func TestChangedReportsWithoutJSON(t *testing.T) {
+	cfg := scanRepo(t, map[string]string{"app.py": "@flask", "lib/jobs.py": "print(1)\n", "web/app.js": "@express"}, "report:\n  formats: [markdown, html, sarif]\n")
+	code, out, errOut := runScanWith(fakeDeps(&fakeModel{}, calibrate.TierM), "scan", "--changed", changedListFile(t, "web/app.js\n"), "--config", cfg)
+	if code != exitcode.OK {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errOut)
+	}
+	if _, err := os.Stat(filepath.Join(stateDir, reportNames["json"])); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a JSON report was written: %v", err)
+	}
+	for _, format := range []string{"markdown", "html", "sarif"} {
+		data, err := os.ReadFile(filepath.Join(stateDir, reportNames[format]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(data), "unchanged: 2 files outside --changed; only a JSON report lists their paths") {
+			t.Errorf("%s lacks the count line:\n%s", format, data)
+		}
+		if strings.Contains(string(data), "the JSON report") || strings.Contains(string(data), "lib/jobs.py") {
+			t.Errorf("%s points to a JSON report nobody wrote, or names an unchanged file:\n%s", format, data)
+		}
 	}
 }
 
