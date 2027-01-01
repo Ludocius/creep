@@ -48,7 +48,7 @@ func TestVendorTreesInEveryFormat(t *testing.T) {
 					t.Errorf("%s lacks %q", ext, tt.wantLine)
 				}
 			}
-			wantCount := EntryCount(rep.Coverage.NotEvaluated) + " were not evaluated in full"
+			wantCount := "not evaluated in full, and " + ByDesignSummary(rep.Coverage.NotEvaluated)
 			if !strings.Contains(wantCount, "director") || !strings.Contains(string(got["md"]), wantCount) {
 				t.Errorf("Markdown lacks %q, a tree counted as a directory", wantCount)
 			}

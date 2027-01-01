@@ -63,7 +63,7 @@ git diff --name-only -z origin/main > changed.txt
 creep scan --changed changed.txt
 ```
 
-Every other source file is listed `unchanged` and not evaluated, and the reports mark the run incremental. The JSON, SARIF, Markdown and HTML reports list each unchanged file; the terminal text counts them on one line (`unchanged: <n> files outside --changed`). creep refuses a quoted entry, an absolute path, a `..` and a backslash (exit `2`), so use `git diff -z`.
+Every other source file is listed `unchanged` and not evaluated, and the reports mark the run incremental. Only the JSON report lists each unchanged file; the Markdown, HTML and SARIF reports and the text output count them on one line (`unchanged: <n> files outside --changed`). In SARIF the count is one `creep/not-evaluated/unchanged` notification and `unchanged_files` in `properties.coverage`. A file with any other reason is listed by path in every report. creep refuses a quoted entry, an absolute path, a `..` and a backslash (exit `2`), so use `git diff -z`.
 
 ## `--stability`
 

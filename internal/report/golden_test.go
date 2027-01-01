@@ -127,8 +127,11 @@ func render(t *testing.T, r *Report) map[string][]byte {
 }
 
 func TestGolden(t *testing.T) {
-	for _, name := range []string{"complete", "incomplete"} {
-		r := newTestReport(t, sampleInput(t, name == "incomplete"))
+	// incremental.json was written before #828, so it pins that JSON kept
+	// every unchanged path.
+	inputs := map[string]Input{"complete": sampleInput(t, false), "incomplete": sampleInput(t, true), "incremental": incrementalInput(t)}
+	for name, in := range inputs {
+		r := newTestReport(t, in)
 		for ext, got := range render(t, r) {
 			t.Run(name+"."+ext, func(t *testing.T) {
 				path := filepath.Join("testdata", "golden", name+"."+ext)

@@ -30,7 +30,8 @@ func htmlRunSection(r *Report) htmlSection {
 		s.Before = append(s.Before, htmlPara{Strong: true, Text: fmt.Sprintf("INCOMPLETE RUN (reason %s): not everything was evaluated. "+
 			"This is not a clean result, whatever the findings below say.", r.Run.Reason)})
 	} else {
-		s.Before = append(s.Before, htmlPara{Text: "Run complete. Every planned step and file was evaluated, except the files listed under Not evaluated."})
+		s.Before = append(s.Before, htmlPara{Text: "Run complete. Every planned step and file was evaluated, except the files " +
+			ShownAs(r.Coverage.NotEvaluated) + " under Not evaluated."})
 	}
 	if text := r.Incremental.Text(r.Coverage.NotEvaluated); text != "" {
 		s.Before = append(s.Before, htmlPara{Text: "Incremental scan. " + text + ".", Strong: true})
@@ -100,8 +101,8 @@ func htmlNotLookedForSection() htmlSection {
 	return s
 }
 
-// htmlNotEvaluatedSection lists the files not evaluated in full, after the
-// by-design, vendor and vendor-not-proven lines Markdown prints above it.
+// htmlNotEvaluatedSection lists the files not evaluated in full and counts
+// the unchanged ones on one line (#828), after the by-design, vendor and vendor-not-proven lines Markdown prints above it.
 func htmlNotEvaluatedSection(c Coverage) htmlSection {
 	s := htmlSection{Heading: "Not evaluated", Before: htmlCoverageNotes(c)}
 	files := c.NotEvaluated
@@ -109,14 +110,16 @@ func htmlNotEvaluatedSection(c Coverage) htmlSection {
 		s.Before = append(s.Before, htmlPara{Text: "Every file was evaluated."})
 		return s
 	}
-	verb := " were"
-	if len(files) == 1 {
-		verb = " was"
+	s.Before = append(s.Before, htmlPara{Text: notEvaluatedSentence(files)})
+	listed, unchanged := SplitUnchanged(files)
+	if len(listed) > 0 {
+		s.Table = &htmlTable{Head: []string{"File", "Reason"}}
 	}
-	s.Before = append(s.Before, htmlPara{Text: EntryCount(files) + verb + " not evaluated in full; do not read this report as covering them."})
-	s.Table = &htmlTable{Head: []string{"File", "Reason"}}
-	for _, n := range files {
+	for _, n := range listed {
 		s.Table.Rows = append(s.Table.Rows, []htmlCell{code(n.Path), enumCell(string(n.Reason))})
+	}
+	if note := unchangedNote(unchanged); note != "" {
+		s.After = []htmlPara{{Text: note + "."}}
 	}
 	return s
 }
@@ -124,7 +127,7 @@ func htmlNotEvaluatedSection(c Coverage) htmlSection {
 func htmlCoverageNotes(c Coverage) []htmlPara {
 	var notes []htmlPara
 	if summary := ByDesignSummary(c.NotEvaluated); summary != "" {
-		notes = append(notes, htmlPara{Text: "No class covers the " + summary + ", listed under Not evaluated.", Strong: true})
+		notes = append(notes, htmlPara{Text: "No class covers the " + summary + ", " + ShownAs(c.NotEvaluated) + " under Not evaluated.", Strong: true})
 	}
 	if c.VendorSkipped != nil {
 		notes = append(notes, htmlPara{Text: c.VendorSkipped.Text() + "; each is listed under Not evaluated."})

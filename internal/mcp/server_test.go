@@ -165,6 +165,34 @@ func TestScanTool(t *testing.T) {
 	}
 }
 
+// TestScanCountsGapsApart (#828): not_evaluated stays the total, and
+// not_evaluated_gaps counts only what makes the run incomplete.
+func TestScanCountsGapsApart(t *testing.T) {
+	unchanged := report.NotEvaluated{Path: "b.py", Reason: report.SkipUnchanged}
+	tree := report.NotEvaluated{Path: "node_modules", Reason: report.SkipVendorTree}
+	gap := report.NotEvaluated{Path: "big.go", Reason: report.SkipTooLarge}
+	tests := []struct {
+		name  string
+		files []report.NotEvaluated
+		want  []string
+	}{
+		{"none", nil, []string{`"not_evaluated":0`, `"not_evaluated_gaps":0`}},
+		{"by design only", []report.NotEvaluated{unchanged, tree}, []string{`"not_evaluated":2`, `"not_evaluated_gaps":0`}},
+		{"a gap among them", []report.NotEvaluated{unchanged, gap, tree}, []string{`"not_evaluated":3`, `"not_evaluated_gaps":1`}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := &fakeBackend{rep: &report.Report{Coverage: report.Coverage{NotEvaluated: tt.files}}}
+			text, isErr := call(t, connect(t, f.backend()), "scan", map[string]any{"changed": []string{"a.py"}})
+			for _, w := range tt.want {
+				if isErr || !strings.Contains(text, w) {
+					t.Errorf("reply (error %v) lacks %s:\n%s", isErr, w, text)
+				}
+			}
+		})
+	}
+}
+
 func TestScanListsAPageOfFindings(t *testing.T) {
 	rep := &report.Report{}
 	for i := range maxScanFindings + 7 {

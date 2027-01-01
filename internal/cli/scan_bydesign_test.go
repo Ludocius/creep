@@ -157,7 +157,7 @@ func TestScanInstalledTreesStayByDesign(t *testing.T) {
 			exitcode.OK, "", []string{".venv  vendor_tree", "coverage excludes 1 directory left out by design (vendor_tree 1), listed above",
 				"vendor trees: 1 directory listed once without being walked (ignored, untracked, under a git index that agrees with the working tree); their files and bytes are not counted"}},
 		{"tree in many languages", withGitIndex(map[string]string{"main.py": helloRoute, ".gitignore": "deps/\n", "deps/gyp/Find.cs": "class X {}\n", "deps/b/src/b.cc": "int x;\n", "deps/z/main.zig": "pub fn main() void {}\n"}, []string{"deps"}),
-			exitcode.OK, "", []string{"deps  vendor_tree", "files not evaluated in full: 1 directory\n"}},
+			exitcode.OK, "", []string{"deps  vendor_tree", "files not evaluated in full: 0, and 1 directory left out by design (vendor_tree 1)\n"}},
 		{"sha-256 version 4 index", map[string]string{"main.py": helloRoute, ".gitignore": "node_modules/\n", "node_modules/app/app.js": "@express",
 			gitIndexPath: string(gitindextest.Build(gitindextest.Spec{Version: 4, HashLen: 32, Paths: []string{".gitignore", "main.py"}, Stats: gitStats(map[string]string{"main.py": helloRoute, ".gitignore": "node_modules/\n"}, []string{".gitignore", "main.py"})}))},
 			exitcode.OK, "", []string{"node_modules  vendor_tree"}},

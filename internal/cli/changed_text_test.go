@@ -20,8 +20,9 @@ func unchangedGaps(n int) []report.NotEvaluated {
 }
 
 // #573: the text summary counts unchanged entries on one line and lists
-// every other reason per entry, escaped and in order; the header still
-// counts every entry, and nothing is printed without gaps.
+// every other reason per entry, escaped and in order. #828: the header
+// counts the real gaps apart from what was left out by design. Nothing is
+// printed without entries.
 func TestPrintGapsCountsUnchanged(t *testing.T) {
 	escaped := report.NotEvaluated{Path: "evil\x1b[2J.py", Reason: report.SkipTooLarge}
 	vendor := report.NotEvaluated{Path: "node_modules", Reason: report.SkipVendorTree}
@@ -35,11 +36,11 @@ func TestPrintGapsCountsUnchanged(t *testing.T) {
 		{"zero unchanged", []report.NotEvaluated{escaped},
 			[]string{"files not evaluated in full: 1\n", "  evil\\x1b[2J.py  too_large\n"}, []string{"outside --changed", "\x1b"}},
 		{"one unchanged", unchangedGaps(1),
-			[]string{"files not evaluated in full: 1\n", "  unchanged: 1 file outside --changed\n"}, []string{"lib/u.py"}},
+			[]string{"files not evaluated in full: 0, and 1 file left out by design (unchanged 1)\n", "  unchanged: 1 file outside --changed\n"}, []string{"lib/u.py"}},
 		{"many unchanged", unchangedGaps(500),
-			[]string{"files not evaluated in full: 500\n", "  unchanged: 500 files outside --changed\n"}, []string{"lib/u.py", "  unchanged\n"}},
+			[]string{"files not evaluated in full: 0, and 500 files left out by design (unchanged 500)\n", "  unchanged: 500 files outside --changed\n"}, []string{"lib/u.py", "  unchanged\n"}},
 		{"mixed keeps other reasons listed", append([]report.NotEvaluated{escaped, vendor}, unchangedGaps(3)...),
-			[]string{"files not evaluated in full: 4 files and 1 directory\n", "  evil\\x1b[2J.py  too_large\n  node_modules  vendor_tree\n  unchanged: 3 files outside --changed\n"},
+			[]string{"files not evaluated in full: 1, and 3 files and 1 directory left out by design (vendor_tree 1, unchanged 3)\n", "  evil\\x1b[2J.py  too_large\n  node_modules  vendor_tree\n  unchanged: 3 files outside --changed\n"},
 			[]string{"lib/u.py", "\x1b"}},
 	}
 	for _, tt := range tests {
@@ -64,27 +65,35 @@ func TestPrintGapsCountsUnchanged(t *testing.T) {
 	}
 }
 
-// #573: the by-design line points at what the text shows above it.
-func TestGapsShown(t *testing.T) {
+// #828: the terminal summary says where the skipped files are listed, and
+// only the JSON report lists the unchanged ones.
+func TestVerdictSkippedListed(t *testing.T) {
+	minified := []report.NotEvaluated{{Path: "a.min.js", Reason: report.SkipMinified}}
 	tests := []struct {
-		name string
-		gaps []report.NotEvaluated
-		want string
+		name    string
+		gaps    []report.NotEvaluated
+		written []string
+		want    string
 	}{
-		{"none", nil, "listed"},
-		{"no unchanged", []report.NotEvaluated{{Path: "a.min.js", Reason: report.SkipMinified}}, "listed"},
-		{"unchanged", unchangedGaps(1), "listed or counted"},
+		{"no unchanged", minified, []string{".creep/report.md"}, "(minified 1); listed in the report"},
+		{"unchanged with JSON", unchangedGaps(2), []string{".creep/report.json", ".creep/report.md"}, "(unchanged 2); listed in report.json"},
+		{"unchanged without JSON", unchangedGaps(2), []string{".creep/report.md"}, "(unchanged 2); unchanged files are only counted in the report"},
+		{"no report written", unchangedGaps(2), nil, "(unchanged 2); no report file lists them"},
 	}
 	for _, tt := range tests {
-		if got := gapsShown(tt.gaps); got != tt.want {
-			t.Errorf("%s: gapsShown = %q, want %q", tt.name, got, tt.want)
-		}
+		t.Run(tt.name, func(t *testing.T) {
+			in := testVerdict(&report.Report{Coverage: report.Coverage{NotEvaluated: tt.gaps}}, exitcode.OK)
+			in.written = tt.written
+			if out := strings.Join(strings.Fields(renderVerdict(in)), " "); !strings.Contains(out, tt.want) {
+				t.Errorf("summary lacks %q:\n%s", tt.want, out)
+			}
+		})
 	}
 }
 
 // #573 acceptance: an incremental scan's text output (with or without
-// --stats) counts the unchanged files on one line; every other format on
-// stdout still lists each unchanged file and prints no count line.
+// --stats) counts the unchanged files on one line. #828: so do Markdown,
+// HTML and SARIF; only JSON lists each one.
 func TestScanChangedTextCountsUnchanged(t *testing.T) {
 	cfg := scanRepo(t, map[string]string{"app.py": "@flask", "web/app.js": "@express", "lib/jobs.py": "print(1)\n"}, "")
 	list := changedListFile(t, "web/app.js\n")
@@ -97,9 +106,9 @@ func TestScanChangedTextCountsUnchanged(t *testing.T) {
 		{"text", nil, []string{"  unchanged: 2 files outside --changed\n"}, []string{"app.py  unchanged", "lib/jobs.py  unchanged"}},
 		{"text with --stats", []string{"--stats"}, []string{"  unchanged: 2 files outside --changed\n"}, []string{"app.py  unchanged", "lib/jobs.py  unchanged"}},
 		{"json", []string{"--format", "json"}, []string{`"path": "lib/jobs.py"`, `"reason": "unchanged"`}, []string{"outside --changed"}},
-		{"sarif", []string{"--format", "sarif"}, []string{"lib/jobs.py"}, []string{"outside --changed"}},
-		{"markdown", []string{"--format", "markdown"}, []string{"lib/jobs.py"}, []string{"outside --changed"}},
-		{"html", []string{"--format", "html"}, []string{"lib/jobs.py"}, []string{"outside --changed"}},
+		{"sarif", []string{"--format", "sarif"}, []string{"unchanged: 2 files outside --changed"}, []string{"lib/jobs.py"}},
+		{"markdown", []string{"--format", "markdown"}, []string{"unchanged: 2 files outside --changed"}, []string{"lib/jobs.py"}},
+		{"html", []string{"--format", "html"}, []string{"unchanged: 2 files outside --changed"}, []string{"lib/jobs.py"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

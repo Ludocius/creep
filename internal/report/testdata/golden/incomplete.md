@@ -54,7 +54,7 @@ vendor trees: 1 directory listed once without being walked (ignored, untracked, 
 
 ## Not evaluated
 
-12 files and 1 directory were not evaluated in full; do not read this report as covering them.
+9 files were not evaluated in full, and 3 files and 1 directory left out by design (vendor 2, vendor_tree 1, generated 1); do not read this report as covering them.
 
 | File | Reason |
 |---|---|

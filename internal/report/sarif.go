@@ -28,10 +28,10 @@ type sarifRun struct {
 }
 
 type sarifRunProps struct {
-	SchemaVersion int          `json:"creep_schema_version"`
-	Incomplete    bool         `json:"incomplete"`
-	Coverage      Coverage     `json:"coverage"`
-	DataHandling  DataHandling `json:"data_handling"`
+	SchemaVersion int           `json:"creep_schema_version"`
+	Incomplete    bool          `json:"incomplete"`
+	Coverage      sarifCoverage `json:"coverage"`
+	DataHandling  DataHandling  `json:"data_handling"`
 	// The run was scanned past the fitness floor (ADR 0036).
 	UnreliableModel bool `json:"unreliable_model,omitempty"`
 	// The model the run used and how it was calibrated (#484).
@@ -128,15 +128,16 @@ type sarifRegion struct {
 // WriteSARIF writes r as a SARIF 2.1.0 log for GitHub code scanning. Only
 // verified and probable findings become results; an incomplete run has
 // executionSuccessful false and an error notification, and every
-// not-evaluated file is a warning notification with its reason, after a
-// note counting the files no class covers by design (#213).
+// not-evaluated file is a warning notification with its reason, except that
+// one notification counts the unchanged files (#828), after a note counting
+// the files no class covers by design (#213).
 func WriteSARIF(w io.Writer, r *Report) error {
 	rules, index := sarifRules(r.Findings)
 	run := sarifRun{
 		Tool:        sarifTool{Driver: sarifDriver{Name: r.Tool.Name, Version: r.Tool.Version, InformationURI: toolURI, Rules: rules}},
 		Invocations: []sarifInvocation{sarifInvocationOf(r)},
 		Results:     sarifResults(r.Findings, index),
-		Properties:  sarifRunProps{SchemaVersion: r.SchemaVersion, Incomplete: r.Run.Incomplete, Coverage: r.Coverage, DataHandling: r.DataHandling, UnreliableModel: r.Run.UnreliableModel, RunModel: r.Run.RunModel},
+		Properties:  sarifRunProps{SchemaVersion: r.SchemaVersion, Incomplete: r.Run.Incomplete, Coverage: sarifCoverageOf(r.Coverage), DataHandling: r.DataHandling, UnreliableModel: r.Run.UnreliableModel, RunModel: r.Run.RunModel},
 	}
 	if err := writeInertJSON(w, sarifLog{Schema: sarifSchema, Version: sarifVersion, Runs: []sarifRun{run}}); err != nil {
 		return fmt.Errorf("write SARIF report: %w", err)
@@ -279,18 +280,7 @@ func sarifInvocationOf(r *Report) sarifInvocation {
 			Message:    sarifMessage{Text: v},
 		})
 	}
-	for _, n := range r.Coverage.NotEvaluated {
-		what := "file not evaluated: "
-		if n.Reason == SkipVendorTree {
-			what = "directory not walked: " // a whole tree listed once (ADR 0043)
-		}
-		inv.Notifications = append(inv.Notifications, sarifNotification{
-			Descriptor: sarifDescriptor{ID: "creep/not-evaluated/" + string(n.Reason)},
-			Level:      "warning",
-			Message:    sarifMessage{Text: what + string(n.Reason)},
-			Locations:  []sarifLocation{fileLocation(n.Path, 0)},
-		})
-	}
+	inv.Notifications = append(inv.Notifications, notEvaluatedNotifications(r.Coverage.NotEvaluated)...)
 	inv.Notifications = append(inv.Notifications, scannerNotifications(r.Coverage.Scanners)...)
 	inv.Notifications = append(inv.Notifications, verificationNotifications(r.Verification)...)
 	inv.Notifications = append(inv.Notifications, baselineNotifications(r.Baseline.Text(r.Findings))...)

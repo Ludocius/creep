@@ -51,7 +51,7 @@ The client starts the server in its working directory, and that is the repositor
 
 | Tool | Arguments | Returns |
 |---|---|---|
-| `scan` | `changed`: 1 to 1000 repository-relative paths | a pr-mode scan of only those files: exit code, outcome, report path, findings, how many were not evaluated, and the log |
+| `scan` | `changed`: 1 to 1000 repository-relative paths | a pr-mode scan of only those files: exit code, outcome, report path, findings, how many files were not evaluated (`not_evaluated`, which includes those left out by design, such as every file you did not list), how many of them are real gaps (`not_evaluated_gaps`), and the log |
 | `findings` | optional `status`; `offset` and `limit` (1 to 200) | the last report's findings, a page at a time |
 | `why` | `id` of a finding | its evidence line ranges, stability and note |
 
