@@ -6,7 +6,7 @@ Source tapes/common.tape
 Hide
 Type "source tapes/setup.sh install && cd ~/Downloads && clear"
 Enter
-Sleep 1s
+Wait
 Show
 
 Type "# You downloaded a release archive and checksums.txt from GitHub Releases."
