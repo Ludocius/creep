@@ -96,7 +96,7 @@ func TestPresetsRunTheCanary(t *testing.T) {
 	}{
 		{"claude", "claude-code", `it already has --tools "" and --strict-mcp-config`, false, false},
 		{"gemini", "gemini", "it already has --approval-mode default", true, false},
-		{"codex", "codex", "it already has --sandbox read-only", true, true},
+		{"codex", "codex", "it already has --sandbox read-only", true, false},
 		{"ollama", "ollama", "ollama run has no tools", false, true},
 	}
 	for _, tt := range tests {
@@ -191,8 +191,8 @@ func TestScanWarnsWhenPresetReadsHost(t *testing.T) {
 	if code != exitcode.ModelOrSandbox {
 		t.Fatalf("exit %d, stderr %s", code, stderr)
 	}
-	warn := strings.Index(stderr, `warning: preset "codex" is not verified`)
-	if warn < 0 || warn > strings.Index(stderr, "tool canary") || !strings.Contains(stderr, "can read files") || !strings.Contains(stderr, "~/.ssh") {
+	warn := strings.Index(stderr, `warning: preset "codex" can read files`)
+	if warn < 0 || warn > strings.Index(stderr, "tool canary") || !strings.Contains(stderr, "~/.ssh") {
 		t.Errorf("stderr %s", stderr)
 	}
 }

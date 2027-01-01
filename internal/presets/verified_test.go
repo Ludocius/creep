@@ -17,10 +17,12 @@ import (
 // verified: true adds the pin; a later change to program or args fails
 // TestVerifiedPresetsArePinned until it sets verified: false again (#229).
 //
-// Both pins cover the --output-format json args of #561, re-checked live
-// on 2026-12-14 (#643).
+// The claude-code and gemini pins cover the --output-format json args of
+// #561, re-checked live on 2026-12-14 (#643); codex passed the manual check
+// on Windows (#412) and Linux (#804).
 var verifiedPins = map[string]string{
 	"claude-code": "0ac300f54aed9b1441d87fe212b056a468c87d0c3e828023d32fe30e83370ec4",
+	"codex":       "28cba0945bc712e9f2cd7872551386935d1d8f36abfc53456cfcf894c031eaca",
 	"gemini":      "17d45c4ea41de57b2606fe4bb2b44505271c8d1fec2a45f12e09f7bf708f8b14",
 }
 
@@ -229,6 +231,7 @@ func TestPresetArgsPinned(t *testing.T) {
 // release prints itself.
 var verifiedCLIs = map[string]string{
 	"claude-code": "Claude Code",
+	"codex":       "codex-cli",
 	"gemini":      "Gemini CLI",
 }
 

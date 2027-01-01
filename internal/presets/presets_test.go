@@ -31,9 +31,10 @@ func TestEmbeddedPresets(t *testing.T) {
 		if wantNone := name == "claude-code" || name == "ollama"; wantNone != (p.HostReads == HostReadsNone) {
 			t.Errorf("%s: host_reads = %q", name, p.HostReads)
 		}
-		// Only claude-code and gemini were checked against the real CLI, with
-		// --output-format json since #561 (#643; earlier #7, #338, #418).
-		if p.IsVerified() != (name == "claude-code" || name == "gemini") {
+		// Only ollama was not checked against the real CLI: claude-code and
+		// gemini were, with --output-format json since #561 (#643; earlier #7,
+		// #338, #418), and codex on Windows and Linux (#412, #804).
+		if p.IsVerified() != (name != "ollama") {
 			t.Errorf("%s: verified = %v", name, p.IsVerified())
 		}
 	}
@@ -129,7 +130,8 @@ func TestVerifiedFor(t *testing.T) {
 		{"gemini without the home in model.env", "gemini", []string{"GEMINI_API_KEY"}, home, false},
 		{"gemini with the home declared but unset", "gemini", []string{"GEMINI_CLI_HOME"}, unset, false},
 		{"claude-code needs no variable", "claude-code", nil, unset, true},
-		{"codex is not verified", "codex", []string{"GEMINI_CLI_HOME"}, home, false},
+		{"codex needs no variable", "codex", nil, unset, true},
+		{"ollama is not verified", "ollama", []string{"GEMINI_CLI_HOME"}, home, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
