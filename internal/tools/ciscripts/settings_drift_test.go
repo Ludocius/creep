@@ -15,7 +15,9 @@ const driftScript = "../../../.github/scripts/settings-drift.sh"
 // GitHub does (#499); FAKE_ENV_FAIL fails that environment's read and
 // FAKE_POLICY_FAIL that environment's policies read. An environment in
 // FAKE_MISSING is not on GitHub, so the list leaves it out (every read of it
-// would answer 404); FAKE_LIST_FAIL fails the list. Every call is logged.
+// would answer 404); FAKE_LIST_FAIL fails the list. The list is longer than a
+// pipe holds, so a lookup that stops reading at its match fails the writer
+// every time (#835). Every call is logged.
 const fakeDriftGH = `#!/usr/bin/env bash
 echo "$*" >>"$GH_LOG"
 has() { case " $2 " in *" $1 "*) return 0 ;; esac; return 1; }
@@ -27,7 +29,8 @@ case "$args" in
 "api repos/o/r/actions/permissions --jq .allowed_actions") echo selected ;;
 "api --paginate repos/o/r/environments --jq .environments[].name")
   if [ -n "${FAKE_LIST_FAIL:-}" ]; then echo "gh: Server Error (HTTP 502)" >&2; exit 1; fi
-  for e in release bench-cloud presets-live github-pages; do has "$e" "${FAKE_MISSING:-}" || echo "$e"; done ;;
+  for e in release bench-cloud presets-live github-pages; do has "$e" "${FAKE_MISSING:-}" || echo "$e"; done
+  seq -f "preview-%0100g" 1 5000 ;;
 "api repos/o/r/environments/"*"/deployment-branch-policies --jq "*|"api --paginate repos/o/r/environments/"*"/deployment-branch-policies --jq "*)
   env="${args#*environments/}"; env="${env%%/*}"
   if has "$env" "${FAKE_NULL:-}" || has "$env" "${FAKE_POLICY_FAIL:-}"; then notfound; fi
