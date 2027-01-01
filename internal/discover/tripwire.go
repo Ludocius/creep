@@ -24,14 +24,15 @@ const (
 // signature is one tripwire row.
 type signature struct {
 	kind    SinkKind
-	token   []byte   // searched bytes: the row without a call's final "("
-	call    bool     // the row ends in "(" after an identifier byte: blanks may come before it
-	args    bool     // the row ends in "(+": a call that closes with no argument does not match (#481)
-	plain   bool     // the row ends in "(?": the first argument must be a plain-SQL string (#665, plainArg)
-	bounded bool     // starts with an identifier byte, so must not follow one
-	path    [][]byte // an expression row's lowercase names after "${{" (#585); token is then "${{"
-	fn      []byte   // an expression row's lowercase function name (#622); token is then "("
-	closed  bool     // the expression row's call closes after its path: ")" must follow
+	token   []byte    // searched bytes: the row without a call's final "("
+	call    bool      // the row ends in "(" after an identifier byte: blanks may come before it
+	empty   emptyCall // the row ends in "(+", "()." or "()!;": what a call with no argument must be (#481, #826)
+	whole   bool      // the row ends in "|": a type name, which a longer one only matches when called (#826, nameEnds)
+	plain   bool      // the row ends in "(?": the first argument must be a plain-SQL string (#665, plainArg)
+	bounded bool      // starts with an identifier byte, so must not follow one
+	path    [][]byte  // an expression row's lowercase names after "${{" (#585); token is then "${{"
+	fn      []byte    // an expression row's lowercase function name (#622); token is then "("
+	closed  bool      // the expression row's call closes after its path: ")" must follow
 	fixture string
 }
 
@@ -86,8 +87,14 @@ func parseSignature(line string) (signature, error) {
 	if rest, ok := strings.CutPrefix(token, exprOpen); ok {
 		return parseExprRow(s, rest)
 	}
-	if base, ok := strings.CutSuffix(token, "(+"); ok && base != "" && isIdentByte(base[len(base)-1]) {
-		s.token, s.call, s.args = []byte(base), true, true
+	for _, c := range callSuffixes {
+		if base, ok := strings.CutSuffix(token, c.suffix); ok && base != "" && isIdentByte(base[len(base)-1]) {
+			s.token, s.call, s.empty = []byte(base), true, c.empty
+			return s, nil
+		}
+	}
+	if base, ok := strings.CutSuffix(token, "|"); ok && s.bounded && isIdentByte(base[len(base)-1]) {
+		s.token, s.whole = []byte(base), true
 		return s, nil
 	}
 	if base, ok := strings.CutSuffix(token, "(?"); ok && base != "" && isIdentByte(base[len(base)-1]) {
@@ -208,6 +215,9 @@ func (r signature) allowed(text []byte, at int) bool {
 	if r.fn != nil {
 		return r.callAt(text, at)
 	}
+	if r.whole {
+		return nameEnds(text, at+len(r.token))
+	}
 	if !r.call {
 		return true
 	}
@@ -218,11 +228,7 @@ func (r signature) allowed(text []byte, at int) bool {
 	if r.plain {
 		return plainArg(text, j+1)
 	}
-	if !r.args {
-		return true
-	}
-	j = skipBlanks(text, j+1)
-	return j >= len(text) || text[j] != ')'
+	return r.empty.admits(text, j+1)
 }
 
 // skipBlanks returns the offset of the first byte at or after j that is

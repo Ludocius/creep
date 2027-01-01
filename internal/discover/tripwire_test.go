@@ -309,6 +309,11 @@ func BenchmarkTripwire(b *testing.B) {
 		// #665: "(?" rows read the first argument, at most maxPlainArgBytes.
 		"plain args":     fill(`dsl.fetch("dsl.fetch(q DSL.condition(sql `),
 		"plain literals": fill(`ctx.fetch("` + strings.Repeat("x", maxPlainArgBytes) + "\n"),
+		// #826: empty calls read past ")" and type names read to their end.
+		"empty calls":   fill("m.find()  \n.open() ;\n"),
+		"long names":    fill("HttpClientHolder x; WebClientHolder.y\n"),
+		"one long name": fill("HttpClient"),
+		"blank ends":    fill("x.find()        "),
 	}
 	for name, text := range shapes {
 		b.Run(name, func(b *testing.B) {
