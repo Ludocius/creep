@@ -355,7 +355,7 @@ The corpus is not renamed: the replay fixtures are keyed by app, and tier S of t
 
 ## Amendment (#826): the end boundary of a signature
 
-- **Status:** Accepted (maintainer, 2027-01-01, in the coordinating Claude Code session; recorded by Claude Code [on #826](https://github.com/Ludocius/creep/issues/826#issuecomment-8288197240))
+- **Status:** Accepted (maintainer, 2027-01-01, in the coordinating Claude Code session; recorded by Claude Code [on #826](https://github.com/Ludocius/creep/issues/826#issuecomment-8288197240); rule 3's next lines (#838) accepted the same day, [on #838](https://github.com/Ludocius/creep/issues/838#issuecomment-8291381640))
 
 A signature that starts with an identifier byte must not follow one, but nothing read what comes after it. On a 687-file Java scope of a public repository, `.find(` also matched the regex call `matcher.find()`, `open(` a statement `data.open();`, and `HttpClient` every longer name, such as a caught `HttpClientErrorException`. Each such candidate costs a reader call, and most carry no value to the sink. The rules below drop a hit only in the shapes they name; the residual lists the real sinks that can go with them.
 
