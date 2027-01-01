@@ -61,7 +61,11 @@ func chainGoesOn(text []byte, j int) bool {
 // it, so that with a ";" after the call nothing reads the result. In doubt
 // (a comment, a ")" or "=" before it) it is false and the call stays a hit.
 func startsStatement(text []byte, at int) bool {
-	for at > 0 && (isIdentByte(text[at-1]) || bytes.IndexByte([]byte(".$->:"), text[at-1]) >= 0) {
+	joiners := []byte(".")
+	if text[at] != '.' { // "->open()" and "::open()"
+		joiners = []byte(".$->:")
+	}
+	for at > 0 && (isIdentByte(text[at-1]) || bytes.IndexByte(joiners, text[at-1]) >= 0) {
 		at--
 	}
 	at = backSpace(text, at)

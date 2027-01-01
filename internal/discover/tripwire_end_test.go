@@ -134,6 +134,7 @@ func TestTripwireEndBoundary(t *testing.T) {
 		{"scoped open used", "let f = Store::open()?;", SinkFile, true},
 		{"php open statement", "$this->file->open();", SinkFile, false},
 		{"scoped open statement", "db::Store::open();", SinkFile, false},
+		{"js receiver with a $", "$modal.open();", SinkFile, true},
 		{"open after a block", "} data.open();", SinkFile, false},
 		{"open after a statement", "x = 1; data.open();", SinkFile, false},
 		// Given up.
