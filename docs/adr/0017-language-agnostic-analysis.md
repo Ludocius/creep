@@ -355,7 +355,7 @@ The corpus is not renamed: the replay fixtures are keyed by app, and tier S of t
 
 ## Amendment (#826): the end boundary of a signature
 
-- **Status:** Accepted (maintainer, 2027-01-01, in the coordinating Claude Code session, on [#826](https://github.com/Ludocius/creep/issues/826); recorded by Claude Code)
+- **Status:** Accepted (maintainer, 2027-01-01, in the coordinating Claude Code session; recorded by Claude Code [on #826](https://github.com/Ludocius/creep/issues/826#issuecomment-8288197240))
 
 A signature that starts with an identifier byte must not follow one, but nothing read what comes after it. On a 687-file Java scope of a public repository, `.find(` also matched the regex call `matcher.find()`, `open(` a statement `data.open();`, and `HttpClient` every longer name, such as a caught `HttpClientErrorException`. Each such candidate costs a reader call, and most carry no value to the sink. The rules below drop a hit only in the shapes they name; the residual lists the real sinks that can go with them.
 
@@ -372,6 +372,6 @@ Residual, left to model discovery. These hit before and do not now:
 
 - an empty `find()` whose chain does not go on right after it: iterated (`for u in coll.find():`), passed on, kept in a variable and filtered later, in parentheses (`(coll.find()).filter(q)`) or chained without a dot (`coll.find() filter q`);
 - an empty `open()` with no receiver, and one that is a whole statement on an object that holds a path (`reader.open();`);
-- a longer type name that comes after the request on its line with nothing of rule 3 after it (`client.send(url).then((HttpClientResponse r) {`), or whose line goes on below in another way (`new HttpClientWrapper {` or `HttpClientConfig{` with the URL set on the next line, a parameter list that ends there).
+- a longer type name that comes after the request on its line with nothing of rule 3 after it (`client.send(url).then((HttpClientResponse r) {`), or whose line goes on below in another way (`new HttpClientWrapper {` or `HttpClientConfig{` with the URL set on the next line, a parameter list that ends there), one called without a dot or parentheses (Scala `HttpClientHelper get url`), and a one-line literal that starts with a comment.
 
 Fitness: `TestTripwireEndBoundary`, `TestTripwireOpenContinuesLine`, `TestTripwireEndBoundaryCut`, `TestSignatureBoundary`, `TestTripwireRecall`, `BenchmarkTripwire`.
