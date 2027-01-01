@@ -38,16 +38,14 @@ creep scan       # scan the current directory; reports go to .creep/
 
 <figure className="gif">
 
-![A terminal session in a small demo Flask app: cat shows three routes, one building SQL by string concatenation and one passing a request value to a shell command; creep estimate prints calls and tokens per tier; creep scan prints the gate, the calibration tier, two probable findings (sqli at app.py line 15 and command_injection at line 30), the coverage and the report files; head shows the Markdown report; creep why sink-2 prints the finding's evidence lines.](/gifs/first-scan.gif)
-
-The recording shows the output of an earlier version: on a terminal, `creep scan` now ends with the summary below.
+![A terminal session in a small demo Flask app: cat shows three routes, one building SQL by string concatenation and one passing a request value to a shell command; creep estimate prints calls and tokens per tier; creep scan shows its progress line (walk, calibrate, discover, read, report, done) and then a summary: the scan is complete, the gate failed with exit 1, two open findings (sqli at app.py line 15 and command_injection at line 30), the next command, creep why sink-1, and the report files; head shows the Markdown report; creep why sink-1 prints the finding's evidence lines.](/gifs/first-scan.gif)
 
 <figcaption>A first scan of a three-route demo app: estimate, scan, the Markdown report and <code>creep why</code>. The model in this recording is a local stub that answers from fixed rules, so its tier and findings say nothing about any real model.</figcaption>
 </figure>
 
 The first scan calibrates your model before it reads any of your code. Calibration takes 64 task calls plus a few probes: seconds per call on a hosted model, about 7 minutes for a small local model on a CPU. The result is cached for 30 days, so later scans start at once.
 
-On a terminal, one line on stderr shows where the scan is while it runs, then a short summary prints:
+On a terminal, one line on stderr shows where the scan is while it runs, then a short summary prints. Notices, such as how many source files discovery sends, come before it and are left out here:
 
 ```text
 walk ━━━ calibrate ━━━ discover ━━━ read ━━━ report ●●   done · 2m14s
@@ -73,7 +71,7 @@ Details   .creep/report.json  .creep/report.md  .creep/report.sarif
 - `Skipped`, `Scanner`, `Sandbox`, `Model` and `Note` lines print only when they have something to say, such as files left out by design, or a model that failed calibration (`UNRELIABLE`).
 - `Next` is the command or step to take now.
 
-Color only repeats what the words say. [`NO_COLOR`](https://no-color.org) turns it off. With `TERM=dumb`, with `CI` set, or on a Windows console without ANSI support there is no color and no moving line: plain phase lines with counts print instead, at most one a second. With `--log-level warn` no progress prints. The first time you use creep on a terminal it also prints its name once; an empty file, `welcome`, in [creep's user folder](troubleshooting.md) records that.
+Color only repeats what the words say. [`NO_COLOR`](https://no-color.org) turns it off. With `TERM=dumb`, with `CI` set, or on a Windows console without ANSI support there is no color and no moving line: plain phase lines with counts print instead, at most one a second. With `--log-level warn` no progress prints. The first time you use creep on a terminal, if you have no `~/.creep/config.yaml` and no stored consent yet, it also prints its name once; an empty file, `welcome`, in [creep's user folder](troubleshooting.md) records that.
 
 ### The full text
 

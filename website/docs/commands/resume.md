@@ -20,11 +20,11 @@ Continues a scan that stopped before writing its report (killed, or a calibratio
 
 ## Example
 
-A scan killed during calibration, then resumed (output trimmed):
+A scan killed during calibration, then resumed with its output piped, which prints plain lines instead of the terminal summary (trimmed):
 
 ```sh
 ls .creep/runs/
-creep resume 20261209T152923Z-1ec37171
+creep resume 20261209T152923Z-1ec37171 2>&1 | cat
 ```
 
 ```output
@@ -32,9 +32,9 @@ creep resume 20261209T152923Z-1ec37171
 creep resume: run 20261209T152923Z-1ec37171: 20 finished steps are served from .creep; what did not finish is sent again
 gate: pr mode (default): gates.pr "probable:critical" (default)
 calibration: model "command" · tier L · calibrated 2026-12-09 (seed 1, task set 924ab0b4c353, prompts v2)
-findings: 0 verified, 2 probable, 2 discarded, 0 not evaluated
-  sink-2  probable  sqli  app.py:15
-  sink-4  probable  command_injection  app.py:30
+findings: 0 verified, 2 probable, 1 discarded, 0 not evaluated
+  sink-1  probable  sqli  app.py:15
+  sink-3  probable  command_injection  app.py:30
 reports: .creep/report.json .creep/report.md .creep/report.sarif
 ```
 

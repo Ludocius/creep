@@ -28,7 +28,7 @@ Type "y"
 Sleep 1s
 Enter
 Wait
-Sleep 5s
+Sleep 9s
 Type "clear"
 Enter
 

@@ -125,7 +125,7 @@ In three folders outside the repository, and they are not the same folder. Your 
 | Recipe store and its `creep.lock` ([`creep recipe add`](commands/recipe.md)) | `~/.creep/recipes/` | `~/.creep/recipes/` | `%USERPROFILE%\.creep\recipes\` |
 | Consent answers, `consent.json` ([Privacy](privacy.md#consent)) | `$XDG_CONFIG_HOME/creep/`, else `~/.config/creep/` | `~/Library/Application Support/creep/` | `%APPDATA%\creep\` |
 | State key, `state.key` (mode `0600`, created on first use) | same folder as `consent.json` | same folder as `consent.json` | same folder as `consent.json` |
-| First-use marker, `welcome` (empty; delete it to see the banner again) | same folder as `consent.json` | same folder as `consent.json` | same folder as `consent.json` |
+| First-use marker, `welcome` (empty; the banner shows again only without this file, `consent.json` and a config file) | same folder as `consent.json` | same folder as `consent.json` | same folder as `consent.json` |
 | Calibrations and stability records | `$XDG_CACHE_HOME/creep/`, else `~/.cache/creep/` | `~/Library/Caches/creep/` | `%LOCALAPPDATA%\creep\` |
 | Working folder of each model CLI call (presets, `contract: command`), removed after the call | `model/run-*` in the cache folder above | same | same |
 | [`creep update`](commands/update.md): its `egress.log` and the time of the last update check | `update/` in the cache folder above | same | same |

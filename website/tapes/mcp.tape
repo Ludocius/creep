@@ -21,7 +21,7 @@ Enter
 Wait
 Sleep 4s
 
-Type "# The agent speaks JSON-RPC. Here: initialize, scan the changed app.py, why sink-2."
+Type "# The agent speaks JSON-RPC. Here: initialize, scan the changed app.py, why sink-1."
 Enter
 Sleep 1s
 Type "cut -c 1-118 ~/mcp-requests.jsonl"
