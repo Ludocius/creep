@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -224,6 +226,44 @@ func TestPresetArgsPinned(t *testing.T) {
 	}
 	if len(tests) != len(Names()) {
 		t.Errorf("pinned %d presets, embedded %d: pin the new preset's args", len(tests), len(Names()))
+	}
+}
+
+// Protection (#804 A2): the docs site gives codex on Linux as an own command,
+// with a permission profile in place of --sandbox. An override the preset
+// gains later must reach that command too, or its users keep the tool on.
+func TestSiteCodexCommandKeepsPresetOverrides(t *testing.T) {
+	page, err := os.ReadFile(filepath.Join("..", "..", "website", "docs", "models.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, _ := strings.Cut(string(page), "### Codex on Linux")
+	_, command, _ := strings.Cut(section, "run: >-")
+	command, _, found := strings.Cut(command, "```")
+	if !found {
+		t.Fatal("no command under \"### Codex on Linux\"")
+	}
+	command = strings.Join(strings.Fields(strings.ReplaceAll(command, "'", "")), " ") + " "
+	p, err := Lookup("codex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < len(p.Args); i++ {
+		want := p.Args[i]
+		switch want {
+		case "--sandbox":
+			i++ // the profile replaces it
+			continue
+		case "-c":
+			i++
+			want += " " + p.Args[i]
+		}
+		if !strings.Contains(command, " "+want+" ") {
+			t.Errorf("the site's codex command lacks %q: %s", want, command)
+		}
+	}
+	if strings.Contains(command, "--sandbox") {
+		t.Errorf("the site's codex command sets --sandbox beside the profile: %s", command)
 	}
 }
 
