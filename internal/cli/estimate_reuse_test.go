@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"testing"
 
+	"github.com/Ludocius/creep/internal/calibrate"
 	"github.com/Ludocius/creep/internal/exitcode"
 	"github.com/Ludocius/creep/internal/redact"
 )
@@ -25,6 +26,21 @@ func TestEstimateDetectsEachContentOnce(t *testing.T) {
 	}
 	if m := detectionsLine.FindStringSubmatch(errOut); m == nil || m[1] != "3" {
 		t.Errorf("detections = %q, want 3 (4 files, 3 contents)\n%s", m, errOut)
+	}
+}
+
+// Protection (#823): the slicer of a scan reuses the detections of
+// discovery, so the scan detects each distinct content once too.
+func TestScanDetectsEachContentOnce(t *testing.T) {
+	files := map[string]string{"app.py": "@flask", "copy/app.py": "@flask", "util.py": "def f():\n    return 1\n"}
+	cfg := scanRepo(t, files, "log:\n  level: debug\n")
+	m := vulnerableSQL()
+	code, out, errOut := runScanWith(fakeDeps(m, calibrate.TierL), "scan", "--config", cfg)
+	if code != exitcode.OK && code != exitcode.GateExceeded {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errOut)
+	}
+	if got := detectionsLine.FindStringSubmatch(errOut); got == nil || got[1] != "2" {
+		t.Errorf("detections = %q, want 2 (3 files, 2 contents)\n%s", got, errOut)
 	}
 }
 
