@@ -49,6 +49,8 @@ type Redactor struct {
 	ctx   context.Context // nil: calls never stop early (NewWithContext)
 	mu    sync.Mutex
 	state *runState // behind a pointer: fmt never prints nested pointees
+
+	detections *Detections // nil: every File call detects afresh
 }
 
 type runState struct {

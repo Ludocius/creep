@@ -239,6 +239,13 @@
 // number of bytes, so decoding stays linear. Other encodings (HTML entities
 // without the final ";", triple percent-encoding, base64) are not decoded.
 //
+// Reused detections: Redactors made from one Detections run the detectors
+// once per distinct File content and share only the spans found (reuse.go,
+// #823). The sweep, markers and limits stay per Redactor, so the text
+// returned is the one a fresh detection gives. Only detections that ran to
+// their end are kept, at most about 32 MiB of spans in memory; past that
+// bound files are detected again.
+//
 // Run limits: one run remembers at most about 128k values or 32 MiB of them
 // (a private key without an END line is one value up to the end of its file,
 // counted about once: TestFileKeyCountsOnce), and at most 256 values whose

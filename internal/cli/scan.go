@@ -206,7 +206,8 @@ func (s *session) openModel(ctx context.Context) error {
 	if s.reruns, err = rerunModels(s.opts.stability, s.sampleModel); err != nil {
 		return err
 	}
-	s.red, err = redact.NewWithContext(ctx)
+	// The slicer reads files discovery already redacted: detect each once.
+	s.red, err = new(redact.Detections).NewRedactor(ctx)
 	return err
 }
 
