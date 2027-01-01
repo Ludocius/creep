@@ -6,8 +6,9 @@ import (
 )
 
 // #826: over the shipped table, a call with no argument and a longer type
-// name lose their kind only where nothing on the line, its receiver
-// included, can carry a value to the sink.
+// name lose their kind, except in the shapes that can carry a value to
+// the sink. The last cases pin what is given up all the same: the gaps
+// ADR 0017 amendment #826 lists.
 func TestTripwireEndBoundary(t *testing.T) {
 	rows, err := loadTripwire()
 	if err != nil {
@@ -60,6 +61,7 @@ func TestTripwireEndBoundary(t *testing.T) {
 		{"find chained below CRLF", "User.find()\r\n  .or(q)", SinkNoSQL, true},
 		{"find chained under a comment", "User.find() // all\n  .or(q)", SinkNoSQL, true},
 		{"find chained after a backslash", "coll.find() \\\n  .where(code)", SinkNoSQL, true},
+		{"find chained under a hash comment", "coll.find()  # all\n  .where(code)", SinkNoSQL, true},
 		{"find optional chain", "coll.find()?.filter(q)", SinkNoSQL, true},
 		// Type names, whole or called.
 		{"new client", "new HttpClient()", SinkHTTPClient, true},
@@ -77,6 +79,49 @@ func TestTripwireEndBoundary(t *testing.T) {
 		{"rest builder made", "t = new RestTemplateBuilder().rootUri(url).build();", SinkHTTPClient, true},
 		{"wrapper made", "new WebClientAdapter (url)", SinkHTTPClient, true},
 		{"longer then whole", "HttpClientHolder h = of(new HttpClient());", SinkHTTPClient, true},
+		{"dart request", "final HttpClientRequest request = await client.getUrl(uri);", SinkHTTPClient, true},
+		{"dart request callback", "client.getUrl(uri).then((HttpClientRequest r) => r.close());", SinkHTTPClient, true},
+		{"vertx request", "HttpClientRequest req = client.request(GET, url);", SinkHTTPClient, true},
+		{"response set", "WebClientResponse r = webClient.get().uri(url).send();", SinkHTTPClient, true},
+		{"response set below", "HttpClientResponse r =\n  client.send(url);", SinkHTTPClient, true},
+		{"nullable response", "HttpClientResponse? r = await send(url);", SinkHTTPClient, true},
+		{"wrapped response", "Future<HttpClientResponse> r = client.send(url);", SinkHTTPClient, true},
+		{"response array", "HttpClientResponse[] r = sendAll(urls);", SinkHTTPClient, true},
+		{"kotlin response", "val r: HttpClientResponse = client.send(url)", SinkHTTPClient, true},
+		{"field of a helper", "return HttpClientUtils.INSTANCE.get(url);", SinkHTTPClient, true},
+		{"kotlin singleton", "OkHttpClientProvider.client?.newCall(request)", SinkHTTPClient, true},
+		{"generic member", "var c = HttpClientFactory.Create<T>(url);", SinkHTTPClient, true},
+		{"dotnet extension", "return HttpClientJsonExtensions.GetFromJsonAsync<T>(c, url);", SinkHTTPClient, true},
+		{"generic constructor", "return new HttpClientPool<T>(url);", SinkHTTPClient, true},
+		{"member then generic call", "return HttpClientHelper.GetAsync<User>(url);", SinkHTTPClient, true},
+		{"static field", "return RestTemplateHolder.INSTANCE.getForObject(url, String.class);", SinkHTTPClient, true},
+		{"static property", "var c = HttpClientFactory.Instance.CreateClient(url);", SinkHTTPClient, true},
+		{"optional helper", "HttpClientHelper?.get(url)", SinkHTTPClient, true},
+		{"asserted helper", "HttpClientHelper!!.get(url)", SinkHTTPClient, true},
+		{"comment before the member", "HttpClientBuilder /* c */ .create()", SinkHTTPClient, true},
+		{"call without parentheses", "HttpClientHelper.get url", SinkHTTPClient, true},
+		{"object initializer", "new HttpClientWrapper { BaseAddress = new Uri(url) }", SinkHTTPClient, true},
+		{"cast", "return (HttpClientResponse) client.send(url);", SinkHTTPClient, true},
+		{"parameter then a call", "send(url, (HttpClientResponse r) -> read(r));", SinkHTTPClient, true},
+		{"deep member path", "HttpClientX.a.b.c.d.e.f.g.h.get(url)", SinkHTTPClient, true},
+		{"rest longer than the window", "HttpClientX" + strings.Repeat(" ", maxNameTail) + ".get(url)", SinkHTTPClient, true},
+		{"assigned on the next line", "HttpClientResponse r\n    = client.send(url);", SinkHTTPClient, true},
+		{"find not null", "coll.find()!!.filter(q)", SinkNoSQL, true},
+		{"find compared", "if (m.find() != x) {", SinkNoSQL, false},
+		// An empty open() is dropped only as a whole statement.
+		{"open assigned", "InputStream in = entry.open();", SinkFile, true},
+		{"open returned", "return entry.open();", SinkFile, true},
+		{"python with ;", "f = p.open(); data = f.read()", SinkFile, true},
+		{"open on a call", "entry(path).open();", SinkFile, true},
+		{"open in a block", "if (x) { this.data.open(); }", SinkFile, false},
+		{"open after a statement", "x = 1; data.open();", SinkFile, false},
+		// Given up.
+		{"gap: bare open", "f = open()", SinkFile, false},
+		{"gap: cursor iterated", "for u in coll.find():", SinkNoSQL, false},
+		{"gap: cursor kept", "q = coll.find()", SinkNoSQL, false},
+		{"gap: cursor in parentheses", "(coll.find()).filter(q)", SinkNoSQL, false},
+		{"gap: infix chain", "coll.find() filter q", SinkNoSQL, false},
+		{"gap: type after the request", "client.send(url).then((HttpClientResponse r) {", SinkHTTPClient, false},
 		// Not droppable: on an HTTP client this line is an SSRF sink.
 		{"execute request", "return execute(new HttpGet(uri));", SinkSQL, true},
 	}
@@ -90,6 +135,18 @@ func TestTripwireEndBoundary(t *testing.T) {
 	}
 }
 
+// An empty open() that continues the line above is no whole statement.
+func TestTripwireOpenContinuesLine(t *testing.T) {
+	rows, err := loadTripwire()
+	if err != nil {
+		t.Fatal(err)
+	}
+	hits, _ := tripwire(rows, []byte("InputStream in =\r\n    entry.open();\r\nx();\r\n    data.open();"))
+	if want := []hit{{2, SinkFile}}; !sameHits(hits, want) {
+		t.Errorf("hits = %+v, want %+v", hits, want)
+	}
+}
+
 // A file cut anywhere inside an empty call or a longer name is read to
 // its last byte and no further.
 func TestTripwireEndBoundaryCut(t *testing.T) {
@@ -97,7 +154,7 @@ func TestTripwireEndBoundaryCut(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := strings.Join([]string{"a.find( )?.b", "a.open() ;", "HttpClientX.get (u)", "HttpClientX::y"}, "\n")
+	text := strings.Join([]string{"a.find( )?.b", "a.open() ;", "HttpClientX.a?.get (u)", "HttpClientX<", "HttpClientX b\n =", "HttpClientX::y"}, "\n")
 	for i := range len(text) + 1 {
 		tripwire(rows, []byte(text[:i]))
 	}

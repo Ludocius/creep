@@ -27,7 +27,7 @@ type signature struct {
 	token   []byte    // searched bytes: the row without a call's final "("
 	call    bool      // the row ends in "(" after an identifier byte: blanks may come before it
 	empty   emptyCall // the row ends in "(+", "()." or "()!;": what a call with no argument must be (#481, #826)
-	whole   bool      // the row ends in "|": a type name, which a longer one only matches when called (#826, nameEnds)
+	whole   bool      // the row ends in "|": a type name, which a longer one only matches when its line does more than name it (#826, nameEnds)
 	plain   bool      // the row ends in "(?": the first argument must be a plain-SQL string (#665, plainArg)
 	bounded bool      // starts with an identifier byte, so must not follow one
 	path    [][]byte  // an expression row's lowercase names after "${{" (#585); token is then "${{"
@@ -228,7 +228,7 @@ func (r signature) allowed(text []byte, at int) bool {
 	if r.plain {
 		return plainArg(text, j+1)
 	}
-	return r.empty.admits(text, j+1)
+	return r.empty.admits(text, at, j+1)
 }
 
 // skipBlanks returns the offset of the first byte at or after j that is

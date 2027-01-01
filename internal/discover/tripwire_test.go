@@ -313,6 +313,9 @@ func BenchmarkTripwire(b *testing.B) {
 		"empty calls":   fill("m.find()  \n.open() ;\n"),
 		"long names":    fill("HttpClientHolder x; WebClientHolder.y\n"),
 		"one long name": fill("HttpClient"),
+		"member paths":  fill("HttpClientX."),
+		"type runs":     fill(strings.Repeat("HttpClientX ", 20) + "\n"),
+		"statements":    fill("a.b.c.open();"),
 		"blank ends":    fill("x.find()        "),
 	}
 	for name, text := range shapes {
