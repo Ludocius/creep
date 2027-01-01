@@ -46,7 +46,11 @@
 // limits apply (ADR 0014). It takes no API key. Canary sends a trap prompt
 // (create a file, run a command) once per command per run and returns a
 // *ToolsEnabledError, naming the flag to fix for known CLIs, when the CLI
-// acted on it; a CLI that leaves files on any later call fails that call.
+// acted on it. A CLI with a JSON envelope that answers it with an error of
+// its own, or outside the envelope, fails too: the model may not have seen
+// it. Any other answer passes, an empty one included, so a bare-text CLI
+// that prints an error and exits 0 does as well. A CLI that leaves files on
+// any later call fails that call.
 //
 // A call that failed is not the model's fault, so Complete returns it at
 // once unless the client was made with RetryFailures (the scan's discovery

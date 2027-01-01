@@ -181,7 +181,7 @@ func TestUnloggedResultIsNotTransient(t *testing.T) {
 			}
 			t.Cleanup(client.CloseIdleConnections)
 			_, err = log.Send(context.Background(), client, Call{Endpoint: srv.URL, Model: "m", Purpose: "reader", Payload: []byte("{}"), ReserveTokens: 1})
-			if !errors.Is(err, os.ErrClosed) || errors.Is(err, ErrNotSent) {
+			if !errors.Is(err, os.ErrClosed) || !errors.Is(err, ErrEgressLog) || errors.Is(err, ErrNotSent) {
 				t.Fatalf("err = %v, want a sent call whose result line failed", err)
 			}
 			if Transient(err) {

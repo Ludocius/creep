@@ -71,6 +71,9 @@ func manyFiles() map[string]string {
 // again (#832 review T3).
 const triedAgain = ": a model call failed; trying it again, at most 2 more times, each counted in the budget\n"
 
+// errDisk is a real file error, as the one that stops egress.log.
+var errDisk = func() error { _, err := os.Stat("no-such-dir/ZZBODY"); return err }()
+
 var (
 	exited   = &gateway.CommandExitError{Code: 1}
 	overload = &gateway.Reply{Status: 429, Body: []byte(`{"error":"ZZBODY slow down"}`)}
@@ -140,6 +143,8 @@ func TestLastingFailureStopsThePhase(t *testing.T) {
 		{"reader 429", &flakyModel{purpose: "reader", at: 1, reply: overload}, tries, "the endpoint answered 429; check the provider's rate and usage limits"},
 		{"discovery 401", &flakyModel{purpose: "discover", at: 1, reply: &gateway.Reply{Status: 401, Body: overload.Body}}, 1, "the endpoint answered 401; check CREEP_API_KEY"},
 		{"reader tool use", &flakyModel{purpose: "reader", at: 2, err: &gateway.ToolUseError{Created: []string{"ZZBODY"}}}, 1, "so it has tools enabled; turn its tools off"},
+		{"reader exits, log not written", &flakyModel{purpose: "reader", at: 2, err: errors.Join(exited, fmt.Errorf("%w: ZZBODY", gateway.ErrEgressLog), errDisk)}, 1, "the reader stopped: the model command exited with status 1, and egress.log could not be written; creep never shows the CLI's own output, so run the CLI by hand to see why: a usage limit or an expired login are common causes; also check that the disk is not full and that .creep can be written. Once"},
+		{"log not written", &flakyModel{purpose: "reader", at: 2, err: errors.Join(gateway.ErrEgressLog, errDisk)}, 1, "the reader stopped: a model call failed; run creep doctor"},
 		{"discovery malformed", &flakyModel{purpose: "discover", at: 2, reply: errorPage}, 1, "the reply was not in the format of model.contract; check the endpoint"},
 		{"reader malformed", &flakyModel{purpose: "reader", at: 5, reply: errorPage}, 1, "the reply was not in the format of model.contract; check the endpoint"},
 		{"discovery allowlist", &flakyModel{purpose: "discover", at: 2, err: fmt.Errorf("ZZBODY: %w", gateway.ErrNotAllowed)}, 1, "discovery stopped: a model call failed; run creep doctor to check the model's settings"},
@@ -265,7 +270,11 @@ func TestCallAdvice(t *testing.T) {
 		{"file error, endpoint", disk, false, neutral},
 	}
 	for _, tt := range tests {
-		if got := callAdvice(tt.err, tt.command); !strings.Contains(got, tt.want) || strings.Contains(got, "ZZ") {
+		link := modelLink{}
+		if tt.command {
+			link.command = &gateway.Command{}
+		}
+		if got := callAdvice(tt.err, link); !strings.Contains(got, tt.want) || strings.Contains(got, "ZZ") {
 			t.Errorf("%s: %q, want it to hold %q", tt.name, got, tt.want)
 		}
 	}

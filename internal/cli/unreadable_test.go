@@ -23,7 +23,7 @@ func TestErrorEnvelopeIsNotCached(t *testing.T) {
 	cfg := presetDoctor(t, "claude", "claude-code", "iserror")
 	deps := commandDeps()
 	deps.retryWait = noWait
-	code, out, errOut := runScanWith(deps, "scan", "--config", cfg)
+	code, out, errOut := runScanWith(deps, "scan", "--stats", "--log-level", "debug", "--config", cfg)
 	if code != exitcode.Incomplete || strings.Count(errOut, "the reader stopped: the model command reported an error in its reply; creep never shows") != 1 {
 		t.Fatalf("exit %d\n%s\n%s", code, out, errOut)
 	}
@@ -37,18 +37,24 @@ func TestErrorEnvelopeIsNotCached(t *testing.T) {
 	if strings.Contains(out+errOut+string(log), "ZZQUOTA") {
 		t.Errorf("the CLI's output was shown:\n%s\n%s", out, errOut)
 	}
+	// Each is a failed try in the counts, and its tokens were still spent
+	// (#834). The fifth sent call is the tool canary.
+	if !strings.Contains(out, "model requests: 4 (5 sent, 0 from cache, 3 failed;") || !strings.Contains(errOut, "5 sent, 0 refused, 0 from cache, 3 failed") || !strings.Contains(out, "(3 replies estimated from bytes") {
+		t.Errorf("the 3 tries are not counted as failed:\n%s\n%s", out, errOut)
+	}
 	// A kept one would fail a replay, or a resumed run, as the live call did.
 	if _, _, errOut = runScanWith(deps, "scan", "--replay", "--config", cfg); strings.Contains(errOut, " stopped: ") {
 		t.Errorf("the error envelope was recorded:\n%s", errOut)
 	}
 	t.Setenv(fakeCLIEnv, "answer")
-	if code, out, errOut = runScanWith(deps, "scan", "--config", cfg); code != exitcode.OK || strings.Contains(errOut, " stopped: ") {
+	if code, out, errOut = runScanWith(deps, "scan", "--stats", "--config", cfg); code != exitcode.OK || !strings.Contains(out, ", 0 failed;") || strings.Contains(errOut, " stopped: ") {
 		t.Errorf("healthy scan: exit %d\n%s\n%s", code, out, errOut)
 	}
 }
 
 // An unreadable reply an older creep cached is asked again and replaced by
-// a live scan; a replay, which never calls, still fails on it.
+// a live scan, and estimate counts it as a call to make; a replay, which
+// never calls, still fails on it.
 func TestCachedUnreadableReply(t *testing.T) {
 	cfg := scanRepo(t, map[string]string{"app.py": leakyApp}, "")
 	var key state.Key
@@ -65,6 +71,10 @@ func TestCachedUnreadableReply(t *testing.T) {
 	if wantCode != exitcode.GateExceeded || !strings.Contains(out, finding) {
 		t.Fatalf("clean scan: exit %d\n%s\n%s", wantCode, out, errOut)
 	}
+	calls, cached, _ := estimateCalls(t, deps, cfg, "M *")
+	if cached == 0 {
+		t.Fatal("estimate finds nothing cached after a scan")
+	}
 	store, err := state.OpenUser(stateDir)
 	if err != nil {
 		t.Fatal(err)
@@ -72,6 +82,9 @@ func TestCachedUnreadableReply(t *testing.T) {
 	t.Cleanup(func() { _ = store.Close() })
 	if err := store.Record(key, errorPage.Body); err != nil {
 		t.Fatal(err)
+	}
+	if nowCalls, nowCached, out := estimateCalls(t, deps, cfg, "M *"); nowCalls != calls || nowCached != cached-1 {
+		t.Errorf("estimate %d calls, %d cached; want %d and %d\n%s", nowCalls, nowCached, calls, cached-1, out)
 	}
 	for _, step := range []struct {
 		name string
@@ -87,6 +100,19 @@ func TestCachedUnreadableReply(t *testing.T) {
 		code, out, errOut := runScanWith(flakyDeps(m), append([]string{"scan", "--config", cfg}, step.args...)...)
 		if code != step.code || m.calls != step.sent || (code == wantCode && !strings.Contains(out, finding)) {
 			t.Errorf("%s: exit %d after %d calls, want %d after %d\n%s\n%s", step.name, code, m.calls, step.code, step.sent, out, errOut)
+		}
+	}
+}
+
+// Only a CLI that ran can fail: its error reply served from a recording
+// counts as cached, as the other replies of a replay do (#834).
+func TestReportedErrorCountsWhenSent(t *testing.T) {
+	for _, sent := range []bool{true, false} {
+		st := newRunStats(nil)
+		st.commandReported = func([]byte) bool { return true }
+		st.addRequest(gateway.Call{Purpose: "reader"}, &gateway.Reply{Status: 200}, nil, sent)
+		if (st.failed == 1) != sent || (st.cached == 1) == sent {
+			t.Errorf("sent %v: %d failed, %d cached", sent, st.failed, st.cached)
 		}
 	}
 }

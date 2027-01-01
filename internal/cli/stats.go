@@ -40,7 +40,7 @@ type runStats struct {
 	refused   int // requests the gateway refused with nothing sent (gateway.ErrNotSent, #715)
 	inFlight  int // requests at the transport that have not returned (#605)
 	cached    int // requests served from the run-state cache
-	failed    int // requests that ended in an error or a reply other than 200
+	failed    int // requests that ended in an error, a reply other than 200 or a CLI's own error
 	usage     gateway.Usage
 	cacheUse  gateway.Usage // tokens the recorded replies report: not spent again
 	noUsage   int           // sent replies that reported no token count
@@ -59,6 +59,8 @@ type runStats struct {
 	batches map[uint32]batchFate
 	// rejected counts the replies models.Complete rejected, by reason.
 	rejected [models.Rejections]int
+	// commandReported is models.Options.CommandReported of the run's model.
+	commandReported func(body []byte) bool
 	// staleRejected and staleRefusals are those of them the cache served.
 	staleRejected, staleRefusals int
 }
@@ -180,6 +182,7 @@ func (st *runStats) addRefused() {
 }
 
 func (st *runStats) addRequest(c gateway.Call, r *gateway.Reply, err error, sent bool) {
+	failed := st.callFailed(r, err, sent)
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	st.requests++
@@ -188,7 +191,7 @@ func (st *runStats) addRequest(c gateway.Call, r *gateway.Reply, err error, sent
 		st.cal.Requests++
 	}
 	switch {
-	case !succeeded(r, err):
+	case failed:
 		st.failed++
 	case !sent:
 		st.cached++

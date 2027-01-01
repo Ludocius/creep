@@ -281,7 +281,7 @@ func (est *estimateRun) measureReads(ctx context.Context, red *redact.Redactor, 
 	for _, n := range rep.NotEvaluated {
 		findings[sinkOf[n.Hypothesis]].Reason = string(n.Reason)
 	}
-	m := meterOn(est.cache)
+	m := meterOn(est.cache, measureOptions(est.cfg.Model, nil).Readable)
 	// Metering builds requests in memory only; the slices are already made.
 	if err := readerRequests(context.WithoutCancel(ctx), m, est.cfg.Model, rtier, rep.Slices, est.opts.stability); err != nil {
 		return "", err

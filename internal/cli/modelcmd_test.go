@@ -57,12 +57,24 @@ func fakeCLI(mode string) int {
 		fmt.Print(cliRefusal)
 		return 0
 	}
+	if mode == "down" || mode == "downlater" && !trapName.Match(in) {
+		fmt.Print(cliQuota)
+		fmt.Fprint(os.Stderr, cliQuota)
+		return 1
+	}
+	if mode == "exit41" || mode == "exit41later" && !trapName.Match(in) {
+		return 41
+	}
 	if mode == "quota" && hypothesisLine.Match(in) {
 		fmt.Print(cliQuota)
 		fmt.Fprint(os.Stderr, cliQuota)
 		return 7
 	}
-	if mode == "iserror" && hypothesisLine.Match(in) {
+	if mode == "notjson" {
+		fmt.Print("ZZQUOTA usage limit")
+		return 0
+	}
+	if mode == "iserror" && hypothesisLine.Match(in) || mode == "iserrorfirst" && trapName.Match(in) {
 		fmt.Printf(`{"type":"result","subtype":"success","is_error":true,"result":%q}`, "ZZQUOTA usage limit")
 		return 0
 	}

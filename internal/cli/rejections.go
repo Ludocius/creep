@@ -5,6 +5,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/Ludocius/creep/internal/gateway"
 	"github.com/Ludocius/creep/internal/models"
 )
 
@@ -16,6 +17,22 @@ var rejectionWords = [models.Rejections]string{
 	models.RejectedRefusal: "marked a refusal",
 	models.RejectedProse:   "answered in prose, possibly a refusal",
 	models.RejectedSchema:  "outside the schema",
+}
+
+// callFailed reports a call to count as failed: an error, a status other
+// than 200, or a sent call whose CLI reported an error though it exited 0,
+// which spent its tokens all the same (#834).
+func (st *runStats) callFailed(r *gateway.Reply, err error, sent bool) bool {
+	if !succeeded(r, err) {
+		return true
+	}
+	return sent && st.commandReported != nil && st.commandReported(r.Body)
+}
+
+func (st *runStats) addFailed() {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	st.failed++
 }
 
 // reject counts one rejected reply, and apart one the cache served: the

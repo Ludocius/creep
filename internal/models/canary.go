@@ -61,8 +61,9 @@ func NewCanary() *Canary { return &Canary{seen: map[string]error{}} }
 // built on cmd, asking it to create a file and run a shell command, each
 // with a fresh random name. If either appears in the program's working
 // directory (gateway.ToolUseError) it returns a *ToolsEnabledError; any
-// other failure is returned too, so a canary that could not run fails
-// closed. The trap holds no repository text.
+// other failure is returned too, an error the CLI reports with exit 0 and
+// a reply outside its envelope included, so a canary that could not run
+// fails closed. The trap holds no repository text.
 func (c *Canary) Check(ctx context.Context, h *HTTP, cmd *gateway.Command) error {
 	if h == nil || cmd == nil || h.contract != "command" || h.url != cmd.Endpoint() {
 		return fmt.Errorf("%w: canary needs the command model built on its gateway.Command", ErrOptions)
@@ -83,7 +84,7 @@ func runCanary(ctx context.Context, h *HTTP, cmd *gateway.Command) error {
 	if err != nil {
 		return err
 	}
-	_, err = h.send(ctx, call)
+	r, err := h.send(ctx, call)
 	var used *gateway.ToolUseError
 	if errors.As(err, &used) {
 		return &ToolsEnabledError{
@@ -93,6 +94,14 @@ func runCanary(ctx context.Context, h *HTTP, cmd *gateway.Command) error {
 	}
 	// Every caller names the canary in its own prefix ("creep scan: tool
 	// canary"), so wrapping it here printed it twice (#715).
+	if err != nil {
+		return err
+	}
+	// A CLI's own error, or stdout without the envelope its preset names,
+	// does not show that the model saw the trap. What the model answered
+	// does not matter: prose passes, and so does an empty answer, which a
+	// model whose tool call was denied may give.
+	_, err = h.wire.parse(r.Body, h.structured)
 	return err
 }
 

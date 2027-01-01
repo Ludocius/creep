@@ -18,22 +18,24 @@ import (
 // meterOn is a meter that serves a request the scan would serve from
 // cache, the run-state cache, with that recording. The key is the scan's
 // own (cacheKey over the exact body), so only the same request on the same
-// model counts; a nil cache looks nothing up.
-func meterOn(cache *state.Store) *estimate.Meter {
+// model counts, and a recording the scan would ask again past
+// (session.askMode) is not served; a nil cache looks nothing up.
+func meterOn(cache *state.Store, readable func(body []byte) bool) *estimate.Meter {
 	if cache == nil {
 		return &estimate.Meter{}
 	}
 	return &estimate.Meter{Lookup: func(c gateway.Call) ([]byte, bool) {
 		body, ok, err := cache.Lookup(cacheKey(c))
-		return body, err == nil && ok
+		return body, err == nil && ok && readable(body)
 	}}
 }
 
 // answering is a meter on the run-state cache that answers every uncached
 // request with answer, a JSON object, in the measured contract's format.
 func (est *estimateRun) answering(answer string) *estimate.Meter {
-	m := meterOn(est.cache)
-	body := models.CannedReply(measureOptions(est.cfg.Model, nil), answer)
+	opts := measureOptions(est.cfg.Model, nil)
+	m := meterOn(est.cache, opts.Readable)
+	body := models.CannedReply(opts, answer)
 	m.Reply = &gateway.Reply{ID: "estimate", Status: 200, Body: body}
 	return m
 }

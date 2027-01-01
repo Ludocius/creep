@@ -56,6 +56,9 @@ func TestEnvelopeErrors(t *testing.T) {
 			if got := opts.Readable([]byte(tt.body)); got != tt.readable || errors.Is(err, ErrMalformedReply) == got {
 				t.Errorf("Readable = %v, want %v; Complete: %v", got, tt.readable, err)
 			}
+			if got := opts.CommandReported([]byte(tt.body)); got != (tt.calls == 3) {
+				t.Errorf("CommandReported = %v", got)
+			}
 			if calls != tt.calls {
 				t.Errorf("%d calls, want %d", calls, tt.calls)
 			}
