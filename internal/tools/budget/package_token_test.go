@@ -14,7 +14,7 @@ const (
 	// mintStep mints the one-hour App installation token (#429, ADR 0040):
 	// pinned action, this repository only, Contents and Pull requests write.
 	mintStep = "      - name: Mint the package token\n        id: package-token\n" +
-		"        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0\n" +
+		"        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0\n" +
 		"        with:\n          client-id: ${{ vars.PACKAGE_APP_ID }}\n          private-key: " + appKeyRef + "\n" +
 		"          owner: ${{ github.repository_owner }}\n          repositories: creep\n" +
 		"          permission-contents: write\n          permission-pull-requests: write\n"
@@ -121,7 +121,7 @@ func TestPackageReposTokenOnlyInPushStep(t *testing.T) {
 		{"push step without the App slug", "release.yml", "\n          PACKAGE_APP_SLUG: ${{ steps.package-token.outputs.app-slug }}\n", "\n", "no push step"},
 		{"token for every repository", "release.yml", "          repositories: creep\n          permission-contents: write\n          permission-pull-requests: write\n      - name: Open", "          permission-contents: write\n          permission-pull-requests: write\n      - name: Open", "exactly twice"},
 		{"token with every App permission", "release.yml", "          permission-pull-requests: write\n      - name: Open", "      - name: Open", "exactly twice"},
-		{"unpinned mint action", "release.yml", "actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0\n        with:\n          client-id: ${{ vars.PACKAGE_APP_ID }}\n          private-key: " + appKeyRef + "\n          owner: ${{ github.repository_owner }}\n          repositories: creep\n          permission-contents: write\n          permission-pull-requests: write\n      - name: Open", "actions/create-github-app-token@v3\n        with:\n          client-id: ${{ vars.PACKAGE_APP_ID }}\n          private-key: " + appKeyRef + "\n          owner: ${{ github.repository_owner }}\n          repositories: creep\n          permission-contents: write\n          permission-pull-requests: write\n      - name: Open", "exactly twice"},
+		{"unpinned mint action", "release.yml", "actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0\n        with:\n          client-id: ${{ vars.PACKAGE_APP_ID }}\n          private-key: " + appKeyRef + "\n          owner: ${{ github.repository_owner }}\n          repositories: creep\n          permission-contents: write\n          permission-pull-requests: write\n      - name: Open", "actions/create-github-app-token@v3\n        with:\n          client-id: ${{ vars.PACKAGE_APP_ID }}\n          private-key: " + appKeyRef + "\n          owner: ${{ github.repository_owner }}\n          repositories: creep\n          permission-contents: write\n          permission-pull-requests: write\n      - name: Open", "exactly twice"},
 		{"push job in a container", "release.yml", packageNeeds, packageNeeds + "    container: alpine:3\n", "package-repos job must not set container:"},
 		{"push job with services", "release.yml", packageNeeds, packageNeeds + "    services:\n      db:\n        image: x\n", "package-repos job must not set services:"},
 		{"push job with a job env", "release.yml", packageNeeds, packageNeeds + "    env:\n      BASH_ENV: /tmp/x\n", "package-repos job must not set env:"},
