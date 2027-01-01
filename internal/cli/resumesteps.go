@@ -113,9 +113,10 @@ func (s *session) unreadable(k state.Key, body []byte) bool {
 }
 
 // askFresh calls the model and keeps an unreadable reply out of the cache
-// and out of the run's finished steps, so a later scan and a resume ask
-// again instead of failing on it for good (#832 review T1). The caller
-// still gets the reply, and the gateway has logged and charged the call.
+// and out of the run's finished steps, so a later scan asks again instead
+// of failing on it for good (#832 review T1). A resume asks again too, or is
+// refused when later steps finished after it, as for any failed call. The
+// caller still gets the reply, and the gateway has logged and charged it.
 func (s *session) askFresh(k state.Key, call func() ([]byte, error)) ([]byte, error) {
 	b, err := call()
 	if err == nil && s.unreadable(k, b) {
