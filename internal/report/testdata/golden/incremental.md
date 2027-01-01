@@ -60,7 +60,7 @@ vendor: 1 file, 48213 bytes listed without being read (ignored, untracked trees)
 |---|---|
 | `node_modules/pkg/index.js` | `vendor` |
 
-unchanged: 2 files outside --changed; only the JSON report lists their paths.
+unchanged: 2 files outside --changed; only a JSON report lists their paths.
 
 ## Data handling
 

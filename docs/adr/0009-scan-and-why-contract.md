@@ -246,8 +246,9 @@ The #26 amendment lists every walked file outside a `--changed` list in every fo
 
 **Decision:** this replaces, for every format but JSON, what the #26 amendment says about listing `unchanged` files.
 
-- **Markdown and HTML** print one line, `unchanged: N files outside --changed; only the JSON report lists their paths`, and no path of an unchanged file.
+- **Markdown and HTML** print one line, `unchanged: N files outside --changed; only a JSON report lists their paths`, and no path of an unchanged file.
 - **SARIF** has one `creep/not-evaluated/unchanged` notification (level `warning`, as before) with the count and no location, in place of one per file. `properties.coverage.not_evaluated` leaves the `unchanged` entries out, and a new `properties.coverage.unchanged_files` holds their number when there is one. A consumer that read the unchanged paths from SARIF must read them from JSON.
+- **SARIF's `coverage` is no longer v1's.** The rule that v1 changes additively only covers the JSON report, not SARIF's property bag, so `creep_schema_version` stays 1. An incremental run can now have an empty `not_evaluated` in SARIF: a consumer must read `unchanged_files` with it, or it takes the run for a full scan.
 - **The real gaps are counted apart.** In Markdown, HTML and the full text output, the sentence on files not evaluated in full counts only the entries whose reason is not by design (`report.SkipReason.ByDesign`), then those left out by design with their reasons: `files not evaluated in full: 9, and 11867 files left out by design (unchanged 11867)`. This holds for a full scan too (`vendor`, `generated` and the others). The text line changes through a pipe as well. The terminal summary already counted them apart; it now says that the unchanged files are listed in `report.json`, or only counted when no JSON report was written.
 - **Every other reason**, by design or not, is still listed by path in every format.
 - **`creep mcp`**: the `scan` reply gains `not_evaluated_gaps`, the real gaps alone. `not_evaluated` keeps its meaning, the total ([ADR 0027](0027-mcp-server.md), additive).
@@ -255,4 +256,4 @@ The #26 amendment lists every walked file outside a `--changed` list in every fo
 
 The incompleteness rules, the gate and the exit codes do not change: a gap in a listed file still exits 4. A finding keeps its path even in an unchanged file, since optional scanners scan the whole tree.
 
-**Consequences:** a wrong `--changed` list shows in Markdown, HTML and SARIF only as counts; the paths it left out are in `report.json`. Tests: `TestUnchangedCountedOnce`, `TestGolden` (its `incremental.json` was written by the code before this change) and `TestScanChangedNamesGapInEveryFormat`.
+**Consequences:** a wrong `--changed` list shows in Markdown, HTML and SARIF only as counts. The paths it left out are in `report.json`, which creep writes only when `json` is in `report.formats` (the default); without it no report names them. Tests: `TestUnchangedCountedOnce`, `TestGolden` (its `incremental.json` was written by the code before this change) and `TestScanChangedNamesGapInEveryFormat`.

@@ -34,12 +34,7 @@ func (i Incremental) Text(files []NotEvaluated) string {
 	if !i.On {
 		return ""
 	}
-	unchanged := 0
-	for _, f := range files {
-		if f.Reason == SkipUnchanged {
-			unchanged++
-		}
-	}
+	_, unchanged := SplitUnchanged(files)
 	return fmt.Sprintf("incremental scan (--changed): %s scanned, %s no file creep reads (deleted, a directory, a link, or never walked); "+
 		"%s not evaluated (reason unchanged), and code they hold that a changed file reaches is not evaluated either",
 		plural(i.Listed-i.Missing, "listed file", "listed files"), plural(i.Missing, "listed path is", "listed paths are"),

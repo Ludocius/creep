@@ -37,7 +37,7 @@ func unchangedNote(n int) string {
 	if n == 0 {
 		return ""
 	}
-	return UnchangedText(n) + "; only the JSON report lists their paths"
+	return UnchangedText(n) + "; only a JSON report lists their paths"
 }
 
 // ShownAs says how a format but JSON shows the not-evaluated entries:

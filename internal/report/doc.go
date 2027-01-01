@@ -13,11 +13,12 @@
 //     in full is listed as not evaluated with its closed-enum reason, except
 //     that only JSON lists the unchanged files outside a --changed list: the
 //     other formats count them (SplitUnchanged, #828). An unknown reason is
-//     an error, never dropped. The real gaps are counted apart (CountGaps). Files left out by design
-//     (vendor, generated, minified, and unchanged files outside a --changed
-//     list: SkipReason.ByDesign) are also counted beside the class coverage
-//     in Markdown, HTML and SARIF (ByDesignSummary), so a covered class never
-//     reads as covering them (#213, #26). An incremental scan is also
+//     an error, never dropped. The real gaps are counted apart (CountGaps).
+//     Files left out by design (vendor, generated, minified, and unchanged
+//     files outside a --changed list: SkipReason.ByDesign) are also counted
+//     beside the class coverage in Markdown, HTML and SARIF
+//     (ByDesignSummary), so a covered class never reads as covering them
+//     (#213, #26). An incremental scan is also
 //     marked as one in Markdown, HTML and SARIF (Incremental), with counts
 //     only. HTML has Markdown's sections.
 //   - An incomplete run (the scan stopped, or the run state did not end
