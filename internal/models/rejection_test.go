@@ -81,13 +81,19 @@ func TestRejectionsByContract(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			calls := 0
 			var got []Rejection
+			fromCache := 0
 			opts := Options{
 				Contract: tt.contract, Endpoint: "https://api.example", Model: "m", Structured: tt.structured,
 				MaxOutputTokens: testMaxOutput, Retries: 1, Envelope: tt.envelope,
-				Rejected: func(r Rejection) { got = append(got, r) },
+				Rejected: func(r Rejection, cached bool) {
+					got = append(got, r)
+					if cached {
+						fromCache++
+					}
+				},
 				Send: func(context.Context, gateway.Call) (*gateway.Reply, error) {
 					calls++
-					return &gateway.Reply{Status: 200, Body: []byte(tt.body)}, nil
+					return &gateway.Reply{Status: 200, Body: []byte(tt.body), Cached: calls == 1}, nil
 				},
 			}
 			if tt.contract == "command" {
@@ -100,8 +106,8 @@ func TestRejectionsByContract(t *testing.T) {
 			if _, err := Complete[verdict](context.Background(), h, testRequest()); err == nil {
 				t.Fatal("the reply was accepted")
 			}
-			if want := []Rejection{tt.want, tt.want}; !slices.Equal(got, want) || calls != 2 {
-				t.Errorf("rejections %v after %d calls, want %v after 2", got, calls, want)
+			if want := []Rejection{tt.want, tt.want}; !slices.Equal(got, want) || calls != 2 || fromCache != 1 {
+				t.Errorf("rejections %v, %d cached, after %d calls, want %v, 1 cached, after 2", got, fromCache, calls, want)
 			}
 		})
 	}

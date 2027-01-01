@@ -44,8 +44,8 @@ func Transient(err error) bool {
 			return true
 		}
 	}
-	// http.Client wraps every failed exchange in a *url.Error; a reply body
-	// cut mid-read is a bare net.Error.
+	// Every failed exchange is a *url.Error: http.Client's, or post's for a
+	// reply body cut mid-read.
 	var exchange *url.Error
 	var network net.Error
 	return errors.As(err, &exchange) || errors.As(err, &network)

@@ -59,6 +59,8 @@ type runStats struct {
 	batches map[uint32]batchFate
 	// rejected counts the replies models.Complete rejected, by reason.
 	rejected [models.Rejections]int
+	// staleRejected and staleRefusals are those of them the cache served.
+	staleRejected, staleRefusals int
 }
 
 // setReadNote records the reader-depth line (planStep.readNote), "" for none.

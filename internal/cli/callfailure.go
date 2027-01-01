@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
+	"sync"
 	"time"
 
 	"github.com/Ludocius/creep/internal/gateway"
@@ -22,11 +22,15 @@ var failedCallWaits = []time.Duration{2 * time.Second, 8 * time.Second}
 
 // phaseModels are the clients discovery or the reader asks: the run's own,
 // with failed calls sent again. The first call a phase gives up on ends
-// the phase, so its cause is printed on w once.
-func (s *session) phaseModels(w io.Writer, phase string) (*models.HTTP, []*models.HTTP) {
-	retry := models.FailureRetry{Waits: failedCallWaits, Sleep: s.deps.retryWait, GaveUp: func(err error) {
+// the phase, so its cause is printed once. That a call is tried again is
+// said once per phase too, since each try can take model.timeout_seconds.
+func (s *session) phaseModels(phase string) (*models.HTTP, []*models.HTTP) {
+	again := sync.OnceFunc(func() {
+		fmt.Fprintf(s.log.info(), "%s: %s: a model call failed; trying it again, at most %d more times, each counted in the budget\n", s.cmd, phase, len(failedCallWaits))
+	})
+	retry := models.FailureRetry{Waits: failedCallWaits, Sleep: s.deps.retryWait, Again: again, GaveUp: func(err error) {
 		if notice := s.failureNotice(phase, err); notice != "" {
-			fmt.Fprintln(w, notice)
+			fmt.Fprintln(s.log.warn(), notice)
 		}
 	}}
 	reruns := make([]*models.HTTP, len(s.reruns))
@@ -70,6 +74,8 @@ func callCause(err error) string {
 		return "the model command left files in its working directory, so it has tools enabled"
 	case errors.As(err, &status):
 		return fmt.Sprintf("the endpoint answered %d", status.Status)
+	case errors.Is(err, models.ErrCommandReported):
+		return "the model command reported an error in its reply"
 	case errors.Is(err, models.ErrMalformedReply):
 		return "the reply was not in the format of model.contract"
 	case gateway.Transient(err):
@@ -88,7 +94,9 @@ func callAdvice(err error, command bool) string {
 	switch {
 	case errors.Is(err, gateway.ErrToolUse):
 		return "turn its tools off or use a preset"
-	case errors.Is(err, gateway.ErrCommandFailed), errors.Is(err, gateway.ErrCommandTimeout), command && errors.Is(err, models.ErrMalformedReply):
+	case errors.Is(err, gateway.ErrCommandTimeout):
+		return "raise model.timeout_seconds in your user config if the model needs longer, or run the CLI by hand to see whether it hangs"
+	case errors.Is(err, gateway.ErrCommandFailed), command && errors.Is(err, models.ErrMalformedReply):
 		return "creep never shows the CLI's own output, so run the CLI by hand to see why: a usage limit or an expired login are common causes"
 	case errors.As(err, &status) && status.Status == 429:
 		return "check the provider's rate and usage limits"

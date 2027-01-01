@@ -20,6 +20,9 @@ type FailureRetry struct {
 	Waits []time.Duration
 	// Sleep pauses, or returns an error at once when ctx ends. nil is Wait.
 	Sleep func(ctx context.Context, d time.Duration) error
+	// Again, when set, is told before each wait, so a caller can say that
+	// the call is being sent again.
+	Again func()
 	// GaveUp, when set, gets the error of each call Complete gives up on,
 	// permanent ones included; never an invalid reply's, nor one of a call
 	// that ctx ended.
@@ -81,14 +84,17 @@ func (h *HTTP) pause(ctx context.Context, err error, waits *[]time.Duration) boo
 	if sleep == nil {
 		sleep = Wait
 	}
+	if h.failures.Again != nil {
+		h.failures.Again()
+	}
 	d := (*waits)[0]
 	*waits = (*waits)[1:]
 	return sleep(ctx, d) == nil
 }
 
-// transient reports a failure that may pass: HTTP 429 or 5xx, or one the
-// gateway calls transient. Any other status, a malformed envelope and a
-// refusal are permanent.
+// transient reports a failure that may pass: HTTP 429 or 5xx, an error a
+// CLI reported in its reply, or one the gateway calls transient. Any other
+// status, any other malformed envelope and a refusal are permanent.
 func transient(err error) bool {
 	if errors.Is(err, gateway.ErrNotSent) {
 		return false
@@ -97,5 +103,5 @@ func transient(err error) bool {
 	if errors.As(err, &status) {
 		return status.Status == statusTooManyRequests || status.Status >= 500
 	}
-	return gateway.Transient(err)
+	return errors.Is(err, ErrCommandReported) || gateway.Transient(err)
 }

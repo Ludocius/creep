@@ -10,16 +10,19 @@ import (
 // parseClaude reads `claude -p --output-format json`: {"type":"result",
 // "subtype":"success","is_error":false,"result":"<text>","usage":{...},
 // "modelUsage":{...},...} (code.claude.com/docs/en/headless and the Agent
-// SDK's SDKResultMessage). An error result or another shape is a malformed reply.
+// SDK's SDKResultMessage). An error result is ErrCommandReported, any other
+// shape a malformed reply.
 func parseClaude(body []byte) (reply, error) {
 	m, ok := envelopeObject(body)
 	if !ok {
 		return reply{}, ErrMalformedReply
 	}
-	kind, _ := textAt(m, "type")
-	subtype, _ := textAt(m, "subtype")
-	if kind != "result" || subtype != "success" || string(bytes.TrimSpace(m["is_error"])) != "false" {
+	if kind, _ := textAt(m, "type"); kind != "result" {
 		return reply{}, ErrMalformedReply
+	}
+	subtype, _ := textAt(m, "subtype")
+	if subtype != "success" || string(bytes.TrimSpace(m["is_error"])) != "false" {
+		return reply{}, ErrCommandReported
 	}
 	text, ok := textAt(m, "result")
 	if !ok {
@@ -82,14 +85,14 @@ func claudeModelUsage(m map[string]json.RawMessage) (in, out int64, ok bool) {
 
 // parseGemini reads `gemini --output-format json`: {"response":"<text>",
 // "stats":{...},"error":{...}} (Gemini CLI headless mode). An "error"
-// object or a missing response is a malformed reply.
+// object is ErrCommandReported, a missing response a malformed reply.
 func parseGemini(body []byte) (reply, error) {
 	m, ok := envelopeObject(body)
 	if !ok {
 		return reply{}, ErrMalformedReply
 	}
 	if raw, present := m["error"]; present && string(raw) != "null" {
-		return reply{}, ErrMalformedReply
+		return reply{}, ErrCommandReported
 	}
 	text, ok := textAt(m, "response")
 	if !ok {

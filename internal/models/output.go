@@ -33,6 +33,8 @@ type reply struct {
 	// prose is what the model wrote where it had to call the output tool.
 	// It only tells rejectionOf why, and is never decoded, quoted or sent.
 	prose string
+	// cached is gateway.Reply.Cached.
+	cached bool
 }
 
 // decodeReply returns the output as a T, or the reason it is invalid.

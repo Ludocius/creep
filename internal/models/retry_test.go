@@ -87,16 +87,20 @@ func TestRetryFailures(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			calls, gaveUp := 0, 0
+			calls, gaveUp, again := 0, 0, 0
 			var slept []time.Duration
 			h := newTestHTTP(t, "openai", StructuredSchema, 1, script(&calls, tt.steps)).RetryFailures(FailureRetry{
 				Waits:  testWaits,
 				Sleep:  func(_ context.Context, d time.Duration) error { slept = append(slept, d); return nil },
+				Again:  func() { again++ },
 				GaveUp: func(error) { gaveUp++ },
 			})
 			out, err := Complete[verdict](context.Background(), h, testRequest())
 			if calls != tt.wantCalls || !slices.Equal(slept, testWaits[:tt.wantWaits]) {
 				t.Errorf("%d calls after waits %v, want %d after %v", calls, slept, tt.wantCalls, testWaits[:tt.wantWaits])
+			}
+			if again != tt.wantWaits {
+				t.Errorf("Again called %d times, want %d", again, tt.wantWaits)
 			}
 			if tt.want != nil && !errors.Is(err, tt.want) {
 				t.Errorf("err = %v, want %v", err, tt.want)

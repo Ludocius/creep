@@ -19,6 +19,10 @@ var (
 	// ErrMalformedReply means the reply envelope is not the contract's
 	// format: the endpoint is not the API it claims to be. Not retried.
 	ErrMalformedReply = errors.New("model reply is not a valid API response")
+	// ErrCommandReported is an ErrMalformedReply whose envelope says the CLI
+	// itself failed, though it exited 0 (a usage limit, an overloaded
+	// provider): a FailureRetry treats it like a non-zero exit.
+	ErrCommandReported = fmt.Errorf("model command reported an error: %w", ErrMalformedReply)
 )
 
 // InvalidOutputError means every attempt returned output that did not decode
@@ -101,7 +105,7 @@ func Complete[T any](ctx context.Context, h *HTTP, req Request) (T, error) {
 			return out, nil
 		}
 		if h.rejected != nil {
-			h.rejected(rejectionOf(r, invalid))
+			h.rejected(rejectionOf(r, invalid), r.cached)
 		}
 		if attempt > h.retries {
 			return zero, &InvalidOutputError{Attempts: attempt, Reason: invalid, Truncated: invalid == reasonTruncated}
@@ -162,7 +166,9 @@ func (h *HTTP) attempt(ctx context.Context, req Request, reason string) (reply, 
 	if r.Status < 200 || r.Status > 299 {
 		return reply{}, &StatusError{Status: r.Status}
 	}
-	return h.wire.parse(r.Body, h.structured)
+	out, err := h.wire.parse(r.Body, h.structured)
+	out.cached = r.Cached
+	return out, err
 }
 
 // call builds the gateway call. ReserveTokens is the payload's byte count,

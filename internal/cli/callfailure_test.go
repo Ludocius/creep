@@ -66,12 +66,19 @@ func manyFiles() map[string]string {
 	return files
 }
 
+// triedAgain ends the line that says, once per phase, that a call is sent
+// again (#832 review T3).
+const triedAgain = ": a model call failed; trying it again, at most 2 more times, each counted in the budget\n"
+
 var (
 	exited   = &gateway.CommandExitError{Code: 1}
 	overload = &gateway.Reply{Status: 429, Body: []byte(`{"error":"ZZBODY slow down"}`)}
+	// errorPage is an HTTP 200 that is not the contract's reply.
+	errorPage = &gateway.Reply{Status: 200, Body: []byte(`{"error":"ZZBODY overloaded"}`)}
 )
 
-// Acceptance (#825): a failure that passes leaves the run as if it had not
+// Acceptance (#825): but for one line on stderr, a failure that passes
+// leaves the run as if it had not
 // happened: the same exit code, text and reports, in either phase, after
 // one or two failed tries.
 func TestPassingFailureChangesNothing(t *testing.T) {
@@ -93,6 +100,11 @@ func TestPassingFailureChangesNothing(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			code, out, errOut := runScanWith(flakyDeps(tt.m), "scan", "--config", scanRepo(t, files, ""))
+			again := "creep scan: " + map[string]string{"discover": "discovery", "reader": "the reader"}[tt.m.purpose] + triedAgain
+			if strings.Count(errOut, again) != 1 {
+				t.Errorf("stderr does not say once that a call is tried again:\n%s", errOut)
+			}
+			errOut = strings.Replace(errOut, again, "", 1)
 			if code != wantCode || out != wantOut || errOut != wantErr {
 				t.Fatalf("exit %d, want %d\n%s\nwant:\n%s\nstderr:\n%s", code, wantCode, out, wantOut, errOut)
 			}
@@ -127,6 +139,8 @@ func TestLastingFailureStopsThePhase(t *testing.T) {
 		{"reader 429", &flakyModel{purpose: "reader", at: 1, reply: overload}, tries, "the endpoint answered 429; check the provider's rate and usage limits"},
 		{"discovery 401", &flakyModel{purpose: "discover", at: 1, reply: &gateway.Reply{Status: 401, Body: overload.Body}}, 1, "the endpoint answered 401; check CREEP_API_KEY"},
 		{"reader tool use", &flakyModel{purpose: "reader", at: 2, err: &gateway.ToolUseError{Created: []string{"ZZBODY"}}}, 1, "so it has tools enabled; turn its tools off"},
+		{"discovery malformed", &flakyModel{purpose: "discover", at: 2, reply: errorPage}, 1, "the reply was not in the format of model.contract; check the endpoint"},
+		{"reader malformed", &flakyModel{purpose: "reader", at: 5, reply: errorPage}, 1, "the reply was not in the format of model.contract; check the endpoint"},
 		{"discovery allowlist", &flakyModel{purpose: "discover", at: 2, err: fmt.Errorf("ZZBODY: %w", gateway.ErrNotAllowed)}, 1, "discovery stopped: a model call failed; run creep doctor to check the model's settings"},
 	}
 	for _, tt := range tests {
@@ -139,6 +153,9 @@ func TestLastingFailureStopsThePhase(t *testing.T) {
 			}
 			if strings.Count(errOut, tt.want) != 1 || strings.Count(errOut, " stopped: ") != 1 || strings.Count(errOut, again) != 1 {
 				t.Errorf("stderr does not hold %q and the cache advice once:\n%s", tt.want, errOut)
+			}
+			if got := strings.Count(errOut, triedAgain); got != min(tt.tries-1, 1) {
+				t.Errorf("%d lines say a call is tried again, after %d tries:\n%s", got, tt.tries, errOut)
 			}
 			if reports := readReports(t); strings.Contains(out+errOut+reports["report.json"]+reports["report.md"], "ZZBODY") {
 				t.Errorf("the endpoint's text was shown:\n%s\n%s", out, errOut)
@@ -183,6 +200,7 @@ func TestCallCause(t *testing.T) {
 		{&gateway.CommandExitError{Code: -1}, "the model command did not start or was killed"},
 		{errors.Join(budget, &gateway.CommandExitError{Code: 2}), "the model command exited with status 2"},
 		{gateway.ErrCommandTimeout, "the model command ran past model.timeout_seconds"},
+		{fmt.Errorf("ZZ: %w", models.ErrCommandReported), "the model command reported an error in its reply"},
 		{&models.StatusError{Status: 503}, "the endpoint answered 503"},
 		{fmt.Errorf("ZZ: %w", models.ErrMalformedReply), "the reply was not in the format of model.contract"},
 		{fmt.Errorf("ZZ: %w", gateway.ErrNoReply), "the connection to the endpoint failed or timed out"},
@@ -207,8 +225,9 @@ func TestCallAdvice(t *testing.T) {
 		want    string
 	}{
 		{"exit", exited, true, cli},
-		{"timeout", gateway.ErrCommandTimeout, true, cli},
-		{"CLI error in its envelope", models.ErrMalformedReply, true, cli},
+		{"timeout", gateway.ErrCommandTimeout, true, "raise model.timeout_seconds"},
+		{"CLI error in its envelope", models.ErrCommandReported, true, cli},
+		{"CLI's malformed reply", models.ErrMalformedReply, true, cli},
 		{"endpoint's malformed reply", models.ErrMalformedReply, false, endpoint},
 		{"503", &models.StatusError{Status: 503}, false, endpoint},
 		{"no reply", gateway.ErrNoReply, false, endpoint},

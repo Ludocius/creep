@@ -75,7 +75,7 @@ type Options struct {
 	Send     SendFunc
 	// Rejected, when set, is told why each invalid reply was rejected,
 	// retried or not. It gets the reason only, never the reply.
-	Rejected func(Rejection)
+	Rejected func(why Rejection, cached bool)
 }
 
 // HTTP is a configured client for one model endpoint. It is safe for
@@ -90,8 +90,21 @@ type HTTP struct {
 	maxOutput  int
 	retries    int
 	send       SendFunc
-	rejected   func(Rejection)
+	rejected   func(why Rejection, cached bool)
 	failures   FailureRetry
+}
+
+// Readable reports whether body is a reply in the contract's envelope, so
+// Complete would not fail it as ErrMalformedReply. A cache keeps and serves
+// only such replies: an error page or a CLI's own error is no answer, and
+// serving it again would repeat the failure for good (#825).
+func (o Options) Readable(body []byte) bool {
+	w, err := wireFor(o.Contract, o.Structured, o.Envelope)
+	if err != nil {
+		return false
+	}
+	_, err = w.parse(body, o.Structured)
+	return err == nil
 }
 
 // usageReader is what each call's gateway.Call.Usage gets: the wire's

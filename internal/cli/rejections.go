@@ -18,14 +18,22 @@ var rejectionWords = [models.Rejections]string{
 	models.RejectedSchema:  "outside the schema",
 }
 
-// reject counts one rejected reply.
-func (st *runStats) reject(why models.Rejection) {
+// reject counts one rejected reply, and apart one the cache served: the
+// model did not give that answer now (#832 review T2).
+func (st *runStats) reject(why models.Rejection, cached bool) {
 	if why >= models.Rejections {
 		return
 	}
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	st.rejected[why]++
+	if !cached {
+		return
+	}
+	st.staleRejected++
+	if why == models.RejectedRefusal || why == models.RejectedProse {
+		st.staleRefusals++
+	}
 }
 
 // rejectedLocked is the --stats line of the rejected replies, "" for none.
@@ -41,7 +49,11 @@ func (st *runStats) rejectedLocked() string {
 	if total == 0 {
 		return ""
 	}
-	return fmt.Sprintf("replies rejected: %d (%s)", total, strings.Join(parts, "; "))
+	from := ""
+	if st.staleRejected > 0 {
+		from = fmt.Sprintf(", %d of them from .creep/cache", st.staleRejected)
+	}
+	return fmt.Sprintf("replies rejected: %d%s (%s)", total, from, strings.Join(parts, "; "))
 }
 
 // noticeRefusals says once, at the run's end, how many replies were or may
@@ -51,9 +63,14 @@ func (st *runStats) rejectedLocked() string {
 func (st *runStats) noticeRefusals(w io.Writer, cmd string) {
 	st.mu.Lock()
 	n := st.rejected[models.RejectedRefusal] + st.rejected[models.RejectedProse]
+	stale := st.staleRefusals
 	st.mu.Unlock()
 	if n == 0 {
 		return
 	}
-	fmt.Fprintf(w, "%s: model replies that were a refusal, or prose that may be one: %d; check that the provider allows security review with this model and account, or choose another model\n", cmd, n)
+	again := ""
+	if stale > 0 {
+		again = fmt.Sprintf(". Served from .creep/cache and not asked again: %d; creep scan --record sends every call again", stale)
+	}
+	fmt.Fprintf(w, "%s: model replies that were a refusal, or prose that may be one: %d; check that the provider allows security review with this model and account, or choose another model%s\n", cmd, n, again)
 }

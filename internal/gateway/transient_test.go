@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
@@ -39,6 +40,21 @@ func TestTransientExchange(t *testing.T) {
 		}
 	}))
 	t.Cleanup(dropping.Close)
+	// An HTTP/2 stream reset after the headers, as the production client,
+	// which speaks HTTP/2, sees a cut reply (#832 review A4).
+	reset := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ProtoMajor != 2 {
+			t.Errorf("the client spoke %s, want HTTP/2", r.Proto)
+		}
+		_, _ = w.Write([]byte("{"))
+		_ = http.NewResponseController(w).Flush()
+		panic(http.ErrAbortHandler)
+	}))
+	reset.EnableHTTP2 = true
+	reset.StartTLS()
+	t.Cleanup(reset.Close)
+	trusted := x509.NewCertPool()
+	trusted.AddCert(reset.Certificate())
 	moved := httptest.NewServer(http.RedirectHandler("/elsewhere", http.StatusTemporaryRedirect))
 	t.Cleanup(moved.Close)
 	selfSigned := httptest.NewTLSServer(http.NotFoundHandler())
@@ -59,6 +75,7 @@ func TestTransientExchange(t *testing.T) {
 		{"connection refused", nil, Options{Allow: []string{host(down.URL)}}, down.URL, true},
 		{"connection dropped", nil, Options{Allow: []string{host(dropping.URL)}}, dropping.URL, true},
 		{"body cut", nil, Options{Allow: []string{host(cut.URL)}}, cut.URL, true},
+		{"HTTP/2 stream reset", nil, Options{Allow: []string{host(reset.URL)}, rootCAs: trusted}, reset.URL + "/v1?key=ZZSECRET", true},
 		{"canceled", canceled, Options{Allow: []string{host(dropping.URL)}}, dropping.URL, false},
 		{"redirect", nil, Options{Allow: []string{host(moved.URL)}}, moved.URL, false},
 		{"host not allowed", nil, Options{Allow: []string{"models.example.com"}}, dropping.URL, false},
@@ -80,6 +97,9 @@ func TestTransientExchange(t *testing.T) {
 			_, _, err = post(ctx, withoutRedirects(hc), Call{Endpoint: tt.url, Payload: []byte("{}")})
 			if err == nil {
 				t.Fatal("post succeeded")
+			}
+			if strings.Contains(err.Error(), "ZZSECRET") {
+				t.Errorf("the error quotes the URL's key: %v", err)
 			}
 			if got := Transient(fmt.Errorf("gateway call x: %w", err)); got != tt.want {
 				t.Errorf("Transient(%v) = %v, want %v", err, got, tt.want)

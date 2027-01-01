@@ -42,16 +42,17 @@ The run finished and wrote its report, but did not evaluate everything. The repo
 
 ## My scan stopped on a failed call
 
-In discovery and the reader, creep sends a call that may work on another try up to three times in all, waiting 2 and then 8 seconds. The tool canary, calibration and PoC calls are sent once. If it still fails, or the failure is one that no retry fixes, discovery or the reader stops, everything left is listed `send_failed`, and stderr says why once per phase:
+In discovery and the reader, creep sends a call that may work on another try up to three times in all, waiting 2 and then 8 seconds, and says so once per phase (`a model call failed; trying it again`). The tool canary, calibration and PoC calls are sent once. If it still fails, or the failure is one that no retry fixes, discovery or the reader stops, everything left is listed `send_failed`, and stderr says why once per phase:
 
 ```output
 creep scan: the reader stopped: the model command exited with status 1; creep never shows the CLI's own output, so run the CLI by hand to see why: a usage limit or an expired login are common causes. Once that is fixed, scan again: the finished calls are served from .creep/cache and not sent again
 ```
 
-- **A model CLI** (`the model command exited with status …`): run the CLI yourself with a short prompt. A usage limit says when it resets, and an expired login asks you to sign in. creep discards the CLI's output because it may repeat your code.
+- **A model CLI** (`the model command exited with status …`): run the CLI yourself with a short prompt. A usage limit says when it resets, and an expired login asks you to sign in. creep discards the CLI's output because it may repeat your code. `the model command reported an error in its reply` has the same causes: the CLI exited normally but marked its own answer as an error.
+- **`the model command ran past model.timeout_seconds`**: the CLI gave no answer in time, and every try may take that long. Raise `model.timeout_seconds` in your user config for a slow model, or run the CLI yourself to see whether it hangs.
 - **`the endpoint answered 429`**: a rate or usage limit at the provider. **`401` or `403`**: check `CREEP_API_KEY` and that the account may use the model. **Another status, or a failed connection**: `creep doctor` checks the endpoint.
 - **`a model call failed`**: creep refused the call or could not write its log. Run `creep doctor`, and check that the disk is not full and `.creep/` can be written.
-- Then run the same `creep scan` again. Calls that finished are served from `.creep/cache`, so only the rest is sent and counted against the budget. With `--record` every call is sent again, so the line leaves that part out.
+- Then run the same `creep scan` again. Calls that finished are served from `.creep/cache`, so only the rest is sent and counted against the budget. A reply that was an error, or not in the model's format, is never served from there: creep asks again. With `--record` every call is sent again, so the line leaves that part out.
 
 ## creep says model replies were refusals
 
@@ -60,6 +61,8 @@ creep scan: model replies that were a refusal, or prose that may be one: 4; chec
 ```
 
 The model declined some requests, or answered in sentences where creep asked for JSON. creep asks once more, as for any invalid reply, and never rewords a request to get past a refusal. A model that refuses part of your code gives uneven coverage: check the provider's usage policy for your account, or use another model. `--stats` counts every rejected reply by reason.
+
+Replies are cached, refusals included, so a second scan gets the same ones without asking. The line then ends with `Served from .creep/cache and not asked again: 4; creep scan --record sends every call again`. Once the provider or the account is fixed, scan with `--record`; it pays for every call again.
 
 ## Sizing the budget for a large repository
 

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Ludocius/creep/internal/exitcode"
+	"github.com/Ludocius/creep/internal/gateway"
 	"github.com/Ludocius/creep/internal/models"
 )
 
@@ -59,17 +60,49 @@ func TestRejectionCounts(t *testing.T) {
 		return stats.String(), notice.String()
 	}
 	for _, r := range []models.Rejection{models.RejectedSchema, models.RejectedNotJSON, models.RejectedCutOff, models.RejectedNotJSON} {
-		st.reject(r)
+		st.reject(r, false)
 	}
 	stats, notice := show()
 	if !strings.Contains(stats, "  replies rejected: 4 (2 not valid JSON; 1 cut off; 1 outside the schema)\n") || notice != "" {
 		t.Errorf("no refusal: %q\n%s", notice, stats)
 	}
-	st.reject(models.RejectedRefusal)
-	st.reject(models.RejectedProse)
-	st.reject(models.RejectedProse)
-	st.reject(models.Rejections) // unknown: ignored
+	st.reject(models.RejectedRefusal, false)
+	st.reject(models.RejectedProse, false)
+	st.reject(models.RejectedProse, false)
+	st.reject(models.Rejections, false) // unknown: ignored
 	if stats, notice = show(); !strings.Contains(stats, "rejected: 7 (") || !strings.Contains(notice, "may be one: 3;") || strings.Count(notice, "\n") != 1 {
 		t.Errorf("refusals: %q\n%s", notice, stats)
+	}
+	st.reject(models.RejectedSchema, true)
+	if _, notice = show(); strings.Contains(notice, ".creep/cache") {
+		t.Errorf("a cached reply outside the schema is no refusal: %q", notice)
+	}
+	st.reject(models.RejectedProse, true)
+	if stats, notice = show(); !strings.Contains(stats, "rejected: 9, 2 of them from .creep/cache (") || !strings.Contains(notice, "may be one: 4;") || !strings.Contains(notice, "not asked again: 1; creep scan --record") {
+		t.Errorf("cached refusals: %q\n%s", notice, stats)
+	}
+}
+
+// A scan that is served an earlier run's refusals says so and names the
+// flag that asks again, which then works (#832 review T2).
+func TestCachedRefusalsAreNamed(t *testing.T) {
+	refusal := &gateway.Reply{Status: 200, Body: []byte(`{"choices":[{"message":{"refusal":"ZZREFUSAL"},"finish_reason":"stop"}]}`)}
+	cfg := scanRepo(t, map[string]string{"app.py": leakyApp}, "")
+	const notice, stale = "prose that may be one: 2;", ". Served from .creep/cache and not asked again: 2; creep scan --record sends every call again"
+	steps := []struct {
+		name          string
+		m             *flakyModel
+		args          []string
+		notice, stale bool
+	}{
+		{"refused now", &flakyModel{purpose: "reader", at: 1, fails: -1, reply: refusal}, nil, true, false},
+		{"served again", &flakyModel{}, nil, true, true},
+		{"asked again", &flakyModel{}, []string{"--record"}, false, false},
+	}
+	for _, s := range steps {
+		_, _, errOut := runScanWith(flakyDeps(s.m), append([]string{"scan", "--config", cfg}, s.args...)...)
+		if strings.Contains(errOut, notice) != s.notice || strings.Contains(errOut, stale) != s.stale {
+			t.Errorf("%s:\n%s", s.name, errOut)
+		}
 	}
 }

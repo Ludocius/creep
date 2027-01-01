@@ -51,11 +51,12 @@
 // A call that failed is not the model's fault, so Complete returns it at
 // once unless the client was made with RetryFailures (the scan's discovery
 // and reader, #825). Then a failure that may pass (a CLI that exited
-// non-zero or timed out, a connection that failed or stalled, HTTP 429 or
+// non-zero, timed out or reported an error in its envelope, a connection that failed or stalled, HTTP 429 or
 // 5xx) is sent again after a short wait, a fixed number of times per
 // Complete, each try a whole gateway call; the wait ends with the context.
 // Consent and budget refusals, the allowlist, a tool-use violation, every
-// other status and a malformed envelope are never sent again.
+// other status and any other malformed envelope are never sent again.
+// Options.Readable lets a cache keep no reply that would fail so.
 //
 // Options.Rejected is told why each invalid reply was rejected (Rejection),
 // so a model that refuses is not taken for one that cannot write JSON
