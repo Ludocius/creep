@@ -80,7 +80,8 @@ const maxNameTail = 256
 // the whole identifier, or the start of a longer one whose line may make
 // or set up a request (#826): after it the line calls, sets or reads
 // something, or the next line goes on from it ("HttpClients" above
-// ".custom()"). A line that only names the type, such as
+// ".custom()"), also from under a dot or a comment that ends this one
+// (#838). A line that only names the type, such as
 // "class HttpClientHolder {", "HttpClientHolder h;" or "HttpClientHolder.class",
 // is no match.
 func nameEnds(text []byte, j int) bool {
@@ -88,11 +89,12 @@ func nameEnds(text []byte, j int) bool {
 	if j == end || !isIdentByte(text[j]) {
 		return true
 	}
+	below := nextLineStarts(text[:end], j)
 	for ; j < end; j++ {
 		switch text[j] {
 		case '\n':
 			j = skipSpace(text, j)
-			return j < len(text) && bytes.IndexByte([]byte(".?!=:("), text[j]) >= 0
+			return j < len(text) && below(text[j])
 		case '(', '<', '=':
 			return true
 		case '{', '[':
@@ -110,6 +112,29 @@ func nameEnds(text []byte, j int) bool {
 		}
 	}
 	return end < len(text)
+}
+
+// nextLineStarts returns the test for the first byte below the line of the
+// longer type name that text[j:] continues. A name, or a name and its dot,
+// that ends the line but for a comment leaves the call to the next line, so
+// there a comment may hide the call, a dot is followed by the member, and a
+// block comment left open hides whatever comes.
+func nextLineStarts(line []byte, j int) func(byte) bool {
+	for j < len(line) && isIdentByte(line[j]) {
+		j++
+	}
+	j = skipBlanks(line, j)
+	dot := nextIs(line, j, '.')
+	if dot {
+		j = skipBlanks(line, j+1)
+	}
+	ends := j < len(line) && bytes.IndexByte([]byte("\r\n/#\\"), line[j]) >= 0
+	rest, _, _ := bytes.Cut(line[j:], []byte("\n"))
+	open := bytes.HasPrefix(rest, []byte("/*")) && !bytes.Contains(rest, []byte("*/"))
+	return func(c byte) bool {
+		return open || bytes.IndexByte([]byte(".?!=:("), c) >= 0 ||
+			ends && (c == '/' || c == '#' || dot && isIdentByte(c))
+	}
 }
 
 // holdsValue reports whether the "{" or "[" that ends just before text[j]
