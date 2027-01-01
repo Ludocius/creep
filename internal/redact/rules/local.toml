@@ -1,5 +1,5 @@
 # Rules creep adds to the vendored gitleaks rules (gitleaks.toml), for tokens
-# those miss. Same TOML subset as gitleaks.toml (see toml.go); ids must not
+# those miss. Same TOML subset as gitleaks.toml (see package rulefile); ids must not
 # repeat a vendored id. Each token class is unbounded and greedy so the whole
 # run is masked, and none crosses a newline, so the reach stays one line.
 

@@ -413,4 +413,4 @@ Not adopted, one line each:
 | [0047](adr/0047-release-updates.md) | Tell the user when creep may be out of date, and how creep updates itself | Accepted |
 | [0048](adr/0048-release-train.md) | One dispatched workflow prepares, tags and verifies a release | Accepted |
 | [0049](adr/0049-terminal-width.md) | Ask the terminal its width with golang.org/x/sys | Accepted |
-| [0050](adr/0050-redact-rulefile.md) | Read the secret rules files in their own package | Proposed |
+| [0050](adr/0050-redact-rulefile.md) | Read the secret rules files in their own package | Accepted |
