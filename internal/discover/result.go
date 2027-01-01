@@ -36,6 +36,11 @@ type File struct {
 	// TripwireCut means the file reached MaxTripwireHits; it reports as
 	// truncated.
 	TripwireCut bool
+	// Requests means the file shows a request handler: a sign of
+	// requests.txt, or an http, rpc or message entry of any sample. It only
+	// withholds the reader's no-request note (ADR 0051); planning never
+	// reads it.
+	Requests bool
 }
 
 // Route is one entry point. Every route is planned at the worst case:

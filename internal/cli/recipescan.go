@@ -46,9 +46,31 @@ func (s *session) checkRecipes(ctx context.Context, tier calibrate.Tier) error {
 // step stays zero
 // (planner.Build refuses it).
 func hintedBudget(b planner.Budget, hinted bool, samples int, pricing gateway.Pricing) planner.Budget {
-	if !hinted || b.StepTokens == 0 {
+	if !hinted {
 		return b
 	}
-	b.StepTokens += uint32(gateway.SendTokens(pricing, reader.HintNoteTokens) * min(max(samples, 1), maxStability)) //nolint:gosec // G115: a few hundred times at most maxStability
+	return withNote(b, reader.HintNoteTokens, samples, pricing)
+}
+
+// noRequestBudget adds the reader's no-request note (ADR 0051) to each
+// step's cost when a sink of the scan may carry it. Every step pays for
+// it, as for the hint: the planner sees one step cost, never which files
+// handle requests.
+func noRequestBudget(b planner.Budget, rs repoScan, tier reader.Tier, samples int, pricing gateway.Pricing) planner.Budget {
+	for _, s := range rs.res.Sinks {
+		if rs.res.NoRequest(s.File) {
+			return withNote(b, reader.NoRequestNoteTokens(tier), samples, pricing)
+		}
+	}
+	return b
+}
+
+// withNote adds n bytes of a system-prompt note to b's step cost, once per
+// sample. A zero step stays zero (planner.Build refuses it).
+func withNote(b planner.Budget, n, samples int, pricing gateway.Pricing) planner.Budget {
+	if b.StepTokens == 0 {
+		return b
+	}
+	b.StepTokens += uint32(gateway.SendTokens(pricing, n) * min(max(samples, 1), maxStability)) //nolint:gosec // G115: a few hundred times at most maxStability
 	return b
 }

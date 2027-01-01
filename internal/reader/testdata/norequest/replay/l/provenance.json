@@ -1,0 +1,19 @@
+{
+  "synthesized": false,
+  "model": "claude-sonnet-5-5",
+  "base_model": "claude-sonnet-5-5",
+  "contract": "command",
+  "envelope": "claude-json",
+  "client": "claude-code preset, Claude Code 2.1.358",
+  "tier": "L",
+  "recorded": "2027-01-01",
+  "note": "Recorded live on the maintainer's machine from the logged-in model CLI of the embedded claude-code preset, through the gateway (EgressLog.Exec: consent, egress.log, redaction, an empty private working directory), after the tool canary passed; base_model names the model the CLI was told to use. The reply is the CLI's stdout, reduced to the fields its parser reads when the preset prints a JSON envelope (ADR 0038 amendment, #644). The tier is the one creep's calibration gave this model through the same preset (ADR 0038 amendment, #385). Outcomes are what the model answered, not expected.json. Live replies vary between runs: the committed run is the reviewed one.",
+  "outcomes": {
+    "archive/safe/path_traversal unpack": "not_vulnerable lines [11-14] confidence 68",
+    "archive/vulnerable/path_traversal unpack": "vulnerable lines [10-10 12-14] confidence 93",
+    "output/safe/path_traversal export": "not_vulnerable lines [9-11] confidence 88",
+    "output/vulnerable/path_traversal export": "vulnerable lines [14-16] confidence 95",
+    "url/safe/ssrf index": "not_vulnerable lines [6-9] confidence 95",
+    "url/vulnerable/ssrf index": "vulnerable lines [10-14] confidence 88"
+  }
+}

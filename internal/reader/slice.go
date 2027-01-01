@@ -2,6 +2,7 @@ package reader
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"strings"
@@ -59,6 +60,12 @@ type Target struct {
 	// lines of the HINT block, and refuses one over MaxHintBytes or
 	// MaxHintLines. It never reaches the planner (ADR 0025).
 	Hint string
+	// NoEntry means no entry point holds the sink: Build takes the function
+	// around the sink, when it finds one, as the source (signatureLine).
+	NoEntry bool
+	// NoRequest means creep saw no request handler in the file, so Evaluate
+	// says who the attacker is (ADR 0051).
+	NoRequest bool
 }
 
 // Hint limits, the same ones a recipe is held to (internal/recipe).
@@ -84,6 +91,11 @@ type Slice struct {
 	// Hinted means Text holds a HINT block, so Evaluate adds the hint note
 	// to the system prompt.
 	Hinted bool
+	// NoRequest is Target.NoRequest: Evaluate adds the no-request note.
+	NoRequest bool
+	// Source is the source line Text names, which Build may have moved to
+	// the signature of a target with no entry point.
+	Source int
 	// Sink is the sink's line of redact.File output, escaped like Text, for
 	// the finding's baseline fingerprint (#27): it is hashed, never sent or
 	// printed, and never holds a secret redaction masked.
@@ -235,6 +247,9 @@ func (s Slicer) buildTarget(t Target, lines []string, budget int, rep *SliceRepo
 		rep.NotEvaluated = append(rep.NotEvaluated, NotEvaluated{t.Hypothesis, SkipHintRefused})
 		return
 	}
+	if t.NoEntry {
+		t.SourceLine = cmp.Or(signatureLine(lines, t.SinkLine), t.SourceLine)
+	}
 	fl := slicePicks(lines, t.SourceLine, t.SinkLine)
 	r := renderSlice(sliceHead{t.Class, t.SourceLine, t.SinkLine, hint}, lines, belowMaxLine(fl.lines), budget)
 	rep.Slices = append(rep.Slices, Slice{
@@ -245,6 +260,8 @@ func (s Slicer) buildTarget(t Target, lines []string, budget int, rep *SliceRepo
 		Redactions: s.Redactor.MarkerCounts(r.text),
 		Tier:       s.Tier,
 		Hinted:     len(hint) > 0,
+		NoRequest:  t.NoRequest,
+		Source:     t.SourceLine,
 		Sink:       lines[t.SinkLine-1],
 	})
 }

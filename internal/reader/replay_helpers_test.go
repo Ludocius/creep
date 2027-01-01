@@ -37,7 +37,11 @@ func (c appCase) targets(variant string) ([]Target, map[HypothesisID]appHypothes
 			continue
 		}
 		id := HypothesisID(i + 1) //nolint:gosec // G115: a handful of hypotheses per app
-		targets = append(targets, Target{Hypothesis: id, Class: h.class, Path: c.file, SourceLine: h.source, SinkLine: h.sink})
+		t := Target{Hypothesis: id, Class: h.class, Path: c.file, SourceLine: h.source, SinkLine: h.sink}
+		if c.root == noRequestDir {
+			t = noRequestTarget(t, h)
+		}
+		targets = append(targets, t)
 		byID[id] = h
 	}
 	return targets, byID

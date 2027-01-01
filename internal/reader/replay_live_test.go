@@ -43,6 +43,12 @@ const liveNote = "Recorded live from the pinned Ollama model by .github/workflow
 	"reply bodies normalized by gatewaytest.Normalize (message content byte for byte, no response ID). " +
 	"Outcomes are what the model answered, not expected.json: the model is unfit (ADR 0036)." + liveVaries
 
+// localNote is liveNote for a run no workflow made (CREEP_LIVE_RUN unset),
+// as tier S of noRequestSet (ADR 0051).
+const localNote = "Recorded live on the maintainer's machine from a local Ollama model through the gateway (egress.log, redaction); no workflow run ties it to the model, so the review of the committed diff is the check. " +
+	"Reply bodies normalized by gatewaytest.Normalize (message content byte for byte, no response ID). " +
+	"Outcomes are what the model answered, not expected.json: the model is unfit (ADR 0036)." + liveVaries
+
 // liveVaries is said in every live header: a rerun answers differently.
 const liveVaries = " Live replies vary between runs of the same pinned model: the committed run is the reviewed one."
 
@@ -225,7 +231,7 @@ func logAgreement(t *testing.T, tier Tier, outcomes map[string]string) {
 // No committed reply holds an endpoint, a key, a provider response ID or a
 // routing field (#356), and every tier says whether it is live.
 func TestReplayFixturesHoldNoProviderData(t *testing.T) {
-	for _, set := range []caseSet{appSet, corpusSet, slicingSet} {
+	for _, set := range []caseSet{appSet, corpusSet, slicingSet, noRequestSet} {
 		for _, tier := range set.tiers {
 			checkTierRecordings(t, set, tier)
 		}
@@ -236,7 +242,7 @@ func TestReplayFixturesHoldNoProviderData(t *testing.T) {
 // renamed or removed cannot leave replies behind that no test replays or
 // checks, and no other file hides among the recordings.
 func TestNoOrphanRecordings(t *testing.T) {
-	for _, set := range []caseSet{appSet, corpusSet, slicingSet} {
+	for _, set := range []caseSet{appSet, corpusSet, slicingSet, noRequestSet} {
 		for _, name := range orphanRecordings(t, set) {
 			t.Errorf("%s: no case accounts for %s", set.replay, name)
 		}

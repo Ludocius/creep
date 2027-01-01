@@ -33,10 +33,10 @@ func TestRecordSources(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			findings := []report.Finding{tt.f}
-			// The hint is repository-adjacent text; only the number may
+			// The slice is repository text; only the number and the flag may
 			// reach the finding.
-			targets := []reader.Target{{Hypothesis: 3, SourceLine: 7, SinkLine: 40, Hint: secret + "\x1b[2J"}}
-			recordSources(targets, map[reader.HypothesisID]int{3: 0}, findings)
+			cut := []reader.Slice{{Hypothesis: 3, Source: 7, Text: secret + "\x1b[2J", Sink: secret, NoRequest: true}}
+			recordSources(cut, map[reader.HypothesisID]int{3: 0}, findings)
 			if got := findings[0].SourceLine; got != tt.want {
 				t.Fatalf("SourceLine = %d, want %d", got, tt.want)
 			}

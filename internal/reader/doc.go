@@ -76,6 +76,13 @@
 // and evidence cites CODE lines only. A target without a hint gets exactly
 // the user turn and prompt above, so no recording changes.
 //
+// A Target from a file where creep saw no request handler (NoRequest, ADR
+// 0051) makes Evaluate add the tier's prompts/norequest_*.txt, which says
+// who the attacker is in a library or a command-line tool. A Target with no
+// entry point (NoEntry) takes the function around its sink as the source:
+// signatureLine (signature.go) finds it in any language by indentation and
+// a parameter list that opens a body. Any other target is cut as before.
+//
 // Hypotheses that get no slice are listed in SliceReport.NotEvaluated with
 // a closed SkipReason: file_not_scanned (the file is in NotScanned with its
 // gateway.SkipReason), run_full, line_out_of_range (past the file's end or
@@ -84,8 +91,10 @@
 // private key does, so the file's numbers would not match; the file is
 // also in NotScanned with FileLinesShifted).
 //
-// Known limits: slicing reads Python only, by names and indentation; it
-// follows names within one file and the function around the sink, not
+// Known limits: the flow walk reads Python, by names and indentation, and
+// other languages only as far as they look like it (the signature of a
+// sink with no entry point is found in any); it follows names within one
+// file and the function around the sink, not
 // into helpers in other files or across calls; a guard contributes only
 // its first body line; and it over-approximates, since an assignment never
 // stops a name from being tracked. Three more, none of which can leak a
@@ -145,9 +154,13 @@
 // shapes testdata/apps lacks and nothing builds or runs, as the Kotlin
 // Spring handler and multi-line RestTemplate.exchange call of #480 (#505):
 // they are recorded live at M and L only, under their own headers in
-// testdata/slicing/replay, by TestSlicingReplay. After changing a prompt,
+// testdata/slicing/replay, by TestSlicingReplay. testdata/norequest holds
+// three pairs with no request handler (#843), recorded by
+// TestNoRequestReplay at S too, from a local Ollama model on a maintainer's
+// machine and not by the workflow (ADR 0051). After changing a prompt,
 // the schema, slicing or an app, dispatch live-record.yml and re-record M
-// and L (ADR 0038 amendment), with -run TestSlicingReplay as well:
+// and L (ADR 0038 amendment), with -run TestSlicingReplay and
+// TestNoRequestReplay as well:
 //
 //	CREEP_LIVE_PRESET=claude-code CREEP_LIVE_MODEL=<model> \
 //	CREEP_LIVE_COMMAND_ENV=ANTHROPIC_MODEL ANTHROPIC_MODEL=<model> \

@@ -10,6 +10,8 @@ import (
 // change to either bumps it, so a recorded verdict says what produced it.
 // prompts/hint.txt, the note only a slice with a recipe hint adds, does not
 // (ADR 0025): hint-free calls, and every recording of them, stay the same.
+// Nor do prompts/norequest_*.txt, the note only a slice from code with no
+// request handler adds (ADR 0051).
 const PromptVersion = 2
 
 // Tier selects the prompt variant. It mirrors calibrate.Tier, which reader
@@ -36,6 +38,12 @@ var (
 	systemL string
 	//go:embed prompts/hint.txt
 	hintNote string
+	//go:embed prompts/norequest_s.txt
+	noRequestS string
+	//go:embed prompts/norequest_m.txt
+	noRequestM string
+	//go:embed prompts/norequest_l.txt
+	noRequestL string
 )
 
 // promptBudget is the most tokens each tier's system prompt plus the output
@@ -69,14 +77,39 @@ const hintNoteBudget = 450
 // HintNoteTokens is hintNoteBudget, for callers that plan hinted calls.
 const HintNoteTokens = hintNoteBudget
 
-// systemFor is System, followed by the hint note when the slice has a HINT
-// block, so a model is told the hint is data before it reads one.
-func systemFor(tier Tier, hinted bool) (string, error) {
+// noRequestBudget is the most tokens the no-request note adds at each tier
+// (ADR 0051), counted as bytes like promptBudget.
+var noRequestBudget = map[Tier]int{
+	TierS: 1000,
+	TierM: 1100,
+	TierL: 1550,
+}
+
+// NoRequestNoteTokens is noRequestBudget at tier, for callers that plan
+// calls with the note; 0 for an unknown tier, which CallTokens refuses.
+func NoRequestNoteTokens(tier Tier) int { return noRequestBudget[tier] }
+
+// noRequestNote says who the attacker is in code with no request handler.
+func noRequestNote(tier Tier) string {
+	return map[Tier]string{TierS: noRequestS, TierM: noRequestM, TierL: noRequestL}[tier]
+}
+
+// systemFor is System, followed by the no-request note when creep saw no
+// request handler in the slice's file, and by the hint note when the slice
+// has a HINT block, so a model is told the hint is data before it reads
+// one. A slice with neither gets exactly System.
+func systemFor(tier Tier, s Slice) (string, error) {
 	system, err := System(tier)
-	if err != nil || !hinted {
-		return system, err
+	if err != nil {
+		return "", err
 	}
-	return system + "\n" + hintNote, nil
+	if s.NoRequest {
+		system += "\n" + noRequestNote(tier)
+	}
+	if s.Hinted {
+		system += "\n" + hintNote
+	}
+	return system, nil
 }
 
 // CallTokens is the most input one reader call can take at tier: the system

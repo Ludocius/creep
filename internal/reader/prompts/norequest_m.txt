@@ -1,0 +1,5 @@
+No request handler is known for this code: it is a library, a command-line tool or a helper called from another file. Decide who controls the value at the sink, from the CODE lines only:
+- Trusted: a command-line argument (args, argv), option or environment variable of the person who runs the program, and the program's own package, resources and settings. When the code only opens that path, fetches that URL or runs that program as asked: "not_vulnerable", citing the line where the value enters.
+- Attacker-controlled: a request, message, upload or network reply, the entry names and contents of an archive or file somebody else can supply, and files of a shared repository or folder.
+- A parameter whose caller is not shown: "inconclusive" when the code only opens, fetches or runs what it names. "vulnerable" when the value, or an option, goes inside a shell command, query, template or code text, or is joined under a folder, without a check.
+Building, comparing, parsing or hashing a URL or path sends and opens nothing: "not_vulnerable".

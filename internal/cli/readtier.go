@@ -39,7 +39,8 @@ func choosePlanStep(rs repoScan, tier calibrate.Tier, maxTokens int, left budget
 		return planStep{}, err
 	}
 	at := func(r reader.Tier) planner.Budget {
-		return leftBudget(hintedBudget(planBudget(maxTokens, r, samples, pricing), hinted, samples, pricing), left, samples)
+		b := hintedBudget(planBudget(maxTokens, r, samples, pricing), hinted, samples, pricing)
+		return leftBudget(noRequestBudget(b, rs, r, samples, pricing), left, samples)
 	}
 	st := planStep{ptier: ptier, rtier: rtier, budget: at(rtier)}
 	st.depth = st.budget

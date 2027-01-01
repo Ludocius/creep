@@ -12,11 +12,12 @@ import (
 // reviewedFields are the report fields both text views were checked against
 // (ADR 0009 #809 amendment). A new field fails the test below until someone
 // decides whether it weakens a result, prints it in printScanText and
-// termview.PrintVerdict if so, and adds it here.
+// termview.PrintVerdict if so, and adds it here. NoRequest does not: it only says why
+// a sink both views already count as not evaluated is undecided (#843).
 var reviewedFields = map[reflect.Type]string{
 	reflect.TypeFor[report.Report]():   "SchemaVersion Tool Run Findings Coverage DataHandling Discovery Verification Incremental Baseline",
 	reflect.TypeFor[report.RunInfo]():  "Incomplete Reason UnreliableModel RunModel",
-	reflect.TypeFor[report.Finding]():  "ID Class Status Path Line Reason Partial Confidence Evidence SourceLine PoC Stability Fingerprint Suppression UnreliableModel FileRole",
+	reflect.TypeFor[report.Finding]():  "ID Class Status Path Line Reason Partial Confidence Evidence SourceLine NoRequest PoC Stability Fingerprint Suppression UnreliableModel FileRole",
 	reflect.TypeFor[report.Coverage](): "Classes NotEvaluated Scanners NotLookedFor CalibrationScope VendorSkipped VendorNotProven",
 }
 

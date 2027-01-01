@@ -14,6 +14,11 @@ func TestNeedsReviewSection(t *testing.T) {
 	inconclusive := Finding{ID: "f6", Class: "ssrf", Status: StatusNotEvaluated, Path: "web/Preview.kt", Line: 13,
 		Reason: ReasonInconclusive, Confidence: 60, Evidence: []LineRange{{7, 9}, {13, 13}}}
 	invalid := Finding{ID: "f7", Class: "sqli", Status: StatusNotEvaluated, Path: "app/db.py", Line: 3, Reason: ReasonInvalidOutput}
+	library := Finding{ID: "f9", Class: "path_traversal", Status: StatusNotEvaluated, Path: "lib/Pack.java", Line: 9, Reason: ReasonInconclusive, NoRequest: true}
+	library2 := library
+	library2.ID, library2.Line = "f10", 12
+	refused := library
+	refused.ID, refused.Line, refused.Reason = "f11", 15, ReasonInvalidOutput
 	hostile := Finding{ID: "f8", Class: "ssrf", Status: StatusNotEvaluated, Path: hostilePaths[0], Line: 2, Reason: ReasonInconclusive}
 	tests := []struct {
 		name    string
@@ -43,6 +48,28 @@ func TestNeedsReviewSection(t *testing.T) {
 			add:    []Finding{invalid},
 			listed: []string{"f7"},
 			md:     []string{"1 sink was read by the model without a verdict"},
+		},
+		{
+			// #843: why a library gets many.
+			name:   "code with no request handler explained",
+			add:    []Finding{inconclusive, library, library2, refused},
+			listed: []string{"f9", "f10", "f11", "f6"},
+			md: []string{"if any. 2 of them are in code with no request handler creep could see, such as a library or a command-line tool: " +
+				"whether an attacker controls the value depends on who calls it, and that code was not shown to the model. Check that callers pass only values they trust.\n"},
+			html: []string{"2 of them are in code with no request handler"},
+		},
+		{
+			name:   "one in code with no request handler",
+			add:    []Finding{inconclusive, library},
+			listed: []string{"f9", "f6"},
+			md:     []string{" 1 of them is in code with no request handler"},
+		},
+		{
+			name:    "a refused answer is not explained by its caller",
+			add:     []Finding{refused},
+			listed:  []string{"f11"},
+			md:      []string{"1 sink was read"},
+			notInMD: []string{"no request handler"},
 		},
 		{
 			// A path from the repository stays a code span: it cannot

@@ -39,6 +39,20 @@ Extra labels can appear on a finding:
 - `test file`, `build file` or `generated file` (`file_role` in JSON): the finding sits in test code, a build, CI or migration script, or generated code, judged by its path alone. When the budget cannot cover every sink, creep reads production code first, so a `budget` or `step_cap` finding with one of these labels was left for that reason.
 - a suppression with its expiry and reason: a [baseline](commands/accept.md) entry matched it, so the gate skips it, but it is still listed.
 
+## Libraries and command-line tools
+
+In a web application the request handler shows what an attacker controls. A library or a command-line tool has none, so when creep sees no request handler in a file it tells the model whom to trust:
+
+| The value comes from | creep treats it as |
+|---|---|
+| An option, argument or environment variable of the person who runs the program, or the program's own package and settings | trusted, when the code does only what that person asked, such as writing to the path they typed |
+| A request, message, upload or network reply, the entry names and contents of an archive somebody else can supply, or files of a shared folder | attacker-controlled |
+| A function parameter whose caller is not shown | undecided (`inconclusive`) when the code only opens, fetches or runs it; a finding when it goes unchecked into a command, a query or code, or is joined under a folder |
+
+This means creep can discard a path that is only safe because you run the tool yourself. If another program passes the option on from someone else, for example a service that runs the tool for its users, check those sinks by hand.
+
+A library usually gets many `inconclusive` sinks, because whether an attacker controls a parameter depends on code outside it. **Needs manual review** in the Markdown and HTML reports says how many there are. Check that callers pass only values they trust.
+
 ## Coverage and "not looked for"
 
 For each of the eight classes the report says `covered`, `partial` or `not_evaluated`, with the reason. Below it, every report lists the classes **no scan looks for** (`coverage.not_looked_for` in JSON), so that a clean report is never read as a clean bill of health. The `calibration scope:` line reminds you that calibration measured the model on language-neutral pseudocode, not on your repository's languages.

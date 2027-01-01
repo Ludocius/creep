@@ -172,7 +172,9 @@ func (w *fileWork) take(a reply, file int, sample uint8, asked int) bool {
 	entries, sinks, auth := 0, 0, 0
 	for _, e := range a.entries {
 		if e.file == file {
-			w.entries = append(w.entries, entryProp{lines: span(e.start, e.end), kind: entryKind(e.kind)})
+			kind := entryKind(e.kind)
+			w.entries = append(w.entries, entryProp{lines: span(e.start, e.end), kind: kind})
+			w.file.Requests = w.file.Requests || kind.fromOutside()
 			entries++
 		}
 	}
