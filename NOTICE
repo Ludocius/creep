@@ -36,6 +36,12 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+This product includes the Sigstore public-good trusted root:
+  internal/gateway/sigstore/trusted_root.json, public keys and certificates
+  written by `gh attestation trusted-root`. The same content is published as
+  targets/trusted_root.json in https://github.com/sigstore/root-signing,
+  which is licensed under the Apache License, Version 2.0 (see LICENSE).
+
 This repository includes test data from BIP 39 (https://github.com/bitcoin/bips):
   internal/redact/testdata/bip39/english.txt, the BIP 39 English word list,
   unmodified from commit ce1862ac6bcffa1dd20aad858380e51e66e949ea:

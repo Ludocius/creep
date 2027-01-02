@@ -16,8 +16,9 @@ import (
 
 // verifiedPins holds commandDigest of each preset a maintainer checked with
 // the real CLI (docs/model-presets.md, Manual canary check). The PR that sets
-// verified: true adds the pin; a later change to program or args fails
-// TestVerifiedPresetsArePinned until it sets verified: false again (#229).
+// verified: true adds the pin; a later change to program, args or
+// verified_env fails TestVerifiedPresetsArePinned until it sets verified:
+// false again (#229).
 //
 // The claude-code and gemini pins cover the --output-format json args of
 // #561, re-checked live on 2026-12-14 (#643); codex passed the manual check

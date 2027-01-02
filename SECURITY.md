@@ -9,7 +9,9 @@
 
 Please include the version, the configuration (`creep config explain`, with secrets and your home path removed), steps to reproduce and the impact you expect.
 
-## What we commit to
+## Response targets
+
+These are targets, not guarantees: one maintainer runs the project. If we will miss one, we tell you.
 
 | Step | Target |
 |---|---|
@@ -98,13 +100,17 @@ The Homebrew cask (`Casks/creep.rb`) and the Scoop manifest (`bucket/creep.json`
 
 - Secrets or code leaving the machine despite redaction, or to an address the user did not configure
 - A model call, a further try after a failure included, that skips redaction, consent, the token budget or `egress.log`
-- Model output, or text from the scanned repository, that runs a command on the host or changes the planner's decisions
+- Model output or repository text that runs a command on the host, or text from either that reaches the planner
+- A key, token or secret printed in a log, an error or a report
 - A command model that acts on the host with tools the tool canary should have caught
 - Sandbox escape or network egress from the sandbox
 - A scan that missed work but exits 0 or reads as complete, or a repository's `creep.yaml` that loosens the user's gates or limits
 - A `creep mcp` tool that changes source, writes outside `.creep/`, reads outside the repository or runs a program it should not
+- The GitHub Action exposing the user's model key or token, running repository code outside the sandbox, or installing a binary it did not verify
 - `creep update` installing a binary our release workflow did not sign, or an older one
 - Supply-chain issues in our releases (signatures, provenance, SBOM, the Homebrew cask, the Scoop manifest)
+
+The threat model also lists residual risks: limits we already know and accept. One of those is in scope only when you show an impact worse than the one listed.
 
 ## Out of scope
 

@@ -29,7 +29,7 @@ Both pages are policy files by exact path (`policyPaths` in `internal/tools/prch
 
 - No rule of the release, the presets or the agent loop changes. The phrases `make budget` pins stay in CONTRIBUTING.md.
 - `make budget` pins no phrase of the new pages, as it pinned none of these sections before.
-- CONTRIBUTING.md keeps the anchors `#releasing`, `#model-presets` and `#repository-rules`, because the wiki links them and released binaries print "CONTRIBUTING.md, Model presets".
+- CONTRIBUTING.md keeps the anchors `#releasing`, `#model-presets` and `#repository-rules`, so old links still land: the wiki links `#releasing`, and released binaries print "CONTRIBUTING.md, Model presets".
 - Older ADRs that say "CONTRIBUTING.md, Releasing" or "Model presets" mean the new pages; their text stays as history.
 - `prcheck` runs from the base commit, so the two pages are guarded from the first pull request after this one.
 - A page that moves must take its entries along: `TestDocsOnlyMatchesAgents` fails when the file, its AGENTS.md mention or its CODEOWNERS entry is missing.
