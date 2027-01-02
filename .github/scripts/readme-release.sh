@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Refuses to release a final tag whose README does not announce it (#686,
-# ADR 0045). The release-prep pull request (CONTRIBUTING.md, Releasing) must
+# ADR 0045). The release-prep pull request (docs/releasing.md, step 2) must
 # land on main before the final tag, so the tagged commit's README carries a
 # line that starts with the release note marker:
 #   > **[`vX.Y.Z`](https://github.com/Ludocius/creep/releases/tag/vX.Y.Z) is released**
@@ -34,7 +34,7 @@ fi
 
 {
   echo "::error::README.md does not announce $tag; refusing to release."
-  echo "Merge the release-prep pull request first (CONTRIBUTING.md, Releasing): README.md's release note must start with"
+  echo "Merge the release-prep pull request first (docs/releasing.md, step 2): README.md's release note must start with"
   echo "  $marker"
   echo "and its milestone badge and roadmap link must name the next milestone; also update AGENTS.md Current state, the wiki Roadmap row and vX.Y-Progress page, and the claude.ai artifact."
 } >&2

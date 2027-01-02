@@ -65,7 +65,7 @@ Details   .creep/report.json  .creep/report.md  .creep/report.sarif
 ```
 
 - The progress line names the phases this scan has (`walk`, `calibrate`, `discover`, `read`, `scanners` and `verify` when they are on, `report`; planning counts as `read`), with the requests sent so far, or the questions answered while reading, and the time. It holds counts only, never a file name. If the scan stops early it says why, as in `stopped: budget ran out`. In a window under 90 columns only the current phase prints; widen it and the whole line comes back.
-- `Scan` says `complete` only when nothing was left unevaluated; otherwise `INCOMPLETE` and the reason.
+- `Scan` says `complete` only when creep evaluated everything except files left out by design; otherwise `INCOMPLETE` and the reason.
 - `Gate` is the rule and the exit code creep returns (see [Exit codes](exit-codes.md)).
 - `Findings` counts what is open, and apart from it accepted risks and baseline entries. Each open finding has its `file:line`, class and ID; a space in a file name prints as `\x20`.
 - `Skipped`, `Scanner`, `Sandbox`, `Model` and `Note` lines print only when they have something to say, such as files left out by design, or a model that failed calibration (`UNRELIABLE`).

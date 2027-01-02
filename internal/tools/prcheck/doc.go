@@ -9,7 +9,8 @@
 // Documentation-only box, every changed path must fit the shortcut as
 // AGENTS.md defines it: only *.md files or docs/, and not code, workflows,
 // settings (docs/adr/dependencies.txt, which make budget reads, included), a
-// Makefile, a policy file (AGENTS.md, CLAUDE.md, CONTRIBUTING.md, the PR
+// Makefile, a policy file (AGENTS.md, CLAUDE.md, CONTRIBUTING.md,
+// docs/model-presets.md, docs/releasing.md, the PR template, the review
 // template), GOVERNANCE.md, SECURITY.md or anything under docs/adr/ (ADR
 // 0018). A body that does not tick the box claims nothing and passes;
 // the full loop applies to it.
@@ -17,8 +18,8 @@
 // Every pull request that changes the policy guard or a policy file must
 // also add or modify a decision record (docs/adr/NNNN-*.md, not the
 // template) that is still a regular file after the change (#56, ADR 0018
-// amendment). Policy here means CLAUDE.md, CONTRIBUTING.md, the PR template,
-// a nested AGENTS.md, internal/tools/budget/policy*.go,
+// amendment). Policy here means CLAUDE.md, CONTRIBUTING.md,
+// docs/model-presets.md, docs/releasing.md (ADR 0052), the PR template, a nested AGENTS.md, internal/tools/budget/policy*.go,
 // internal/tools/prcheck and the loop ADRs 0002, 0004, 0005, 0006 and 0018;
 // the root AGENTS.md counts unless only its "## Current state" section
 // differs from the base, so the update after each merge needs no ADR. Which

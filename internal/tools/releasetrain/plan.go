@@ -15,7 +15,7 @@ const (
 	stepFinal = "final"
 
 	// candidate is the one release candidate the train plans; a release that
-	// needs another is finished by hand (CONTRIBUTING.md, Releasing).
+	// needs another is finished by hand (docs/releasing.md).
 	candidate = "-rc.1"
 )
 

@@ -78,6 +78,8 @@ prompts/                 @Ludocius
 /AGENTS.md               @Ludocius
 /CLAUDE.md               @Ludocius
 /CONTRIBUTING.md         @Ludocius
+/docs/model-presets.md   @Ludocius
+/docs/releasing.md       @Ludocius
 /.github/PULL_REQUEST_TEMPLATE.md @Ludocius
 /.golangci.yml           @Ludocius
 /Makefile                @Ludocius

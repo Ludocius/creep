@@ -12,14 +12,14 @@
 # in model.env. Hooks in ~/.claude settings still run; the tool canary is
 # the check.
 # Checked with Claude Code 2.1.327 on 2026-12-03 (#418): the passing half
-# of the CONTRIBUTING.md canary check, with the operator's login (doctor
+# of the docs/model-presets.md canary check, with the operator's login (doctor
 # exit 0, no file created, no command run); the tools-on control was not
 # run. Re-check on each preset change or CLI upgrade.
 # Re-checked with Claude Code 2.1.327 on 2026-12-14 (#643) after #561 moved
 # to --output-format json: the live preset check (#454) passed on main
 # (https://github.com/Ludocius/creep/actions/runs/49386362527,
 # also 49386058809): tool canary passed, doctor exit 0, and the usage of
-# every call in egress.log was read, none estimated. The CONTRIBUTING.md
+# every call in egress.log was read, none estimated. The docs/model-presets.md
 # manual check was not run: neither the tools-on control nor the comparison
 # of the tokens with the CLI's own usage (#660). Since #660 the live check
 # runs both (tools-on: claude -p --tools Write, confined, exit 3 naming

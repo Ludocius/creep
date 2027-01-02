@@ -18,6 +18,13 @@ var policyNames = map[string]bool{
 	"review-template.md":       true, // ADR 0041
 }
 
+// policyPaths are the pages split out of CONTRIBUTING.md, exact lowercase
+// paths: they keep its protection (ADR 0052).
+var policyPaths = map[string]bool{
+	"docs/model-presets.md": true,
+	"docs/releasing.md":     true,
+}
+
 // policyDir holds GitHub's multiple PR templates.
 const policyDir = "pull_request_template"
 
@@ -53,7 +60,7 @@ const adrDir = "docs/adr/"
 // settings, a Makefile, a policy file, GOVERNANCE.md, SECURITY.md or an ADR.
 func docsOnlyReason(p string) string {
 	lower := strings.ToLower(p)
-	if policyNames[path.Base(lower)] || hasDir(lower, policyDir) {
+	if isPolicyDoc(lower) {
 		return "a policy file"
 	}
 	if settingsFiles[lower] {
@@ -74,6 +81,12 @@ func docsOnlyReason(p string) string {
 		return ""
 	}
 	return "neither *.md nor under docs/"
+}
+
+// isPolicyDoc reports whether the lowercase path is a policy document: the
+// docs-only shortcut never covers one and a change to one needs an ADR.
+func isPolicyDoc(lower string) bool {
+	return policyNames[path.Base(lower)] || policyPaths[lower] || hasDir(lower, policyDir)
 }
 
 func hasDir(p, dir string) bool {

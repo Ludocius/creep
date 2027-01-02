@@ -21,7 +21,7 @@
 #     shows on every call to the endpoint the usage the CLI printed in its
 #     output envelope, the same counts: for a preset that names one, #643,
 #     #660) or tools-on (exit 3, the tool canary saw tools and doctor names
-#     FLAG, which only tools-on takes: the control run of CONTRIBUTING.md).
+#     FLAG, which only tools-on takes: the control run of docs/model-presets.md).
 #
 #   presets-live.sh confined-doctor EXPECT KEY_VAR [FLAG]
 #     the same as doctor, run as a throwaway system user that cannot read

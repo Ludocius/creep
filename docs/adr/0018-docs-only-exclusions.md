@@ -4,6 +4,7 @@
 - **Date:** 2026-11-20
 - **Deciders:** @Ludocius
 - **Amends:** [ADR 0002](0002-agent-loop-scope.md) (scope of the documentation-only shortcut only)
+- **Amended by:** [ADR 0052](0052-contributing-split.md) (Accepted: `docs/releasing.md` and `docs/model-presets.md`, split out of CONTRIBUTING.md, are policy files too)
 
 ## Context
 

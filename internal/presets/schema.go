@@ -54,7 +54,7 @@ type Preset struct {
 	// HostReadsDetail names what can still read, for the warning. Required
 	// with host_reads: unbounded, empty otherwise.
 	HostReadsDetail string `yaml:"host_reads_detail"`
-	// Verified says a maintainer ran the manual canary check (CONTRIBUTING.md)
+	// Verified says a maintainer ran the manual canary check (docs/model-presets.md)
 	// with the real CLI. Required, so a new preset states it explicitly.
 	Verified *bool `yaml:"verified"`
 	// VerifiedEnv names environment variables the manual check set (gemini:

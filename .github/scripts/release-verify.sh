@@ -33,7 +33,8 @@ for archive in "creep_${version}"_*.tar.gz "creep_${version}"_*.zip; do
   grep -qE "^[0-9a-f]{64}  ${archive//./\\.}\$" checksums.txt || { echo "::error::release-verify: checksums.txt does not list $archive" >&2; exit 1; }
   gh attestation verify "$archive" \
     --repo Ludocius/creep \
-    --signer-workflow Ludocius/creep/.github/workflows/release.yml
+    --signer-workflow Ludocius/creep/.github/workflows/release.yml \
+    --source-ref "refs/tags/$tag"
 done
 
 tar -xzf "creep_${version}_linux_amd64.tar.gz" creep

@@ -14,6 +14,12 @@ func TestIsPolicyPath(t *testing.T) {
 	}{
 		{"CLAUDE.md", true},
 		{"CONTRIBUTING.md", true},
+		// Split out of CONTRIBUTING.md with its protection (ADR 0052).
+		{"docs/releasing.md", true},
+		{"docs/model-presets.md", true},
+		{"Docs/Releasing.md", true},
+		{"website/docs/releasing.md", false},
+		{"docs/releasing.md.txt", false},
 		{".github/PULL_REQUEST_TEMPLATE.md", true},
 		{".github/PULL_REQUEST_TEMPLATE/security.md", true},
 		{"docs/pull_request_template.md", true},
@@ -77,6 +83,9 @@ func TestADRProblems(t *testing.T) {
 	}{
 		{"no policy change", []string{"README.md", "Makefile"}, baseAgentsText, nil, ""},
 		{"policy file without an ADR", []string{"CONTRIBUTING.md"}, baseAgentsText, nil, `"CONTRIBUTING.md" changes the agent-loop policy`},
+		{"release page without an ADR", []string{"docs/releasing.md"}, baseAgentsText, nil, `"docs/releasing.md" changes the agent-loop policy`},
+		{"preset page without an ADR", []string{"docs/model-presets.md"}, baseAgentsText, nil, `"docs/model-presets.md" changes the agent-loop policy`},
+		{"release page with a new ADR", []string{"docs/releasing.md", "docs/adr/0019-x.md"}, baseAgentsText, []string{"docs/adr/0019-x.md"}, ""},
 		{"policy guard without an ADR", []string{"internal/tools/budget/policy.go"}, baseAgentsText, nil, `"internal/tools/budget/policy.go"`},
 		{"prcheck without an ADR", []string{"internal/tools/prcheck/adrrule.go"}, baseAgentsText, nil, `"internal/tools/prcheck/adrrule.go"`},
 		{"policy file with a new ADR", []string{"CONTRIBUTING.md", "docs/adr/0019-x.md"}, baseAgentsText, []string{"docs/adr/0019-x.md"}, ""},
