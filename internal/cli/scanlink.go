@@ -124,9 +124,7 @@ func connectWithoutPrompt(r *config.Resolved, runDir string, stderr io.Writer) (
 // connectWithPrompt keeps the progress trail off the screen while prompt
 // asks.
 func connectWithPrompt(r *config.Resolved, runDir string, stderr io.Writer, prompt gateway.Prompt) (modelLink, error) {
-	if prompt != nil {
-		prompt = termview.HoldPrompt(stderr, prompt)
-	}
+	prompt = termview.HoldPrompt(stderr, prompt)
 	cfg := r.Config
 	var cmd *gateway.Command
 	if cfg.Model.Contract == "command" {

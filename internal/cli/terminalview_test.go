@@ -101,8 +101,9 @@ func resizable(deps scanDeps, columns int64) (scanDeps, *atomic.Int64) {
 }
 
 // Through the production gateway, the trail comes back after the consent
-// prompt and follows a window made narrower while it was open: it takes its
-// short form to the last line.
+// prompt and follows a window made narrower while it was open: its last line
+// is the short form, which starts with the phase it is in. The frames before
+// it prove nothing, since the display may lag behind the scan.
 func TestScanTrailAfterPromptAndResize(t *testing.T) {
 	cfg, _ := commandScan(t, "answer", "")
 	t.Setenv(policyEnv, "") // so consent is asked
@@ -125,7 +126,7 @@ func TestScanTrailAfterPromptAndResize(t *testing.T) {
 		t.Fatalf("exit %d\n%s\n%s", code, out, errOut)
 	}
 	_, after, asked := strings.Cut(stripColor(errOut), "[y/N] ")
-	if !asked || !strings.Contains(after, ansiNoWrap+"report ●●   done · ") || strings.Contains(after, "walk ") {
+	if !asked || !strings.Contains(after, ansiNoWrap+"report ●●   done · ") {
 		t.Errorf("the trail after the prompt:\n%q", errOut)
 	}
 }

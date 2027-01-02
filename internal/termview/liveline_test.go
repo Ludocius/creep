@@ -215,6 +215,9 @@ func TestLiveLinePrompt(t *testing.T) {
 	if ok, _ := HoldPrompt(io.Discard, plain)("x"); !ok {
 		t.Error("a writer that is no live line changes the prompt")
 	}
+	if HoldPrompt(declined.Live, nil) != nil {
+		t.Error("no prompt became one")
+	}
 }
 
 // One write per frame, at most 10 redraws in any second however often a

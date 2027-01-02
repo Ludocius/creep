@@ -200,10 +200,10 @@ func (l *Live) eraseLocked() {
 }
 
 // HoldPrompt keeps the trail off the screen while prompt asks, when w is
-// a live line.
+// a live line. A nil prompt, which never asks, stays nil.
 func HoldPrompt(w io.Writer, prompt func(endpoint string) (bool, error)) func(endpoint string) (bool, error) {
 	l, ok := w.(*Live)
-	if !ok {
+	if !ok || prompt == nil {
 		return prompt
 	}
 	return func(endpoint string) (bool, error) {
