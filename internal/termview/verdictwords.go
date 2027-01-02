@@ -23,18 +23,17 @@ func (v *verdictView) incompleteWords() string {
 			gaps++
 		}
 	}
-	full := ""
-	for i, f := range v.Report.Findings {
-		if v.Gaps[i] == "" {
-			continue
-		}
-		gaps++
-		if f.Partial && f.Status != report.StatusNotEvaluated {
-			full = " in full"
+	for _, gap := range v.Gaps {
+		if gap != "" {
+			gaps++
 		}
 	}
 	if gaps == 0 {
 		return v.Why
+	}
+	full := ""
+	if v.PartialSlice {
+		full = " in full"
 	}
 	return fmt.Sprintf("%s not evaluated%s, %s", count(gaps, "item"), full, v.Why)
 }

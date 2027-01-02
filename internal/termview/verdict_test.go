@@ -147,7 +147,7 @@ func TestVerdictHidesNothing(t *testing.T) {
 			in := testVerdict(&tt.rep, tt.code)
 			in.Why = tt.why
 			if tt.gap != "" {
-				in.Gaps[0] = tt.gap
+				in.Gaps[0], in.PartialSlice = tt.gap, tt.gap == "partial_slice"
 			}
 			out := renderVerdict(in)
 			checkVerdict(t, out, tt.code)

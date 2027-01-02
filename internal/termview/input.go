@@ -8,6 +8,8 @@ type Verdict struct {
 	// Gaps holds, for each finding of Report, the reason ID why it was not
 	// evaluated in full, "" for one that was or that was left out by design.
 	Gaps []string
+	// PartialSlice says one of Gaps is a verdict from part of a code path.
+	PartialSlice bool
 	// Why says an incomplete run's reason in words, Steps what to do about
 	// it. Both print as they are, so a caller escapes what it did not write.
 	Why   string
