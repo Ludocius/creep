@@ -20,7 +20,8 @@ type Reducer func(envelope string, stdout []byte) ([]byte, error)
 // sessionFields name a run, a session or an account, or change on every
 // run, in a CLI's envelope (#644): claude's session_id, uuid,
 // total_cost_usd, duration_ms, duration_api_ms, num_turns and costUSD,
-// gemini's session_id and totalLatencyMs, and their other spellings. A
+// gemini's session_id and totalLatencyMs, agy's conversation_id and
+// duration_seconds, and their other spellings. A
 // committed command reply holds none of them at any depth; envelopeShapes
 // refuses them and every other field too, this list names the refusal.
 var sessionFields = map[string]bool{
@@ -28,6 +29,7 @@ var sessionFields = map[string]bool{
 	"total_cost_usd": true, "costUSD": true, "cost_usd": true,
 	"duration_ms": true, "duration_api_ms": true, "durationMs": true, "totalLatencyMs": true,
 	"num_turns": true, "numTurns": true,
+	"conversation_id": true, "duration_seconds": true,
 }
 
 // shape is the fields a recorded envelope may hold: a nil shape is a
@@ -54,6 +56,10 @@ var envelopeShapes = map[string]shape{
 	presets.OutputGeminiJSON: {
 		"response": nil, "error": shape{},
 		"stats": {"models": {"*": {"tokens": counts("prompt", "tool", "candidates", "thoughts", "total")}}},
+	},
+	presets.OutputAntigravityJSON: {
+		"status": nil, "response": nil, "error": shape{},
+		"usage": counts("input_tokens", "cache_read_tokens", "output_tokens", "total_tokens"),
 	},
 }
 
@@ -88,7 +94,7 @@ func RecordedCommandReply(envelope string, reduce Reducer, r *gateway.Reply) (*g
 func CheckEnvelopeReplyHygiene(envelope string, body []byte) error {
 	want, known := envelopeShapes[envelope]
 	if !known && envelope != "" {
-		return fmt.Errorf("envelope %q: want %s, %s or none", envelope, presets.OutputClaudeJSON, presets.OutputGeminiJSON)
+		return fmt.Errorf("envelope %q: want %s, %s, %s or none", envelope, presets.OutputClaudeJSON, presets.OutputGeminiJSON, presets.OutputAntigravityJSON)
 	}
 	if err := CheckCommandReplyHygiene(body); err != nil || envelope == "" {
 		return err
@@ -173,6 +179,8 @@ var (
 	// resultKind is claude's type or subtype: a short snake_case word
 	// (result, success, error_max_turns), never free text.
 	resultKind = regexp.MustCompile(`^[a-z_]{1,32}$`)
+	// runStatus is agy's status: a short upper-case word (SUCCESS, ERROR).
+	runStatus = regexp.MustCompile(`^[A-Z_]{1,32}$`)
 	// modelName is a key of modelUsage or stats.models: letters, digits,
 	// dots, dashes, underscores and brackets (claude-sonnet-5-5,
 	// gemini-2.5-pro), no path, URL, address or space.
@@ -180,13 +188,16 @@ var (
 )
 
 // leafOK reports whether v is what the reduction writes under key: a
-// result kind, a boolean is_error, a string text, or else a token count,
+// result kind, a run status, a boolean is_error, a string text, or else a token count,
 // a non-negative integer of at most 2^31-1, or null.
 func leafOK(key string, v any) bool {
 	switch key {
 	case "type", "subtype":
 		k, ok := v.(string)
 		return ok && resultKind.MatchString(k)
+	case "status":
+		k, ok := v.(string)
+		return ok && runStatus.MatchString(k)
 	case "is_error":
 		_, ok := v.(bool)
 		return ok

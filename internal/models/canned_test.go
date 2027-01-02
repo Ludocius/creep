@@ -37,6 +37,7 @@ func TestCannedReplyDecodesThroughClient(t *testing.T) {
 		"command text":     {Contract: "command", Structured: StructuredPrompt},
 		"command claude":   {Contract: "command", Structured: StructuredPrompt, Envelope: EnvelopeClaudeJSON},
 		"command gemini":   {Contract: "command", Structured: StructuredPrompt, Envelope: EnvelopeGeminiJSON},
+		"command agy":      {Contract: "command", Structured: StructuredPrompt, Envelope: EnvelopeAntigravityJSON},
 	}
 	answers := []struct {
 		name, answer string

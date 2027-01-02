@@ -39,6 +39,7 @@ func TestCommandEnvelopeReplay(t *testing.T) {
 	}{
 		{"command_claude_json_ok", EnvelopeClaudeJSON, gateway.Usage{InputTokens: 3 + 1404 + 5050, OutputTokens: 45}},
 		{"command_gemini_json_ok", EnvelopeGeminiJSON, gateway.Usage{InputTokens: 6890 + 512, OutputTokens: 52 + 189 + 8}},
+		{"command_antigravity_json_ok", EnvelopeAntigravityJSON, gateway.Usage{InputTokens: 2028 + 1024, OutputTokens: 367}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.fixture, func(t *testing.T) {
@@ -115,6 +116,7 @@ func TestNewHTTPEnvelopeOptions(t *testing.T) {
 	}{
 		{"claude", Options{Contract: "command", Endpoint: testCommandEndpoint, Envelope: EnvelopeClaudeJSON}, true},
 		{"gemini", Options{Contract: "command", Endpoint: testCommandEndpoint, Envelope: EnvelopeGeminiJSON}, true},
+		{"antigravity", Options{Contract: "command", Endpoint: testCommandEndpoint, Envelope: EnvelopeAntigravityJSON}, true},
 		{"text", Options{Contract: "command", Endpoint: testCommandEndpoint}, true},
 		{"unknown", Options{Contract: "command", Endpoint: testCommandEndpoint, Envelope: "codex-json"}, false},
 		{"case variant", Options{Contract: "command", Endpoint: testCommandEndpoint, Envelope: "Claude-JSON"}, false},
@@ -144,6 +146,7 @@ func TestCommandEnvelopeThroughGateway(t *testing.T) {
 	}{
 		{"command_claude_json_ok", EnvelopeClaudeJSON, 6457 + 45},
 		{"command_gemini_json_ok", EnvelopeGeminiJSON, 7402 + 249},
+		{"command_antigravity_json_ok", EnvelopeAntigravityJSON, 3052 + 367},
 	}
 	for _, tt := range tests {
 		t.Run(tt.fixture, func(t *testing.T) {

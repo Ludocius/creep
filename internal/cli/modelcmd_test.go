@@ -100,7 +100,8 @@ func fakeCLI(mode string) int {
 
 // printReply prints text as the preset the fake stands in for would: alone,
 // or inside the CLI's usage envelope when its args ask for JSON output
-// (#561), gemini's when they hold --skip-trust, claude's otherwise. The
+// (#561), gemini's when they hold --skip-trust, agy's when
+// they hold --agent, claude's otherwise. The
 // bill is plausible: a token per byte each way.
 func printReply(in []byte, text string) {
 	i := slices.Index(os.Args, "--output-format")
@@ -109,10 +110,14 @@ func printReply(in []byte, text string) {
 		return
 	}
 	var env map[string]any
-	if slices.Contains(os.Args, "--skip-trust") {
+	switch {
+	case slices.Contains(os.Args, "--agent"):
+		usage := map[string]int{"input_tokens": len(in), "output_tokens": len(text), "cache_read_tokens": 0, "total_tokens": len(in) + len(text)}
+		env = map[string]any{"status": "SUCCESS", "response": text, "usage": usage}
+	case slices.Contains(os.Args, "--skip-trust"):
 		tokens := map[string]int{"prompt": len(in), "candidates": len(text), "total": len(in) + len(text)}
 		env = map[string]any{"response": text, "stats": map[string]any{"models": map[string]any{"fake": map[string]any{"tokens": tokens}}}}
-	} else {
+	default:
 		usage := map[string]int{"input_tokens": len(in), "output_tokens": len(text)}
 		env = map[string]any{"type": "result", "subtype": "success", "is_error": false, "result": text, "usage": usage}
 	}

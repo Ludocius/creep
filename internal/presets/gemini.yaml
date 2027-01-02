@@ -30,7 +30,7 @@
 # Credentials: GEMINI_API_KEY (a Google AI Studio key) declared in model.env.
 # A personal Google login does not work: the server answers "This client is
 # no longer supported for Gemini Code Assist for individuals". Google AI Pro
-# and Ultra moved to Antigravity CLI, which has no preset (ADR 0015).
+# and Ultra moved to Antigravity CLI, which has its own preset (antigravity, #337).
 # Checked with Gemini CLI 0.70.0 on 2026-11-24 (#338), with an AI Studio key
 # and an empty GEMINI_CLI_HOME (the CONTRIBUTING.md canary check). Not
 # re-checked in #418: no GEMINI_API_KEY was available there.

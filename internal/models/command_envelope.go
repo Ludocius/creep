@@ -25,12 +25,15 @@ const (
 	// EnvelopeGeminiJSON: `gemini --output-format json`, one object with
 	// the text in "response" and the bill per model in "stats.models".
 	EnvelopeGeminiJSON = "gemini-json"
+	// EnvelopeAntigravityJSON: `agy --output-format json`, one object with
+	// the text in "response" and the bill in "usage" (#337).
+	EnvelopeAntigravityJSON = "antigravity-json"
 )
 
 // validEnvelope reports whether e is one NewHTTP knows.
 func validEnvelope(e string) bool {
 	switch e {
-	case EnvelopeText, EnvelopeClaudeJSON, EnvelopeGeminiJSON:
+	case EnvelopeText, EnvelopeClaudeJSON, EnvelopeGeminiJSON, EnvelopeAntigravityJSON:
 		return true
 	}
 	return false

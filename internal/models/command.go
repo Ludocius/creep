@@ -10,7 +10,8 @@ import (
 
 // commandWire is the command contract: the prompt as plain text on stdin,
 // the model's JSON object on stdout, alone or inside the CLI's envelope
-// (EnvelopeClaudeJSON, EnvelopeGeminiJSON, #561). A CLI has no
+// (EnvelopeClaudeJSON, EnvelopeGeminiJSON, #561;
+// EnvelopeAntigravityJSON, #337). A CLI has no
 // structured-output switch creep can rely on, so the schema travels in the
 // prompt and the model's text gets the same strict decoding as an HTTP
 // reply, whichever envelope carried it.
@@ -58,6 +59,8 @@ func (w commandWire) parse(body []byte, _ Structured) (reply, error) {
 		return parseClaude(body)
 	case EnvelopeGeminiJSON:
 		return parseGemini(body)
+	case EnvelopeAntigravityJSON:
+		return parseAntigravity(body)
 	}
 	return textReply(body), nil
 }
@@ -72,6 +75,8 @@ func (w commandWire) usage(body []byte) (gateway.Usage, bool) {
 		return claudeUsage(body)
 	case EnvelopeGeminiJSON:
 		return geminiUsage(body)
+	case EnvelopeAntigravityJSON:
+		return antigravityUsage(body)
 	}
 	return gateway.Usage{}, false
 }

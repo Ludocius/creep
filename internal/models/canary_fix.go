@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/Ludocius/creep/internal/gateway"
 )
 
 // canaryFix names what to change in a known CLI's command line when the
@@ -17,6 +19,8 @@ func canaryFix(program string, args []string) string {
 		return geminiFix(args)
 	case "codex":
 		return codexFix(args)
+	case "agy":
+		return agyFix(args)
 	case "llm":
 		return removeFix(args, "-T", "--tool", "--functions", "--td", "--tools-debug")
 	case "ollama":
@@ -151,6 +155,29 @@ func geminiMissing(args []string) []string {
 		missing = append(missing, "--allowed-mcp-server-names creep-no-mcp-server")
 	}
 	return missing
+}
+
+// agyDeny is the antigravity preset's --settings value (#337).
+const agyDeny = `{"toolPermission":"strict","permissions":{"deny":["read_file(*)","write_file(*)","read_url(*)","execute_url(*)","command(*)","mcp(*)"]}}`
+
+// agyFix names the antigravity preset's tools-off flags missing from an agy
+// command line. --dangerously-skip-permissions approves every tool, so it
+// is named first.
+func agyFix(args []string) string {
+	if hasFlag(args, "--dangerously-skip-permissions") {
+		return removeFix(args, "--dangerously-skip-permissions")
+	}
+	var missing []string
+	if agent, _ := lastValue(args, "--agent"); agent != gateway.NoToolsAgent {
+		missing = append(missing, "--agent "+gateway.NoToolsAgent)
+	}
+	if settings, _ := lastValue(args, "--settings"); settings != agyDeny {
+		missing = append(missing, "--settings "+agyDeny)
+	}
+	if len(missing) == 0 {
+		return "it already has --agent " + gateway.NoToolsAgent + " and the --settings deny rules; check the agy version and the hooks and MCP servers under ~/.gemini/config"
+	}
+	return "add " + strings.Join(missing, " and ") + " to the agy command"
 }
 
 // removeFix names the tool-enabling flags present in args.

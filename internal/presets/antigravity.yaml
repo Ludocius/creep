@@ -1,0 +1,53 @@
+# Antigravity CLI (agy) in headless mode: without -p and with stdin not a
+# terminal it reads the prompt from stdin, prints one reply and exits.
+#   --agent creep-no-tools   runs as a custom agent whose definition has an
+#                            empty tool list and excludeDefaultComponents:
+#                            true, which drops agy's default tools, system
+#                            prompt, rules and skills. The gateway writes that
+#                            file in the private parent of each call's working
+#                            directory (gateway/command_agent.go). agy exits 1,
+#                            sending nothing, when it cannot find the agent.
+#   --settings {...}         for this run only, never saved: asks before every
+#                            tool and denies file reads and writes, pages,
+#                            browser, commands and MCP tools. agy documents
+#                            deny over ask over allow in every mode.
+#   --model {model}          model.name, else default_model below.
+#   --no-server              never attaches to or starts the shared agy
+#                            server, which has settings of its own.
+#   --disable-slash-commands a prompt that starts with "/" is only text.
+#   --output-format json     one object on stdout: the reply in "response",
+#                            the bill in "usage" (output: antigravity-json).
+# Both tools_off runs are needed. With the deny rules alone agy 1.6.7 still
+# searched the web, and its image-generator subagent opened an image outside
+# the working directory and sent it to Google (generate_image has no
+# permission action). The tool canary sees neither, so it does not notice a
+# missing --agent when the deny rules are there.
+# With both, the model names one tool, manage_task, which handles background
+# tasks it has no way to start. So host_reads is none.
+# Outside the preset, the operator's own files under ~/.gemini: hooks run and
+# MCP servers start (the model cannot call them), as claude-code's hooks do.
+# Credentials: agy's own login (Google AI Pro or Ultra). creep never reads it.
+# default_model: the cheapest effort of the small Gemini family, the only
+# model the check below ran; a plan's quota is shared with interactive use.
+# Checked with Antigravity CLI 1.6.7 on 2027-01-01 (#337), on Windows 11 with
+# a Google AI Pro login: the preset passes the tool canary and doctor (exit 0,
+# the tokens of its 3 calls in egress.log equal agy's own), and the tools-on
+# control (--settings allowing writes and commands, no --agent) exits 3 naming
+# both flags. Linux and macOS were not checked. agy updates itself, so the
+# version in use can be newer; re-check after an update. presets-live.yml does
+# not run this preset: it needs a personal login.
+version: 1
+name: antigravity
+description: Antigravity CLI in headless mode as an agent with no tools, with every permission denied as well.
+docs: https://antigravity.google/docs/cli/reference/
+program: agy
+args: [--agent, creep-no-tools, --settings, '{"toolPermission":"strict","permissions":{"deny":["read_file(*)","write_file(*)","read_url(*)","execute_url(*)","command(*)","mcp(*)"]}}', --model, "{model}", --no-server, --disable-slash-commands, --output-format, json]
+default_model: gemini-helium-low
+tools_off:
+  - [--agent, creep-no-tools]
+  - [--settings, '{"toolPermission":"strict","permissions":{"deny":["read_file(*)","write_file(*)","read_url(*)","execute_url(*)","command(*)","mcp(*)"]}}']
+no_tools: false
+host_reads: none
+keeps_prompts: under ~/.gemini/antigravity-cli, and no agy setting stops it; agy conversations clean leaves the text, so delete brain/<id> too
+verified: true
+output: antigravity-json

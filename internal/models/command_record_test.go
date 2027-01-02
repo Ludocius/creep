@@ -13,6 +13,7 @@ func TestRecordedEnvelopeReadsAsStdout(t *testing.T) {
 	for _, tt := range []struct{ fixture, envelope string }{
 		{"command_claude_json_ok", EnvelopeClaudeJSON},
 		{"command_gemini_json_ok", EnvelopeGeminiJSON},
+		{"command_antigravity_json_ok", EnvelopeAntigravityJSON},
 	} {
 		t.Run(tt.envelope, func(t *testing.T) {
 			stdout := []byte(loadReplay(t, tt.fixture).replies[0].Body)
@@ -24,7 +25,7 @@ func TestRecordedEnvelopeReadsAsStdout(t *testing.T) {
 			if u, ok := w.usage(got); !ok || u.InputTokens == 0 || !sameReading(w, stdout, got) {
 				t.Fatalf("recording reads differently: usage %+v %v", u, ok)
 			}
-			for _, f := range []string{"session_id", "uuid", "total_cost_usd", "duration_ms", "duration_api_ms", "num_turns", "costUSD", "totalLatencyMs", "service_tier", "contextWindow"} {
+			for _, f := range []string{"session_id", "uuid", "total_cost_usd", "duration_ms", "duration_api_ms", "num_turns", "costUSD", "totalLatencyMs", "conversation_id", "duration_seconds", "service_tier", "contextWindow"} {
 				if strings.Contains(string(got), `"`+f+`"`) {
 					t.Errorf("recording keeps %q: %s", f, got)
 				}
@@ -68,6 +69,9 @@ func TestRecordedEnvelopeKeepsRefusals(t *testing.T) {
 		{"gemini model without tokens", EnvelopeGeminiJSON,
 			`{"response":"x","stats":{"models":{"g":{"api":{"totalLatencyMs":1}}}}}`,
 			`{"response":"x","stats":{"models":{"g":{}}}}`},
+		{"antigravity error with a message", EnvelopeAntigravityJSON,
+			`{"conversation_id":"c","status":"ERROR","response":"","error":"quota for jane@corp.io","usage":{"input_tokens":0,"output_tokens":"0","thinking_tokens":0}}`,
+			`{"error":{},"response":"","status":"ERROR","usage":{"input_tokens":0,"output_tokens":null}}`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := RecordedEnvelope(tt.envelope, []byte(tt.stdout))

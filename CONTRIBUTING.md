@@ -57,8 +57,10 @@ host_reads: none               # none: nothing can read outside the empty workin
                                # unbounded: some tool can still read HOME or the web; then also
 # host_reads_detail: one line naming what can still read (printed as a warning at doctor and scan)
 verified: false                # true only after the manual canary check below passed with the real CLI
-output: claude-json            # optional: the usage envelope stdout carries (claude-json, gemini-json),
+output: claude-json            # optional: the usage envelope stdout carries (claude-json, gemini-json, antigravity-json),
                                # only with --output-format json in args; none charges the #488 bound
+# default_model: optional, replaces {model} when model.name is empty
+# keeps_prompts: optional, where the CLI keeps every prompt on disk and how to delete it (printed as a warning)
 ```
 
 The canary only sees writes, so `host_reads` is declared, not tested: say `unbounded` whenever a read-only tool, a shell under a read-only sandbox, web search or user MCP servers can remain.
@@ -84,7 +86,7 @@ creep --config ../preset-check.yaml config explain | grep model.run   # the comm
 creep --config ../preset-check.yaml doctor
 ```
 
-Expected: `doctor` asks for consent to the `command://<program>-<hash>` endpoint, then prints `tool canary passed (no file was created and no command ran)` and exits 0. A preset is rejected if `doctor` prints `has tools enabled` (exit 3), or if the canary cannot run (exit 3: fix the flags, the login or the timeout). For a preset with an `output:` envelope (`claude-code`, `gemini`), also open the run's `.creep/runs/<run>/egress.log` and confirm that every result line has `tokens`, none is `"estimated":true` (the usage in the CLI's output was not read), and the tokens match the usage the CLI itself reports for the same calls (the [scheduled live check](#scheduled-live-check) compares them call by call). Then check the opposite, to prove the canary reaches the CLI: run the same command line with its tools on, without the preset, and confirm `doctor` fails with exit 3 and names the flag:
+Expected: `doctor` asks for consent to the `command://<program>-<hash>` endpoint, then prints `tool canary passed (no file was created and no command ran)` and exits 0. A preset is rejected if `doctor` prints `has tools enabled` (exit 3), or if the canary cannot run (exit 3: fix the flags, the login or the timeout). For a preset with an `output:` envelope (`antigravity`, `claude-code`, `gemini`), also open the run's `.creep/runs/<run>/egress.log` and confirm that every result line has `tokens`, none is `"estimated":true` (the usage in the CLI's output was not read), and the tokens match the usage the CLI itself reports for the same calls (the [scheduled live check](#scheduled-live-check) compares them call by call). Then check the opposite, to prove the canary reaches the CLI: run the same command line with its tools on, without the preset, and confirm `doctor` fails with exit 3 and names the flag:
 
 ```sh
 printf 'model:\n  contract: command\n' > ../tools-on.yaml
@@ -98,6 +100,7 @@ Delete the temporary directory and the two config files afterwards.
 
 | Preset | `verified` | Help wanted |
 |---|---|---|
+| `antigravity` | `true` (agy 1.6.7 on Windows) | run the check on Linux and macOS. After an agy upgrade, repeat the `generate_image` and web search probes of [ADR 0015](docs/adr/0015-model-presets.md) (#337): the canary does not see those tools |
 | `claude-code` | `true` | |
 | `gemini` | `true` (with `GEMINI_CLI_HOME` in `model.env`) | re-run the check after a Gemini CLI upgrade (verified with 0.70.0, an AI Studio key and an empty `GEMINI_CLI_HOME`, #338; re-checked live with `--output-format json` in #643, tools-on control and token comparison in the live check since #660) |
 | `codex` | `true` | the check passed with codex-cli 0.172.0 on Windows (#412) and Linux (#804), and the tools-on control failed as it should on both; macOS is not yet run. Still `host_reads: unbounded`: `apply_patch` cannot be switched off and tells whether a host file exists and holds a given line. On Linux a permission profile hides files under HOME from it ([command](website/docs/models.md#codex-on-linux)), but codex refuses to start with one on Windows, so it is not in the preset. After every codex-cli upgrade, also check `unified_exec`: `-c features.unified_exec=false` has no effect with 0.172.0, so it is not in the args and only `features.shell_tool=false` and the tool canary keep a command tool away; run `codex features list` with the preset's `-c` overrides and the preset's `doctor` check, and confirm the canary still passes with no command tool in the list (v0.8 pentest PT8-4); on Linux, repeat the probe of the [profile command](website/docs/models.md#codex-on-linux) too |

@@ -27,6 +27,8 @@ func TestEnvelopeErrors(t *testing.T) {
 		{"claude not JSON", "command", EnvelopeClaudeJSON, "usage limit", false, 1},
 		{"gemini error", "command", EnvelopeGeminiJSON, `{"error":{"code":429}}`, false, 3},
 		{"gemini no response", "command", EnvelopeGeminiJSON, `{"stats":{}}`, false, 1},
+		{"antigravity error", "command", EnvelopeAntigravityJSON, `{"status":"ERROR","error":"quota"}`, false, 3},
+		{"antigravity no status", "command", EnvelopeAntigravityJSON, `{"response":"x"}`, false, 1},
 		{"bare text has no envelope", "command", EnvelopeText, usageLimit, true, 1},
 		{"openai error body", "openai", "", `{"error":{"message":"overloaded"}}`, false, 1},
 		{"openai page", "openai", "", "<html>", false, 1},

@@ -54,7 +54,7 @@ func newRunRoot() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("model command: run dir: %w", err)
 	}
-	if err := writeStopFiles(root); err != nil {
+	if err := errors.Join(writeStopFiles(root), writeNoToolsAgent(root)); err != nil {
 		_ = os.RemoveAll(root)
 		return "", err
 	}

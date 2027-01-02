@@ -38,6 +38,20 @@ func TestPresetWithModelName(t *testing.T) {
 	}
 }
 
+// A preset with a default model needs no model.name, and an operator's name
+// replaces the default (#337).
+func TestPresetDefaultModel(t *testing.T) {
+	for user, want := range map[string]string{
+		"model: { preset: antigravity }\n":                             " --model gemini-helium-low ",
+		"model: { preset: antigravity, name: gemini-4-carbon-high }\n": " --model gemini-4-carbon-high ",
+	} {
+		r, err := Load(Inputs{User: file("u", user)})
+		if err != nil || !strings.Contains(r.Config.Model.Run, want) {
+			t.Errorf("%q: run = %q, %v; want %q", user, r.Config.Model.Run, err, want)
+		}
+	}
+}
+
 // Protection: the scanned repository cannot select or define the model
 // command, through a preset or through the model name a preset passes on.
 func TestProjectCannotChoosePreset(t *testing.T) {

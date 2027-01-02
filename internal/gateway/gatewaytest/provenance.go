@@ -102,7 +102,7 @@ func (p Provenance) check() error {
 	case p.Contract != "" && p.Contract != ContractCommand:
 		return fmt.Errorf("provenance: contract %q: want %q or none", p.Contract, ContractCommand)
 	case !validEnvelope(p.Envelope) || (p.Envelope != "" && p.Contract != ContractCommand):
-		return fmt.Errorf("provenance: envelope %q: want %s or %s, and only with contract %q", p.Envelope, presets.OutputClaudeJSON, presets.OutputGeminiJSON, ContractCommand)
+		return fmt.Errorf("provenance: envelope %q: want %s, %s or %s, and only with contract %q", p.Envelope, presets.OutputClaudeJSON, presets.OutputGeminiJSON, presets.OutputAntigravityJSON, ContractCommand)
 	case p.Synthesized:
 		return nil
 	case p.BaseModel == "" || len(p.Outcomes) == 0:

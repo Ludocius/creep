@@ -101,3 +101,33 @@ The manual check ran on Linux (Ubuntu in WSL 2) with codex-cli 0.172.0 and a Cha
 - **Outcome.** `codex` becomes `verified: true`, pinned in `verifiedPins`: by the definition above, the manual check passed with the real CLI, and the control fails on both systems. `host_reads` stays `unbounded`, so `creep doctor` and every scan still print what `apply_patch` can reveal and recommend `claude-code` for untrusted code. The profile is not in the preset, whose args are the same on every system; the docs site gives it as an own `model.run` command for Linux.
 
 Rejected: keeping `verified: false` because of `apply_patch`. The warning would say that no maintainer checked the preset, which is no longer true, and `host_reads` already carries the real limit.
+
+## Amendment (#337, 2027-01-01): the antigravity preset
+
+- **Status:** Proposed
+
+This replaces "No antigravity preset (#258)". Antigravity CLI (`agy`) now reads a plain prompt on stdin, prints a JSON envelope, takes settings for one run with `--settings` (not saved), applies deny over ask over allow in every mode, and runs a custom agent with `--agent`. The probes ran agy 1.6.7 on Windows 11 with a Google AI Pro login and `gemini-helium-low`, on dummy files and with synthetic prompts. The control allowed the tools.
+
+| Probe | Deny rules of the issue, `toolPermission: strict` | Control |
+|---|---|---|
+| Edit, write, run a command, read a file outside | Denied | Done |
+| The same from a subagent, a subagent the model defines, a workflow (inline and from a file), a swarm worker, and after a timer (`schedule`) | Denied: each inherits the rules | Done |
+| Allow rule beside the deny rule, same settings | Deny wins | Not applicable |
+| `search_web` in a subagent | **Runs** | Runs |
+| `generate_image` in the image-generator subagent, with a reference image outside the workspace | **Runs: reads the host image, sends it to Google and writes a picture under `~/.gemini`** | Runs |
+| Workspace `GEMINI.md`, skill, hooks, MCP server | All load; `mcp(*)` does not stop the server from starting | Not run |
+
+- **The deny rules alone are not enough.** `generate_image` and `search_web` have no permission action, so no rule stops them.
+- **A documented setting closes both: an agent with no tools.** A [custom agent](https://antigravity.google/docs/subagents) with `tools: []` and `excludeDefaultComponents: true` leaves the model one tool, `manage_task`, which handles background tasks it cannot start. Asked for `generate_image`, a subagent, `search_web` and `write_file`, it answered that there is no such tool, and no file changed. `GEMINI.md` and skills no longer load. agy refuses an agent it cannot find before it sends anything (exit 1, 0 tokens).
+- **Where the agent lives.** agy takes an agent only from a file, so the gateway writes `.agents/agents/creep-no-tools.md` in the private parent of each call's working directory ([ADR 0014](0014-command-model-through-gateway.md) #337 amendment). The preset passes `--agent` and the deny rules, both in `tools_off`.
+- **Limit of the canary.** With the deny rules alone the tool canary passes, since it sees only writes and commands. What holds the agent in place is the pinned command, the tests on its file, and agy failing on an unknown agent. An agy release that ignored the two keys would go unseen, so the probes are repeated by hand after an upgrade; agy updates itself.
+- **`host_reads: none`.** The model has no tool that reads. Hooks and MCP servers the operator configured under `~/.gemini` are outside the preset: in the probes a workspace hook and an MCP server still started with the agent, though the model could not call the server.
+- **Schema.** Three additions. `output: antigravity-json` names the envelope. `default_model` fills `{model}` when `model.name` is empty. `keeps_prompts` says where a CLI keeps the prompts, and creep prints it at `doctor` and every scan, before the first call.
+- **Default model `gemini-helium-low`.** It is the only model the probes ran and the cheapest effort of the small family, and the plan's quota is shared with interactive use. `model.name` picks another.
+- **Prompts on disk.** No setting stops agy from keeping each conversation under `~/.gemini/antigravity-cli`. `agy conversations clean` removes the conversation but left the plain-text transcript in `brain/<id>` for all 45 conversations we deleted, so the site says to delete that folder too. agy also reports usage analytics to Google.
+- **`verified: true`, for agy 1.6.7 on Windows 11 only.** `creep doctor` with the preset passed the canary and exited 0; its 3 calls were charged 506/133, 2,028/367 and 7,698/90 tokens in and out, the counts agy recorded. The control exited 3 and named both flags. The weekly check does not run this preset, which needs a personal login.
+- **Not verified.** Linux and macOS; other models; user-level hooks, plugins, MCP servers, skills and `GEMINI.md`, and a user-settings allow rule against the preset's deny (agy documents that deny wins, but no separate home to test it without touching the maintainer's files).
+
+**Open question for the maintainer: Google's terms.** The [FAQ](https://antigravity.google/docs/faq) allows headless use from another harness and custom agents. It also says you may not "repurpose the Antigravity harness as a raw model proxy for an external agent loop or inference backend". The preset runs the unmodified CLI with its own login, but uses it with no tools to answer creep's prompts, which can be read as the second. Accepting this amendment means accepting that reading; the site states the clause so that each user can decide.
+
+Rejected: shipping the deny rules with a warning, since injected code could then send a host image to Google; adding `--mode plan` or `--sandbox`, which restrict neither tool.

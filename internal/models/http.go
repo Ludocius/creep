@@ -69,7 +69,8 @@ type Options struct {
 	MaxOutputTokens int        // request's max_tokens and per-call reservation; 1 to 2^20
 	Retries         int        // retries after an invalid reply; 0 to MaxRetries
 	// Envelope is how a command CLI wraps its reply on stdout
-	// (EnvelopeText, EnvelopeClaudeJSON or EnvelopeGeminiJSON); only the
+	// (EnvelopeText, EnvelopeClaudeJSON, EnvelopeGeminiJSON or
+	// EnvelopeAntigravityJSON); only the
 	// command contract takes one.
 	Envelope string
 	Send     SendFunc
@@ -177,7 +178,7 @@ func (h *HTTP) Settings() Settings {
 
 func wireFor(contract string, s Structured, envelope string) (wire, error) {
 	if !validEnvelope(envelope) || (envelope != EnvelopeText && contract != "command") {
-		return nil, fmt.Errorf("%w: envelope must be empty, %s or %s, and only with contract command", ErrOptions, EnvelopeClaudeJSON, EnvelopeGeminiJSON)
+		return nil, fmt.Errorf("%w: envelope must be empty, %s, %s or %s, and only with contract command", ErrOptions, EnvelopeClaudeJSON, EnvelopeGeminiJSON, EnvelopeAntigravityJSON)
 	}
 	var w wire
 	switch contract {

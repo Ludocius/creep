@@ -1,0 +1,3 @@
+[
+{"source":"Synthetic stdout of `agy --output-format json` (Antigravity CLI 1.6.7), shaped as the JSON output of headless mode https://antigravity.google/docs/cli/headless/ and as the real runs of the #337 probes on 2027-01-01 (input_tokens leaves cached tokens out, thinking_tokens is part of output_tokens, total_tokens is input plus output); ids zeroed, no real content (#337)","status":200,"body":{"conversation_id":"00000000-0000-4000-8000-000000000000","status":"SUCCESS","response":"{\"vulnerable\":false,\"class\":\"xss\"}","duration_seconds":2.45,"num_turns":1,"usage":{"input_tokens":2028,"output_tokens":367,"thinking_tokens":310,"cache_read_tokens":1024,"total_tokens":2395}}}
+]

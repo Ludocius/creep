@@ -17,7 +17,8 @@ import (
 // a run that does not pass it. A preset whose CLI can
 // read the host is outside what the tool canary sees (writes and commands
 // that leave files): a prompt injection in scanned code could make the CLI
-// read a secret and put it in a prompt to its provider, past redaction.
+// read a secret and put it in a prompt to its provider, past redaction. A
+// preset whose CLI keeps every prompt on disk leaves the scanned code there.
 func warnPreset(w io.Writer, m config.Model) {
 	warnPresetEnv(w, m, os.Getenv)
 }
@@ -47,9 +48,16 @@ func warnPresetFor(w io.Writer, p presets.Preset, env []string, getenv func(stri
 		parts = append(parts, "can read files outside its empty working directory: "+p.HostReadsDetail+
 			"; scanned code could steer it to read host secrets and send them unredacted to the model provider, or to any address its web tools reach, outside creep's redaction and egress.log (accepted risk, ADR 0015)")
 	}
+	advice := ""
+	if len(parts) > 0 {
+		advice = "; for untrusted code prefer the claude-code preset"
+	}
+	if p.KeepsPrompts != "" {
+		parts = append(parts, "keeps a copy on this disk of every prompt creep sends, your redacted code included, "+p.KeepsPrompts)
+	}
 	if len(parts) == 0 {
 		return
 	}
-	msg := fmt.Sprintf("warning: preset %q %s; for untrusted code prefer the claude-code preset", p.Name, strings.Join(parts, ", and "))
+	msg := fmt.Sprintf("warning: preset %q %s%s", p.Name, strings.Join(parts, ", and "), advice)
 	fmt.Fprintln(w, escapeControl(msg))
 }
