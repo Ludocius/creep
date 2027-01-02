@@ -5,7 +5,7 @@
 - **Deciders:** @Ludocius
 - **Fitness function:** the rows "Layer table holds" and "Reader replays every testdata app to its recorded outcomes" of [architecture.md §9](../architecture.md#9-fitness-functions)
 - **Amends:** [ADR 0030](0030-creep-bench.md) (the published fixture is a live recording)
-- **Amended by:** [ADR 0051](0051-attacker-without-request-handler.md) (Proposed): tier S of the reader set for code with no request handler is recorded on the maintainer's machine
+- **Amended by:** [ADR 0051](0051-attacker-without-request-handler.md) (Accepted): tier S of the reader set for code with no request handler is recorded on the maintainer's machine
 - **Changes:** the layer table (§3 of [architecture.md](../architecture.md)): `internal/gateway/gatewaytest` moves from layer 2 to layer 3 and may import `gateway`; the rows of `calibrate`, `reader` and `discover` add `gateway/gatewaytest`, which `make budget` still allows only in `_test.go` files. A new workflow, `.github/workflows/live-record.yml`. No product code path, exit code, flag, dependency or network path changes.
 
 ## Context
