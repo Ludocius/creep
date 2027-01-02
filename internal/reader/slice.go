@@ -233,7 +233,7 @@ func (s Slicer) buildFile(f fileTargets, budget int, rep *SliceReport) error {
 	}
 	lines := repofile.EscapeLines(splitLines(text))
 	// Masked at most once per file, and only for a target that needs it.
-	masked := sync.OnceValues(func() (codeMap, bool) { return maskCode(lines, language(f.path)) })
+	masked := sync.OnceValues(func() (codeMap, bool) { return maskCode(lines, f.path) })
 	for _, t := range f.targets {
 		if t.NoEntry && t.SinkLine >= 1 && t.SinkLine <= len(lines) {
 			if c, ok := masked(); ok {

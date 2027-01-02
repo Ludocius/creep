@@ -270,3 +270,24 @@ S3Event
 # gRPC in Go and Python
 *_pb2_grpc
 Unimplemented
+# Phoenix, Bottle, chi, http.server, PHP filters, Perl CGI, Celery
+send_resp(
+put_resp_
+Phoenix.
+:controller
+:live_view
+handle_event(
+@route(
+chi.URLParam
+self.rfile
+filter_input(
+$cgi->
+$q->param
+@shared_task
+# WebSockets
+@OnMessage
+@ServerEndpoint
+io.on(
+socket.on(
+ws.on(
+wss.on(

@@ -99,18 +99,18 @@ func TestNoRequestNoteIsWithheldFromHandlers(t *testing.T) {
 // as before the ADR, from the sink's own line, with no note and without the
 // signature around it. The same helper in a library gets both.
 func TestHelperInHandlerFileKeepsItsRequest(t *testing.T) {
-	const helper = "import os\n\ndef route():\n    return work()\n\n\ndef clean(path):\n    path = path.strip()\n    os.remove(path)\n"
+	const helper = "package a\n\nfunc route() string {\n\treturn work()\n}\n\nfunc clean(path string) {\n\tpath = trim(path)\n\tos.Remove(path)\n}\n"
 	tests := []struct {
 		name, src, kind string
 		header          string
 	}{
 		{"entry the model names", helper, "http", "source line 9, sink line 9"},
-		{"request sign", "# request.args\n" + helper, "", "source line 10, sink line 10"},
+		{"request sign", "// request.args\n" + helper, "", "source line 10, sink line 10"},
 		{"library", helper, "", "source line 7, sink line 9"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cfg := scanRepo(t, map[string]string{"clean.py": tt.src}, "")
+			cfg := scanRepo(t, map[string]string{"clean.go": tt.src}, "")
 			m := &labelModel{kind: tt.kind}
 			deps := fakeDeps(&m.fakeModel, calibrate.TierM)
 			deps.connect = func(*config.Resolved, string, io.Writer) (modelLink, error) {

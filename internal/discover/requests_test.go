@@ -40,6 +40,17 @@ func TestHasRequestSign(t *testing.T) {
 		{"@GET\npublic Response read(String name) {", true},
 		{"const name = request.payload.name", true},
 		{"const name = url.searchParams.get('name')", true},
+		// #848 T7.
+		{"use MyAppWeb, :controller", true},              // Phoenix
+		{"@route('/files/<name>')", true},                // Bottle
+		{"name := chi.URLParam(r, \"name\")", true},      // chi
+		{"data = self.rfile.read(n)", true},              // http.server
+		{"$n = filter_input(INPUT_GET, 'n');", true},     // PHP
+		{"my $n = $cgi->param('n');", true},              // Perl CGI
+		{"@shared_task", true},                           // Celery
+		{"@OnMessage", true},                             // Jakarta WebSocket
+		{"socket.on('save', (name) => rm(name));", true}, // socket.io
+		{"consumer.accept(file);", false},                // any Java library
 		// #848 T2: one ordinary handler per framework.
 		{"def view(request, path):", true},                                       // Django
 		{"        name = self.kwargs['name']", true},                             // Django class-based view

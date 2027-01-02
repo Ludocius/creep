@@ -14,7 +14,7 @@ import (
 // decides whether it weakens a result, prints it in printScanText and
 // termview.PrintVerdict if so, and adds it here. NoRequest is
 // said by the Markdown and HTML reports (#843): report v1 does not hold it,
-// so printVerdict cannot, and the scan's text names those reports.
+// so termview.PrintVerdict cannot, and the scan's text names those reports.
 var reviewedFields = map[reflect.Type]string{
 	reflect.TypeFor[report.Report]():   "SchemaVersion Tool Run Findings Coverage DataHandling Discovery Verification Incremental Baseline",
 	reflect.TypeFor[report.RunInfo]():  "Incomplete Reason UnreliableModel RunModel",

@@ -29,7 +29,7 @@ func marked(t testing.TB, src string) (lines []string, signature, sink int) {
 func findSignature(t testing.TB, file, src string) (got, want int) {
 	t.Helper()
 	lines, want, sink := marked(t, src)
-	c, ok := maskCode(lines, language(file))
+	c, ok := maskCode(lines, file)
 	if !ok {
 		return 0, want
 	}
@@ -52,26 +52,16 @@ func TestSignatureLine(t *testing.T) {
 		{"java array initializer", "A.java", "class A {\n  void all(String a) { //S\n    run(new String[] {\n      a }); //K\n  }\n}"},
 		{"java plain block after a call", "A.java", "class A {\n  void all(String p) { //S\n    log(p);\n    {\n      rm(p); //K\n    }\n  }\n}"},
 		{"java brace in a string", "A.java", "class A {\n  void all(String p) { //S\n    log(\"} void x(String y) {\");\n    char c = '{';\n    rm(p); //K\n  }\n}"},
-		{"c# initializer", "A.cs", "class A\n{\n    public void Run(string cmd) //S\n    {\n        var p = new ProcessStartInfo(\"sh\")\n        {\n            Arguments = cmd //K\n        };\n    }\n}"},
-		{"c# base constructor and attribute", "A.cs", "class A : B\n{\n    [Obsolete(\"x\")]\n    public A(string name) : base(name) //S\n    {\n        Open(name); //K\n    }\n}"},
-		{"c# split parameters", "A.cs", "class A\n{\n    async Task<int> Save(string a, //S\n        string b = \"{\")\n    {\n        Open(a); //K\n    }\n}"},
-		{"php brace below", "a.php", "<?php\nclass A\n{\n    public function save($out) //S\n    {\n        $r = match(true) {\n            default => fopen($out), //K\n        };\n    }\n}"},
 		{"go method", "a.go", "package a\n\nfunc (s *S) Save(out string) error { //S\n\tif out == \"\" {\n\t\treturn nil\n\t}\n\treturn os.Remove(out) //K\n}"},
 		{"go composite and closure", "a.go", "package a\n\nfunc Save(out string) { //S\n\tx := get(out).Foo{\n\t\tRun: func(p string) {\n\t\t\tos.Remove(p) //K\n\t\t},\n\t}\n}"},
-		{"scala", "A.scala", "object A {\n  def save(out: String): Unit = { //S\n    open(out) //K\n  }\n}"},
-		{"kotlin", "A.kt", "class A(val db: Db) {\n    suspend fun save( //S\n        out: File,\n    ): Unit {\n        withContext(Dispatchers.IO) {\n            val r = if (out.ok) {\n                open(out) //K\n            }\n        }\n    }\n}"},
 		{"rust", "a.rs", "impl<'a> A<'a> {\n    #[inline]\n    pub(crate) fn save<T>(out: &'a str, t: T) -> io::Result<()> //S\n    where\n        T: Into<String>,\n    {\n        let r = match f(out) {\n            Ok(_) => fs::remove_file(out), //K\n        };\n    }\n}"},
-		{"swift", "A.swift", "class A {\n    func save(_ out: String) throws { //S\n        queue.async(group: g) {\n            remove(out) //K\n        }\n    }\n}"},
-		{"javascript arrow", "a.js", "const save = async (out) => { //S\n  await fs.rm(out); //K\n};"},
-		{"javascript one bare parameter", "a.js", "const save = p => { //S\n  fs.rm(p); //K\n};"},
-		{"typescript method", "a.ts", "export class A {\n  async save(out: string): Promise<void> { //S\n    if (out) {\n      await rm(`${out ? 'a' : \"}\"}`); //K\n    }\n  }\n}"},
-		{"javascript regular expression", "a.js", "function save(out) { //S\n  out = out.replace(/[\"/{]/g, '');\n  rm(out); //K\n}"},
-		{"kotlin where clause in a nested function", "A.kt", "fun outer(a: File) {\n    fun <T> save(out: T) //S\n        where T : File\n    {\n        open(out) //K\n    }\n}"},
-		{"scala body on the next line", "A.scala", "def outer(a: File) = {\n  def save(out: File) = //S\n    run {\n      open(out) //K\n    }\n}"},
-		{"swift throws on its own line", "A.swift", "func outer(a: URL) {\n    func save(out: URL) //S\n        throws -> Int\n    {\n        remove(out) //K\n    }\n}"},
-		{"python", "a.py", "async def save( //S\n    out,\n):\n    \"\"\"Saves.\ndef main(argv):\n    \"\"\"\n    if out:\n        helper.run(\n            open(out)) //K"},
-		{"ruby", "a.rb", "class A\n  def save(out) //S\n    files.each do |f|\n      File.delete(f) //K\n    end\n  end\nend"},
-		{"elixir private", "a.ex", "defmodule A do\n  defp save(out) do //S\n    File.rm(out) //K\n  end\nend"},
+		{"java constructor of a generic type", "A.java", "public final class A<T> extends B {\n    protected A(T out) { //S\n        open(out); //K\n    }\n}"},
+		{"java block after a default label", "A.java", "class A {\n  void save(int a) { //S\n    switch (a) {\n      default:\n        if (a > 1) {\n          open(a); //K\n        }\n    }\n  }\n}"},
+		{"java annotated generic return type", "A.java", "class A {\n  <T> @Nullable Bean<T> save(T out) { //S\n    open(out); //K\n  }\n}"},
+		{"java method named union", "A.java", "class A {\n  List<Type> union(List<Type> a) { //S\n    open(a); //K\n  }\n}"},
+		{"java method of an enum", "A.java", "enum A {\n  ONE, TWO;\n  Map.Entry<String, T>[] save(T out) { //S\n    open(out); //K\n  }\n}"},
+		{"java method named like a keyword", "A.java", "class A {\n  void record(String out) { //S\n    open(out); //K\n  }\n}"},
+		{"rust extern function", "a.rs", "pub extern \"C\" fn save(out: *const u8) { //S\n    open(out); //K\n}"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -92,31 +82,36 @@ func TestSignatureLineRefuses(t *testing.T) {
 	tests := []struct{ name, file, src string }{
 		{"fake signature in a block comment", "A.java", "class A {\n/*\npublic static void main(String[] args) {\n*/\n    Out o = new Out(path()); //K\n}"},
 		{"fake signature in a text block", "A.java", "class A {\n  String s = \"\"\"\n  void main(String[] args) {\n  \"\"\";\n    Out o = new Out(path()); //K\n}"},
-		{"fake signature in a template", "a.js", "const s = `\nfunction main(argv) {\n`;\nrm(path()); //K"},
-		{"fake signature in a docstring", "a.py", "\"\"\"\ndef main(argv):\n\"\"\"\nif x:\n    rm(path()) //K"},
 		{"string never closed", "A.java", "class A {\n  void main(String[] args) {\n    String s = \"x;\n    rm(s); //K\n  }\n}"},
 		{"comment never closed", "A.java", "class A {\n  void main(String[] args) {\n    /* x\n    rm(s); //K\n  }\n}"},
-		{"quote in an interpolation", "A.kt", "fun save(m: Map<String, String>) {\n    val a = \"${m[\"{\"]}\"\n    rm(a) //K\n}"},
 		{"field of a class", "A.java", "class A {\n    Out o = new Out(path()); //K\n}"},
-		{"kotlin primary constructor", "A.kt", "class A(val db: Db) {\n    val o = open(db) //K\n}"},
-		{"kotlin top-level block", "a.kts", "withContext(Dispatchers.IO) {\n    open(x) //K\n}"},
 		{"java enum constant", "A.java", "enum A {\n  ONE(\"x\") {\n    Out o = open(x); //K\n  }\n}"},
 		{"java static block", "A.java", "class A {\n  static {\n    open(x); //K\n  }\n}"},
-		{"c# property", "A.cs", "class A {\n  string P\n  {\n    get { return Open(x);\n    } set {\n      Open(value); //K\n    }\n  }\n}"},
-		{"c# local function it cannot read", "A.cs", "class A {\n  void Outer(string a) {\n    (int, string) Save(string b = \"x\") {\n      Open(b); //K\n    }\n  }\n}"},
 		{"c for-each macro", "a.c", "void f(char *p) {\n  list_for_each(a, b) {\n    remove(p); //K\n  }\n}"},
-		{"javascript call above a block", "a.js", "log(p)\n{\n  rm(p); //K\n}"},
-		{"javascript object method", "a.js", "const a = {\n  save(out) {\n    rm(out); //K\n  }\n}"},
-		{"javascript route callback", "a.js", "router.each(files, (f) => {\n  rm(f); //K\n});"},
-		{"call split around the sink", "a.js", "helper.run(\n  open(out)); //K"},
-		{"sink on its own function's line", "a.js", "function outer(a) {\n  function save(out) { rm(out); } //K\n}"},
-		{"python module level", "a.py", "import os\nfor p in sorted(os.listdir()):\n    os.remove(p) //K"},
-		{"python after a function", "a.py", "def main(argv):\n    pass\nos.remove(p) //K"},
-		{"python class body", "a.py", "def main(argv):\n    class A:\n        x = open(p) //K"},
-		{"ruby after an end", "a.rb", "  def main(argv)\n  end\n    File.delete(p) //K"},
-		{"ruby heredoc", "a.rb", "def main(argv)\n  s = <<~SQL\n  SQL\n  File.delete(p) //K\nend"},
-		{"html before php", "a.php", "<p>\n<?php\nfunction main($argv) {\n  unlink($argv); //K\n}"},
 		{"unknown language", "a.zz", "function main(argv) {\n  rm(argv); //K\n}"},
+		// #848 T4: text that is not code, or a construct maskCode does not model.
+		{"java escape opens a comment", "A.java", "class A {\n\\u002f\\u002a\n  void main(String args) {\n\\u002a\\u002f\n    Out o = new Out(path()); //K\n}"},
+		{"java escape ends a string", "A.java", "class A {\n  void main(String args) {\n    log(\"\\uu0022); } /*\");\n    rm(s); //K\n  }\n}"},
+		{"carriage return ends a comment", "A.java", "class A {\n  // x \\x0d /*\n  void main(String args) {\n    Out o = open(x); //K\n  }\n}"},
+		{"rust raw string", "a.rs", "const S: &str = r#\"\"\nfn main(args: u8) {\n\"#;\nconst O: File = open(x); //K"},
+		{"rust byte raw string", "a.rs", "const S: &[u8] = br\"\\\";\nfn main(args: u8) {\n    open(x); //K\n}"},
+		{"sink on its own function's line", "A.java", "class A {\n  void outer(int a) {\n    void save(File out) { rm(out); } //K\n  }\n}"},
+		{"fake signature in a go raw string", "a.go", "package a\n\nvar s = `\\`\nvar t = `\nfunc main(args string) {\n`\nvar o = open(x) //K"},
+		{"fake signature in a nested rust comment", "a.rs", "/* /* */\nfn main(args: u8) {\n*/\nstatic O: File = open(x); //K"},
+		// Languages with constructs maskCode does not model at all.
+		{"javascript", "a.js", "function main(args) {\n  rm(args); //K\n}"},
+		{"kotlin", "A.kt", "fun main(args: String) {\n  rm(args) //K\n}"},
+		{"c#", "A.cs", "class A {\n  void Main(string args) {\n    Rm(args); //K\n  }\n}"},
+		{"php", "a.php", "<?php\nfunction main($args) {\n  rm($args); //K\n}"},
+		{"ruby", "a.rb", "def main(args)\n  rm(args) //K\nend"},
+		{"swift", "a.swift", "func main(args: String) {\n  rm(args) //K\n}"},
+		{"python, which the slicer already shows with its function", "a.py", "def main(args):\n    rm(args) //K"},
+		// #848 T5.
+		{"java inner class creation through an object", "A.java", "class A {\n  Out o = add(b.new C() {\n    Out p = open(x); //K\n  });\n}"},
+		{"java record header", "A.java", "class B {\n  void main(String args) {\n    record R(String p) {\n      static Out o = open(x); //K\n    }\n  }\n}"},
+		{"java enum constant with a body", "A.java", "enum A {\n  ONE, DEFAULT() {\n    Out o = open(x); //K\n  }\n}"},
+		{"java first enum constant", "A.java", "enum A {\n  DEFAULT() {\n    Out o = open(x); //K\n  }\n}"},
+		{"java anonymous class as an argument", "A.java", "class A {\n  Out o = add(new B() {\n    Out p = open(x); //K\n  });\n}"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -145,7 +140,7 @@ func TestSignatureLineIsBounded(t *testing.T) {
 		"nested":     hostileSource("if (a) {"),
 		"one header": hostileSource("a(b) &&"),
 	} {
-		c, ok := maskCode(lines, "java")
+		c, ok := maskCode(lines, "A.java")
 		if !ok || c.bad <= len(lines) {
 			t.Fatalf("%s: not masked", name)
 		}
@@ -159,14 +154,19 @@ func BenchmarkMaskCode(b *testing.B) {
 	lines := hostileSource("x = \"a\" + 'b'; // c")
 	b.SetBytes(1 << 20)
 	for b.Loop() {
-		maskCode(lines, "java")
+		maskCode(lines, "A.java")
 	}
 }
 
+// Long headers, and headers of blank lines (#848 T6).
 func BenchmarkSignatureLine(b *testing.B) {
-	c, _ := maskCode(hostileSource("if ("+strings.Repeat("a b ", 240)+") {"), "java")
-	for b.Loop() {
-		signatureLine(c, len(c.starts))
+	for name, header := range map[string]string{"long": "if (" + strings.Repeat("a b ", 240) + ") {", "blank lines": "if (a)" + strings.Repeat("\n", 900) + "{"} {
+		b.Run(name, func(b *testing.B) {
+			c, _ := maskCode(hostileSource(header), "A.java")
+			for b.Loop() {
+				signatureLine(c, len(c.starts))
+			}
+		})
 	}
 }
 
