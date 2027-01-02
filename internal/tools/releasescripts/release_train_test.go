@@ -164,3 +164,36 @@ func TestReleaseVerifyMatchesTheDocs(t *testing.T) {
 		}
 	}
 }
+
+// Protection (S15): gh attestation verify checks the tag only when told to,
+// so every copy of the command must end by binding it. HasSuffix also refuses
+// a command whose failure is ignored (|| true).
+func TestAttestationChecksBindTheTag(t *testing.T) {
+	for _, tt := range []struct {
+		file string
+		want []string // how each command in the file ends, in order
+	}{
+		{".github/workflows/release.yml", []string{`--source-ref "$GITHUB_REF"`}},
+		{".github/scripts/release-verify.sh", []string{`--source-ref "refs/tags/$tag"`}},
+		{".goreleaser.yaml", []string{"--source-ref 'refs/tags/{{ .Tag }}'"}},
+		{"website/docs/install.md", []string{"--source-ref 'refs/tags/vX.Y.Z'"}},
+		{"SECURITY.md", []string{"--source-ref 'refs/tags/vX.Y.Z'", "--source-ref 'refs/tags/vX.Y.Z'"}}, // current and before v0.7.0
+	} {
+		t.Run(tt.file, func(t *testing.T) {
+			var commands []string
+			for _, line := range strings.Split(strings.ReplaceAll(readRepo(t, tt.file), "\\\n", " "), "\n") {
+				if line = strings.Join(strings.Fields(line), " "); strings.HasPrefix(line, "gh attestation verify ") {
+					commands = append(commands, line)
+				}
+			}
+			if len(commands) != len(tt.want) {
+				t.Fatalf("%d gh attestation verify commands, want %d: %q", len(commands), len(tt.want), commands)
+			}
+			for i, c := range commands {
+				if !strings.HasSuffix(c, " "+tt.want[i]) {
+					t.Errorf("command does not end with %q:\n%s", tt.want[i], c)
+				}
+			}
+		})
+	}
+}
