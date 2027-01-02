@@ -95,6 +95,40 @@ func TestNoRequestNoteIsWithheldFromHandlers(t *testing.T) {
 	}
 }
 
+// #843, ADR 0051: a helper's sink in a file with a known handler goes out
+// as before the ADR, from the sink's own line, with no note and without the
+// signature around it. The same helper in a library gets both.
+func TestHelperInHandlerFileKeepsItsRequest(t *testing.T) {
+	const helper = "import os\n\ndef route():\n    return work()\n\n\ndef clean(path):\n    path = path.strip()\n    os.remove(path)\n"
+	tests := []struct {
+		name, src, kind string
+		header          string
+	}{
+		{"entry the model names", helper, "http", "source line 9, sink line 9"},
+		{"request sign", "# request.args\n" + helper, "", "source line 10, sink line 10"},
+		{"library", helper, "", "source line 7, sink line 9"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := scanRepo(t, map[string]string{"clean.py": tt.src}, "")
+			m := &labelModel{kind: tt.kind}
+			deps := fakeDeps(&m.fakeModel, calibrate.TierM)
+			deps.connect = func(*config.Resolved, string, io.Writer) (modelLink, error) {
+				return modelLink{send: m.send, close: func() error { return nil }}, nil
+			}
+			if code, out, errOut := runScanWith(deps, "scan", "--config", cfg); code != exitcode.OK {
+				t.Fatalf("scan exit %d\n%s\n%s", code, out, errOut)
+			}
+			if len(m.read) != 1 || !strings.Contains(m.read[0], tt.header) {
+				t.Fatalf("want one reader call with %q, got %q", tt.header, m.read)
+			}
+			if got, library := strings.Contains(m.read[0], noRequestMark), tt.name == "library"; got != library {
+				t.Errorf("note sent %v, want %v", got, library)
+			}
+		})
+	}
+}
+
 // Each planned step pays for the note when one sink may carry it, once per
 // sample, and nothing when every file handles requests.
 func TestNoRequestBudget(t *testing.T) {

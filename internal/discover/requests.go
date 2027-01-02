@@ -10,7 +10,7 @@ import (
 
 const (
 	maxRequestSigns = 256
-	minRequestSign  = 4
+	minRequestSign  = 3
 	maxRequestSign  = 64
 )
 
@@ -18,21 +18,29 @@ const (
 var requestData string
 
 // loadRequestSigns parses the embedded table once.
-var loadRequestSigns = sync.OnceValues(func() ([][]byte, error) { return parseRequestSigns(requestData) })
+var loadRequestSigns = sync.OnceValues(func() ([]requestSign, error) { return parseRequestSigns(requestData) })
+
+// requestSign is one row: its bytes, and whether it may follow an
+// identifier byte, as a suffix of a longer name.
+type requestSign struct {
+	text     []byte
+	anywhere bool
+}
 
 // parseRequestSigns reads one sign per line. "#" alone or with a blank
 // opens a comment, so Rust's "#[get(" is a sign.
-func parseRequestSigns(data string) ([][]byte, error) {
-	var signs [][]byte
+func parseRequestSigns(data string) ([]requestSign, error) {
+	var signs []requestSign
 	for i, line := range strings.Split(data, "\n") {
 		line = strings.TrimSuffix(line, "\r")
 		if line == "" || line == "#" || strings.HasPrefix(line, "# ") {
 			continue
 		}
+		line, anywhere := strings.CutPrefix(line, "*")
 		if len(line) < minRequestSign || len(line) > maxRequestSign || strings.ContainsAny(line, " \t") {
 			return nil, fmt.Errorf("requests.txt line %d: want %d to %d bytes and no blank", i+1, minRequestSign, maxRequestSign)
 		}
-		signs = append(signs, []byte(line))
+		signs = append(signs, requestSign{text: []byte(line), anywhere: anywhere || !isIdentByte(line[0])})
 	}
 	if len(signs) == 0 || len(signs) > maxRequestSigns {
 		return nil, fmt.Errorf("requests.txt: %d signs, want 1 to %d", len(signs), maxRequestSigns)
@@ -42,18 +50,18 @@ func parseRequestSigns(data string) ([][]byte, error) {
 
 // hasRequestSign reports whether text holds a sign. Each sign is one
 // forward search, so work is linear in the text times the table.
-func hasRequestSign(signs [][]byte, text []byte) bool {
+func hasRequestSign(signs []requestSign, text []byte) bool {
 	for _, sign := range signs {
 		for at := 0; ; {
-			i := bytes.Index(text[at:], sign)
+			i := bytes.Index(text[at:], sign.text)
 			if i < 0 {
 				break
 			}
 			at += i
-			if at == 0 || !isIdentByte(sign[0]) || !isIdentByte(text[at-1]) {
+			if at == 0 || sign.anywhere || !isIdentByte(text[at-1]) {
 				return true
 			}
-			at += len(sign)
+			at += len(sign.text)
 		}
 	}
 	return false

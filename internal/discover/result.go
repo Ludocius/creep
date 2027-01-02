@@ -38,8 +38,9 @@ type File struct {
 	TripwireCut bool
 	// Requests means the file shows a request handler: a sign of
 	// requests.txt, or an http, rpc or message entry of any sample. It only
-	// withholds the reader's no-request note (ADR 0051); planning never
-	// reads it.
+	// withholds the reader's no-request note (ADR 0051); it also
+	// raises the plan's cost per step, and never a risk, the order or a
+	// candidate.
 	Requests bool
 }
 

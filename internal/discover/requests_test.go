@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func signs(t *testing.T) [][]byte {
+func signs(t *testing.T) []requestSign {
 	t.Helper()
 	s, err := loadRequestSigns()
 	if err != nil {
@@ -28,6 +28,19 @@ func TestHasRequestSign(t *testing.T) {
 		{"const q = req.query.q", true},
 		{"const q = myreq.query.q", false}, // not at an identifier's start
 		{"myreq.query; req.query", true},   // a later one is
+		// #848 A2: handlers a model may call "other" or not name at all.
+		{"      - run: echo \"${{ github.event.issue.title }}\"", true},
+		{"      - run: echo \"${{GitHub . Event['issue'].title }}\"", true},
+		{"jobs:\n  a:\n    runs-on: ubuntu-latest", true},
+		{"q = os.environ.get('QUERY_STRING', '')", true},
+		{"form = cgi.FieldStorage()", true},
+		{"name = event['queryStringParameters']['name']", true},
+		{"def lambda_handler(event, context):", true},
+		{"class Files(files_pb2_grpc.FilesServicer):", true},
+		{"@GET\npublic Response read(String name) {", true},
+		{"const name = request.payload.name", true},
+		{"const name = url.searchParams.get('name')", true},
+		{"String home = System.getenv(\"APP_HOME\");", false}, // the operator's own variable
 		{"public static void main(String[] args) {", false},
 		{"URL url = new URL(name); url.hashCode();", false},
 		{"", false},
@@ -41,7 +54,7 @@ func TestHasRequestSign(t *testing.T) {
 
 func TestParseRequestSignsRefuses(t *testing.T) {
 	for name, data := range map[string]string{
-		"empty": "# only a comment\n", "short": "abc\n", "blank inside": "a b c d\n",
+		"empty": "# only a comment\n", "short": "ab\n", "short suffix": "*ab\n", "blank inside": "a b c d\n",
 		"long": strings.Repeat("x", maxRequestSign+1), "too many": strings.Repeat("abcd\n", maxRequestSigns+1),
 	} {
 		if _, err := parseRequestSigns(data); err == nil {

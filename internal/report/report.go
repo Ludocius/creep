@@ -155,7 +155,8 @@ type Finding struct {
 	// line's text. Added to v1 additively by #526 (ADR 0009 #526 amendment).
 	SourceLine int `json:"source_line,omitempty"`
 	// NoRequest means creep saw no request handler in the finding's file
-	// (#843), for the Markdown and HTML review section only: JSON v1 does
+	// (#843), for the Markdown and HTML review section only (why a sink is
+	// undecided, and how many were discarded on trust): JSON v1 does
 	// not change, and a report read back has it unset.
 	NoRequest bool `json:"-"`
 	// PoC is how many runs of the finding's PoC verified it (#25), for the

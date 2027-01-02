@@ -80,7 +80,7 @@ type run struct {
 	formats formatTable
 	trip    []signature
 	decl    *declarationTable // declarations.txt and perlwords.txt
-	signs   [][]byte          // requests.txt
+	signs   []requestSign     // requests.txt
 	budget  int               // user turn bytes for real files: the batch budget minus the canary
 	work    []fileWork
 	pending []section

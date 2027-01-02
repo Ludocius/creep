@@ -141,9 +141,9 @@ func (r readStage) run(ctx context.Context, plan planner.Plan, rs repoScan, find
 }
 
 // targetsFor turns hypotheses into reader targets. The route's first line
-// is the source (the sink's own line for a file-level route, which the
-// slicer moves to the signature around it) and the
-// sink's line the sink; the path comes from the walk, by the sink's file
+// is the source and the sink's line the sink. A file-level route starts
+// from the sink's own line, which the slicer moves to the signature around
+// it in a file with no request handler; the path comes from the walk, by the sink's file
 // ID. sinkOf maps a hypothesis to its finding index.
 func targetsFor(plan planner.Plan, rs repoScan, findings []report.Finding) ([]reader.Target, map[reader.HypothesisID]int) {
 	targets := make([]reader.Target, 0, len(plan.Hypotheses))
@@ -162,10 +162,13 @@ func targetsFor(plan planner.Plan, rs repoScan, findings []report.Finding) ([]re
 			// and walks back, not from line 1 of the file.
 			source = int(sink.Line)
 		}
+		// Both hold only for a file with no request handler, so code with one
+		// gets the request it got before ADR 0051.
+		noRequest := rs.res.NoRequest(sink.File)
 		id := reader.HypothesisID(h.ID)
 		targets = append(targets, reader.Target{
 			Hypothesis: id, Class: class, Path: rs.paths[sink.File], SourceLine: source, SinkLine: int(sink.Line),
-			NoEntry: route.FileLevel, NoRequest: rs.res.NoRequest(sink.File),
+			NoEntry: route.FileLevel && noRequest, NoRequest: noRequest,
 		})
 		sinkOf[id] = at
 	}

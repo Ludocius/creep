@@ -60,7 +60,7 @@ type Target struct {
 	// lines of the HINT block, and refuses one over MaxHintBytes or
 	// MaxHintLines. It never reaches the planner (ADR 0025).
 	Hint string
-	// NoEntry means no entry point holds the sink: Build takes the function
+	// NoEntry means no entry point holds the sink, in a file with NoRequest: Build takes the function
 	// around the sink, when it finds one, as the source (signatureLine).
 	NoEntry bool
 	// NoRequest means creep saw no request handler in the file, so Evaluate

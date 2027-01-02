@@ -6,8 +6,58 @@
 # note: a sign too many costs precision, a missing one is left to the
 # model's own entries. Matched case-sensitively on the redacted file,
 # comments and strings included; a sign that starts with an identifier byte
-# must not follow one. "# " opens a comment.
+# must not follow one, unless a "*" before it says so. "# " opens a comment.
 #
+# GitHub Actions and GitLab CI: a workflow runs on events other people
+# cause, and "${{" opens every expression that can hold their text
+${{
+runs-on:
+GITHUB_EVENT_PATH
+GITHUB_HEAD_REF
+CI_MERGE_REQUEST_
+CI_COMMIT_
+# CGI, FastCGI, WSGI: the server puts the request in the environment
+QUERY_STRING
+REQUEST_METHOD
+REQUEST_URI
+PATH_INFO
+SCRIPT_NAME
+REMOTE_ADDR
+HTTP_HOST
+HTTP_COOKIE
+HTTP_REFERER
+HTTP_USER_AGENT
+HTTP_AUTHORIZATION
+HTTP_X_
+FieldStorage
+CGI.new
+CGI->new
+start_response
+# Serverless functions
+queryStringParameters
+pathParameters
+rawQueryString
+APIGateway
+lambda_handler
+lambda.Start
+RequestHandler
+event.body
+event["body"]
+event['body']
+functions_framework
+func.HttpRequest
+addEventListener("fetch"
+addEventListener('fetch'
+# gRPC
+*Servicer
+grpc.NewServer
+grpc.server(
+# JAX-RS, Jakarta
+@GET
+@POST
+@PUT
+@DELETE
+@Path(
 # Java, Kotlin, Scala
 @RequestMapping
 @GetMapping
@@ -88,6 +138,9 @@ request.params
 ctx.query
 ctx.params
 ctx.request
+request.payload
+request.nextUrl
+searchParams
 app.get(
 app.post(
 app.put(

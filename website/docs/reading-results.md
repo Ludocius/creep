@@ -46,12 +46,12 @@ In a web application the request handler shows what an attacker controls. A libr
 | The value comes from | creep treats it as |
 |---|---|
 | An option, argument or environment variable of the person who runs the program, or the program's own package and settings | trusted, when the code does only what that person asked, such as writing to the path they typed |
-| A request, message, upload or network reply, the entry names and contents of an archive somebody else can supply, or files of a shared folder | attacker-controlled |
+| A request, message, upload or network reply, the entry names and contents of an archive somebody else can supply, or files of a shared repository or folder | attacker-controlled |
 | A function parameter whose caller is not shown | undecided (`inconclusive`) when the code only opens, fetches or runs it; a finding when it goes unchecked into a command, a query or code, or is joined under a folder |
 
-This means creep can discard a path that is only safe because you run the tool yourself. If another program passes the option on from someone else, for example a service that runs the tool for its users, check those sinks by hand.
+This means creep can discard a path that is only safe because you run the tool yourself. Check the discarded sinks by hand when somebody else supplies the value: a service or wrapper that passes options on, a setuid or `sudo` program, a URL-scheme handler (a web page supplies the argument), a CGI program, or an environment variable another user can set. **Needs manual review** in the Markdown and HTML reports says how many sinks were discarded this way.
 
-A library usually gets many `inconclusive` sinks, because whether an attacker controls a parameter depends on code outside it. **Needs manual review** in the Markdown and HTML reports says how many there are. Check that callers pass only values they trust.
+A library usually gets many `inconclusive` sinks, because whether an attacker controls a parameter depends on code outside it. The same section says how many there are. Check that callers pass only values they trust.
 
 ## Coverage and "not looked for"
 

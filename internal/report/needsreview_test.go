@@ -19,6 +19,11 @@ func TestNeedsReviewSection(t *testing.T) {
 	library2.ID, library2.Line = "f10", 12
 	refused := library
 	refused.ID, refused.Line, refused.Reason = "f11", 15, ReasonInvalidOutput
+	trusted := Finding{ID: "f12", Class: "path_traversal", Status: StatusDiscarded, Path: "lib/Tool.java", Line: 4, NoRequest: true}
+	trusted2 := trusted
+	trusted2.ID, trusted2.Line = "f13", 8
+	web := trusted
+	web.ID, web.Line, web.NoRequest = "f14", 9, false
 	hostile := Finding{ID: "f8", Class: "ssrf", Status: StatusNotEvaluated, Path: hostilePaths[0], Line: 2, Reason: ReasonInconclusive}
 	tests := []struct {
 		name    string
@@ -63,6 +68,28 @@ func TestNeedsReviewSection(t *testing.T) {
 			add:    []Finding{inconclusive, library},
 			listed: []string{"f9", "f6"},
 			md:     []string{" 1 of them is in code with no request handler"},
+		},
+		{
+			// #848 A3: a discard on trust is said even when nothing is undecided.
+			name: "discarded on trust, nothing undecided",
+			add:  []Finding{trusted, web},
+			md: []string{"## Needs manual review\n\n1 sink was discarded in code with no request handler creep could see. " +
+				"There the model was told to trust what the person who runs the program supplies (options, arguments, environment variables) and the program's own package and settings. " +
+				"If somebody else can supply those values, check the discarded sinks by hand.\n\n"},
+			html:    []string{"<h2>Needs manual review</h2>", "1 sink was discarded in code with no request handler"},
+			notInMD: []string{"Cited lines"},
+		},
+		{
+			name:   "discarded on trust beside undecided sinks",
+			add:    []Finding{trusted, trusted2, inconclusive},
+			listed: []string{"f6"},
+			md:     []string{"2 sinks were discarded in code", "by hand.\n\n1 sink was read by the model without a verdict"},
+			html:   []string{"2 sinks were discarded in code", "1 sink was read by the model"},
+		},
+		{
+			name:    "a discard in web code is not one",
+			add:     []Finding{web},
+			notInMD: []string{"Needs manual review"},
 		},
 		{
 			name:    "a refused answer is not explained by its caller",
