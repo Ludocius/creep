@@ -129,7 +129,8 @@ release:
     sha256sum --check --ignore-missing checksums.txt   # macOS: shasum -a 256 --check --ignore-missing checksums.txt
     gh attestation verify creep_{{ .Version }}_linux_amd64.tar.gz \
       --repo Ludocius/creep \
-      --signer-workflow Ludocius/creep/.github/workflows/release.yml
+      --signer-workflow Ludocius/creep/.github/workflows/release.yml \
+      --source-ref 'refs/tags/{{ .Tag }}'
     ```
 
     Each archive has an SPDX SBOM (`<archive>.sbom.json`).

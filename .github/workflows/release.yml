@@ -255,7 +255,8 @@ jobs:
           for archive in *.tar.gz *.zip; do
             gh attestation verify "$archive" \
               --repo "$GITHUB_REPOSITORY" \
-              --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/release.yml"
+              --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/release.yml" \
+              --source-ref "$GITHUB_REF"
           done
       # creep update checks checksums.txt with its own stdlib Sigstore code,
       # which accepts only a Rekor v1 hashedrekord bundle: a bundle cosign

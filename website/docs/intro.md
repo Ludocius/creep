@@ -38,7 +38,7 @@ These hold whatever the configuration says (the `codex` and `gemini` presets are
 - **Redaction first.** Every model call goes through one gateway that redacts secrets from the whole file, checks your consent and the budget, and only then sends.
 - **`egress.log`.** Every request is written to disk before a byte leaves, then its result.
 - **The planner never reads code**, so text in the scanned repository cannot steer what gets checked.
-- **Honest incompleteness.** Anything not evaluated is listed and the run exits `4`, never `0`.
+- **Honest incompleteness.** What creep could not evaluate is listed with its reason and the run exits `4`, never `0`. Files left out by design (vendor, generated, minified, non-code and binary files, or unchanged ones with `--changed`) are listed or counted with their reason and do not make the run incomplete.
 - **Model output is never executed** on your machine. No telemetry.
 
 Read more in [Privacy and egress](privacy.md). The design is documented in the repository: [architecture](https://github.com/Ludocius/creep/blob/main/docs/architecture.md), [threat model](https://github.com/Ludocius/creep/blob/main/docs/threat-model.md) and the [decision records](https://github.com/Ludocius/creep/tree/main/docs/adr).

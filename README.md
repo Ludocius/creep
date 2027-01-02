@@ -40,7 +40,7 @@ https://github.com/user-attachments/assets/db3a7f26-b582-4652-8848-0f59b64d9989
 - **Redaction through the gateway.** Every model call goes through one package that redacts secrets from the whole file, checks consent and the token budget, and only then sends.
 - **`egress.log`.** Every request is written and fsynced before a byte is sent, then its result.
 - **The planner never reads code**, so text in the scanned repository cannot steer it.
-- **Honest incompleteness.** Anything not evaluated is listed and the run exits `4`, never `0`.
+- **Honest incompleteness.** What creep could not evaluate is listed with its reason and the run exits `4`, never `0`. Files left out by design (vendor, generated, minified, non-code and binary files, or unchanged ones with `--changed`) are listed or counted with their reason and do not make the run incomplete.
 - **Model output is never executed** on your machine. No telemetry; no network except the model endpoints you configure, and GitHub's release hosts when you run `creep update` or set `update.mode`.
 
 ### Limits

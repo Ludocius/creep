@@ -55,7 +55,8 @@ cosign verify-blob \
 sha256sum --check --ignore-missing checksums.txt
 gh attestation verify creep_X.Y.Z_linux_amd64.tar.gz \
   --repo Ludocius/creep \
-  --signer-workflow Ludocius/creep/.github/workflows/release.yml
+  --signer-workflow Ludocius/creep/.github/workflows/release.yml \
+  --source-ref 'refs/tags/vX.Y.Z'
 ```
 
 ### What `creep update` checks
@@ -65,7 +66,7 @@ gh attestation verify creep_X.Y.Z_linux_amd64.tar.gz \
 - The certificate names the `release` environment, which a job gets only with the maintainer's approval.
 - The release is newer than the running one, and the new binary reports the tag it was signed as.
 
-If any check fails, it replaces nothing and exits 3; no flag skips the signature. It does not check the build provenance: for that, run `gh attestation verify` on a downloaded archive. It leaves a Homebrew, Scoop or `go install` copy to its own manager. creep contacts GitHub only when you run `creep update` or set `update.mode` in your own configuration; a repository's `creep.yaml` cannot set it. Details: [`creep update`](https://ludocius.github.io/creep/commands/update/).
+If you already run the latest release, it changes nothing and exits 0. A build that is not a release tag, such as a source build, cannot be compared, so it is refused unless you pass `--from-untagged`; the release still has to verify. If any check fails, it replaces nothing and exits 3; no flag skips the signature. It does not check the build provenance: for that, run `gh attestation verify` on a downloaded archive. It leaves a Homebrew, Scoop or `go install` copy to its own manager. creep contacts GitHub only when you run `creep update` or set `update.mode` in your own configuration; a repository's `creep.yaml` cannot set it. Details: [`creep update`](https://ludocius.github.io/creep/commands/update/).
 
 ### Releases before v0.7.0
 
@@ -78,11 +79,13 @@ cosign verify-blob \
   --bundle checksums.txt.sigstore.json checksums.txt
 sha256sum --check --ignore-missing checksums.txt
 gh attestation verify creep_X.Y.Z_linux_amd64.tar.gz \
-  --owner sneakercreepers \
-  --signer-workflow sneakercreepers/creep/.github/workflows/release.yml
+  --bundle vX.Y.Z.intoto.jsonl \
+  --repo sneakercreepers/creep \
+  --signer-workflow sneakercreepers/creep/.github/workflows/release.yml \
+  --source-ref 'refs/tags/vX.Y.Z'
 ```
 
-Their attestations did not move with the repository, so `--repo` finds none and `--owner sneakercreepers` reads them from the old owner, which is kept as an empty placeholder so nobody else can take the name. Offline, with the release's provenance bundle committed in [`attestations/<tag>.intoto.jsonl`](attestations/), the check needs no owner on GitHub: `gh attestation verify <archive> --bundle attestations/vX.Y.Z.intoto.jsonl --repo sneakercreepers/creep --signer-workflow sneakercreepers/creep/.github/workflows/release.yml`. The cosign check needs only the release's own `checksums.txt.sigstore.json` and keeps working.
+Their attestations stayed with the old organization, where `gh` does not find them, so this command reads them from a file: download `vX.Y.Z.intoto.jsonl` from [`attestations/`](attestations/) in this repository first. The cosign check needs only the release's own `checksums.txt.sigstore.json`. The organization is kept as an empty placeholder so nobody else can take the name.
 
 ### If a check fails
 

@@ -74,10 +74,11 @@ cosign verify-blob \
 # 2. your archive matches checksums.txt (macOS: shasum -a 256 --check --ignore-missing checksums.txt)
 sha256sum --check --ignore-missing checksums.txt
 
-# 3. the archive was built by that workflow (build provenance)
+# 3. the archive was built by that workflow for that tag (build provenance)
 gh attestation verify creep_X.Y.Z_linux_amd64.tar.gz \
   --repo Ludocius/creep \
-  --signer-workflow Ludocius/creep/.github/workflows/release.yml
+  --signer-workflow Ludocius/creep/.github/workflows/release.yml \
+  --source-ref 'refs/tags/vX.Y.Z'
 ```
 
 A certificate or attestation that names any other workflow, ref or repository means the file was not built by creep's release workflow: do not run it, and report it as [SECURITY.md](https://github.com/Ludocius/creep/blob/main/SECURITY.md) says. Each archive also ships an SPDX SBOM (`<archive>.sbom.json`).

@@ -23,7 +23,7 @@ Found a vulnerability in creep itself? Do not open an issue: follow [SECURITY.md
    - a change to a public contract: CLI flags, exit codes, JSON/SARIF output, config keys;
    - a change to the layers, contracts or invariants of [docs/architecture.md](docs/architecture.md);
    - a change to a policy file, the policy guard or `.claude/` (see [AI-assisted contributions](#ai-assisted-contributions)).
-3. Some paths are security-sensitive: those between the `# Security-sensitive: start` and `end` lines of [.github/CODEOWNERS](.github/CODEOWNERS), the one list. A change there needs no ADR on its own. It needs:
+3. Some paths are security-sensitive: those between the `# Security-sensitive: start` and `end` lines of [.github/CODEOWNERS](.github/CODEOWNERS), the one list; the doc lint checks it against the trust-boundary packages of the threat model. A change there needs no ADR on its own. It needs:
    - the `security-sensitive` label, which a maintainer adds; the required `docs-only` check fails without it;
    - the threat-model checklist in the PR template: check the change against [docs/threat-model.md](docs/threat-model.md), and update that file when a trust boundary, threat or mitigation changes.
 4. Read [docs/map.md](docs/map.md) (one line per package) and [docs/architecture.md](docs/architecture.md) before exploring the tree.
@@ -40,7 +40,7 @@ make map                            # after adding, removing or renaming a packa
 make notices                        # after a dependency or Go toolchain change that moves a linked license
 ```
 
-Every package needs a `doc.go` whose first sentence says why it exists. `make map` copies that sentence into the map, and `make check` fails when the committed map is stale.
+Every package needs a `doc.go` whose first sentence says why it exists. `make map` copies that sentence into the map and fails without it, and `make check` fails when the committed map is stale.
 
 ### Tests
 
@@ -55,12 +55,12 @@ go test ./internal/reader -run TestAppsReplay -update   # regenerates reader fix
 
 ## Pull requests
 
-1. Branch from `main`. Keep one logical change per PR: small PRs get reviewed faster.
+1. Fork the repository, clone your fork (`gh repo fork Ludocius/creep --clone` does both) and branch from `main`. Keep one logical change per PR: small PRs get reviewed faster.
 2. Add tests, and run `make check`.
 3. If the change affects what the [docs site](website/docs) documents (a command, flag, config key, output, exit code, install or verify step), update its page in the same PR ([ADR 0045](docs/adr/0045-release-prep-docs.md)).
 4. Commit with `git commit -s`, [signed](#sign-your-commits). `-s` adds `Signed-off-by`, which every commit needs: with it you certify the [Developer Certificate of Origin](https://developercertificate.org/) (DCO). We do not use a CLA.
 5. Give the PR a [Conventional Commits](https://www.conventionalcommits.org/) title: `feat(redact): detect JWTs`.
-6. Fill in the PR template and add a [release-note label](#release-note-labels).
+6. Push to your fork, open the PR against `main` here and fill in the template. A maintainer adds the labels, such as the [release-note label](#release-note-labels); outside contributors cannot.
 
 PRs are squash-merged, so `main` has linear history.
 
