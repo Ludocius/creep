@@ -1,6 +1,6 @@
 # ADR 0052: CONTRIBUTING.md is a short guide; releasing and model presets get their own policy pages
 
-- **Status:** Proposed
+- **Status:** Accepted (2027-01-01, in advance: the maintainer approved the plan of #844 and accepted its ADR before this text existed. The coordinating session recorded it after the auditor and the tester had passed the text, and told the maintainer its main effect: a later edit of either page needs an ADR and the full agent loop)
 - **Date:** 2027-01-01
 - **Deciders:** @Ludocius
 - **Amends:** [ADR 0018](0018-docs-only-exclusions.md) (the list of policy files only)
