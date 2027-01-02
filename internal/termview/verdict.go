@@ -362,7 +362,7 @@ func (v *verdictView) footer() {
 		return
 	}
 	details := strings.Join(v.Written, "  ")
-	if labelWidth+columns(details) > v.textBlock.width {
+	if labelWidth+columns(details) > v.width {
 		v.field("Details", details)
 		return
 	}
