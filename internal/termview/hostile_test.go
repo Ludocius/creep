@@ -1,4 +1,4 @@
-package cli
+package termview
 
 import (
 	"fmt"
@@ -46,7 +46,8 @@ func TestVerdictHostileNames(t *testing.T) {
 				rep := &report.Report{Run: report.RunInfo{Incomplete: true, Reason: "too_large"}, Findings: []report.Finding{openFinding("sink-1", hostile, 7), accepted},
 					Coverage: report.Coverage{NotEvaluated: []report.NotEvaluated{{Path: hostile, Reason: report.SkipTooLarge}}}}
 				in := testVerdict(rep, exitcode.Incomplete)
-				in.width = width
+				in.Width = width
+				in.Why = "a file is too large to send"
 				checkHostile(t, renderVerdict(in), hostile, width)
 			})
 		}
@@ -84,7 +85,7 @@ func TestVerdictFitsTerminal(t *testing.T) {
 	rep := &report.Report{Findings: []report.Finding{openFinding("sink-1", "app/orders.py", 42)}}
 	for _, tt := range []struct{ columns, want int }{{40, 40}, {60, 60}, {80, 80}, {100, 100}, {240, 100}} {
 		in := testVerdict(rep, exitcode.GateExceeded)
-		in.width = tt.columns
+		in.Width = tt.columns
 		out := renderVerdict(in)
 		checkVerdict(t, out, exitcode.GateExceeded)
 		for _, l := range strings.Split(out, "\n") {

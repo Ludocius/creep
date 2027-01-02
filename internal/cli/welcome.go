@@ -5,36 +5,24 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/Ludocius/creep/internal/buildinfo"
+	"github.com/Ludocius/creep/internal/termview"
 )
 
 // welcomeMarker is the empty file that says this user has seen the banner.
 // It holds nothing and is never sent anywhere.
 const welcomeMarker = "welcome"
 
-// bannerWidth is the columns the banner needs; a narrower terminal gets
-// none rather than a wrapped one.
-const bannerWidth = 53
-
-// bannerLetters are the letters of creep, five rows of four cells each.
-var bannerLetters = map[rune][5]string{
-	'c': {"1111", "1000", "1000", "1000", "1111"},
-	'r': {"1111", "1001", "1111", "1010", "1001"},
-	'e': {"1111", "1000", "1110", "1000", "1111"},
-	'p': {"1111", "1001", "1111", "1000", "1000"},
-}
-
 // welcome prints the banner on stderr, once per user, before a command that
 // talks to a model does anything else (#809). Anything in the way of it, a
 // marker that cannot be written included, prints nothing and fails nothing.
 func welcome(cmd string, args []string, e env) {
-	style := e.deps.termStyle(e.stderr)
-	if !style.live || style.width < bannerWidth || !talksToModel(cmd, args, e.opts) || !firstUse() {
+	banner := termview.Banner(e.deps.termStyle(e.stderr), buildinfo.Get().Version)
+	if banner == "" || !talksToModel(cmd, args, e.opts) || !firstUse() {
 		return
 	}
-	_, _ = io.WriteString(e.stderr, banner(style, buildinfo.Get().Version))
+	_, _ = io.WriteString(e.stderr, banner)
 }
 
 // talksToModel leaves out creep mcp, whose user is an agent, and a run that
@@ -87,27 +75,4 @@ func firstUse() bool {
 func missing(path string) bool {
 	_, err := os.Lstat(path)
 	return os.IsNotExist(err)
-}
-
-func banner(style termStyle, version string) string {
-	p := palette{on: style.color}
-	cell := "##"
-	if style.unicode {
-		cell = "██"
-	}
-	var b strings.Builder
-	for y := range 5 {
-		line := " "
-		for _, letter := range "creep" {
-			color := blue
-			if letter == 'e' {
-				color = green
-			}
-			cells := strings.NewReplacer("1", cell, "0", "  ").Replace(bannerLetters[letter][y])
-			line += " " + p.paint(cells, color) + " "
-		}
-		b.WriteString(strings.TrimRight(line, " ") + "\n")
-	}
-	b.WriteString("\n  finds the flaws hiding in your code    " + p.paint(escapeControl(version), dim) + "\n\n")
-	return b.String()
 }

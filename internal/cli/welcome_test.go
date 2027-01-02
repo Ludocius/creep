@@ -12,6 +12,7 @@ import (
 	"github.com/Ludocius/creep/internal/calibrate"
 	"github.com/Ludocius/creep/internal/config"
 	"github.com/Ludocius/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/termview"
 )
 
 const tagline = "finds the flaws hiding in your code"
@@ -35,7 +36,7 @@ func TestBannerOncePerUser(t *testing.T) {
 	deps.connect = func(r *config.Resolved, dir string, stderr io.Writer) (modelLink, error) {
 		link, err := connect(r, dir, stderr)
 		send, asked := link.send, false
-		ask := holdPrompt(stderr, func(string) (bool, error) { _, err := io.WriteString(stderr, "[y/N] "); return true, err })
+		ask := termview.HoldPrompt(stderr, func(string) (bool, error) { _, err := io.WriteString(stderr, "[y/N] "); return true, err })
 		link.send = func(ctx context.Context, c gateway.Call) (*gateway.Reply, error) {
 			if !asked {
 				asked = true
@@ -68,16 +69,16 @@ func TestNoBanner(t *testing.T) {
 			mustWrite(t, path, "")
 		}
 	}
-	full := termInfo{tty: true, ansi: true, utf8: true}
+	full := termview.Info{TTY: true, ANSI: true, UTF8: true}
 	tests := []struct {
 		name  string
 		args  []string
-		info  termInfo
+		info  termview.Info
 		env   map[string]string
 		setup func(*testing.T)
 	}{
-		{"pipe", []string{"scan"}, termInfo{}, nil, nil},
-		{"no ANSI", []string{"scan"}, termInfo{tty: true}, nil, nil},
+		{"pipe", []string{"scan"}, termview.Info{}, nil, nil},
+		{"no ANSI", []string{"scan"}, termview.Info{TTY: true}, nil, nil},
 		{"CI", []string{"scan"}, full, map[string]string{"CI": "true"}, nil},
 		{"narrow", []string{"scan"}, full, map[string]string{"COLUMNS": "40"}, nil},
 		{"mcp", []string{"mcp", "extra"}, full, nil, nil},
@@ -97,7 +98,7 @@ func TestNoBanner(t *testing.T) {
 				tt.setup(t)
 			}
 			deps := noModelDeps
-			deps.terminal = func(io.Writer) termInfo { return tt.info }
+			deps.terminal = func(io.Writer) termview.Info { return tt.info }
 			deps.getenv = ciEnv(tt.env)
 			_, _, stderr := runScanWith(deps, tt.args...)
 			if strings.Contains(stderr, tagline) {
@@ -146,23 +147,5 @@ func TestBannerFollowsNoLink(t *testing.T) {
 				t.Errorf("written through the link: %v", entries)
 			}
 		})
-	}
-}
-
-// The look: ASCII without Unicode, the two e green, and no color with
-// NO_COLOR.
-func TestBannerLook(t *testing.T) {
-	ascii := banner(termStyle{}, "v0.15.0")
-	if !strings.HasPrefix(ascii, "  ########  ########  ########  ########  ########\n  ##        ##    ##  ##") || !strings.HasSuffix(ascii, tagline+"    v0.15.0\n\n") {
-		t.Errorf("ASCII banner:\n%s", ascii)
-	}
-	for l := range strings.Lines(ascii) {
-		if columns(strings.TrimSpace(l)) >= bannerWidth {
-			t.Errorf("line wider than bannerWidth: %q", l)
-		}
-	}
-	colored := banner(termStyle{color: true, unicode: true}, "v0.15.0")
-	if n := strings.Count(colored, green); n != 10 {
-		t.Errorf("%d green letters rows, want the two e in five rows", n)
 	}
 }

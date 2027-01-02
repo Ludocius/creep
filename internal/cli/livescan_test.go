@@ -20,11 +20,19 @@ import (
 	"github.com/Ludocius/creep/internal/config"
 	"github.com/Ludocius/creep/internal/exitcode"
 	"github.com/Ludocius/creep/internal/gateway"
+	"github.com/Ludocius/creep/internal/termview"
+)
+
+// What the live line writes around the trail (termview's own sequences).
+const (
+	ansiUp     = "\x1b[1A\r"
+	ansiErase  = "\x1b[K"
+	ansiNoWrap = "\x1b[?7l"
 )
 
 // liveDeps makes deps treat every output as a terminal that shows it all.
 func liveDeps(deps scanDeps) scanDeps {
-	deps.terminal = func(io.Writer) termInfo { return termInfo{tty: true, ansi: true, utf8: true} }
+	deps.terminal = func(io.Writer) termview.Info { return termview.Info{TTY: true, ANSI: true, UTF8: true} }
 	return deps
 }
 

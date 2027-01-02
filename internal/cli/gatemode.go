@@ -121,17 +121,6 @@ func (g runGate) ruleText(gates []string) string {
 	return strings.Join(rules, " or ")
 }
 
-// passedWords says what passing means: nothing, when every gate is off.
-func (v gateVerdict) passedWords() string {
-	switch {
-	case v.rule != "":
-		return "no open finding at " + v.rule
-	case v.nightly:
-		return "the gate is off (gates.nightly and gates.pr are none), so no finding fails the scan"
-	}
-	return "the gate is off (gates.pr is none), so no finding fails the scan"
-}
-
 // unverifiable are the findings whose class has no PoC template (ADR 0019),
 // such as ssrf and scanner findings: no nightly scan can verify them.
 func unverifiable(findings []report.Finding) []report.Finding {

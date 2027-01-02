@@ -42,7 +42,7 @@ func startDeadline(ctx context.Context, cancel context.CancelCauseFunc, left tim
 func (s *session) scanWithin(ctx context.Context, cancel context.CancelCauseFunc, tier calibrate.Tier, files repoFiles, stderr io.Writer) (scanResult, error) {
 	// A resumed run gets only what the original left (#335).
 	stop := startDeadline(ctx, func(cause error) {
-		s.live.stopAt(stopWords(reasonDeadline)) // in the phase the deadline cut
+		s.live.StopAt(stopWords(reasonDeadline)) // in the phase the deadline cut
 		cancel(cause)
 	}, s.timeLeft())
 	res, err := s.scan(ctx, tier, files)

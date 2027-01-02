@@ -112,7 +112,7 @@ func (s *session) toolsAndCalibration(ctx context.Context) (calibrate.Calibratio
 			return cal, "creep resume", err
 		}
 	}
-	s.live.enter(phaseCalibrate) // the canary is the model's first call, after the walk
+	s.live.Enter(phaseCalibrate) // the canary is the model's first call, after the walk
 	if err := s.checkTools(ctx); err != nil {
 		return cal, "creep scan: tool canary", err
 	}

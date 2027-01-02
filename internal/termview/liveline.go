@@ -1,4 +1,4 @@
-package cli
+package termview
 
 import (
 	"io"
@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/Ludocius/creep/internal/exitcode"
-	"github.com/Ludocius/creep/internal/gateway"
 )
 
 // Redraw times: frames come a little slower than minRedraw, so a tick that
@@ -29,23 +28,23 @@ const (
 	ansiWrap   = "\x1b[?7h"
 )
 
-// liveLine is the scan's stderr on a terminal: it keeps the progress trail
+// Live is the scan's stderr on a terminal: it keeps the progress trail
 // (#809) as the last line and prints everything else above it, so no other
 // code has to know the trail is there. Only its own goroutine draws. The
 // scan's goroutines tell it where they are under state, which is never
 // held during a write, so a stalled terminal never delays a model call. A
-// nil *liveLine ignores everything.
+// nil *Live ignores everything.
 //
 // It prints phase IDs, counts, times and fixed words, never text from the
 // scanned repository (threat model R13).
-type liveLine struct {
+type Live struct {
 	now func() time.Time
 
 	mu     sync.Mutex // orders the writes; taken before state
 	out    io.Writer
 	color  bool
 	trail  *trail
-	width  func() int // asked per redraw, so a resize is followed; nil keeps the first
+	width  func() int // nil keeps the first
 	shown  string     // the trail line on screen, "" for none
 	drawn  time.Time
 	held   bool // a prompt is open
@@ -58,21 +57,24 @@ type liveLine struct {
 	stop func() // ends the drawing goroutine and waits for it
 }
 
-func newLiveLine(out io.Writer, style termStyle, phases []string, now func() time.Time) *liveLine {
+// NewLive is a live line on out for a run with phases. A nil now is the
+// system clock; width, when not nil, is asked for the columns per redraw, so
+// a resize is followed.
+func NewLive(out io.Writer, style Style, phases Phases, now func() time.Time, width func() int) *Live {
 	if now == nil {
 		now = time.Now
 	}
-	return &liveLine{now: now, out: out, color: style.color, trail: newTrail(phases, style, now()),
+	return &Live{now: now, out: out, color: style.Color, width: width, trail: newTrail(phases, style, now()),
 		at: trailState{phase: -1, entered: map[int]bool{}}, stop: func() {}}
 }
 
-// start draws a frame per tick until finish or close.
-func (l *liveLine) start() {
+// Start draws a frame per tick until Done, Failed or Close.
+func (l *Live) Start() {
 	t := time.NewTicker(frameEvery)
 	l.follow(t.C, t.Stop)
 }
 
-func (l *liveLine) follow(ticks <-chan time.Time, stopTicks func()) {
+func (l *Live) follow(ticks <-chan time.Time, stopTicks func()) {
 	quit, ended := make(chan struct{}), make(chan struct{})
 	l.stop = sync.OnceFunc(func() {
 		stopTicks()
@@ -93,7 +95,7 @@ func (l *liveLine) follow(ticks <-chan time.Time, stopTicks func()) {
 }
 
 // frame draws the trail when it changed, at most once per minRedraw.
-func (l *liveLine) frame() {
+func (l *Live) frame() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	t := l.now()
@@ -109,14 +111,14 @@ func (l *liveLine) frame() {
 	l.shown, l.drawn = line, t
 }
 
-func (l *liveLine) resize() {
+func (l *Live) resize() {
 	if l.width != nil {
-		l.trail.style.width = l.width()
+		l.trail.style.Width = l.width()
 	}
 }
 
 // over moves to the start of the trail line on screen, to write over it.
-func (l *liveLine) over() string {
+func (l *Live) over() string {
 	if l.shown == "" {
 		return ""
 	}
@@ -130,7 +132,7 @@ func drawn(line string) string {
 // Write prints p above the trail, in one write that also puts the trail
 // back under it unless that would be one redraw too many; the next frame
 // then does.
-func (l *liveLine) Write(p []byte) (int, error) {
+func (l *Live) Write(p []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if len(p) == 0 {
@@ -178,7 +180,7 @@ func emphasize(p []byte, color bool) []byte {
 
 // hold takes the trail off the screen until release, for a prompt whose
 // answer the user types.
-func (l *liveLine) hold() (release func()) {
+func (l *Live) hold() (release func()) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.eraseLocked()
@@ -190,17 +192,17 @@ func (l *liveLine) hold() (release func()) {
 	}
 }
 
-func (l *liveLine) eraseLocked() {
+func (l *Live) eraseLocked() {
 	if l.shown != "" {
 		_, _ = io.WriteString(l.out, ansiUp+ansiErase)
 		l.shown = ""
 	}
 }
 
-// holdPrompt keeps the trail off the screen while prompt asks, when w is
+// HoldPrompt keeps the trail off the screen while prompt asks, when w is
 // a live line.
-func holdPrompt(w io.Writer, prompt gateway.Prompt) gateway.Prompt {
-	l, ok := w.(*liveLine)
+func HoldPrompt(w io.Writer, prompt func(endpoint string) (bool, error)) func(endpoint string) (bool, error) {
+	l, ok := w.(*Live)
 	if !ok {
 		return prompt
 	}
@@ -208,7 +210,7 @@ func holdPrompt(w io.Writer, prompt gateway.Prompt) gateway.Prompt {
 		release := l.hold()
 		ok, err := prompt(endpoint)
 		if !ok || err != nil {
-			l.close() // the run ends here, and no Enter may have ended the prompt's line
+			l.Close() // the run ends here, and no Enter may have ended the prompt's line
 		}
 		release()
 		return ok, err
@@ -216,7 +218,7 @@ func holdPrompt(w io.Writer, prompt gateway.Prompt) gateway.Prompt {
 }
 
 // update changes the state; it never waits for the terminal.
-func (l *liveLine) update(change func(*trailState)) {
+func (l *Live) update(change func(*trailState)) {
 	if l == nil {
 		return
 	}
@@ -227,7 +229,7 @@ func (l *liveLine) update(change func(*trailState)) {
 	}
 }
 
-func (l *liveLine) snapshot() trailState {
+func (l *Live) snapshot() trailState {
 	l.state.Lock()
 	defer l.state.Unlock()
 	s := l.at
@@ -238,7 +240,8 @@ func (l *liveLine) snapshot() trailState {
 	return s
 }
 
-func (l *liveLine) enter(phase string) {
+// Enter moves the trail to a phase; one it does not have changes nothing.
+func (l *Live) Enter(phase string) {
 	l.update(func(s *trailState) {
 		// phases never changes, so reading it needs no lock.
 		if i := l.trail.phaseIndex(phase); i >= 0 {
@@ -247,31 +250,36 @@ func (l *liveLine) enter(phase string) {
 	})
 }
 
-func (l *liveLine) sent(total int) { l.update(func(s *trailState) { s.sent = total }) }
-func (l *liveLine) plan(questions int) {
+// Sent is how many requests the whole run has sent.
+func (l *Live) Sent(total int) { l.update(func(s *trailState) { s.sent = total }) }
+
+// Plan is how many questions the asking phase has; 0 when unknown.
+func (l *Live) Plan(questions int) {
 	l.update(func(s *trailState) { s.planned = max(questions, 0) })
 }
-func (l *liveLine) answered() { l.update(func(s *trailState) { s.asked++ }) }
 
-// stopAt ends the trail at the phase the run is in, with a fixed reason;
+// Answered counts one of them answered.
+func (l *Live) Answered() { l.update(func(s *trailState) { s.asked++ }) }
+
+// StopAt ends the trail at the phase the run is in, with a fixed reason;
 // the first reason stands.
-func (l *liveLine) stopAt(reason string) {
+func (l *Live) StopAt(reason string) {
 	l.update(func(s *trailState) { s.end, s.stopped = reason, true })
 }
 
-// failed is stopAt for a run that ends in an error: the exit code's fixed
+// Failed is StopAt for a run that ends in an error: the exit code's fixed
 // words, never the error's own text.
-func (l *liveLine) failed(code int) {
+func (l *Live) Failed(code int) {
 	reason := "error"
 	if code == exitcode.ModelOrSandbox {
 		reason = "model or sandbox error"
 	}
-	l.stopAt(reason)
+	l.StopAt(reason)
 	l.finish()
 }
 
-// done ends a run that went through every phase.
-func (l *liveLine) done(incomplete bool) {
+// Done ends a run that went through every phase.
+func (l *Live) Done(incomplete bool) {
 	l.update(func(s *trailState) {
 		s.end = "done"
 		if incomplete {
@@ -283,7 +291,7 @@ func (l *liveLine) done(incomplete bool) {
 
 // finish draws the end of the run at once, waiting for no frame, and
 // leaves that line on screen. What is written after it goes straight out.
-func (l *liveLine) finish() {
+func (l *Live) finish() {
 	if l == nil {
 		return
 	}
@@ -301,9 +309,9 @@ func (l *liveLine) finish() {
 	l.shown, l.closed = "", true
 }
 
-// close takes an unfinished trail off the screen; after finish it does
+// Close takes an unfinished trail off the screen; after finish it does
 // nothing.
-func (l *liveLine) close() {
+func (l *Live) Close() {
 	if l == nil {
 		return
 	}
@@ -312,27 +320,4 @@ func (l *liveLine) close() {
 	defer l.mu.Unlock()
 	l.eraseLocked()
 	l.closed = true
-}
-
-// startLive puts the live line in front of the scan's stderr on a terminal
-// that can show it, and returns the writer the scan prints to. At
-// log.level warn or error there is no progress, so none starts.
-func (s *session) startLive(e env) io.Writer {
-	out := e.stderr
-	style := e.deps.termStyle(out)
-	if !style.live || s.log.info() == io.Discard {
-		return e.stderr
-	}
-	s.live = newLiveLine(e.stderr, style, trailPhases(s.cfg, s.gate.nightly()), e.deps.now)
-	s.live.width = func() int { return e.deps.termStyle(out).width }
-	s.live.start()
-	return s.live
-}
-
-// errOut is the scan's stderr: the live line while there is one.
-func (s *session) errOut(stderr io.Writer) io.Writer {
-	if s.live == nil {
-		return stderr
-	}
-	return s.live
 }

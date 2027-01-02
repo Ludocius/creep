@@ -11,6 +11,7 @@ import (
 	"github.com/Ludocius/creep/internal/exitcode"
 	"github.com/Ludocius/creep/internal/report"
 	"github.com/Ludocius/creep/internal/state"
+	"github.com/Ludocius/creep/internal/termview"
 )
 
 // maxWhyReportBytes caps the report why reads; scan writes far less.
@@ -78,7 +79,7 @@ func printWhy(w io.Writer, f report.Finding) {
 	fmt.Fprintf(w, "finding %s\n", escapeControl(f.ID))
 	fmt.Fprintf(w, "  status:     %s\n", escapeControl(string(f.Status)))
 	fmt.Fprintf(w, "  class:      %s\n", escapeControl(f.Class))
-	fmt.Fprintf(w, "  location:   %s\n", escapeControl(location(f)))
+	fmt.Fprintf(w, "  location:   %s\n", escapeControl(termview.Location(f)))
 	if f.FileRole != "" {
 		fmt.Fprintf(w, "  file role:  %s; the planner reads production files first\n", escapeControl(f.FileRole))
 	}
