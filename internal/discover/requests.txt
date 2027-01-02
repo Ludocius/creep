@@ -193,3 +193,80 @@ conn.params
 conn.query_params
 conn.body_params
 Plug.Router
+#
+# Any language: a handler's request parameter, a route with a path, and a
+# framework's own names
+(request,
+(request)
+(request:
+(req,
+(req)
+(req:
+.route(
+.get("/
+.get('/
+.post("/
+.post('/
+.put("/
+.put('/
+.patch("/
+.patch('/
+.delete("/
+.delete('/
+GET(
+POST(
+PUT(
+PATCH(
+DELETE(
+# Django, DRF, aiohttp
+self.kwargs
+self.request
+@api_view
+APIView
+*ViewSet
+web.Request
+# ASP.NET
+Request.Query
+Request.Form
+Request.Body
+Request.Headers
+Request.Cookies
+Request.Path
+*ControllerBase
+[ApiController
+[Route(
+IActionResult
+ActionResult
+# NestJS, Next.js, Fastify, Koa
+@Body(
+@Query(
+@Param(
+@Headers(
+@Controller
+NextRequest
+NextApiRequest
+getServerSideProps
+fastify
+ctx.body
+# Spring, messaging
+@RestController
+@RequestHeader
+@ModelAttribute
+WebSocketHandler
+# Laravel, Symfony
+request(
+Request::
+$request
+# Rails
+params.permit
+params.dig
+params.to_unsafe_h
+ApplicationController
+ActionController
+# Lambda events in Go, Java and .NET
+SQSEvent
+SNSEvent
+S3Event
+# gRPC in Go and Python
+*_pb2_grpc
+Unimplemented

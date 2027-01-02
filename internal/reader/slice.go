@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/Ludocius/creep/internal/gateway"
 	"github.com/Ludocius/creep/internal/redact"
@@ -60,8 +61,9 @@ type Target struct {
 	// lines of the HINT block, and refuses one over MaxHintBytes or
 	// MaxHintLines. It never reaches the planner (ADR 0025).
 	Hint string
-	// NoEntry means no entry point holds the sink, in a file with NoRequest: Build takes the function
-	// around the sink, when it finds one, as the source (signatureLine).
+	// NoEntry means no entry point holds the sink, in a file with
+	// NoRequest: Build takes the function around the sink, when it is sure
+	// of one, as the source (signatureLine).
 	NoEntry bool
 	// NoRequest means creep saw no request handler in the file, so Evaluate
 	// says who the attacker is (ADR 0051).
@@ -230,7 +232,14 @@ func (s Slicer) buildFile(f fileTargets, budget int, rep *SliceReport) error {
 		return nil
 	}
 	lines := repofile.EscapeLines(splitLines(text))
+	// Masked at most once per file, and only for a target that needs it.
+	masked := sync.OnceValues(func() (codeMap, bool) { return maskCode(lines, language(f.path)) })
 	for _, t := range f.targets {
+		if t.NoEntry && t.SinkLine >= 1 && t.SinkLine <= len(lines) {
+			if c, ok := masked(); ok {
+				t.SourceLine = cmp.Or(signatureLine(c, t.SinkLine), t.SourceLine)
+			}
+		}
 		s.buildTarget(t, lines, budget, rep)
 	}
 	return nil
@@ -246,9 +255,6 @@ func (s Slicer) buildTarget(t Target, lines []string, budget int, rep *SliceRepo
 	if !ok {
 		rep.NotEvaluated = append(rep.NotEvaluated, NotEvaluated{t.Hypothesis, SkipHintRefused})
 		return
-	}
-	if t.NoEntry {
-		t.SourceLine = cmp.Or(signatureLine(lines, t.SinkLine), t.SourceLine)
 	}
 	fl := slicePicks(lines, t.SourceLine, t.SinkLine)
 	r := renderSlice(sliceHead{t.Class, t.SourceLine, t.SinkLine, hint}, lines, belowMaxLine(fl.lines), budget)

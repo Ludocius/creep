@@ -80,8 +80,10 @@
 // 0051) makes Evaluate add the tier's prompts/norequest_*.txt, which says
 // who the attacker is in a library or a command-line tool. A Target with no
 // entry point (NoEntry) takes the function around its sink as the source:
-// signatureLine (signature.go) finds it in any language by indentation and
-// a parameter list that opens a body. Any other target is cut as before.
+// signatureLine (signature.go) finds it in code with comments and strings
+// blanked (codemask.go), for the languages it knows, and refuses when in
+// doubt; its comment lists the known misses. Any other target is cut as
+// before.
 //
 // Hypotheses that get no slice are listed in SliceReport.NotEvaluated with
 // a closed SkipReason: file_not_scanned (the file is in NotScanned with its
@@ -92,10 +94,8 @@
 // also in NotScanned with FileLinesShifted).
 //
 // Known limits: the flow walk reads Python, by names and indentation, and
-// other languages only as far as they look like it (the signature of a
-// sink with no entry point is found in any); it follows names within one
-// file and the function around the sink, not
-// into helpers in other files or across calls; a guard contributes only
+// other languages only as far as they look like it; it follows names
+// within one file and the function around the sink, not into helpers in other files or across calls; a guard contributes only
 // its first body line; and it over-approximates, since an assignment never
 // stops a name from being tracked. Three more, none of which can leak a
 // secret or forge a line (#197):

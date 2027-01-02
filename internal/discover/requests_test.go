@@ -40,7 +40,24 @@ func TestHasRequestSign(t *testing.T) {
 		{"@GET\npublic Response read(String name) {", true},
 		{"const name = request.payload.name", true},
 		{"const name = url.searchParams.get('name')", true},
-		{"String home = System.getenv(\"APP_HOME\");", false}, // the operator's own variable
+		// #848 T2: one ordinary handler per framework.
+		{"def view(request, path):", true},                                       // Django
+		{"        name = self.kwargs['name']", true},                             // Django class-based view
+		{"@api_view(['GET'])", true},                                             // DRF
+		{"@users.route('/<name>')", true},                                        // Flask blueprint
+		{"@api.get(\"/files\")", true},                                           // FastAPI router
+		{"var name = Request.Query[\"name\"];", true},                            // ASP.NET
+		{"public class FilesController : ControllerBase", true},                  // ASP.NET
+		{"read(@Query('name') name: string) {", true},                            // NestJS
+		{"save(@Body() body: Dto) {", true},                                      // NestJS
+		{"@Path(\"/files\")", true},                                              // JAX-RS
+		{"$name = request('name');", true},                                       // Laravel
+		{"p = params.permit(:name)", true},                                       // Rails
+		{"export async function GET(r) {", true},                                 // Next.js
+		{"fastify.get('/x', async (r, reply) => {", true},                        // Fastify
+		{"func h(ctx context.Context, e events.APIGatewayProxyRequest) {", true}, // Lambda, Go
+		{"type server struct{ pb.UnimplementedFilesServer }", true},              // gRPC, Go
+		{"String home = System.getenv(\"APP_HOME\");", false},                    // the operator's own variable
 		{"public static void main(String[] args) {", false},
 		{"URL url = new URL(name); url.hashCode();", false},
 		{"", false},
