@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"regexp"
 	"strings"
+	"sync"
+
+	"github.com/Ludocius/creep/internal/repofile"
 )
 
 const (
@@ -12,7 +15,7 @@ const (
 	javaType = `[\pL_$][\pL\pN_$.]*(?:<[^()=@]*>[\pL\pN_$.]*)?(?: ?\[\])* `
 	// typed is a parameter list that cannot be a call's arguments: empty,
 	// or every item is a type and a name.
-	typed = `\s*\(\s*(?:[\pL_@](?:[^(),<"'+\-=&|!/%?*]|<[^()"]*>)* (?:\.\.\. ?)?[\pL_$][^()]*)?\)`
+	typed = `\s*\(\s*(?:[\pL_@](?:[^(),<"'+\-=&|!/%?*^:]|<[^()"]*>)* (?:\.\.\. ?)?[\pL_$][^()]*)?\)`
 )
 
 // A sink this deep, or a header this long, is refused: it bounds the work
@@ -52,6 +55,32 @@ var (
 )
 
 const javaControl = `^(?:if|else|for|while|do|switch|try|catch|finally|case|return|throw|yield|assert|this|super)\b|^synchronized ?\(|\binstanceof\b|\bnew `
+
+// signatures returns the finder for one file: signatureLine on the redacted
+// lines, when it gives the same line on the raw ones, or 0. Redaction can
+// take the end of a comment with a secret, and text then passes for code.
+// Only the comparison uses the raw content: every line the reader gets is a
+// redacted one. Each side is masked at most once, and only when asked.
+func signatures(content []byte, redacted []string, file string) func(sink int) int {
+	masked := sync.OnceValues(func() (sent, raw codeMap) {
+		sent, ok := maskCode(redacted, file)
+		if ok {
+			raw, _ = maskCode(repofile.EscapeLines(splitLines(string(content))), file)
+		}
+		return sent, raw
+	})
+	return func(sink int) int {
+		sent, raw := masked()
+		if sink < 1 || sink > len(sent.starts) || len(sent.starts) != len(raw.starts) {
+			return 0
+		}
+		line := signatureLine(sent, sink)
+		if line == 0 || line != signatureLine(raw, sink) {
+			return 0
+		}
+		return line
+	}
+}
 
 // signatureLine returns the first line of the named function around line
 // sink, or 0 when it is not sure: the slice is then what it was before

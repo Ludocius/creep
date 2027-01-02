@@ -106,6 +106,8 @@ func TestSignatureLineRefuses(t *testing.T) {
 		{"java enum constant with a test", "A.java", "enum A {\n  ONE(b instanceof C) {\n    Out o = open(x); //K\n  }\n}"},
 		{"rust function with a brace in its return type", "a.rs", "fn outer(a: u8) {\n    fn save(out: u8) -> Foo<{ N }> {\n        open(out); //K\n    }\n}"},
 		{"rust function after a deep attribute", "a.rs", "fn outer(a: u8) {\n    #[a([[1]])]\n    fn save(out: u8) {\n        open(out); //K\n    }\n}"},
+		{"java enum constant with an exclusive or", "A.java", "enum A {\n  ONE(B ^ C) {\n    Out o = open(x); //K\n  }\n}"},
+		{"java enum constant with a method reference", "A.java", "enum A {\n  ONE(B :: c) {\n    Out o = open(x); //K\n  }\n}"},
 		// Languages with constructs maskCode does not model at all.
 		{"javascript", "a.js", "function main(args) {\n  rm(args); //K\n}"},
 		{"kotlin", "A.kt", "fun main(args: String) {\n  rm(args) //K\n}"},
@@ -178,6 +180,16 @@ func BenchmarkSignatureLine(b *testing.B) {
 	}
 }
 
+// What a file of 1 MiB costs: masking it on both sides and one sink.
+func BenchmarkSignatures(b *testing.B) {
+	lines := hostileSource("if (" + strings.Repeat("a b ", 240) + ") {")
+	content := []byte(strings.Join(lines, "\n"))
+	b.SetBytes(int64(len(content)))
+	for b.Loop() {
+		signatures(content, lines, "A.java")(len(lines))
+	}
+}
+
 // #843: a sink with no entry point is shown with the signature of the
 // function around it, which becomes the source line; a hypothesis with an
 // entry point is cut exactly as before, even when both lines are the same.
@@ -212,20 +224,25 @@ func TestSliceShowsSignatureWithoutEntry(t *testing.T) {
 	}
 }
 
-// #848 T8: redaction can take the end of a comment along with the secret,
-// and the comment then seems to run into the next string, whose text would
-// pass for code. Such a file gets no signature; a secret that takes only
-// its own text changes nothing.
+// #848 T8, T12: redaction can take the end of a comment, or what opens one,
+// along with a secret, and text then passes for code. The raw lines do not
+// give that line, so there is no signature; an ordinary secret changes
+// nothing (A10).
 func TestSliceRefusesSignatureAfterCutRedaction(t *testing.T) {
 	const end = "*/"
 	tests := []struct {
 		name, file, src string
 		want            int // source line
+		marker          string
 	}{
-		{"java", "A.java", "class A {\n  /* password=hunter2Xyzzy99" + end + "\n  String s = \"*/; void main(String args) {\"; // \"\n  Out o = open(x);\n}\n", 4},
-		{"go", "a.go", "package a\n/* password=hunter2Xyzzy99" + end + "\nvar s = g(`*/\nfunc main(a string) {\n`) // `\nvar o = open(x)\n", 6},
-		{"rust", "a.rs", "/* password=hunter2Xyzzy99" + end + "\nstatic S: &str = \"*/\nfn main(a: u8) {\n\"; // \"\nstatic O: File = open(x);\n", 5},
-		{"secret alone", "A.java", "class A {\n  /* password=hunter2Xyzzy99 */\n  void save(File out) {\n    Out o = open(x);\n  }\n}\n", 3},
+		{"java", "A.java", "class A {\n  /* password=hunter2Xyzzy99" + end + "\n  String s = \"*/; void main(String args) {\"; // \"\n  Out o = open(x);\n}\n", 4, "<SECRET_"},
+		{"go", "a.go", "package a\n/* password=hunter2Xyzzy99" + end + "\nvar s = g(`*/\nfunc main(a string) {\n`) // `\nvar o = open(x)\n", 6, "<SECRET_"},
+		{"rust", "a.rs", "/* password=hunter2Xyzzy99" + end + "\nstatic S: &str = \"*/\nfn main(a: u8) {\n\"; // \"\nstatic O: File = open(x);\n", 5, "<SECRET_"},
+		{"secret alone", "A.java", "class A {\n  /* password=hunter2Xyzzy99 */\n  void save(File out) {\n    Out o = open(x);\n  }\n}\n", 3, "<SECRET_"},
+		{"java email takes an escape", "A.java", "class A {\n/* *\\u002f@example.com String s = \"*/ ; void main(String args) { \"; // \"\n  Out o = open(x);\n}\n", 3, "<PII_"},
+		{"rust email takes a raw string's mark", "a.rs", "m!(a@example.br\"\\\", \"); fn main(args: u8) { //\");\nstatic O: File = open(x);\n", 2, "<PII_"},
+		{"java known secret takes a slash", "A.java", "class A {\n  String password = \"/hunter2Xyzzy99\";\n  /* *///hunter2Xyzzy99; void main(String args) {\n  Out o = open(x);\n}\n", 4, "*//<SECRET_"},
+		{"ordinary quoted secret", "A.java", "class A {\n  String password = \"hunter2Xyzzy99\";\n  void save(File out) {\n    Out o = open(x);\n  }\n}\n", 3, "= <SECRET_"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -233,8 +250,12 @@ func TestSliceRefusesSignatureAfterCutRedaction(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if text, err := r.File([]byte(tt.src)); err != nil || !strings.Contains(text, "<SECRET_") {
-				t.Fatalf("the secret is not redacted: %q, %v", text, err)
+			// Discovery redacts the file first, so its secrets are known.
+			if _, err := r.File([]byte(tt.src)); err != nil {
+				t.Fatal(err)
+			}
+			if text, err := r.File([]byte(tt.src)); err != nil || !strings.Contains(text, tt.marker) {
+				t.Fatalf("the redaction is not the one under test: %q, %v", text, err)
 			}
 			sink := 1 + strings.Count(tt.src[:strings.Index(tt.src, "open(x)")], "\n")
 			s := Slicer{Redactor: r, Tier: TierM, Read: func(string) ([]byte, error) { return []byte(tt.src), nil }}

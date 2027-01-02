@@ -32,8 +32,10 @@
 //
 //   - Slicer.Build (slice.go) builds the user turn for each route→sink
 //     hypothesis from redact.File output only: each file is redacted whole
-//     before a line is picked, and the raw content is used only to check
-//     that redaction kept every line in place. The slice holds the sink
+//     before a line is picked. The raw content is used only to check that
+//     redaction kept every line in place, and to find the line number of a
+//     signature a second time: it is used only when the redacted lines give
+//     the same one (signatures). No raw text leaves either check. The slice holds the sink
 //     line, the handler's def, decorators and def continuation, the def
 //     around the sink, then the assignments and guards that reach the sink
 //     (flow.go: a backward walk by names and Python indentation, each walk

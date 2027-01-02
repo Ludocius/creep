@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 
 	"github.com/Ludocius/creep/internal/gateway"
 	"github.com/Ludocius/creep/internal/redact"
@@ -211,8 +210,8 @@ func groupByPath(targets []Target) []fileTargets {
 }
 
 // buildFile slices one file. It returns an error only when the run must
-// stop. The raw content is used only to count its lines and delimiters, never
-// sliced.
+// stop. The raw content is used only to count its lines and to confirm the
+// line number of a signature, never sliced.
 func (s Slicer) buildFile(f fileTargets, budget int, rep *SliceReport) error {
 	content, err := s.Read(f.path)
 	if err != nil {
@@ -233,18 +232,10 @@ func (s Slicer) buildFile(f fileTargets, budget int, rep *SliceReport) error {
 		return nil
 	}
 	lines := repofile.EscapeLines(splitLines(text))
-	// Masked at most once per file, and only for a target that needs it.
-	masked := sync.OnceValues(func() (codeMap, bool) {
-		if !keepsStructure(content, text) {
-			return codeMap{}, false
-		}
-		return maskCode(lines, f.path)
-	})
+	signature := signatures(content, lines, f.path)
 	for _, t := range f.targets {
-		if t.NoEntry && t.SinkLine >= 1 && t.SinkLine <= len(lines) {
-			if c, ok := masked(); ok {
-				t.SourceLine = cmp.Or(signatureLine(c, t.SinkLine), t.SourceLine)
-			}
+		if t.NoEntry {
+			t.SourceLine = cmp.Or(signature(t.SinkLine), t.SourceLine)
 		}
 		s.buildTarget(t, lines, budget, rep)
 	}
