@@ -211,7 +211,8 @@ func groupByPath(targets []Target) []fileTargets {
 }
 
 // buildFile slices one file. It returns an error only when the run must
-// stop. The raw content is used only to count its lines, never sliced.
+// stop. The raw content is used only to count its lines and delimiters, never
+// sliced.
 func (s Slicer) buildFile(f fileTargets, budget int, rep *SliceReport) error {
 	content, err := s.Read(f.path)
 	if err != nil {
@@ -233,7 +234,12 @@ func (s Slicer) buildFile(f fileTargets, budget int, rep *SliceReport) error {
 	}
 	lines := repofile.EscapeLines(splitLines(text))
 	// Masked at most once per file, and only for a target that needs it.
-	masked := sync.OnceValues(func() (codeMap, bool) { return maskCode(lines, f.path) })
+	masked := sync.OnceValues(func() (codeMap, bool) {
+		if !keepsStructure(content, text) {
+			return codeMap{}, false
+		}
+		return maskCode(lines, f.path)
+	})
 	for _, t := range f.targets {
 		if t.NoEntry && t.SinkLine >= 1 && t.SinkLine <= len(lines) {
 			if c, ok := masked(); ok {

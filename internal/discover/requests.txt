@@ -291,3 +291,10 @@ io.on(
 socket.on(
 ws.on(
 wss.on(
+@celery.task
+@get(
+@post(
+mux.Vars
+BaseHTTPRequestHandler
+websocket.Upgrader
+websocket.Accept(

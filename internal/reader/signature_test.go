@@ -59,6 +59,9 @@ func TestSignatureLine(t *testing.T) {
 		{"java block after a default label", "A.java", "class A {\n  void save(int a) { //S\n    switch (a) {\n      default:\n        if (a > 1) {\n          open(a); //K\n        }\n    }\n  }\n}"},
 		{"java annotated generic return type", "A.java", "class A {\n  <T> @Nullable Bean<T> save(T out) { //S\n    open(out); //K\n  }\n}"},
 		{"java method named union", "A.java", "class A {\n  List<Type> union(List<Type> a) { //S\n    open(a); //K\n  }\n}"},
+		{"java synchronized block on a choice", "A.java", "class A {\n  void save(File out) { //S\n    synchronized (a ? b : c) {\n      open(out); //K\n    }\n  }\n}"},
+		{"java wildcard parameter", "A.java", "class A {\n  void save(List<? extends File> out) { //S\n    open(out); //K\n  }\n}"},
+		{"rust nested function after an attribute", "a.rs", "fn outer(a: u8) {\n    #[a([1])]\n    fn save(out: u8) { //S\n        open(out); //K\n    }\n}"},
 		{"java method of an enum", "A.java", "enum A {\n  ONE, TWO;\n  Map.Entry<String, T>[] save(T out) { //S\n    open(out); //K\n  }\n}"},
 		{"java method named like a keyword", "A.java", "class A {\n  void record(String out) { //S\n    open(out); //K\n  }\n}"},
 		{"rust extern function", "a.rs", "pub extern \"C\" fn save(out: *const u8) { //S\n    open(out); //K\n}"},
@@ -98,6 +101,11 @@ func TestSignatureLineRefuses(t *testing.T) {
 		{"sink on its own function's line", "A.java", "class A {\n  void outer(int a) {\n    void save(File out) { rm(out); } //K\n  }\n}"},
 		{"fake signature in a go raw string", "a.go", "package a\n\nvar s = `\\`\nvar t = `\nfunc main(args string) {\n`\nvar o = open(x) //K"},
 		{"fake signature in a nested rust comment", "a.rs", "/* /* */\nfn main(args: u8) {\n*/\nstatic O: File = open(x); //K"},
+		// #848 T9.
+		{"java enum constant with a product", "A.java", "enum A {\n  ONE(B * C) {\n    Out o = open(x); //K\n  }\n}"},
+		{"java enum constant with a test", "A.java", "enum A {\n  ONE(b instanceof C) {\n    Out o = open(x); //K\n  }\n}"},
+		{"rust function with a brace in its return type", "a.rs", "fn outer(a: u8) {\n    fn save(out: u8) -> Foo<{ N }> {\n        open(out); //K\n    }\n}"},
+		{"rust function after a deep attribute", "a.rs", "fn outer(a: u8) {\n    #[a([[1]])]\n    fn save(out: u8) {\n        open(out); //K\n    }\n}"},
 		// Languages with constructs maskCode does not model at all.
 		{"javascript", "a.js", "function main(args) {\n  rm(args); //K\n}"},
 		{"kotlin", "A.kt", "fun main(args: String) {\n  rm(args) //K\n}"},
@@ -199,6 +207,43 @@ func TestSliceShowsSignatureWithoutEntry(t *testing.T) {
 			}
 			if got := rep.Slices[0]; got.Text != tt.text || got.Source != tt.source {
 				t.Errorf("source %d, want %d; slice:\n%s\nwant:\n%s", got.Source, tt.source, got.Text, tt.text)
+			}
+		})
+	}
+}
+
+// #848 T8: redaction can take the end of a comment along with the secret,
+// and the comment then seems to run into the next string, whose text would
+// pass for code. Such a file gets no signature; a secret that takes only
+// its own text changes nothing.
+func TestSliceRefusesSignatureAfterCutRedaction(t *testing.T) {
+	const end = "*/"
+	tests := []struct {
+		name, file, src string
+		want            int // source line
+	}{
+		{"java", "A.java", "class A {\n  /* password=hunter2Xyzzy99" + end + "\n  String s = \"*/; void main(String args) {\"; // \"\n  Out o = open(x);\n}\n", 4},
+		{"go", "a.go", "package a\n/* password=hunter2Xyzzy99" + end + "\nvar s = g(`*/\nfunc main(a string) {\n`) // `\nvar o = open(x)\n", 6},
+		{"rust", "a.rs", "/* password=hunter2Xyzzy99" + end + "\nstatic S: &str = \"*/\nfn main(a: u8) {\n\"; // \"\nstatic O: File = open(x);\n", 5},
+		{"secret alone", "A.java", "class A {\n  /* password=hunter2Xyzzy99 */\n  void save(File out) {\n    Out o = open(x);\n  }\n}\n", 3},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r, err := redact.New()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if text, err := r.File([]byte(tt.src)); err != nil || !strings.Contains(text, "<SECRET_") {
+				t.Fatalf("the secret is not redacted: %q, %v", text, err)
+			}
+			sink := 1 + strings.Count(tt.src[:strings.Index(tt.src, "open(x)")], "\n")
+			s := Slicer{Redactor: r, Tier: TierM, Read: func(string) ([]byte, error) { return []byte(tt.src), nil }}
+			rep, err := s.Build([]Target{{Hypothesis: 1, Class: ClassPathTraversal, Path: tt.file, SourceLine: sink, SinkLine: sink, NoEntry: true}})
+			if err != nil || len(rep.Slices) != 1 {
+				t.Fatalf("Build = %+v, %v", rep, err)
+			}
+			if got := rep.Slices[0].Source; got != tt.want {
+				t.Errorf("source line %d, want %d", got, tt.want)
 			}
 		})
 	}

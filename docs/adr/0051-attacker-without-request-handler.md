@@ -39,14 +39,14 @@ Option B, because it cannot change a verdict on code with a known request handle
 **The signature.** For a sink with no entry point, in a file that gets the note, the slicer finds the line that declares the named function around it and uses it as the source line. `creep why` names that line. A wrong line is worse than none, because the model takes it for the place a value enters, so the slicer refuses when in doubt and the slice is then the one sent before this ADR:
 
 - It reads Java, Go and Rust, by file extension. Any other language gets no signature; Python slices show the function anyway. Languages with string interpolation, regular expression literals, heredocs or a preprocessor are left out on purpose: reading them for sure takes a real lexer, and a repository can write text there that passes for code.
-- Comments and strings are blanked first. At the first thing the masker does not model (a raw string of Rust, a Java `\u` escape in code or one that could end a comment or a string, a literal that does not end), the rest of the file gets no signature.
-- It walks out through the blocks around the sink. A control block, closure or initializer is passed; a type, or a Java header it does not know, ends the search.
+- Comments and strings are blanked first. At the first thing the masker does not model (a raw string of Rust, a Java `\u` escape in code or one that could end a comment or a string, a literal that does not end), the rest of the file gets no signature. When redaction took a quote, a bracket or the end of a comment along with a secret, the whole file gets none.
+- It walks out through the blocks around the sink. A control block, closure or initializer is passed; a type, a Java header it does not know, or a Rust header that may be part of a function it cannot read, ends the search.
 
 Known misses, which only lose the signature: every other language; functions without a name; a Java method whose return type has an annotation, or that has more than 2 KiB of comment before it; a Java constructor without parameters far from the start of a very large class.
 
-**Residual.** The masker is small, not a compiler's lexer, so a repository may still find text that passes for a signature. The source line of that slice is then misleading, and a defect may be missed (R36).
+**Residual.** The masker is small, not a compiler's lexer, so a repository may still find text that passes for a signature, such as the tokens inside a Rust macro call. The source line of that slice is then misleading, and a defect may be missed (R36).
 
-**The report.** The review section of the Markdown and HTML reports says how many inconclusive sinks are in such code and why, and how many sinks were discarded in such code and what the model was told to trust. JSON v1 does not change.
+**The report.** The review section of the Markdown and HTML reports says how many inconclusive sinks are in such code and why, and how many sinks were discarded in such code and what the model was told to trust. Only those two reports say it: `report.json` v1 does not change, and the terminal summary and `creep why` do not mention it, so somebody who reads only the terminal or a CI log does not see the assumption.
 
 ## Consequences
 

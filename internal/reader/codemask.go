@@ -86,6 +86,21 @@ func (m *masker) step() {
 	}
 }
 
+// structure is what maskCode and signatureLine read a file by.
+var structure = []string{"/*", "*/", "//", `"`, "'", "`", `\`, "{", "}", "(", ")", "[", "]", ";"}
+
+// keepsStructure reports whether redaction took none of the structure of
+// content, as it does when a secret runs into the end of its comment. A
+// marker holds none, so equal counts mean that nothing is missing.
+func keepsStructure(content []byte, text string) bool {
+	for _, s := range structure {
+		if bytes.Count(content, []byte(s)) != strings.Count(text, s) {
+			return false
+		}
+	}
+	return true
+}
+
 func (m *masker) lost() { m.bad = min(m.bad, m.i) }
 
 func (m *masker) has(s string) bool { return bytes.HasPrefix(m.src[m.i:], []byte(s)) }

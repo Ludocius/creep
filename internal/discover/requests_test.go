@@ -40,6 +40,13 @@ func TestHasRequestSign(t *testing.T) {
 		{"@GET\npublic Response read(String name) {", true},
 		{"const name = request.payload.name", true},
 		{"const name = url.searchParams.get('name')", true},
+		// #848 T11.
+		{"@celery.task", true},
+		{"@get('/files/<name>')", true},
+		{"vars := mux.Vars(r)", true},
+		{"class H(BaseHTTPRequestHandler):", true},
+		{"var up = websocket.Upgrader{}", true},
+		{"client.on('ready', start)", false},
 		// #848 T7.
 		{"use MyAppWeb, :controller", true},              // Phoenix
 		{"@route('/files/<name>')", true},                // Bottle

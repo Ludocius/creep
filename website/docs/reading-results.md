@@ -49,7 +49,7 @@ In a web application the request handler shows what an attacker controls. A libr
 | A request, message, upload or network reply, the entry names and contents of an archive somebody else can supply, or files of a shared repository or folder | attacker-controlled |
 | A function parameter whose caller is not shown | undecided (`inconclusive`) when the code only opens, fetches or runs it; a finding when it goes unchecked into a command, a query or code, or is joined under a folder |
 
-This means creep can discard a path that is only safe because you run the tool yourself. Check the discarded sinks by hand when somebody else supplies the value: a service or wrapper that passes options on, a setuid or `sudo` program, a URL-scheme handler (a web page supplies the argument), a CGI program, or an environment variable another user can set. **Needs manual review** in the Markdown and HTML reports says how many sinks were discarded this way.
+This means creep can discard a path that is only safe because you run the tool yourself. Check the discarded sinks by hand when somebody else supplies the value: a service or wrapper that passes options on, a setuid or `sudo` program, a URL-scheme handler (a web page supplies the argument), a CGI program, or an environment variable another user can set. **Needs manual review** in the Markdown and HTML reports says how many sinks were discarded in code with no request handler, whatever the reason.
 
 A library usually gets many `inconclusive` sinks, because whether an attacker controls a parameter depends on code outside it. The same section says how many there are. Check that callers pass only values they trust.
 

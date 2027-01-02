@@ -12,7 +12,7 @@ const (
 	javaType = `[\pL_$][\pL\pN_$.]*(?:<[^()=@]*>[\pL\pN_$.]*)?(?: ?\[\])* `
 	// typed is a parameter list that cannot be a call's arguments: empty,
 	// or every item is a type and a name.
-	typed = `\s*\(\s*(?:[\pL_@](?:[^(),<"'+\-=&|!/%]|<[^()"]*>)* (?:\.\.\. ?)?[\pL_$][^()]*)?\)`
+	typed = `\s*\(\s*(?:[\pL_@](?:[^(),<"'+\-=&|!/%?*]|<[^()"]*>)* (?:\.\.\. ?)?[\pL_$][^()]*)?\)`
 )
 
 // A sink this deep, or a header this long, is refused: it bounds the work
@@ -44,11 +44,14 @@ var (
 	// for: a control block, a closure or an initializer. Java declares a
 	// function with no keyword, so any other header may be one.
 	javaInner = regexp.MustCompile(javaControl + `|^(?:synchronized|default)\b|(?:->|[=(,\[:?])$|^[^()]*=.*[\])>\pL\pN_]$`)
+	// rustDoubt is a header that may be the rest of a function's, cut at a
+	// brace in its return type, or a function declaration does not read.
+	rustDoubt = regexp.MustCompile(`^>|^,.*>|\bfn ` + name)
 	control   = regexp.MustCompile(javaControl)
 	typeName  = regexp.MustCompile(`(?:^|\s)(?:class|enum|record)\s+(` + name + `)`)
 )
 
-const javaControl = `^(?:if|else|for|while|do|switch|try|catch|finally|case|return|throw|yield|assert|this|super)\b|\bnew `
+const javaControl = `^(?:if|else|for|while|do|switch|try|catch|finally|case|return|throw|yield|assert|this|super)\b|^synchronized ?\(|\binstanceof\b|\bnew `
 
 // signatureLine returns the first line of the named function around line
 // sink, or 0 when it is not sure: the slice is then what it was before
@@ -75,7 +78,8 @@ func signatureLine(c codeMap, sink int) int {
 			return 0
 		case c.declares(start, header, &left):
 			return c.lineOf(start)
-		case c.lang == "java" && header != "" && !javaInner.MatchString(header):
+		case c.lang == "java" && header != "" && !javaInner.MatchString(header),
+			c.lang == "rs" && rustDoubt.MatchString(header):
 			return 0
 		}
 		from = open
@@ -174,6 +178,6 @@ func (c codeMap) headerStart(open int, left *int) int {
 }
 
 // annotation is one Java annotation or one Rust attribute.
-var annotation = regexp.MustCompile(`^(?:@[\pL\pN_.]+(?:\s*\((?:[^()]|\([^()]*\))*\))?|#!?\[[^\[\]]*\])`)
+var annotation = regexp.MustCompile(`^(?:@[\pL\pN_.]+(?:\s*\((?:[^()]|\([^()]*\))*\))?|#!?\[(?:[^\[\]]|\[[^\[\]]*\])*\])`)
 
 func (c codeMap) lineOf(at int) int { return 1 + bytes.Count(c.text[:at], []byte{'\n'}) }

@@ -9,7 +9,10 @@ import (
 )
 
 const (
-	maxRequestSigns = 256
+	// maxRequestSigns bounds the table, because hasRequestSign searches each
+	// file once per sign. Past it no scan starts; the tests of the embedded
+	// table fail first.
+	maxRequestSigns = 512
 	minRequestSign  = 3
 	maxRequestSign  = 64
 )
