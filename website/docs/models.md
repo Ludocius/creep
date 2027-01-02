@@ -1,7 +1,7 @@
 ---
 sidebar_position: 4
 title: Configure a model
-description: Presets for Claude Code, Gemini CLI and Ollama, HTTP APIs, your own model CLI, and how calibration picks a tier.
+description: Presets for Claude Code, Antigravity CLI, Gemini CLI and Ollama, HTTP APIs, your own model CLI, and how calibration picks a tier.
 ---
 
 # Configure a model
@@ -62,6 +62,7 @@ A preset runs a model CLI with a reviewed command line that switches its tools o
 | Preset | Runs | Notes |
 |---|---|---|
 | `claude-code` | `claude -p --tools "" --strict-mcp-config --output-format json` | Verified with the real CLI (JSON output, #643). Reads no host files. Its usage is charged as the CLI reports it (#561). Recommended. |
+| `antigravity` | Antigravity CLI (`agy`) as an agent with no tools, JSON output | Verified with agy 1.6.7 on Windows only (#337). Uses your Google AI Pro or Ultra login. Its usage is charged as the CLI reports it. **Keeps every prompt on your disk**: see [Antigravity CLI](#antigravity-cli). |
 | `gemini` | Gemini CLI with tools, extensions and MCP servers off, JSON output | Verified (JSON output, #643) only with an API key and an isolated `GEMINI_CLI_HOME`. Its usage is charged as the CLI reports it (#561). **Can read host files** through the tools and policies in your `~/.gemini/settings.json`. |
 | `codex` | `codex exec` with a read-only sandbox and tools off | Verified with the real CLI on Windows and Linux (#804). **Can probe host files**: its `apply_patch` tool cannot be switched off. Avoid on untrusted code; on Linux [this command](#codex-on-linux) reduces the risk. |
 | `ollama` | `ollama run <model.name> --format json` | Local; needs `name`. Unverified until a local model passes end to end. |
@@ -83,6 +84,40 @@ Behind a corporate proxy, list the proxy variables too (`env: [HTTPS_PROXY, NO_P
 :::warning Presets that reach host files
 The tool canary catches a CLI that writes files or runs commands, not one that reads. With `gemini`, code you scan could steer the CLI to read files such as `~/.ssh` or `~/.aws`, through the tools and include directories your `~/.gemini/settings.json` allows, and send them to its provider, unredacted and outside `egress.log`. With `codex`, `apply_patch` tells whether a host file exists and holds a given line, also outside `egress.log`. creep warns at `creep doctor` and on every scan. For untrusted code prefer `claude-code`, or `ollama`, which has no tools but is unverified.
 :::
+
+### Antigravity CLI
+
+Install `agy`, sign in once by running it, and select the preset:
+
+```yaml title="~/.creep/config.yaml"
+model:
+  preset: antigravity
+  # name: <model>      # optional; the default is gemini-helium-low. "agy models" lists yours
+```
+
+The preset runs `agy` as an agent that has no tools, and also denies file, command, browser and MCP permissions. Know this before you use it:
+
+- **Your code stays on disk.** `agy` keeps every conversation, with the redacted code creep sends, under `~/.gemini/antigravity-cli`, and has no setting to stop it. creep warns at `creep doctor` and on every scan, before the first call.
+- **Web search.** The `agy` permission rules cannot switch it off. The agent without tools does: in our checks the model had no search tool. If you write your own `agy` command without that agent, the model can search the web, and the tool canary does not notice.
+- **Your own `agy` setup still loads.** Hooks and MCP servers you configured under `~/.gemini` start with each call. The model cannot call the MCP servers.
+- **Google's terms.** The [Antigravity FAQ](https://antigravity.google/docs/faq) allows headless use from other tools, but not using Antigravity as "a raw model proxy for an external agent loop or inference backend". Decide whether your use fits.
+- **Quota.** Calls use the same quota as your interactive sessions.
+
+To delete the transcripts, list the conversations, check what would go, then delete them by ID:
+
+```sh
+agy conversations list
+agy conversations clean --dry-run <id>...
+agy conversations clean --yes <id>...
+```
+
+With `agy` 1.6.7 this leaves the text of each conversation in a folder of its own, so delete that too:
+
+```sh
+rm -r ~/.gemini/antigravity-cli/brain/<id>
+```
+
+On Windows PowerShell: `Remove-Item -Recurse "$HOME\.gemini\antigravity-cli\brain\<id>"`. Your other conversations are in the same folders, so delete by ID.
 
 ### Codex on Linux
 

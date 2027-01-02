@@ -40,6 +40,9 @@ type Preset struct {
 	// Args follow the program. {model} as a whole argument is replaced by
 	// model.name, which is then required.
 	Args []string `yaml:"args"`
+	// DefaultModel replaces {model} when model.name is empty; optional, and
+	// only with the placeholder in Args.
+	DefaultModel string `yaml:"default_model"`
 	// ToolsOff lists the argument runs (e.g. [--tools, ""]) that switch the
 	// CLI's tools off; each must appear in Args in that order. Empty only
 	// when NoTools is true.
@@ -54,6 +57,9 @@ type Preset struct {
 	// HostReadsDetail names what can still read, for the warning. Required
 	// with host_reads: unbounded, empty otherwise.
 	HostReadsDetail string `yaml:"host_reads_detail"`
+	// KeepsPrompts names where the CLI keeps a copy of every prompt that no
+	// flag stops, and how to delete it; creep warns with it. Optional.
+	KeepsPrompts string `yaml:"keeps_prompts"`
 	// Verified says a maintainer ran the manual canary check (CONTRIBUTING.md)
 	// with the real CLI. Required, so a new preset states it explicitly.
 	Verified *bool `yaml:"verified"`
@@ -63,8 +69,8 @@ type Preset struct {
 	// value (VerifiedFor); optional, and only with verified: true.
 	VerifiedEnv []string `yaml:"verified_env"`
 	// Output names the envelope the CLI wraps its reply in on stdout, which
-	// carries the usage the gateway charges (#561): OutputClaudeJSON or
-	// OutputGeminiJSON, each with [--output-format, json] in Args. Empty is
+	// carries the usage the gateway charges (#561): OutputClaudeJSON,
+	// OutputGeminiJSON or OutputAntigravityJSON, each with [--output-format, json] in Args. Empty is
 	// the bare text, charged the #488 bound.
 	Output string `yaml:"output"`
 }
@@ -73,7 +79,12 @@ type Preset struct {
 const (
 	OutputClaudeJSON = "claude-json"
 	OutputGeminiJSON = "gemini-json"
+	// OutputAntigravityJSON is agy's (#337).
+	OutputAntigravityJSON = "antigravity-json"
 )
+
+// outputNames lists them for error messages.
+const outputNames = OutputClaudeJSON + ", " + OutputGeminiJSON + " or " + OutputAntigravityJSON
 
 // jsonOutputRun is the argument run that makes a CLI print an envelope.
 var jsonOutputRun = []string{"--output-format", "json"}
@@ -86,16 +97,16 @@ func (p Preset) checkOutput() error {
 	switch p.Output {
 	case "":
 		if jsonFlag {
-			return fmt.Errorf("output: args print JSON (%q); name the envelope (%s or %s)", jsonOutputRun, OutputClaudeJSON, OutputGeminiJSON)
+			return fmt.Errorf("output: args print JSON (%q); name the envelope (%s)", jsonOutputRun, outputNames)
 		}
 		return nil
-	case OutputClaudeJSON, OutputGeminiJSON:
+	case OutputClaudeJSON, OutputGeminiJSON, OutputAntigravityJSON:
 		if !jsonFlag {
 			return fmt.Errorf("output %q: args must hold %q", p.Output, jsonOutputRun)
 		}
 		return nil
 	}
-	return fmt.Errorf("output %q: want %s, %s or none", p.Output, OutputClaudeJSON, OutputGeminiJSON)
+	return fmt.Errorf("output %q: want %s, or none", p.Output, outputNames)
 }
 
 // IsVerified reports whether a maintainer checked the preset with the real CLI.
@@ -180,8 +191,14 @@ func (p Preset) validate() error {
 	if p.Verified == nil {
 		return errors.New("verified: want true (a maintainer ran the manual canary check) or false")
 	}
+	if err := p.checkDefaultModel(); err != nil {
+		return err
+	}
 	if err := p.checkHostReads(); err != nil {
 		return err
+	}
+	if len(p.KeepsPrompts) > maxDescription || !isPlainText(p.KeepsPrompts) {
+		return fmt.Errorf("keeps_prompts: want one line of at most %d characters", maxDescription)
 	}
 	if err := p.checkVerifiedEnv(); err != nil {
 		return err
@@ -208,6 +225,20 @@ func (p Preset) checkVerifiedEnv() error {
 		if !envPattern.MatchString(name) {
 			return fmt.Errorf("verified_env: %q is not an environment variable name", name)
 		}
+	}
+	return nil
+}
+
+// checkDefaultModel holds default_model to what model.name may be, and to
+// presets that pass a model on.
+func (p Preset) checkDefaultModel() error {
+	switch {
+	case p.DefaultModel == "":
+		return nil
+	case !slices.Contains(p.Args, ModelPlaceholder):
+		return fmt.Errorf("default_model: only with %s in args", ModelPlaceholder)
+	case !modelNamePattern.MatchString(p.DefaultModel):
+		return fmt.Errorf("default_model %q: want a model name", p.DefaultModel)
 	}
 	return nil
 }

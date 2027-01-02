@@ -21,8 +21,9 @@ import (
 //
 // The claude-code and gemini pins cover the --output-format json args of
 // #561, re-checked live on 2026-12-14 (#643); codex passed the manual check
-// on Windows (#412) and Linux (#804).
+// on Windows (#412) and Linux (#804), antigravity on Windows only (#337).
 var verifiedPins = map[string]string{
+	"antigravity": "b0a1aeb950aa41d02d304316015711e0a1ddec7a9246a29da51cc9465aa899d7",
 	"claude-code": "0ac300f54aed9b1441d87fe212b056a468c87d0c3e828023d32fe30e83370ec4",
 	"codex":       "28cba0945bc712e9f2cd7872551386935d1d8f36abfc53456cfcf894c031eaca",
 	"gemini":      "17d45c4ea41de57b2606fe4bb2b44505271c8d1fec2a45f12e09f7bf708f8b14",
@@ -210,6 +211,7 @@ func TestVerifiedPinCoversVerifiedEnv(t *testing.T) {
 // for a verified preset, reset verified.
 func TestPresetArgsPinned(t *testing.T) {
 	tests := map[string][]string{
+		"antigravity": {"--agent", "creep-no-tools", "--settings", `{"toolPermission":"strict","permissions":{"deny":["read_file(*)","write_file(*)","read_url(*)","execute_url(*)","command(*)","mcp(*)"]}}`, "--model", ModelPlaceholder, "--no-server", "--disable-slash-commands", "--output-format", "json"},
 		"claude-code": {"-p", "--tools", "", "--strict-mcp-config", "--output-format", "json"},
 		"gemini":      {"--skip-trust", "--approval-mode", "default", "--extensions", "none", "--allowed-mcp-server-names", "creep-no-mcp-server", "--output-format", "json"},
 		"codex":       {"exec", "--sandbox", "read-only", "--ignore-user-config", "-c", "features.shell_tool=false", "-c", "features.view_image=false", "-c", "features.apps=false", "-c", "features.plugins=false", "-c", "features.image_generation=false", "-c", "features.browser_use=false", "-c", "features.computer_use=false", "-c", "features.in_app_browser=false", "-c", "web_search=disabled", "-c", "project_root_markers=[]", "--skip-git-repo-check", "--ephemeral", "--color", "never", "-"},
@@ -270,6 +272,7 @@ func TestSiteCodexCommandKeepsPresetOverrides(t *testing.T) {
 // verifiedCLIs names the CLI each verified preset's header records, as its
 // release prints itself.
 var verifiedCLIs = map[string]string{
+	"antigravity": "Antigravity CLI",
 	"claude-code": "Claude Code",
 	"codex":       "codex-cli",
 	"gemini":      "Gemini CLI",

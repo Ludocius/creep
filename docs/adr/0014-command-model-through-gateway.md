@@ -112,3 +112,12 @@ Consequences said only that a Windows `.cmd` or `.bat` shim is run through `cmd.
 - the canary hint did not know gemini under its resolved launcher name `gemini.js` (#669).
 
 creep's envelope readers were right, so there was no M4a under-charge. The outcome is also recorded in ADR 0015 and both preset headers.
+
+## Amendment (#337, 2027-01-01): an agent file in the run root, and agy's envelope
+
+- **Status:** Proposed
+
+**Decision.** Two additions for the `antigravity` preset ([ADR 0015](0015-model-presets.md) #337 amendment).
+
+- **Agent file.** Each run root holds `.agents/agents/creep-no-tools.md`, a constant that defines an agent with no tools. agy has no flag for that, and looks for agents from the working directory up to the first `.git`, which is the root's stop file. The file is in the root and not in the working directory, which stays empty, so the check for files left by a tool does not change. It is written for every command model: a preset key to ask for it would add a contract for one constant that no other CLI reads.
+- **Envelope `antigravity-json`.** `{"status":"SUCCESS","response":"<text>","usage":{...}}`. Any other status, or an `error`, is refused. Input is `input_tokens` plus `cache_read_tokens`, since agy counts cached tokens apart; output is `output_tokens`, which already holds `thinking_tokens`. An excess in `total_tokens` is charged as input. A missing count charges the #488 bound, and the plausibility checks of #561 apply.

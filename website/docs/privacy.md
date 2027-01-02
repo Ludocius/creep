@@ -62,6 +62,8 @@ The payload files in `.creep/runs/<run>/payloads/` (mode `0600`) hold exactly wh
 
 Two presets reach files on your machine outside redaction and `egress.log` if the code they read steers them to. `gemini` can read files such as `~/.ssh` or `~/.aws`, through the tools and include directories your `~/.gemini/settings.json` allows, and send them to its provider. `codex` can tell whether a file exists and holds a given line, through its `apply_patch` tool, which cannot be switched off. creep warns at `creep doctor` and on every scan. For untrusted code use `claude-code`, or `ollama`, which has no tools but is unverified; see [Configure a model](models.md).
 
+The `antigravity` preset keeps every prompt, with your redacted code, under `~/.gemini/antigravity-cli` until you delete it: [how to delete it](models.md#antigravity-cli).
+
 ## Model output is never executed
 
 creep never runs what a model writes on your machine. The optional verification step renders a closed proof-of-concept template and sends it from a container to your app, built offline in a sandbox with no published port; it runs only in a nightly scan you enabled in your own configuration.

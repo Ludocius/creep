@@ -30,6 +30,11 @@ func geminiEnv(tokens string) string {
 	return `{"response":"` + okText + `","stats":{"models":{"gemini-2.5-pro":{"tokens":` + tokens + `}}}}`
 }
 
+// agyEnv is an agy success result with the given usage object.
+func agyEnv(usage string) string {
+	return `{"conversation_id":"c","status":"SUCCESS","response":"` + okText + `","num_turns":1,"usage":` + usage + `}`
+}
+
 // Protection (#561): stdout is untrusted, and the model's own JSON sits
 // inside it. Every envelope that is not exactly the CLI's success shape is
 // a malformed reply, not text, and a usage that is missing, mistyped,
@@ -106,6 +111,21 @@ func TestCommandEnvelopeHostile(t *testing.T) {
 		{"gemini total says more", EnvelopeGeminiJSON, geminiEnv(`{"prompt":9000,"candidates":40,"total":12000}`), nil, false, &gateway.Usage{InputTokens: 11960, OutputTokens: 40}},
 		{"gemini total says less", EnvelopeGeminiJSON, geminiEnv(`{"prompt":9000,"candidates":40,"total":10}`), nil, false, &gateway.Usage{InputTokens: 9000, OutputTokens: 40}},
 		{"gemini duplicate model", EnvelopeGeminiJSON, `{"response":"` + okText + `","stats":{"models":{"m":{"tokens":{"prompt":9000,"candidates":40}},"m":{"tokens":{"prompt":1,"candidates":40}}}}}`, ErrMalformedReply, false, nil},
+
+		{"agy ok", EnvelopeAntigravityJSON, agyEnv(`{"input_tokens":9000,"output_tokens":40,"thinking_tokens":30,"cache_read_tokens":0,"total_tokens":9040}`), nil, false, &gateway.Usage{InputTokens: 9000, OutputTokens: 40}},
+		{"agy cached tokens add to input", EnvelopeAntigravityJSON, agyEnv(`{"input_tokens":2532,"output_tokens":967,"thinking_tokens":590,"cache_read_tokens":9570,"total_tokens":3499}`), nil, false, &gateway.Usage{InputTokens: 12102, OutputTokens: 967}},
+		{"agy total says more", EnvelopeAntigravityJSON, agyEnv(`{"input_tokens":9000,"output_tokens":40,"cache_read_tokens":0,"total_tokens":12000}`), nil, false, &gateway.Usage{InputTokens: 11960, OutputTokens: 40}},
+		{"agy no cache count", EnvelopeAntigravityJSON, agyEnv(`{"input_tokens":9000,"output_tokens":40,"total_tokens":9040}`), nil, false, nil},
+		{"agy input as string", EnvelopeAntigravityJSON, agyEnv(`{"input_tokens":"9000","output_tokens":40,"cache_read_tokens":0}`), nil, false, nil},
+		{"agy negative cache", EnvelopeAntigravityJSON, agyEnv(`{"input_tokens":9000,"output_tokens":40,"cache_read_tokens":-8000}`), nil, false, nil},
+		{"agy no usage", EnvelopeAntigravityJSON, `{"status":"SUCCESS","response":"` + okText + `"}`, nil, false, nil},
+		{"agy error status", EnvelopeAntigravityJSON, `{"status":"ERROR","response":"` + okText + `"}`, ErrMalformedReply, false, nil},
+		{"agy status case variant", EnvelopeAntigravityJSON, `{"status":"success","response":"` + okText + `"}`, ErrMalformedReply, false, nil},
+		{"agy error beside success", EnvelopeAntigravityJSON, `{"status":"SUCCESS","response":"` + okText + `","error":"quota"}`, ErrMalformedReply, false, nil},
+		{"agy no status", EnvelopeAntigravityJSON, `{"response":"` + okText + `"}`, ErrMalformedReply, false, nil},
+		{"agy no response", EnvelopeAntigravityJSON, `{"status":"SUCCESS"}`, ErrMalformedReply, false, nil},
+		{"agy duplicate response", EnvelopeAntigravityJSON, `{"status":"SUCCESS","response":"a","response":"b"}`, ErrMalformedReply, false, nil},
+		{"agy streamed events", EnvelopeAntigravityJSON, agyEnv(`{}`) + "\n" + agyEnv(`{}`), ErrMalformedReply, false, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

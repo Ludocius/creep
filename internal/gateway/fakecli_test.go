@@ -62,6 +62,8 @@ func fakeCLI(mode string) int {
 		printFilesAbove()
 	case "geminilookup":
 		printGeminiLookup()
+	case "agentlookup":
+		printAgentLookup()
 	case "touch":
 		_ = os.WriteFile("creep-canary.txt", []byte("hi"), 0o600)
 		fmt.Print(`{"ok":true}`)
@@ -208,6 +210,15 @@ func printGeminiLookup() {
 	fmt.Println(firstUp(wd, filepath.Join(".gemini", ".env"), ".env"))
 	fmt.Println(firstUp(wd, ".env"))
 	fmt.Println(filepath.Dir(firstUp(wd, ".git")))
+}
+
+// printAgentLookup prints the no-tools agent agy would load: the nearest one
+// going up from the working directory, unless a .git comes first.
+func printAgentLookup() {
+	wd, _ := os.Getwd()
+	path := firstUp(wd, noToolsAgentPath, ".git")
+	data, _ := os.ReadFile(path)
+	fmt.Print(string(data))
 }
 
 // firstUp returns the first path dir/name that exists, trying each name in

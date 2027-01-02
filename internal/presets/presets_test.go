@@ -15,7 +15,7 @@ func TestEmbeddedPresets(t *testing.T) {
 	if _, err := parseAll(files); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"claude-code", "codex", "gemini", "ollama"}
+	want := []string{"antigravity", "claude-code", "codex", "gemini", "ollama"}
 	if got := Names(); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("Names() = %v, want %v", got, want)
 	}
@@ -28,12 +28,13 @@ func TestEmbeddedPresets(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 		// Only presets whose CLI keeps no tool that reads the host may say none.
-		if wantNone := name == "claude-code" || name == "ollama"; wantNone != (p.HostReads == HostReadsNone) {
+		if wantNone := name != "codex" && name != "gemini"; wantNone != (p.HostReads == HostReadsNone) {
 			t.Errorf("%s: host_reads = %q", name, p.HostReads)
 		}
 		// Only ollama was not checked against the real CLI: claude-code and
 		// gemini were, with --output-format json since #561 (#643; earlier #7,
-		// #338, #418), and codex on Windows and Linux (#412, #804).
+		// #338, #418), codex on Windows and Linux (#412, #804), and antigravity
+		// on Windows (#337).
 		if p.IsVerified() != (name != "ollama") {
 			t.Errorf("%s: verified = %v", name, p.IsVerified())
 		}
@@ -42,7 +43,10 @@ func TestEmbeddedPresets(t *testing.T) {
 
 // The command lines the docs and the canary's fix messages promise.
 func TestCommandLines(t *testing.T) {
+	const agy = `agy --agent creep-no-tools --settings '{"toolPermission":"strict","permissions":{"deny":["read_file(*)","write_file(*)","read_url(*)","execute_url(*)","command(*)","mcp(*)"]}}' --model `
 	tests := []struct{ preset, model, want string }{
+		{"antigravity", "", agy + "gemini-helium-low --no-server --disable-slash-commands --output-format json"},
+		{"antigravity", "gemini-4-neon-high", agy + "gemini-4-neon-high --no-server --disable-slash-commands --output-format json"},
 		{"claude-code", "", `claude -p --tools "" --strict-mcp-config --output-format json`},
 		{"gemini", "", "gemini --skip-trust --approval-mode default --extensions none --allowed-mcp-server-names creep-no-mcp-server --output-format json"},
 		{"codex", "", "codex exec --sandbox read-only --ignore-user-config -c features.shell_tool=false -c features.view_image=false -c features.apps=false -c features.plugins=false -c features.image_generation=false -c features.browser_use=false -c features.computer_use=false -c features.in_app_browser=false -c web_search=disabled -c \"project_root_markers=[]\" --skip-git-repo-check --ephemeral --color never -"},
@@ -68,9 +72,17 @@ func TestModelNameCannotInjectArguments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// antigravity has a default, so only an empty name is not refused.
+	agy, err := Lookup("antigravity")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, model := range []string{"", "--insecure", "-x", "a b", `a"b`, "a'b", "a;b", "a\nb", "a\x00b", "llama3\n", "llama3\r\n", " llama3", "a$(id)", strings.Repeat("a", 129)} {
 		if got, err := p.CommandLine(model); err == nil {
 			t.Errorf("model %q accepted: %q", model, got)
+		}
+		if got, err := agy.CommandLine(model); model != "" && err == nil {
+			t.Errorf("model %q accepted over the default: %q", model, got)
 		}
 	}
 }
@@ -130,6 +142,7 @@ func TestVerifiedFor(t *testing.T) {
 		{"gemini without the home in model.env", "gemini", []string{"GEMINI_API_KEY"}, home, false},
 		{"gemini with the home declared but unset", "gemini", []string{"GEMINI_CLI_HOME"}, unset, false},
 		{"claude-code needs no variable", "claude-code", nil, unset, true},
+		{"antigravity needs no variable", "antigravity", nil, unset, true},
 		{"codex needs no variable", "codex", nil, unset, true},
 		{"ollama is not verified", "ollama", []string{"GEMINI_CLI_HOME"}, home, false},
 	}
@@ -191,6 +204,13 @@ func TestSchemaRejects(t *testing.T) {
 		{"verified_env too long", "demo.yaml", verifiedDemo + "verified_env: [A, B, C, D, E]\n", "more than 4"},
 		{"claude envelope", "demo.yaml", strings.Replace(valid, "[-p, --no-tools]", "[-p, --no-tools, --output-format, json]", 1) + "output: claude-json\n", ""},
 		{"gemini envelope", "demo.yaml", strings.Replace(valid, "[-p, --no-tools]", "[-p, --no-tools, --output-format, json]", 1) + "output: gemini-json\n", ""},
+		{"antigravity envelope", "demo.yaml", strings.Replace(valid, "[-p, --no-tools]", "[-p, --no-tools, --output-format, json]", 1) + "output: antigravity-json\n", ""},
+		{"default model", "demo.yaml", strings.Replace(valid, "[-p, --no-tools]", `["{model}", --no-tools]`, 1) + "default_model: demo-1\n", ""},
+		{"default model without the placeholder", "demo.yaml", valid + "default_model: demo-1\n", "only with {model}"},
+		{"default model as a flag", "demo.yaml", strings.Replace(valid, "[-p, --no-tools]", `["{model}", --no-tools]`, 1) + "default_model: --yolo\n", "want a model name"},
+		{"keeps_prompts", "demo.yaml", valid + "keeps_prompts: under ~/.demo\n", ""},
+		{"keeps_prompts with control char", "demo.yaml", valid + "keeps_prompts: \"x\\u001b[2J\"\n", "keeps_prompts"},
+		{"keeps_prompts too long", "demo.yaml", valid + "keeps_prompts: " + strings.Repeat("x", maxDescription+1) + "\n", "keeps_prompts"},
 		{"envelope without the JSON flag", "demo.yaml", valid + "output: claude-json\n", "must hold"},
 		{"envelope with the text flag", "demo.yaml", strings.Replace(valid, "[-p, --no-tools]", "[-p, --no-tools, --output-format, text]", 1) + "output: gemini-json\n", "must hold"},
 		{"JSON flag without an envelope", "demo.yaml", strings.Replace(valid, "[-p, --no-tools]", "[-p, --no-tools, --output-format, json]", 1), "name the envelope"},

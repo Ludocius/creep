@@ -129,7 +129,7 @@ func TestClaimExamples(t *testing.T) {
 	}
 	pages["README.md"] = strings.Replace(pages["README.md"], all[0], "The `ollama` preset is unverified.", 1)
 	got := factProblems(f, "README.md", pages)
-	if len(got) != 1 || !strings.Contains(got[0], "whether these presets are verified: claude-code, codex, gemini") {
+	if len(got) != 1 || !strings.Contains(got[0], "whether these presets are verified: antigravity, claude-code, codex, gemini") {
 		t.Errorf("one preset stated: %q", got)
 	}
 }

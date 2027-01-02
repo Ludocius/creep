@@ -26,6 +26,7 @@ func TestModelPricing(t *testing.T) {
 		{"anthropic", config.Model{Contract: "anthropic", Preset: "claude-code"}, models.EnvelopeClaudeJSON, gateway.PriceHTTP},
 		{"claude-code preset", config.Model{Contract: "command", Preset: "claude-code"}, models.EnvelopeClaudeJSON, gateway.PriceCommandReported},
 		{"gemini preset", config.Model{Contract: "command", Preset: "gemini"}, models.EnvelopeGeminiJSON, gateway.PriceCommandReported},
+		{"antigravity preset", config.Model{Contract: "command", Preset: "antigravity"}, models.EnvelopeAntigravityJSON, gateway.PriceCommandReported},
 		{"codex preset prints text", config.Model{Contract: "command", Preset: "codex"}, models.EnvelopeText, gateway.PriceCommandBound},
 		{"ollama preset prints text", config.Model{Contract: "command", Preset: "ollama"}, models.EnvelopeText, gateway.PriceCommandBound},
 		{"own model.run, even printing JSON", config.Model{Contract: "command", Run: "claude -p --output-format json"}, models.EnvelopeText, gateway.PriceCommandBound},

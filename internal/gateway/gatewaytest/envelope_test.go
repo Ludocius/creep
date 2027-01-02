@@ -28,6 +28,9 @@ var (
 		`"stats":{"models":{"gemini-2.5-pro":{"api":{"totalRequests":1,"totalErrors":0,"totalLatencyMs":3120},` +
 		`"tokens":{"input":2210,"prompt":6890,"candidates":52,"total":7131,"cached":4680,"thoughts":189,"tool":0}}},` +
 		`"tools":{"totalCalls":0},"files":{"totalLinesAdded":0}}}` + "\n"
+	agyStdout = `{"conversation_id":"00000000-0000-4000-8000-000000000000","status":"SUCCESS","response":` + strconv.Quote(fakeAnswer) + `,` +
+		`"duration_seconds":2.45,"num_turns":1,"usage":{"input_tokens":2028,"output_tokens":367,"thinking_tokens":310,` +
+		`"cache_read_tokens":1024,"total_tokens":2395}}` + "\n"
 )
 
 // What models.RecordedEnvelope stores of each stdout above: the fields
@@ -39,6 +42,8 @@ var (
 		`"input_tokens":3,"output_tokens":45}}`
 	geminiReduced = `{"response":` + strconv.Quote(fakeAnswer) + `,"stats":{"models":{"gemini-2.5-pro":{"tokens":` +
 		`{"candidates":52,"prompt":6890,"thoughts":189,"tool":0,"total":7131}}}}}`
+	agyReduced = `{"response":` + strconv.Quote(fakeAnswer) + `,"status":"SUCCESS","usage":` +
+		`{"cache_read_tokens":1024,"input_tokens":2028,"output_tokens":367,"total_tokens":2395}}`
 )
 
 // envelopes pairs each preset output with its synthetic stdout and what a
@@ -46,6 +51,7 @@ var (
 var envelopes = []struct{ name, stdout, reduced string }{
 	{presets.OutputClaudeJSON, claudeStdout, claudeReduced},
 	{presets.OutputGeminiJSON, geminiStdout, geminiReduced},
+	{presets.OutputAntigravityJSON, agyStdout, agyReduced},
 }
 
 // fixedReducer stands in for models.RecordedEnvelope, which gatewaytest
@@ -105,6 +111,10 @@ func TestEnvelopeReplyHygiene(t *testing.T) {
 		{"claude reduced", presets.OutputClaudeJSON, claude, true},
 		{"gemini reduced", presets.OutputGeminiJSON, gemini, true},
 		{"claude raw", presets.OutputClaudeJSON, claudeStdout, false},
+		{"antigravity reduced", presets.OutputAntigravityJSON, agyReduced, true},
+		{"antigravity status as prose", presets.OutputAntigravityJSON, strings.Replace(agyReduced, `"SUCCESS"`, `"see /home/jane"`, 1), false},
+		{"antigravity raw", presets.OutputAntigravityJSON, agyStdout, false},
+		{"antigravity conversation_id", presets.OutputAntigravityJSON, `{"conversation_id":"c",` + agyReduced[1:], false},
 		{"gemini raw", presets.OutputGeminiJSON, geminiStdout, false},
 		{"claude session_id", presets.OutputClaudeJSON, `{"session_id":"s",` + claude[1:], false},
 		{"claude uuid", presets.OutputClaudeJSON, `{"uuid":"u",` + claude[1:], false},

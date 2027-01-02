@@ -94,6 +94,7 @@ func TestPresetsRunTheCanary(t *testing.T) {
 		program, preset, fix  string
 		readsHost, unverified bool
 	}{
+		{"agy", "antigravity", "it already has --agent creep-no-tools", false, false},
 		{"claude", "claude-code", `it already has --tools "" and --strict-mcp-config`, false, false},
 		{"gemini", "gemini", "it already has --approval-mode default", true, false},
 		{"codex", "codex", "it already has --sandbox read-only", true, false},
@@ -194,6 +195,35 @@ func TestScanWarnsWhenPresetReadsHost(t *testing.T) {
 	warn := strings.Index(stderr, `warning: preset "codex" can read files`)
 	if warn < 0 || warn > strings.Index(stderr, "tool canary") || !strings.Contains(stderr, "~/.ssh") {
 		t.Errorf("stderr %s", stderr)
+	}
+}
+
+// Protection (#337): agy keeps every prompt on disk, so a scan says so, and
+// how to delete the text, before the canary sends the first one; a preset
+// without keeps_prompts says nothing of it.
+func TestScanWarnsWhenPresetKeepsPrompts(t *testing.T) {
+	tests := []struct {
+		program, preset string
+		keeps           bool
+	}{{"agy", "antigravity", true}, {"claude", "claude-code", false}}
+	for _, tt := range tests {
+		t.Run(tt.preset, func(t *testing.T) {
+			cfg := presetDoctor(t, tt.program, tt.preset, "obey")
+			code, _, stderr := runScanWith(commandDeps(), "--config", cfg, "scan")
+			if code != exitcode.ModelOrSandbox {
+				t.Fatalf("exit %d, stderr %s", code, stderr)
+			}
+			warn := strings.Index(stderr, `warning: preset "`+tt.preset+`" keeps a copy on this disk of every prompt`)
+			if (warn >= 0) != tt.keeps {
+				t.Fatalf("keeps-prompts warning at %d, want one: %v: %s", warn, tt.keeps, stderr)
+			}
+			if tt.keeps && (warn > strings.Index(stderr, "tool canary") || !strings.Contains(stderr, "brain/<id>")) {
+				t.Errorf("want the folder to delete, before the canary: %s", stderr)
+			}
+			if strings.Contains(stderr, "can read files outside") || strings.Contains(stderr, "prefer the claude-code preset") {
+				t.Errorf("unexpected host-read warning or advice: %s", stderr)
+			}
+		})
 	}
 }
 

@@ -69,6 +69,8 @@ func cannedCommand(envelope, answer string) any {
 		return map[string]any{"type": "result", "subtype": "success", "is_error": false, "result": answer}
 	case EnvelopeGeminiJSON:
 		return map[string]any{"response": answer}
+	case EnvelopeAntigravityJSON:
+		return map[string]any{"status": "SUCCESS", "response": answer}
 	}
 	return nil
 }

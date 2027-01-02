@@ -38,8 +38,10 @@ func RecordedEnvelope(envelope string, stdout []byte) ([]byte, error) {
 		reduced = reduceClaude(m)
 	case EnvelopeGeminiJSON:
 		reduced = reduceGemini(m)
+	case EnvelopeAntigravityJSON:
+		reduced = reduceAntigravity(m)
 	default:
-		return nil, fmt.Errorf("%w: envelope %q: want %s or %s", ErrEnvelopeRecord, envelope, EnvelopeClaudeJSON, EnvelopeGeminiJSON)
+		return nil, fmt.Errorf("%w: envelope %q: want %s, %s or %s", ErrEnvelopeRecord, envelope, EnvelopeClaudeJSON, EnvelopeGeminiJSON, EnvelopeAntigravityJSON)
 	}
 	out, err := json.Marshal(reduced)
 	if err != nil {
@@ -93,6 +95,22 @@ func reduceGemini(m map[string]json.RawMessage) map[string]json.RawMessage {
 	}
 	if _, ok := m["stats"]; ok {
 		out["stats"] = reduceObject(m, "stats", reduceGeminiStats)
+	}
+	return out
+}
+
+// reduceAntigravity keeps status, response, an error's presence and the
+// four counts antigravityUsage reads.
+func reduceAntigravity(m map[string]json.RawMessage) map[string]json.RawMessage {
+	out := map[string]json.RawMessage{}
+	keepStrings(out, m, "status", "response")
+	if raw, ok := m["error"]; ok && string(raw) != "null" {
+		out["error"] = json.RawMessage("{}")
+	}
+	if _, ok := m["usage"]; ok {
+		out["usage"] = reduceObject(m, "usage", func(u map[string]json.RawMessage) map[string]json.RawMessage {
+			return keepCounts(u, "input_tokens", "cache_read_tokens", "output_tokens", "total_tokens")
+		})
 	}
 	return out
 }

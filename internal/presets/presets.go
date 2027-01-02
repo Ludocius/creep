@@ -101,9 +101,13 @@ var modelNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}
 
 // CommandLine returns the preset as a model.run value: the program and its
 // arguments, each quoted when the gateway's splitter would otherwise read
-// it differently. model replaces {model}; it must look like a model name,
-// so it can never become a flag or carry quotes.
+// it differently. model replaces {model}, or the preset's default model when
+// it is empty; it must look like a model name, so it can never become a flag
+// or carry quotes.
 func (p Preset) CommandLine(model string) (string, error) {
+	if model == "" {
+		model = p.DefaultModel
+	}
 	parts := []string{p.Program}
 	for _, a := range p.Args {
 		if a == ModelPlaceholder {

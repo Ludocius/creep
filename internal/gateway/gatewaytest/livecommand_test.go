@@ -48,6 +48,8 @@ func fakeCLI(mode string) int {
 		fmt.Print(claudeStdout)
 	case "gemini-json":
 		fmt.Print(geminiStdout)
+	case "antigravity-json":
+		fmt.Print(agyStdout)
 	case "fail":
 		return 2
 	}

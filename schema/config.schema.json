@@ -130,7 +130,7 @@
         },
         "preset": {
           "default": "",
-          "description": "Name of a model CLI preset built into creep (claude-code, codex, gemini, ollama): sets model.run and contract command. Cannot be set in the project file.",
+          "description": "Name of a model CLI preset built into creep (antigravity, claude-code, codex, gemini, ollama): sets model.run and contract command. Cannot be set in the project file.",
           "type": "string"
         },
         "run": {
