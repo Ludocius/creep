@@ -3,6 +3,7 @@ package reader
 import (
 	"context"
 	"fmt"
+	"os"
 	"testing"
 
 	"github.com/Ludocius/creep/internal/gateway/gatewaytest"
@@ -54,7 +55,11 @@ func replayClientFor(p gatewaytest.Provenance) clientMaker {
 func liveRecorder(t *testing.T, live gatewaytest.LiveSettings) (clientMaker, models.SendFunc, string) {
 	t.Helper()
 	if live.Run == "" {
-		return httpClient(live.Endpoint, live.Model), gatewaytest.Live(t, live), liveNote
+		note := liveNote
+		if os.Getenv(gatewaytest.LiveRunEnv) == "" {
+			note = localNote
+		}
+		return httpClient(live.Endpoint, live.Model), gatewaytest.Live(t, live), note
 	}
 	live.Reduce = models.RecordedEnvelope
 	cli := gatewaytest.LiveCommand(t, live)

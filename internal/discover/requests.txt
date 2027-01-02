@@ -1,0 +1,300 @@
+# Request signs (ADR 0051): bytes that show a file handles requests or
+# messages from outside, one per line, in every language. A file that holds
+# one never gets the reader's no-request note, whatever entry kind the model
+# proposed, so a repository cannot get a web handler judged as a
+# command-line tool by having it labeled "cli". A match only withholds the
+# note: a sign too many costs precision, a missing one is left to the
+# model's own entries. Matched case-sensitively on the redacted file,
+# comments and strings included; a sign that starts with an identifier byte
+# must not follow one, unless a "*" before it says so. "# " opens a comment.
+#
+# GitHub Actions and GitLab CI: a workflow runs on events other people
+# cause, and "${{" opens every expression that can hold their text
+${{
+runs-on:
+GITHUB_EVENT_PATH
+GITHUB_HEAD_REF
+CI_MERGE_REQUEST_
+CI_COMMIT_
+# CGI, FastCGI, WSGI: the server puts the request in the environment
+QUERY_STRING
+REQUEST_METHOD
+REQUEST_URI
+PATH_INFO
+SCRIPT_NAME
+REMOTE_ADDR
+HTTP_HOST
+HTTP_COOKIE
+HTTP_REFERER
+HTTP_USER_AGENT
+HTTP_AUTHORIZATION
+HTTP_X_
+FieldStorage
+CGI.new
+CGI->new
+start_response
+# Serverless functions
+queryStringParameters
+pathParameters
+rawQueryString
+APIGateway
+lambda_handler
+lambda.Start
+RequestHandler
+event.body
+event["body"]
+event['body']
+functions_framework
+func.HttpRequest
+addEventListener("fetch"
+addEventListener('fetch'
+# gRPC
+*Servicer
+grpc.NewServer
+grpc.server(
+# JAX-RS, Jakarta
+@GET
+@POST
+@PUT
+@DELETE
+@Path(
+# Java, Kotlin, Scala
+@RequestMapping
+@GetMapping
+@PostMapping
+@PutMapping
+@PatchMapping
+@DeleteMapping
+@RequestParam
+@RequestBody
+@PathVariable
+@QueryParam
+@PathParam
+@FormParam
+@HeaderParam
+@QueryMapping
+@MutationMapping
+@MessageMapping
+@KafkaListener
+@RabbitListener
+@JmsListener
+@SqsListener
+HttpServletRequest
+ServerRequest
+HttpExchange
+ServerWebExchange
+StreamObserver
+call.request
+call.receive
+call.parameters
+request.getParameter
+cask.get
+cask.post
+# C#
+[HttpGet
+[HttpPost
+[HttpPut
+[HttpPatch
+[HttpDelete
+[FromQuery
+[FromBody
+[FromRoute
+[FromForm
+.MapGet(
+.MapPost(
+.MapPut(
+.MapDelete(
+HttpRequest
+HttpContext
+ServerCallContext
+# Python
+@app.
+@router.
+@bp.
+@blueprint.
+request.args
+request.form
+request.json
+request.get_json
+request.values
+request.files
+request.data
+request.body
+request.cookies
+request.headers
+request.GET
+request.POST
+request.query_params
+self.get_argument
+# JavaScript, TypeScript
+req.query
+req.body
+req.params
+req.headers
+req.cookies
+req.url
+request.query
+request.params
+ctx.query
+ctx.params
+ctx.request
+request.payload
+request.nextUrl
+searchParams
+app.get(
+app.post(
+app.put(
+app.patch(
+app.delete(
+app.all(
+router.get(
+router.post(
+router.put(
+router.patch(
+router.delete(
+router.all(
+createServer(
+@Get(
+@Post(
+@Put(
+@Patch(
+@Delete(
+# Go
+http.Request
+http.HandleFunc
+gin.Context
+echo.Context
+fiber.Ctx
+# PHP
+$_GET
+$_POST
+$_REQUEST
+$_COOKIE
+$_FILES
+$_SERVER
+php://input
+$request->
+$this->request
+# Ruby
+params[
+params.fetch
+params.require
+params.values_at
+request.env
+# Rust
+actix_web
+axum::
+warp::
+rocket::
+#[get(
+#[post(
+# Elixir
+conn.params
+conn.query_params
+conn.body_params
+Plug.Router
+#
+# Any language: a handler's request parameter, a route with a path, and a
+# framework's own names
+(request,
+(request)
+(request:
+(req,
+(req)
+(req:
+.route(
+.get("/
+.get('/
+.post("/
+.post('/
+.put("/
+.put('/
+.patch("/
+.patch('/
+.delete("/
+.delete('/
+GET(
+POST(
+PUT(
+PATCH(
+DELETE(
+# Django, DRF, aiohttp
+self.kwargs
+self.request
+@api_view
+APIView
+*ViewSet
+web.Request
+# ASP.NET
+Request.Query
+Request.Form
+Request.Body
+Request.Headers
+Request.Cookies
+Request.Path
+*ControllerBase
+[ApiController
+[Route(
+IActionResult
+ActionResult
+# NestJS, Next.js, Fastify, Koa
+@Body(
+@Query(
+@Param(
+@Headers(
+@Controller
+NextRequest
+NextApiRequest
+getServerSideProps
+fastify
+ctx.body
+# Spring, messaging
+@RestController
+@RequestHeader
+@ModelAttribute
+WebSocketHandler
+# Laravel, Symfony
+request(
+Request::
+$request
+# Rails
+params.permit
+params.dig
+params.to_unsafe_h
+ApplicationController
+ActionController
+# Lambda events in Go, Java and .NET
+SQSEvent
+SNSEvent
+S3Event
+# gRPC in Go and Python
+*_pb2_grpc
+Unimplemented
+# Phoenix, Bottle, chi, http.server, PHP filters, Perl CGI, Celery
+send_resp(
+put_resp_
+Phoenix.
+:controller
+:live_view
+handle_event(
+@route(
+chi.URLParam
+self.rfile
+filter_input(
+$cgi->
+$q->param
+@shared_task
+# WebSockets
+@OnMessage
+@ServerEndpoint
+io.on(
+socket.on(
+ws.on(
+wss.on(
+@celery.task
+@get(
+@post(
+mux.Vars
+BaseHTTPRequestHandler
+websocket.Upgrader
+websocket.Accept(

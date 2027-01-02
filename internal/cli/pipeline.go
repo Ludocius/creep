@@ -133,7 +133,7 @@ func (r readStage) run(ctx context.Context, plan planner.Plan, rs repoScan, find
 		findings[sinkOf[n.Hypothesis]].Reason = string(n.Reason)
 	}
 	stop := r.evaluate(ctx, rep.Slices, sinkOf, findings)
-	recordSources(targets, sinkOf, findings)
+	recordSources(rep.Slices, sinkOf, findings)
 	if incomplete {
 		stop = string(report.SkipRunFull)
 	}
@@ -141,8 +141,9 @@ func (r readStage) run(ctx context.Context, plan planner.Plan, rs repoScan, find
 }
 
 // targetsFor turns hypotheses into reader targets. The route's first line
-// is the source (the sink's own line for a file-level route) and the
-// sink's line the sink; the path comes from the walk, by the sink's file
+// is the source and the sink's line the sink. A file-level route starts
+// from the sink's own line, which the slicer moves to the signature around
+// it in a file with no request handler; the path comes from the walk, by the sink's file
 // ID. sinkOf maps a hypothesis to its finding index.
 func targetsFor(plan planner.Plan, rs repoScan, findings []report.Finding) ([]reader.Target, map[reader.HypothesisID]int) {
 	targets := make([]reader.Target, 0, len(plan.Hypotheses))
@@ -161,22 +162,27 @@ func targetsFor(plan planner.Plan, rs repoScan, findings []report.Finding) ([]re
 			// and walks back, not from line 1 of the file.
 			source = int(sink.Line)
 		}
+		// Both hold only for a file with no request handler, so code with one
+		// gets the request it got before ADR 0051.
+		noRequest := rs.res.NoRequest(sink.File)
 		id := reader.HypothesisID(h.ID)
 		targets = append(targets, reader.Target{
 			Hypothesis: id, Class: class, Path: rs.paths[sink.File], SourceLine: source, SinkLine: int(sink.Line),
+			NoEntry: route.FileLevel && noRequest, NoRequest: noRequest,
 		})
 		sinkOf[id] = at
 	}
 	return targets, sinkOf
 }
 
-// recordSources puts each target's source line on its finding once the
+// recordSources puts each slice's source line on its finding once the
 // reader answered it, for `creep why` (#526): only the number, which the
-// slice was built from, never the line's text.
-func recordSources(targets []reader.Target, sinkOf map[reader.HypothesisID]int, findings []report.Finding) {
-	for _, t := range targets {
-		if f := &findings[sinkOf[t.Hypothesis]]; f.ReaderAnswered() {
-			f.SourceLine = t.SourceLine
+// slice was built from, never the line's text. It also marks a finding in
+// code with no request handler, for the report's review section (#843).
+func recordSources(cut []reader.Slice, sinkOf map[reader.HypothesisID]int, findings []report.Finding) {
+	for _, s := range cut {
+		if f := &findings[sinkOf[s.Hypothesis]]; f.ReaderAnswered() {
+			f.SourceLine, f.NoRequest = s.Source, s.NoRequest
 		}
 	}
 }

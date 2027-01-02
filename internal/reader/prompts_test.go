@@ -137,7 +137,7 @@ func TestHintNoteBudget(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		hinted, err := systemFor(tier, true)
+		hinted, err := systemFor(tier, Slice{Hinted: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -149,5 +149,41 @@ func TestHintNoteBudget(t *testing.T) {
 		if !strings.Contains(hintNote, w) {
 			t.Errorf("hint note does not say %s", w)
 		}
+	}
+}
+
+// TestNoRequestNoteBudget holds each tier's no-request note (ADR 0051) to
+// its own budget and keeps it stating the whole trust rule; a slice with
+// neither note gets exactly the tier's prompt.
+func TestNoRequestNoteBudget(t *testing.T) {
+	words := []string{"Trusted:", "settings", "archive", "parameter whose caller is not shown", `"inconclusive"`, `"vulnerable"`, `"not_vulnerable"`, "ashing"}
+	for _, tier := range tiers {
+		base, err := System(tier)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if plain, err := systemFor(tier, Slice{}); err != nil || plain != base {
+			t.Errorf("tier %s: a slice with no note changes the prompt (%v)", tier, err)
+		}
+		noted, err := systemFor(tier, Slice{NoRequest: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		note, ok := strings.CutPrefix(noted, base)
+		if !ok || len(note) < 2 || len(note) > NoRequestNoteTokens(tier) {
+			t.Errorf("tier %s: the note adds %d tokens, budget %d", tier, len(note), NoRequestNoteTokens(tier))
+		}
+		for _, w := range words {
+			if !strings.Contains(note, w) {
+				t.Errorf("tier %s: the note does not say %q", tier, w)
+			}
+		}
+		both, err := systemFor(tier, Slice{NoRequest: true, Hinted: true})
+		if err != nil || both != noted+"\n"+hintNote {
+			t.Errorf("tier %s: a hinted slice does not get both notes (%v)", tier, err)
+		}
+	}
+	if NoRequestNoteTokens("XL") != 0 {
+		t.Error("an unknown tier has a note budget")
 	}
 }

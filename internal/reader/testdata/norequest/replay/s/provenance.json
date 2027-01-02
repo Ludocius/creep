@@ -1,0 +1,17 @@
+{
+  "synthesized": false,
+  "model": "creep-bench843",
+  "base_model": "qwen2.5-coder:7b",
+  "base_digest": "dae161e27b0e90dd1856c8bb3209201fd6736d8eb66298e75ed87571486f4364",
+  "tier": "S",
+  "recorded": "2027-01-01",
+  "note": "Recorded live on the maintainer's machine from a local Ollama model through the gateway (egress.log, redaction); no workflow run ties it to the model, so the review of the committed diff is the check. Reply bodies normalized by gatewaytest.Normalize (message content byte for byte, no response ID). Outcomes are what the model answered, not expected.json: the model is unfit (ADR 0036). Live replies vary between runs of the same pinned model: the committed run is the reviewed one.",
+  "outcomes": {
+    "archive/safe/path_traversal unpack": "vulnerable lines [10-15] confidence 100",
+    "archive/vulnerable/path_traversal unpack": "vulnerable lines [10-14] confidence 100",
+    "output/safe/path_traversal export": "vulnerable lines [9-9] confidence 100",
+    "output/vulnerable/path_traversal export": "vulnerable lines [14-14] confidence 100",
+    "url/safe/ssrf index": "vulnerable lines [6-9] confidence 100",
+    "url/vulnerable/ssrf index": "vulnerable lines [10-14] confidence 100"
+  }
+}

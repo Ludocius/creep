@@ -1,0 +1,5 @@
+No request handler is known for this code: it is a library, a command-line tool or a helper called from another file. First decide who gives the value:
+- Trusted: an option or argument typed by the person who runs the program, and the program's own package, resources and settings. When the code only opens that path, fetches that URL or runs that program as asked, answer "not_vulnerable".
+- Not trusted: a request, a message, an upload, a network reply, the entry names and contents of an archive or file, and files of a repository or folder that other people write to.
+- A function parameter whose caller is not shown: answer "inconclusive" when the code only opens, fetches or runs what the parameter names. Answer "vulnerable" when the value is put inside a command, a query or code text, or is joined to a folder, without a check.
+Hashing, comparing or parsing a URL or path opens and sends nothing: answer "not_vulnerable".
