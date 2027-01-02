@@ -18,6 +18,7 @@ import (
 	"github.com/Ludocius/creep/internal/redact"
 	"github.com/Ludocius/creep/internal/report"
 	"github.com/Ludocius/creep/internal/state"
+	"github.com/Ludocius/creep/internal/termview"
 )
 
 const (
@@ -52,7 +53,7 @@ type session struct {
 	// stopProgress ends the in-flight progress ticker (#605).
 	stopProgress func()
 	// live is the progress trail on a terminal (#809), nil elsewhere.
-	live *liveLine
+	live *termview.Live
 	cmd  string    // "creep scan" or "creep resume", the prefix of its notices
 	log  stderrLog // stderr by log.level (#714): warnings, notices, debug lines
 	gate runGate   // the mode and the gate that judges the run (#28)
@@ -263,7 +264,7 @@ func (s *session) close() {
 	if s.stopProgress != nil {
 		s.stopProgress()
 	}
-	s.live.close()
+	s.live.Close()
 	if s.repo != nil {
 		_ = s.repo.Close()
 	}
@@ -322,7 +323,7 @@ func (s *session) planAndRead(ctx context.Context, tier calibrate.Tier, rs repoS
 	plan, err := planSinks(rs, st.ptier, st.budget, findings, s.deps.planned)
 	done()
 	if errors.Is(err, planner.ErrInput) {
-		s.live.stopAt(stopWords(reasonPlannerRejected))
+		s.live.StopAt(stopWords(reasonPlannerRejected))
 		return rejectedScan(findings, rs.gaps), nil
 	}
 	if err != nil {
@@ -331,7 +332,7 @@ func (s *session) planAndRead(ctx context.Context, tier calibrate.Tier, rs repoS
 	reads := newDeadlineReads(ctx, readRepoFile(s.repo))
 	model, reruns := s.phaseModels("the reader")
 	stage := readStage{model: model, reruns: reruns, tier: rtier, reads: reads, slicer: reader.Slicer{Redactor: s.red, Tier: rtier, Read: reads.Read},
-		kept: map[int]reader.Slice{}, votes: map[int]uint8{}, recipes: s.recipes, answered: s.live.answered}
+		kept: map[int]reader.Slice{}, votes: map[int]uint8{}, recipes: s.recipes, answered: s.live.Answered}
 	done = s.stats.start(phaseRead)
 	s.stats.planRead(len(plan.Hypotheses))
 	gaps, stop, err := stage.run(ctx, plan, rs, findings)
@@ -340,7 +341,7 @@ func (s *session) planAndRead(ctx context.Context, tier calibrate.Tier, rs repoS
 		return scanResult{}, err
 	}
 	if stop != "" {
-		s.live.stopAt(stopWords(stop))
+		s.live.StopAt(stopWords(stop))
 	}
 	labelStability(findings, rs.res.Sinks, stage.votes, 1+len(s.reruns))
 	note := st.readNote(len(plan.Hypotheses))

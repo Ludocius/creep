@@ -9,8 +9,10 @@ import (
 	"testing"
 
 	"github.com/Ludocius/creep/internal/calibrate"
+	"github.com/Ludocius/creep/internal/estimate"
 	"github.com/Ludocius/creep/internal/exitcode"
 	"github.com/Ludocius/creep/internal/report"
+	"github.com/Ludocius/creep/internal/termview"
 )
 
 // unchangedGaps is n unchanged entries, numbered so each path is distinct.
@@ -85,9 +87,11 @@ func TestVerdictSkippedListed(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			in := testVerdict(&report.Report{Coverage: report.Coverage{NotEvaluated: tt.gaps}}, exitcode.OK)
-			in.written = tt.written
-			if out := strings.Join(strings.Fields(renderVerdict(in)), " "); !strings.Contains(out, tt.want) {
+			var b strings.Builder
+			v := verdictOf(&report.Report{Coverage: report.Coverage{NotEvaluated: tt.gaps}}, gateVerdict{}, tt.written, estimate.Limits{})
+			v.Width = summaryWidth
+			termview.PrintVerdict(&b, v)
+			if out := strings.Join(strings.Fields(b.String()), " "); !strings.Contains(out, tt.want) {
 				t.Errorf("summary lacks %q:\n%s", tt.want, out)
 			}
 		})

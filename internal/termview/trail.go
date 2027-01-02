@@ -1,17 +1,15 @@
-package cli
+package termview
 
 import (
 	"fmt"
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/Ludocius/creep/internal/config"
 )
 
 // trailState is what the scan has reached, told by its own goroutines.
 type trailState struct {
-	phase   int          // index in phases, -1 before the first
+	phase   int          // index in Phases.Names, -1 before the first
 	entered map[int]bool // phases that ran, so one that did not is never drawn done
 	sent    int          // requests of the whole run
 	planned int          // questions the reader is to ask, 0 when unknown
@@ -20,17 +18,12 @@ type trailState struct {
 	stopped bool   // it ended early, at phase
 }
 
-// trailPhases are the phases this run has, by the IDs the scan enters them
-// with. plan takes no visible time and is drawn as the start of read.
-func trailPhases(cfg config.Config, nightly bool) []string {
-	phases := []string{phaseWalk, phaseCalibrate, phaseDiscover, phaseRead}
-	if len(cfg.Scanners.Enabled) > 0 {
-		phases = append(phases, phaseScanners)
-	}
-	if cfg.Sandbox.Enabled && nightly {
-		phases = append(phases, phaseVerify)
-	}
-	return append(phases, phaseReport)
+// Phases are the phases a run has, by the IDs Live.Enter takes, in order.
+type Phases struct {
+	Names []string
+	// Asking is the phase Live.Plan gives a number of questions: its eyes
+	// move with the answers, and its tail counts them.
+	Asking string
 }
 
 // Motion of the eyes (#809). Times are the display's own: the scan never
@@ -51,7 +44,8 @@ const (
 // only what is on display, which may lag behind the state by runOutMax.
 type trail struct {
 	phases  []string
-	style   termStyle
+	asking  string
+	style   Style
 	began   time.Time
 	phase   int
 	pos     int // cell of the eyes in the active gap
@@ -62,8 +56,8 @@ type trail struct {
 	blinked time.Time
 }
 
-func newTrail(phases []string, style termStyle, began time.Time) *trail {
-	return &trail{phases: phases, style: style, began: began, phase: -1, dir: 1, blinked: began}
+func newTrail(phases Phases, style Style, began time.Time) *trail {
+	return &trail{phases: phases.Names, asking: phases.Asking, style: style, began: began, phase: -1, dir: 1, blinked: began}
 }
 
 // frame moves the display one frame towards s and returns its line, "" when
@@ -89,7 +83,7 @@ func (tr *trail) advance(t time.Time, s trailState) {
 		return
 	case s.phase == len(tr.phases)-1:
 		return // report is the last stop: no gap to cross
-	case tr.phases[tr.phase] == phaseRead && s.planned > 0:
+	case tr.phases[tr.phase] == tr.asking && s.planned > 0:
 		share := min(s.asked, s.planned) * lastCell / s.planned
 		if tr.pos < share {
 			tr.pos++
@@ -124,7 +118,7 @@ func (tr *trail) leave(t time.Time, s trailState) {
 type marks struct{ line, dot, eyes, shut, cross, sep string }
 
 func (tr *trail) marks() marks {
-	if tr.style.unicode {
+	if tr.style.Unicode {
 		return marks{line: "━", dot: "·", eyes: "●●", shut: "──", cross: "××", sep: " · "}
 	}
 	return marks{line: "=", dot: ".", eyes: "oo", shut: "--", cross: "xx", sep: " - "}
@@ -133,16 +127,16 @@ func (tr *trail) marks() marks {
 func (tr *trail) render(t time.Time, s trailState, open bool) string {
 	tail := tr.tail(s) + tr.marks().sep + elapsed(t.Sub(tr.began))
 	forms := [][]segment{tr.short(s, open)}
-	if tr.style.width >= longForm {
+	if tr.style.Width >= longForm {
 		forms = [][]segment{tr.whole(s, open), forms[0]}
 	}
 	for _, segs := range forms {
 		segs = append(segs, segment{"   " + tail, ""})
-		if segmentsWidth(segs) < tr.style.width {
+		if segmentsWidth(segs) < tr.style.Width {
 			return tr.paint(segs)
 		}
 	}
-	return cutColumns(tail, max(tr.style.width-1, 1))
+	return cutColumns(tail, max(tr.style.Width-1, 1))
 }
 
 // tail is the counts beside the trail, or why the run ended.
@@ -152,7 +146,7 @@ func (tr *trail) tail(s trailState) string {
 		return "stopped: " + s.end
 	case s.end != "":
 		return s.end
-	case tr.phases[tr.phase] == phaseRead && s.planned > 0:
+	case tr.phases[tr.phase] == tr.asking && s.planned > 0:
 		return fmt.Sprintf("%d of %s", min(s.asked, s.planned), count(s.planned, "question"))
 	}
 	return count(s.sent, "request")
@@ -163,7 +157,7 @@ type segment struct{ text, color string }
 
 func (tr *trail) paint(segs []segment) string {
 	var b strings.Builder
-	p := palette{on: tr.style.color}
+	p := palette{on: tr.style.Color}
 	for _, s := range segs {
 		b.WriteString(p.paint(s.text, s.color))
 	}
@@ -231,7 +225,7 @@ func (tr *trail) active(s trailState, open bool) []segment {
 		return []segment{name, eyes}
 	}
 	behind := segment{strings.Repeat(m.dot, tr.pos), dim}
-	if (tr.phases[tr.phase] == phaseRead && s.planned > 0) || !tr.leaving.IsZero() {
+	if (tr.phases[tr.phase] == tr.asking && s.planned > 0) || !tr.leaving.IsZero() {
 		behind = segment{strings.Repeat(m.line, tr.pos), blue}
 	}
 	return []segment{name, behind, eyes, {strings.Repeat(m.dot, lastCell-tr.pos), dim}}
@@ -239,9 +233,6 @@ func (tr *trail) active(s trailState, open bool) []segment {
 
 // phaseIndex places a phase ID on the trail; -1 for one it does not draw.
 func (tr *trail) phaseIndex(name string) int {
-	if name == phasePlan {
-		name = phaseRead
-	}
 	return slices.Index(tr.phases, name)
 }
 

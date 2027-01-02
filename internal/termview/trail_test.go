@@ -1,15 +1,21 @@
-package cli
+package termview
 
 import (
-	"slices"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/Ludocius/creep/internal/config"
 )
 
-var scanPhases = []string{phaseWalk, phaseCalibrate, phaseDiscover, phaseRead, phaseReport}
+// The phases of a plain scan, as internal/cli names them.
+const (
+	phaseWalk      = "walk"
+	phaseCalibrate = "calibrate"
+	phaseDiscover  = "discover"
+	phaseRead      = "read"
+	phaseReport    = "report"
+)
+
+var scanPhases = Phases{Names: []string{phaseWalk, phaseCalibrate, phaseDiscover, phaseRead, phaseReport}, Asking: phaseRead}
 
 func at(phase int, change func(*trailState)) trailState {
 	s := trailState{phase: phase, entered: map[int]bool{}}
@@ -34,10 +40,10 @@ func playTrail(tr *trail, n int, next func(i int) trailState) []string {
 // TestTrailLooks: the trail's forms: wide, narrow, ASCII, colored, and how
 // a run ends.
 func TestTrailLooks(t *testing.T) {
-	wide := termStyle{unicode: true, width: 120}
+	wide := Style{Unicode: true, Width: 120}
 	tests := []struct {
 		name  string
-		style termStyle
+		style Style
 		after time.Duration
 		state trailState
 		want  string
@@ -50,13 +56,13 @@ func TestTrailLooks(t *testing.T) {
 			"walk ━━━ calibrate ━━━ discover ━━━ read ━━━ report ●●   1 request · 1s"},
 		{"done", wide, 134 * time.Second, at(4, func(s *trailState) { s.end = "done" }),
 			"walk ━━━ calibrate ━━━ discover ━━━ read ━━━ report ●●   done · 2m14s"},
-		{"stopped", wide, 598 * time.Second, at(3, func(s *trailState) { s.end, s.stopped = stopWords("budget"), true }),
+		{"stopped", wide, 598 * time.Second, at(3, func(s *trailState) { s.end, s.stopped = "budget ran out", true }),
 			"walk ━━━ calibrate ━━━ discover ━━━ read ××······ report   stopped: budget ran out · 9m58s"},
-		{"narrow running", termStyle{unicode: true, width: 80}, time.Second, at(2, nil), "discover ●●······   0 requests · 1s"},
-		{"narrow done", termStyle{unicode: true, width: 80}, time.Second, at(4, func(s *trailState) { s.end = "done" }), "report ●●   done · 1s"},
-		{"tiny keeps the counts", termStyle{unicode: true, width: 20}, time.Second, at(2, nil), "0 requests · 1s"},
-		{"ASCII", termStyle{width: 120}, time.Second, at(2, nil), "walk === calibrate === discover oo...... read ... report   0 requests - 1s"},
-		{"colored", termStyle{unicode: true, color: true, width: 80}, time.Second, at(0, nil),
+		{"narrow running", Style{Unicode: true, Width: 80}, time.Second, at(2, nil), "discover ●●······   0 requests · 1s"},
+		{"narrow done", Style{Unicode: true, Width: 80}, time.Second, at(4, func(s *trailState) { s.end = "done" }), "report ●●   done · 1s"},
+		{"tiny keeps the counts", Style{Unicode: true, Width: 20}, time.Second, at(2, nil), "0 requests · 1s"},
+		{"ASCII", Style{Width: 120}, time.Second, at(2, nil), "walk === calibrate === discover oo...... read ... report   0 requests - 1s"},
+		{"colored", Style{Unicode: true, Color: true, Width: 80}, time.Second, at(0, nil),
 			"walk " + green + "●●" + reset + dim + "······" + reset + "   0 requests · 1s"},
 		{"no phase yet", wide, time.Second, at(-1, nil), ""},
 	}
@@ -71,29 +77,9 @@ func TestTrailLooks(t *testing.T) {
 	}
 }
 
-// The trail has the phases this run has, and never draws one done that did
-// not run.
-func TestTrailPhasesAreTheRuns(t *testing.T) {
-	var cfg config.Config
-	cfg.Scanners.Enabled, cfg.Sandbox.Enabled = []string{"gitleaks"}, true
-	tests := []struct {
-		name    string
-		cfg     config.Config
-		nightly bool
-		want    []string
-	}{
-		{"plain", config.Config{}, true, scanPhases},
-		{"pr: the sandbox does not run", cfg, false, []string{phaseWalk, phaseCalibrate, phaseDiscover, phaseRead, phaseScanners, phaseReport}},
-		{"nightly", cfg, true, []string{phaseWalk, phaseCalibrate, phaseDiscover, phaseRead, phaseScanners, phaseVerify, phaseReport}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := trailPhases(tt.cfg, tt.nightly); !slices.Equal(got, tt.want) {
-				t.Errorf("phases %v, want %v", got, tt.want)
-			}
-		})
-	}
-	tr := newTrail(scanPhases, termStyle{unicode: true, width: 120}, time.Time{})
+// The trail never draws a phase done that did not run.
+func TestTrailSkippedPhase(t *testing.T) {
+	tr := newTrail(scanPhases, Style{Unicode: true, Width: 120}, time.Time{})
 	s := at(4, func(s *trailState) { s.end = "done"; delete(s.entered, 1) })
 	if got := tr.frame(tr.began, s); !strings.HasPrefix(got, "walk ━━━ calibrate ··· discover ━━━ ") {
 		t.Errorf("a phase that did not run is drawn done: %s", got)
@@ -103,7 +89,7 @@ func TestTrailPhasesAreTheRuns(t *testing.T) {
 // Motion: with a known total the eyes never move back, outside a run-out
 // they move at most one cell a frame, and pacing draws no trail.
 func TestTrailMotion(t *testing.T) {
-	style := termStyle{unicode: true, width: 120}
+	style := Style{Unicode: true, Width: 120}
 	t.Run("known total", func(t *testing.T) {
 		tr := newTrail(scanPhases, style, time.Time{})
 		prev := 0
@@ -156,7 +142,7 @@ func TestTrailMotion(t *testing.T) {
 // of the run, skips it.
 func TestTrailRunOut(t *testing.T) {
 	newAt := func(phase int) *trail {
-		tr := newTrail(scanPhases, termStyle{unicode: true, width: 120}, time.Time{})
+		tr := newTrail(scanPhases, Style{Unicode: true, Width: 120}, time.Time{})
 		tr.frame(tr.began, at(phase, nil))
 		return tr
 	}

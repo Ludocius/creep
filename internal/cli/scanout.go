@@ -16,6 +16,7 @@ import (
 	"github.com/Ludocius/creep/internal/exitcode"
 	"github.com/Ludocius/creep/internal/report"
 	"github.com/Ludocius/creep/internal/state"
+	"github.com/Ludocius/creep/internal/termview"
 )
 
 // reportNames are the files scan writes in .creep, per report.formats.
@@ -31,7 +32,7 @@ func (s *session) finish(e env, cal calibrate.Calibration, res scanResult) int {
 	}
 	written, unwritten := writeReports(s.store.Root(), s.cfg.Report.Formats, rep)
 	done()
-	s.live.done(rep.Run.Incomplete)
+	s.live.Done(rep.Run.Incomplete)
 	gate, err := s.gate.judge(e.stderr, res.verify, rep.Findings)
 	if err != nil {
 		return s.fail(e, "creep scan", err, exitcode.ConfigError)
@@ -39,7 +40,7 @@ func (s *session) finish(e env, cal calibrate.Calibration, res scanResult) int {
 	// The terminal summary states the exit code, so it prints once every
 	// file that can change the code is written; the full text prints here.
 	term := e.deps.termStyle(e.stdout)
-	summary := term.tty && !term.ci && s.cfg.Output.Format == "text"
+	summary := term.TTY && !term.CI && s.cfg.Output.Format == "text"
 	if !summary {
 		if err := printScan(e, s.cfg.Output.Format, s.limits, cal, rep, written, res.readNote); err != nil {
 			return s.fail(e, "creep scan", err, exitcode.ConfigError)
@@ -51,8 +52,9 @@ func (s *session) finish(e env, cal calibrate.Calibration, res scanResult) int {
 	lost := append(slices.Clip(s.staleReports), unwritten...)
 	code := finalCode(exitcode.ForReport(rep.Run.Incomplete, gate.exceeded()), lost)
 	if summary {
-		printVerdict(e.stdout, verdictInput{rep: rep, gate: gate, code: code, lost: len(lost) > 0,
-			written: written, readNote: res.readNote, limits: s.limits, color: term.color, width: term.width})
+		v := verdictOf(rep, gate, written, s.limits)
+		v.Code, v.Lost, v.ReadNote, v.Color, v.Width = code, len(lost) > 0, res.readNote, term.Color, term.Width
+		termview.PrintVerdict(e.stdout, v)
 	}
 	s.stats.noticeRefusals(s.log.warn(), s.cmd)
 	s.printStats(e)
@@ -268,7 +270,7 @@ func (s *session) printStats(e env) {
 // all on stderr. A run that fails after spending tokens is when the cost
 // matters most (#222).
 func (s *session) fail(e env, prefix string, err error, code int) int {
-	s.live.failed(code)
+	s.live.Failed(code)
 	printError(e.stderr, prefix, err)
 	code = reportCode(e, code, s.staleReports)
 	s.stats.noticeRefusals(s.log.warn(), s.cmd)
@@ -323,7 +325,7 @@ func printFindings(w io.Writer, findings []report.Finding) {
 		if f.UnreliableModel {
 			notes += "  " + report.LabelUnreliableModel
 		}
-		fmt.Fprintf(w, "  %s  %s  %s  %s%s\n", f.ID, f.Status, f.Class, escapeControl(location(f)), notes)
+		fmt.Fprintf(w, "  %s  %s  %s  %s%s\n", f.ID, f.Status, f.Class, escapeControl(termview.Location(f)), notes)
 	}
 }
 
@@ -380,11 +382,4 @@ func printVerification(w io.Writer, v report.Verification) {
 	if text := v.Text(); text != "" {
 		fmt.Fprintf(w, "sandbox: %s\n", text)
 	}
-}
-
-func location(f report.Finding) string {
-	if f.Line > 0 {
-		return fmt.Sprintf("%s:%d", f.Path, f.Line)
-	}
-	return f.Path
 }

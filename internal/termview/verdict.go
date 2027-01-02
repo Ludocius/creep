@@ -1,37 +1,21 @@
-package cli
+package termview
 
 import (
 	"fmt"
 	"io"
 	"math"
-	"slices"
+	"path"
 	"strings"
 
-	"github.com/Ludocius/creep/internal/estimate"
 	"github.com/Ludocius/creep/internal/exitcode"
 	"github.com/Ludocius/creep/internal/report"
 )
 
-// verdictInput is everything the terminal summary (#809) says. code is the
-// exit code the process returns, computed once by finish and passed in, so
-// the printed code can never be derived differently from the returned one.
-type verdictInput struct {
-	rep      *report.Report
-	gate     gateVerdict
-	code     int
-	lost     bool // a report or baseline file could not be written or removed
-	written  []string
-	readNote string
-	limits   estimate.Limits
-	color    bool
-	width    int // the terminal's columns
-}
-
-// verdictView prints verdictInput: the verdict first, then what to look at,
+// verdictView prints a Verdict: the verdict first, then what to look at,
 // then what no scan covers. It only restates the report, so it sends
 // nothing and decides nothing.
 type verdictView struct {
-	verdictInput
+	Verdict
 	textBlock
 	open     []*report.Finding // the gate counts them; those that fail it first
 	accepted []*report.Finding
@@ -45,11 +29,12 @@ const (
 	maxOtherRows = 10
 )
 
-func printVerdict(w io.Writer, in verdictInput) {
-	v := &verdictView{verdictInput: in, textBlock: newTextBlock(in.color, in.width)}
+// PrintVerdict writes the summary in to w.
+func PrintVerdict(w io.Writer, in Verdict) {
+	v := &verdictView{Verdict: in, textBlock: newTextBlock(in.Color, in.Width)}
 	v.split()
 	v.blank()
-	if v.rep.Run.UnreliableModel {
+	if v.Report.Run.UnreliableModel {
 		v.mark("Model", "UNRELIABLE", red, ": it failed calibration, so neither these findings nor missing ones are evidence")
 	}
 	v.scan()
@@ -68,15 +53,15 @@ func printVerdict(w io.Writer, in verdictInput) {
 // them; discarded and not-evaluated ones are not findings.
 func (v *verdictView) split() {
 	var rest []*report.Finding
-	for i := range v.rep.Findings {
-		f := &v.rep.Findings[i]
+	for i := range v.Report.Findings {
+		f := &v.Report.Findings[i]
 		switch {
 		case f.Status != report.StatusVerified && f.Status != report.StatusProbable:
 		case f.Suppressed() && f.Suppression.Kind == report.SuppressAccepted:
 			v.accepted = append(v.accepted, f)
 		case f.Suppressed():
 			v.baseline = append(v.baseline, f)
-		case v.gate.blocking[f.ID]:
+		case v.Gate.Blocking[f.ID]:
 			v.open = append(v.open, f)
 		default:
 			rest = append(rest, f)
@@ -86,31 +71,31 @@ func (v *verdictView) split() {
 }
 
 func (v *verdictView) scan() {
-	if v.rep.Run.Incomplete {
-		v.mark("Scan", "INCOMPLETE", red, ": "+incompleteWords(v.rep))
+	if v.Report.Run.Incomplete {
+		v.mark("Scan", "INCOMPLETE", red, ": "+v.incompleteWords())
 		return
 	}
 	scope := ""
-	if v.rep.Incremental.On {
+	if v.Report.Incremental.On {
 		scope = " for the --changed files only"
 	}
 	v.field("Scan", fmt.Sprintf("complete%s: %s, %s", scope,
-		count(v.rep.Discovery.WholeFiles+v.rep.Discovery.CachedFiles, "file"), classWords(v.rep.Coverage.Classes)))
+		count(v.Report.Discovery.WholeFiles+v.Report.Discovery.CachedFiles, "file"), classWords(v.Report.Coverage.Classes)))
 }
 
 // gateLine follows the exit code alone, so "passed" prints only for the
 // exit 0 the process returns.
 func (v *verdictView) gateLine() {
-	blocking := fmt.Sprintf("%s at %s", count(len(v.gate.blocking), "open finding"), v.gate.rule)
-	failed := fmt.Sprintf("FAILED, exit %d", v.code)
-	switch v.code {
+	blocking := fmt.Sprintf("%s at %s", count(len(v.Gate.Blocking), "open finding"), v.Gate.Rule)
+	failed := fmt.Sprintf("FAILED, exit %d", v.Code)
+	switch v.Code {
 	case exitcode.OK:
-		v.mark("Gate", fmt.Sprintf("passed, exit %d", v.code), green, ": "+v.gate.passedWords())
+		v.mark("Gate", fmt.Sprintf("passed, exit %d", v.Code), green, ": "+v.Gate.passedWords())
 	case exitcode.GateExceeded:
 		v.mark("Gate", failed, red, ": "+blocking)
 	case exitcode.Incomplete:
 		text := ": an incomplete scan never passes CI"
-		if v.gate.exceeded() {
+		if len(v.Gate.Blocking) > 0 {
 			text += "; it also has " + blocking
 		}
 		v.mark("Gate", failed, red, text)
@@ -136,14 +121,14 @@ func (v *verdictView) findings() {
 		parts = append(parts, fmt.Sprintf("%d in the baseline", n))
 	}
 	v.field("Findings", strings.Join(parts, ", "))
-	if b := v.rep.Baseline; b.Expired > 0 || b.Unmatched > 0 {
+	if b := v.Report.Baseline; b.Expired > 0 || b.Unmatched > 0 {
 		v.field("Baseline", fmt.Sprintf("%d expired and suppress nothing, %d matched no finding of this run (not read as fixed)", b.Expired, b.Unmatched))
 	}
 }
 
 func (v *verdictView) openWords() string {
 	if len(v.open) == 0 {
-		if v.rep.Run.Incomplete {
+		if v.Report.Run.Incomplete {
 			return "none open in the part that was scanned"
 		}
 		return "none open"
@@ -173,31 +158,31 @@ func (v *verdictView) openWords() string {
 // leftOut counts what the scan left out on purpose, and prints the notes
 // that change how the result reads. It is never a reason to fail.
 func (v *verdictView) leftOut() {
-	gaps := v.rep.Coverage.NotEvaluated
+	gaps := v.Report.Coverage.NotEvaluated
 	if files := report.ByDesignSummary(gaps); files != "" {
 		if report.VendorTreesText(gaps) != "" {
 			files += "; a vendor_tree directory counts once, whatever it holds"
 		}
 		v.field("Skipped", files+"; "+v.skippedListed())
 	}
-	if n := lowRiskSkips(v.rep.Findings); n > 0 {
+	if n := v.lowRiskSkips(); n > 0 {
 		v.field("Skipped", fmt.Sprintf("%s rated low risk, by design at tier S; %s", count(n, "sink"), v.listed()))
 	}
-	if text := v.rep.Incremental.Text(gaps); text != "" {
+	if text := v.Report.Incremental.Text(gaps); text != "" {
 		v.field("Changed", strings.TrimPrefix(text, "incremental scan (--changed): "))
 	}
-	for _, s := range v.rep.Coverage.Scanners {
+	for _, s := range v.Report.Coverage.Scanners {
 		if text := scannerWords(s); text != "" {
 			v.field("Scanner", text)
 		}
 	}
-	switch text := v.rep.Verification.Text(); {
+	switch text := v.Report.Verification.Text(); {
 	case text != "":
 		v.field("Sandbox", text)
-	case v.gate.nightly:
+	case v.Gate.Nightly:
 		v.field("Sandbox", "verification did not run (sandbox.enabled is false); findings stay probable")
 	}
-	for _, note := range []string{v.rep.Coverage.VendorNotProven.Text(), visibleText(v.readNote)} {
+	for _, note := range []string{v.Report.Coverage.VendorNotProven.Text(), visibleText(v.ReadNote)} {
 		if note != "" {
 			v.field("Note", note)
 		}
@@ -206,7 +191,7 @@ func (v *verdictView) leftOut() {
 
 // listed says where every entry a count stands for can be read.
 func (v *verdictView) listed() string {
-	if len(v.written) == 0 {
+	if len(v.Written) == 0 {
 		return "no report file lists them"
 	}
 	return "listed in the report"
@@ -215,12 +200,12 @@ func (v *verdictView) listed() string {
 // skippedListed is listed for the files left out by design: only the JSON
 // report lists the unchanged ones, the others count them (#828).
 func (v *verdictView) skippedListed() string {
-	_, unchanged := report.SplitUnchanged(v.rep.Coverage.NotEvaluated)
+	_, unchanged := report.SplitUnchanged(v.Report.Coverage.NotEvaluated)
 	switch {
-	case unchanged == 0 || len(v.written) == 0:
+	case unchanged == 0 || len(v.Written) == 0:
 		return v.listed()
-	case slices.Contains(v.written, stateDir+"/"+reportNames["json"]):
-		return "listed in " + reportNames["json"]
+	case v.JSONReport != "":
+		return "listed in " + path.Base(v.JSONReport)
 	}
 	return "unchanged files are only counted in the report"
 }
@@ -229,15 +214,15 @@ func (v *verdictView) skippedListed() string {
 // model's judgment and a scanner's match are never read as the same thing.
 func (v *verdictView) openLists() {
 	proof := "nothing was run to prove it"
-	if v.rep.Verification.Status != report.VerificationOff {
+	if v.Report.Verification.Status != report.VerificationOff {
 		proof = "no proof of concept confirmed it"
 	}
 	probable := func(byModel bool) func(*report.Finding) bool {
 		return func(f *report.Finding) bool {
-			return f.Status == report.StatusProbable && readClasses[f.Class] == byModel
+			return f.Status == report.StatusProbable && v.ReadClasses[f.Class] == byModel
 		}
 	}
-	mixed := v.gate.exceeded() && len(v.gate.blocking) < len(v.open)
+	mixed := len(v.Gate.Blocking) > 0 && len(v.Gate.Blocking) < len(v.open)
 	for _, k := range []struct {
 		text string
 		in   func(*report.Finding) bool
@@ -257,7 +242,7 @@ func (v *verdictView) openLists() {
 			}
 			r := findingRow(f)
 			r.color = red
-			if mixed && v.gate.blocking[f.ID] {
+			if mixed && v.Gate.Blocking[f.ID] {
 				r.notes = append([]string{"fails the gate"}, r.notes...)
 			}
 			rows = append(rows, r)
@@ -295,7 +280,7 @@ func (v *verdictView) suppressedLists() {
 }
 
 func findingRow(f *report.Finding) row {
-	r := row{path: location(*f), class: f.Class, id: f.ID}
+	r := row{path: Location(*f), class: f.Class, id: f.ID}
 	if f.Partial {
 		r.notes = append(r.notes, "partial slice")
 	}
@@ -313,7 +298,7 @@ func findingRow(f *report.Finding) row {
 // limit is how many rows of a list print: all of them when no report file
 // holds the rest.
 func (v *verdictView) limit(rows int) int {
-	if len(v.written) == 0 {
+	if len(v.Written) == 0 {
 		return math.MaxInt
 	}
 	return rows
@@ -336,17 +321,17 @@ func (v *verdictView) list(head string, rows []row, total int) {
 func (v *verdictView) next() {
 	var steps []string
 	switch {
-	case v.rep.Run.UnreliableModel:
+	case v.Report.Run.UnreliableModel:
 		steps = append(steps, "pick a model that passes calibration (creep doctor), then scan again")
-	case len(v.open) > 0 && slices.Contains(v.written, stateDir+"/"+reportNames["json"]):
+	case len(v.open) > 0 && v.JSONReport != "":
 		steps = append(steps, "creep why "+v.open[0].ID)
 	case len(v.open) > 0:
 		steps = append(steps, "look at the first finding (creep why needs json in report.formats)")
 	}
-	if v.rep.Run.Incomplete {
-		steps = append(steps, incompleteSteps(v.rep.Run.Reason, v.limits)...)
+	if v.Report.Run.Incomplete {
+		steps = append(steps, v.Steps...)
 	}
-	if v.lost {
+	if v.Lost {
 		steps = append(steps, "fix the file error printed on stderr, then scan again")
 	}
 	if len(steps) == 0 {
@@ -364,19 +349,19 @@ func (v *verdictView) next() {
 func (v *verdictView) footer() {
 	v.blank()
 	text := "No scan proves code safe. Outside creep's scope: XSS, CSRF, missing authentication and others"
-	if len(v.written) > 0 {
+	if len(v.Written) > 0 {
 		text += ", listed in the report"
 	}
 	text += "."
-	if off := scannersOff(v.rep.Coverage.Scanners); off != "" {
+	if off := scannersOff(v.Report.Coverage.Scanners, v.ReadClasses); off != "" {
 		text += " Optional scanners are off: " + off + "."
 	}
 	v.indented(0, text)
-	if len(v.written) == 0 {
+	if len(v.Written) == 0 {
 		v.field("Details", "no report file was written; piped output (creep scan | more) is the full text")
 		return
 	}
-	details := strings.Join(v.written, "  ")
+	details := strings.Join(v.Written, "  ")
 	if labelWidth+columns(details) > v.textBlock.width {
 		v.field("Details", details)
 		return

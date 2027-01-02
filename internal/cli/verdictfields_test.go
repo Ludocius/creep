@@ -12,7 +12,7 @@ import (
 // reviewedFields are the report fields both text views were checked against
 // (ADR 0009 #809 amendment). A new field fails the test below until someone
 // decides whether it weakens a result, prints it in printScanText and
-// printVerdict if so, and adds it here.
+// termview.PrintVerdict if so, and adds it here.
 var reviewedFields = map[reflect.Type]string{
 	reflect.TypeFor[report.Report]():   "SchemaVersion Tool Run Findings Coverage DataHandling Discovery Verification Incremental Baseline",
 	reflect.TypeFor[report.RunInfo]():  "Incomplete Reason UnreliableModel RunModel",
@@ -29,7 +29,7 @@ func TestTextViewsReviewEveryReportField(t *testing.T) {
 			have = append(have, typ.Field(i).Name)
 		}
 		if want := strings.Fields(reviewed); !slices.Equal(have, want) {
-			t.Errorf("%s has fields %v, reviewed %v: decide what printScanText and printVerdict say about the difference", typ, have, want)
+			t.Errorf("%s has fields %v, reviewed %v: decide what printScanText and termview.PrintVerdict say about the difference", typ, have, want)
 		}
 	}
 }

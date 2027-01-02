@@ -8,6 +8,7 @@ import (
 	"github.com/Ludocius/creep/internal/baseline"
 	"github.com/Ludocius/creep/internal/exitcode"
 	"github.com/Ludocius/creep/internal/report"
+	"github.com/Ludocius/creep/internal/termview"
 )
 
 // runAccept records a finding of the last scan as an accepted risk in the
@@ -50,7 +51,7 @@ func acceptFinding(e env, args []string) error {
 	}
 	expires := b.Entries[len(b.Entries)-1].Expires
 	fmt.Fprintf(e.stdout, "accepted %s (%s, %s) until %s in %s; scan with --baseline %s to apply it\n",
-		f.ID, f.Class, escapeControl(location(f)), expires, escapeControl(file), escapeControl(file))
+		f.ID, f.Class, escapeControl(termview.Location(f)), expires, escapeControl(file), escapeControl(file))
 	return nil
 }
 

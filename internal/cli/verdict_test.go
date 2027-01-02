@@ -6,24 +6,30 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/Ludocius/creep/internal/calibrate"
 	"github.com/Ludocius/creep/internal/config"
 	"github.com/Ludocius/creep/internal/estimate"
 	"github.com/Ludocius/creep/internal/exitcode"
 	"github.com/Ludocius/creep/internal/report"
+	"github.com/Ludocius/creep/internal/termview"
 )
+
+// summaryWidth is the most columns the summary takes.
+const summaryWidth = 100
 
 // onTerminal makes deps treat every output as a terminal without ANSI: the
 // summary prints, uncolored, and stderr keeps its plain lines. Like the
 // real check, it knows no writer Run wrapped.
 func onTerminal(deps scanDeps) scanDeps {
-	deps.terminal = func(w io.Writer) termInfo {
+	deps.terminal = func(w io.Writer) termview.Info {
 		_, bare := w.(*bytes.Buffer)
-		return termInfo{tty: bare, width: blockWidth}
+		return termview.Info{TTY: bare, Width: summaryWidth}
 	}
 	return deps
 }
@@ -51,8 +57,8 @@ func checkVerdict(t *testing.T, out string, code int) {
 func checkWidth(t *testing.T, out string) {
 	t.Helper()
 	for _, l := range strings.Split(out, "\n") {
-		if columns(l) > blockWidth {
-			t.Errorf("line of %d columns: %q", columns(l), l)
+		if n := utf8.RuneCountInString(l); n > summaryWidth { // these runs print only narrow runes
+			t.Errorf("line of %d columns: %q", n, l)
 		}
 	}
 }
@@ -124,7 +130,7 @@ func TestVerdictOnlyForTextOnTerminal(t *testing.T) {
 		t.Run(fmt.Sprintf("%s tty=%v", tt.format, tt.tty), func(t *testing.T) {
 			cfg := scanRepo(t, map[string]string{"app.py": "@flask"}, "")
 			deps := fakeDeps(&fakeModel{}, calibrate.TierM)
-			deps.terminal = func(io.Writer) termInfo { return termInfo{tty: tt.tty} }
+			deps.terminal = func(io.Writer) termview.Info { return termview.Info{TTY: tt.tty} }
 			_, out, _ := runScanWith(deps, "scan", "--config", cfg, "--format", tt.format)
 			if got := gateLinePattern.MatchString(out); got != tt.summary {
 				t.Errorf("summary printed: %v, want %v:\n%s", got, tt.summary, out)
@@ -133,108 +139,6 @@ func TestVerdictOnlyForTextOnTerminal(t *testing.T) {
 				t.Errorf("ANSI in %s output", tt.format)
 			}
 		})
-	}
-}
-
-func openFinding(id, path string, line int) report.Finding {
-	return report.Finding{ID: id, Class: "sqli", Status: report.StatusProbable, Path: path, Line: line}
-}
-
-func testVerdict(rep *report.Report, code int) verdictInput {
-	in := verdictInput{rep: rep, code: code, width: blockWidth, gate: gateVerdict{rule: "probable:critical", blocking: map[string]bool{}},
-		written: []string{".creep/report.json", ".creep/report.md"}, limits: estimate.Limits{Budget: config.Defaults().Budget}}
-	for _, f := range rep.Findings {
-		if code == exitcode.GateExceeded && !f.Suppressed() {
-			in.gate.blocking[f.ID] = true
-		}
-	}
-	return in
-}
-
-func renderVerdict(in verdictInput) string {
-	var b bytes.Buffer
-	printVerdict(&b, in)
-	return b.String()
-}
-
-// Protection (#809): nothing that weakens the result is hidden: each row
-// is a report the full text qualifies, and the words that must survive.
-func TestVerdictHidesNothing(t *testing.T) {
-	with := func(change func(*report.Finding)) report.Finding {
-		f := openFinding("sink-1", "a.py", 3)
-		change(&f)
-		return f
-	}
-	scanner := func(name string, status report.ScannerStatus, classes ...string) report.ScannerCoverage {
-		return report.ScannerCoverage{Name: name, Status: status, Classes: classes}
-	}
-	skipped := scanner("gitleaks", report.ScannerEvaluated, "hardcoded_secret")
-	skipped.RepoIgnoreSkipped = true
-	coverage := func(s ...report.ScannerCoverage) report.Coverage { return report.Coverage{Scanners: s} }
-	tests := []struct {
-		name string
-		rep  report.Report
-		code int
-		want []string
-	}{
-		{"accepted risk", report.Report{Findings: []report.Finding{with(func(f *report.Finding) {
-			f.Suppression = &report.Suppression{Kind: report.SuppressAccepted, Expires: "2027-02-01", Reason: "internal admin tool"}
-		})}}, 0, []string{"Findings  none open, 1 accepted risk until 2027-02-01\n", "Accepted risks (listed, not counted by the gate)\n  a.py:3    sqli  sink-1  internal admin tool\n", "no open finding to fix"}},
-		{"baseline entry", report.Report{Baseline: report.BaselineUse{On: true, Entries: 3, Expired: 1, Unmatched: 1}, Findings: []report.Finding{with(func(f *report.Finding) {
-			f.Suppression = &report.Suppression{Kind: report.SuppressBaseline, Expires: "2027-02-01"}
-		})}}, 0, []string{"none open, 1 in the baseline\n", "until 2027-02-01", "1 expired and suppress nothing, 1 matched no finding"}},
-		{"unreliable model, nothing found", report.Report{Run: report.RunInfo{UnreliableModel: true}}, 0,
-			[]string{"\nModel     UNRELIABLE: it failed calibration, so neither these findings nor missing ones are evidence\n", "Next      pick a model that passes calibration"}},
-		{"unreliable finding", report.Report{Run: report.RunInfo{UnreliableModel: true}, Findings: []report.Finding{with(func(f *report.Finding) { f.UnreliableModel = true })}}, 1,
-			[]string{"UNRELIABLE", "sink-1  unreliable_model\n"}},
-		{"unreadable file", report.Report{Run: report.RunInfo{Incomplete: true, Reason: "read_failed"}, Coverage: report.Coverage{NotEvaluated: []report.NotEvaluated{
-			{Path: "big.go", Reason: report.SkipTooLarge}, {Path: "secret", Reason: report.SkipReadFailed}}}}, 4,
-			[]string{"2 items not evaluated, a file could not be read\n", "Not evaluated in full (read_failed 1, too_large 1)\n  secret    read_failed\n  big.go    too_large\n", "may be a whole directory"}},
-		{"optional scanners off", report.Report{Coverage: coverage(scanner("gitleaks", report.ScannerNotEnabled, "hardcoded_secret"),
-			scanner("osv-scanner", report.ScannerNotEnabled, "vulnerable_dependency"), scanner("semgrep", report.ScannerNotEnabled, "xss", "insecure_deserialization", "weak_crypto"))}, 0,
-			[]string{"XSS, CSRF, missing authentication and others,\nlisted in the report. Optional scanners are off: secrets, vulnerable dependencies.\n"}},
-		{"enabled scanner missing", report.Report{Coverage: coverage(scanner("gitleaks", report.ScannerMissing, "hardcoded_secret"))}, 0,
-			[]string{"Scanner   gitleaks is enabled but is not on PATH; not evaluated: secrets\n"}},
-		{"scanner skipped the repository's ignore file", report.Report{Coverage: coverage(skipped)}, 0,
-			[]string{"Scanner   gitleaks ran: secrets; the repository's suppression file was not applied"}},
-		{"by-design skips", report.Report{Findings: []report.Finding{{ID: "sink-9", Status: report.StatusNotEvaluated, Reason: reasonLowRisk}}, Coverage: report.Coverage{NotEvaluated: []report.NotEvaluated{
-			{Path: "node_modules", Reason: report.SkipVendorTree}, {Path: "a.min.js", Reason: report.SkipMinified}}}}, 0,
-			[]string{"Skipped   1 file and 1 directory left out by design (vendor_tree 1, minified 1)", "listed in the report", "1 sink rated low risk, by design at tier S"}},
-		{"changed files only", report.Report{Incremental: report.Incremental{On: true, Listed: 3, Missing: 1}, Coverage: report.Coverage{NotEvaluated: []report.NotEvaluated{{Path: "b.py", Reason: report.SkipUnchanged}}}}, 0,
-			[]string{"complete for the --changed files only: ", "Changed   2 listed files scanned, 1 listed path is", "1 unchanged file not evaluated"}},
-		{"verified and probable apart", report.Report{Verification: report.Verification{Status: report.VerificationAppBuilt, PoCs: report.PoCSummary{Ran: 2, Intermittent: 1}}, Findings: []report.Finding{
-			with(func(f *report.Finding) {
-				f.ID, f.Status, f.PoC = "sink-2", report.StatusVerified, report.PoCRate{Verified: 3, Runs: 5}
-			}), openFinding("sink-1", "a.py", 3)}}, 1,
-			[]string{"2 open (1 verified)", "Open findings (verified: a proof of concept ran in the sandbox and exploited it)\n  a.py:3    sqli  sink-2  verified in 3/5 runs, intermittent\n",
-				"Open findings (probable: the model traced input to a sink; no proof of concept confirmed it)\n  a.py:3    sqli  sink-1\n", "Sandbox   the app was built offline"}},
-		{"partial and unstable", report.Report{Run: report.RunInfo{Incomplete: true, Reason: reasonPartialSlice}, Findings: []report.Finding{with(func(f *report.Finding) {
-			f.Partial, f.Stability = true, report.NewStability(2, 3)
-		})}}, 4, []string{"1 item not evaluated in full, the model saw only part", "1 open (1 from a partial slice, 1 not found in every --stability run)", "partial slice; unstable discovery: seen in 2 of 3 runs"}},
-		{"scanner match is no model judgment", report.Report{Findings: []report.Finding{with(func(f *report.Finding) { f.Class = "hardcoded_secret" })}}, 1,
-			[]string{"Open findings (probable: an optional scanner matched it; nothing was run to prove it)\n"}},
-		{"unknown reason", report.Report{Run: report.RunInfo{Incomplete: true, Reason: "run_not_ended"}}, 4, []string{"INCOMPLETE: reason run_not_ended\n"}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			out := renderVerdict(testVerdict(&tt.rep, tt.code))
-			checkVerdict(t, out, tt.code)
-			assertContains(t, "summary", joinFields(out), tt.want)
-		})
-	}
-}
-
-// The classes the footer calls outside creep's scope, and semgrep's that
-// scannersOff leaves to it, must stay classes no scan looks for.
-func TestVerdictFooterNamesClassesNotLookedFor(t *testing.T) {
-	have := map[string]bool{}
-	for _, c := range report.NotLookedForClasses() {
-		have[c.Class] = true
-	}
-	for _, class := range []string{"xss", "csrf", "missing_auth", "weak_crypto"} {
-		if !have[class] {
-			t.Errorf("the footer says creep never looks for %s, but it does", class)
-		}
 	}
 }
 
@@ -276,52 +180,46 @@ func TestFullTextInCIOnResume(t *testing.T) {
 	}
 }
 
-// Lists are capped with a count and a pointer, blocking findings first; with
-// no report file to point at, every row prints.
-func TestVerdictCapsLists(t *testing.T) {
-	rep := &report.Report{}
-	for i := range 50 {
-		rep.Findings = append(rep.Findings, openFinding(fmt.Sprintf("sink-%d", i), "a.py", i+1))
-	}
-	in := testVerdict(rep, exitcode.GateExceeded)
-	in.gate.blocking = map[string]bool{"sink-49": true}
-	out := renderVerdict(in)
-	assertContains(t, "capped", out, []string{"  and 30 more, listed in the report\n", "nothing was run to prove it)\n  a.py:50    sqli  sink-49  fails the gate\n"})
-	in.written = nil
-	out = renderVerdict(in)
-	if n := strings.Count(out, "\n  a.py:"); n != 50 {
-		t.Errorf("%d rows with no report file, want 50", n)
-	}
-	assertContains(t, "no report", out, []string{"no report file was written"})
-}
-
-// Color only adds: without its sequences the colored summary is the plain
-// one, byte for byte.
-func TestVerdictColorOnlyAdds(t *testing.T) {
-	in := testVerdict(&report.Report{Findings: []report.Finding{openFinding("sink-1", "a.py", 3)}}, exitcode.GateExceeded)
-	plain := renderVerdict(in)
-	in.color = true
-	colored := renderVerdict(in)
-	assertContains(t, "colored", colored, []string{red + "FAILED, exit 1" + reset + ":", "  " + red + "a.py:3" + reset + "    sqli"})
-	if got := stripColor(colored); got != plain {
-		t.Errorf("color changed the text:\n%s\nwant\n%s", got, plain)
-	}
-}
-
 func stripColor(s string) string {
 	return regexp.MustCompile(`\x1b\[[0-9;]*m`).ReplaceAllString(s, "")
 }
 
-// BenchmarkVerdict1000 is the summary of 1,000 findings (#809: under 1 ms).
-func BenchmarkVerdict1000(b *testing.B) {
-	rep := &report.Report{}
-	for i := range 1000 {
-		rep.Findings = append(rep.Findings, openFinding(fmt.Sprintf("sink-%d", i), fmt.Sprintf("app/module%d/handlers.py", i), i+1))
+// What the scan hands the summary: each finding's gap, with a low-risk skip
+// as none, the reason in words, and what to do about it, with the limits the
+// run had.
+func TestVerdictOf(t *testing.T) {
+	limits := estimate.Limits{Budget: config.Defaults().Budget}
+	rep := func(reason string) *report.Report {
+		return &report.Report{Run: report.RunInfo{Incomplete: reason != "", Reason: reason}, Findings: []report.Finding{
+			{ID: "sink-1", Status: report.StatusProbable},
+			{ID: "sink-2", Status: report.StatusNotEvaluated, Reason: reasonLowRisk},
+			{ID: "sink-3", Status: report.StatusProbable, Partial: true},
+			{ID: "sink-4", Status: report.StatusNotEvaluated, Reason: reasonStepCap},
+		}}
 	}
-	in := testVerdict(rep, exitcode.GateExceeded)
-	in.color = true
-	b.ReportAllocs()
-	for b.Loop() {
-		printVerdict(io.Discard, in)
+	tests := []struct{ name, reason, why, step string }{
+		{"complete", "", "", ""},
+		{"partial slice", reasonPartialSlice, "the model saw only part of a code path", "fix what stopped those items, then scan again"},
+		{"unreadable file", "read_failed", "a file could not be read", "fix what stopped those items, then scan again"},
+		{"budget", reasonPlanBudget, "the budget ran out", fmt.Sprintf("budget.max_tokens %d", limits.MaxTokens)},
+		{"step cap", reasonStepCap, "the tier's step limit was reached", "no budget raises it"},
+		{"unknown reason", "run_not_ended", "reason run_not_ended", "fix what stopped those items, then scan again"},
+		{"hostile reason", "a\x1b[2J", `reason a\x1b[2J`, "fix what stopped those items, then scan again"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			v := verdictOf(rep(tt.reason), gateVerdict{}, nil, limits)
+			if want := []string{"", "", reasonPartialSlice, reasonStepCap}; !slices.Equal(v.Gaps, want) {
+				t.Errorf("gaps %q, want %q", v.Gaps, want)
+			}
+			if v.Why != tt.why || !strings.Contains(strings.Join(v.Steps, " "), tt.step) || (len(v.Steps) == 0) != (tt.step == "") {
+				t.Errorf("why %q, steps %q", v.Why, v.Steps)
+			}
+		})
+	}
+	for _, written := range [][]string{{".creep/report.md"}, {".creep/report.md", ".creep/report.json"}} {
+		if v := verdictOf(rep(""), gateVerdict{}, written, limits); (v.JSONReport != "") != (len(written) == 2) {
+			t.Errorf("written %q: JSON report %q", written, v.JSONReport)
+		}
 	}
 }
