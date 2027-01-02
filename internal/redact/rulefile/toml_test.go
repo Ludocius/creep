@@ -1,6 +1,7 @@
 package rulefile
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -109,5 +110,105 @@ func TestParseRulesIgnoresAllowlists(t *testing.T) {
 	}
 	if got := strings.Join(specs[1].Keywords, "|"); got != "de|ef" {
 		t.Errorf("multi-line keywords = %q", got)
+	}
+}
+
+// An uppercase keyword would never match the lowercased text, so its rule
+// would never run: both array forms are lowercased.
+func TestParseRulesLowercasesKeywords(t *testing.T) {
+	t.Parallel()
+	for name, keywords := range map[string]string{
+		"single-line": "[\"AKIA\", \"Ghp_\"]",
+		"multi-line":  "[\n    \"AKIA\",\n    \"Ghp_\",\n]",
+	} {
+		t.Run(name, func(t *testing.T) {
+			specs, err := parseRules([]byte("[[rules]]\nid = \"a\"\nregex = '''abc'''\nkeywords = " + keywords + "\n"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Join(specs[0].Keywords, "|"); got != "akia|ghp_" {
+				t.Errorf("keywords = %q, want them lowercased", got)
+			}
+		})
+	}
+}
+
+func TestParseRulesRejectsNestedQuotes(t *testing.T) {
+	t.Parallel()
+	_, err := parseRules([]byte("[[rules]]\nid = \"a\"\nregex = '''ab'''cd'''\n"))
+	if err == nil || !strings.Contains(err.Error(), "line 3: key regex: nested '''") {
+		t.Fatalf("error = %v, want the nested quotes refused", err)
+	}
+}
+
+func TestParseRulesIDLength(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		length int
+		ok     bool
+	}{
+		{"at the limit", 80, true},
+		{"over the limit", 81, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := parseRules([]byte("[[rules]]\nid = \"" + strings.Repeat("a", tc.length) + "\"\nregex = '''abc'''\n"))
+			if tc.ok && err != nil {
+				t.Fatalf("an id of %d characters: %v", tc.length, err)
+			}
+			if !tc.ok && (err == nil || !strings.Contains(err.Error(), "invalid id")) {
+				t.Fatalf("an id of %d characters: error %v, want invalid id", tc.length, err)
+			}
+		})
+	}
+}
+
+// A Windows checkout can give the rules files CRLF line ends.
+func TestParseRulesReadsCRLF(t *testing.T) {
+	t.Parallel()
+	lf := "# note\n\n[[rules]]\nid = \"a\"\nregex = '''abc'''\nsecretGroup = 1\nkeywords = [\n    \"abc\",\n]\n" +
+		"[[rules.allowlists]]\nregexes = [\n    '''x''',\n]\n"
+	want, err := parseRules([]byte(lf))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := parseRules([]byte(strings.ReplaceAll(lf, "\n", "\r\n")))
+	if err != nil {
+		t.Fatalf("CRLF: %v", err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("CRLF rules = %+v, want the LF ones %+v", got, want)
+	}
+}
+
+// Parse keeps the files' order, names each rule's file, names the file in
+// an error, and refuses an id two files share.
+func TestParseTwoFiles(t *testing.T) {
+	t.Parallel()
+	rule := func(id string) []byte { return []byte("[[rules]]\nid = \"" + id + "\"\nregex = '''abc'''\n") }
+	tests := []struct {
+		name    string
+		second  []byte
+		wantErr string
+	}{
+		{"distinct ids", rule("b"), ""},
+		{"shared id", rule("a"), "rule a: duplicate id"},
+		{"bad second file", []byte("extend = true\n"), "two.toml: line 1: unknown key extend"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			rules, err := Parse(File{Name: "one.toml", Data: rule("a")}, File{Name: "two.toml", Data: tc.second})
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("error = %v, want %q", err, tc.wantErr)
+				}
+				return
+			}
+			want := []Rule{{ID: "a", Regex: "abc", File: "one.toml"}, {ID: "b", Regex: "abc", File: "two.toml"}}
+			if err != nil || !reflect.DeepEqual(rules, want) {
+				t.Fatalf("rules = %+v, %v; want %+v", rules, err, want)
+			}
+		})
 	}
 }

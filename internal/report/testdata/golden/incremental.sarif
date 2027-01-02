@@ -122,7 +122,7 @@
               },
               "level": "warning",
               "message": {
-                "text": "files not evaluated: unchanged: 2 files outside --changed; only the JSON report lists their paths"
+                "text": "files not evaluated: unchanged: 2 files outside --changed; only a JSON report lists their paths"
               }
             }
           ]

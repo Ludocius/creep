@@ -56,7 +56,7 @@ func TestUnchangedCountedOnce(t *testing.T) {
 		line      string
 		sentence  string
 	}{
-		{"1 of 1,000 files", nil, 999, "unchanged: 999 files outside --changed; only the JSON report lists their paths",
+		{"1 of 1,000 files", nil, 999, "unchanged: 999 files outside --changed; only a JSON report lists their paths",
 			"999 files left out by design (unchanged 999); do not read this report as covering them."},
 		{"one unchanged file", nil, 1, "unchanged: 1 file outside --changed;",
 			"1 file left out by design (unchanged 1); do not read"},
