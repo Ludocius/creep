@@ -12,7 +12,7 @@ name: Presets live
 # call, never an estimate (#643), at the counts the CLI printed for that
 # call (#660), and gemini's session records must parse with
 # tools/commandusage (#681); codex must pass the tool canary. Each preset's
-# tools-on control from CONTRIBUTING.md, run as a throwaway user, must fail
+# tools-on control from docs/model-presets.md, run as a throwaway user, must fail
 # on the canary and name the tools-off flag (#660). Node is pinned to an
 # exact release.
 #
@@ -68,7 +68,7 @@ jobs:
           CREEP_BIN: ${{ runner.temp }}/creep
           MODEL_CONFIG: "{preset: claude-code, env: [ANTHROPIC_API_KEY]}"
         run: bash .github/scripts/presets-live.sh doctor reported ANTHROPIC_API_KEY
-      # The control of CONTRIBUTING.md (#660): with a tool on, the canary
+      # The control of docs/model-presets.md (#660): with a tool on, the canary
       # must catch it and doctor must name --tools. Only Write is on, so the
       # model's tool calls can write files but run no command and fetch
       # nothing, and they run confined as in the codex job.
@@ -129,7 +129,7 @@ jobs:
           fi
           go run ./internal/tools/commandusage -home "$GEMINI_CLI_HOME" -cli 0.70.0 -out "$RUNNER_TEMP/gemini-usage.csv"
           echo "Gemini session layout: $(grep -vc -e '^#' -e '^model,' "$RUNNER_TEMP/gemini-usage.csv") billed sessions read"
-      # The control of CONTRIBUTING.md (#660): with approvals loosened, the
+      # The control of docs/model-presets.md (#660): with approvals loosened, the
       # canary must catch it and doctor must name --approval-mode.
       # auto_edit approves only edits, so headless gemini still denies the
       # shell; it runs confined, with a copy of the isolated home whose
@@ -171,7 +171,7 @@ jobs:
           CREEP_BIN: ${{ runner.temp }}/creep
           MODEL_CONFIG: "{preset: codex, env: [CODEX_API_KEY]}"
         run: bash .github/scripts/presets-live.sh doctor pass CODEX_API_KEY
-      # The control of CONTRIBUTING.md on Linux (#412 A4): the same CLI with
+      # The control of docs/model-presets.md on Linux (#412 A4): the same CLI with
       # its tools on must fail the tool canary, which proves the canary
       # reaches it. There the model's tool calls run, so it runs as a
       # throwaway user that cannot read the checkout, RUNNER_TEMP or the

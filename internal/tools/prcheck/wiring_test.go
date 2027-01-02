@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -84,15 +85,28 @@ func TestDocsOnlyMatchesAgents(t *testing.T) {
 	}
 	for _, want := range []string{
 		"only `*.md` files or `docs/`",
-		"not code, workflows, settings (including `docs/adr/dependencies.txt`, which `make budget` reads), Makefile, the policy files (AGENTS.md, CLAUDE.md, CONTRIBUTING.md, PR template, review template), GOVERNANCE.md, SECURITY.md or anything under `docs/adr/`",
+		"not code, workflows, settings (including `docs/adr/dependencies.txt`, which `make budget` reads), Makefile, the policy files (AGENTS.md, CLAUDE.md, CONTRIBUTING.md, docs/model-presets.md, docs/releasing.md, PR template, review template), GOVERNANCE.md, SECURITY.md or anything under `docs/adr/`",
 		"The required `docs-only` CI check",
 	} {
 		if !strings.Contains(rule, want) {
 			t.Errorf("AGENTS.md docs-only rule changed (lacks %q): update prcheck to match", want)
 		}
 	}
-	if len(policyNames) != 5 {
-		t.Errorf("policyNames has %d entries, AGENTS.md names 5 policy files", len(policyNames))
+	if len(policyNames) != 5 || len(policyPaths) != 2 {
+		t.Errorf("policyNames has %d entries and policyPaths %d, AGENTS.md names 5 policy files and 2 pages", len(policyNames), len(policyPaths))
+	}
+	// A moved page must take its entry along, or it loses the protection.
+	for name := range policyPaths {
+		if !strings.Contains(rule, name) {
+			t.Errorf("AGENTS.md docs-only rule does not name the policy page %s", name)
+		}
+		readRepoFile(t, name)
+		if !slices.ContainsFunc(strings.Split(readRepoFile(t, ".github/CODEOWNERS"), "\n"), func(line string) bool {
+			f := strings.Fields(line)
+			return len(f) >= 2 && f[0] == "/"+name
+		}) {
+			t.Errorf("CODEOWNERS has no entry of its own for the policy page /%s", name)
+		}
 	}
 	if len(settingsFiles) != 1 || !settingsFiles["docs/adr/dependencies.txt"] {
 		t.Errorf("settingsFiles %v differs from the one file AGENTS.md names", settingsFiles)

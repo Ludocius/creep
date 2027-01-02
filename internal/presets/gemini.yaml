@@ -32,14 +32,14 @@
 # no longer supported for Gemini Code Assist for individuals". Google AI Pro
 # and Ultra moved to Antigravity CLI, which has no preset (ADR 0015).
 # Checked with Gemini CLI 0.70.0 on 2026-11-24 (#338), with an AI Studio key
-# and an empty GEMINI_CLI_HOME (the CONTRIBUTING.md canary check). Not
+# and an empty GEMINI_CLI_HOME (the docs/model-presets.md canary check). Not
 # re-checked in #418: no GEMINI_API_KEY was available there.
 # Re-checked with Gemini CLI 0.70.0 on 2026-12-14 (#643) after #561 moved
 # to --output-format json: the live preset check (#454) passed on main
 # (https://github.com/Ludocius/creep/actions/runs/49386362527),
 # with an AI Studio key and an isolated GEMINI_CLI_HOME: tool canary
 # passed, doctor exit 0, and the usage of every call in egress.log was
-# read, none estimated. The CONTRIBUTING.md manual check was not run:
+# read, none estimated. The docs/model-presets.md manual check was not run:
 # neither the tools-on control nor the comparison of the tokens with the
 # CLI's own usage (#660). Since #660 the live check runs both (tools-on:
 # --approval-mode auto_edit, confined, exit 3 naming --approval-mode;

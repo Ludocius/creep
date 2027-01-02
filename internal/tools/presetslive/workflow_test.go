@@ -257,7 +257,7 @@ func cliJobProblems(c cliJob, body, version, expect string) []string {
 	return problems
 }
 
-// controlProblems wants each job's tools-on control (CONTRIBUTING.md,
+// controlProblems wants each job's tools-on control (docs/model-presets.md,
 // #412 A4, #660) run only through confined-doctor, as a throwaway user,
 // naming the flag doctor must print, with the model's tools kept narrow:
 // codex's sandbox network pinned off (v0.9.0 release pentest P1), claude
@@ -267,7 +267,7 @@ func cliJobProblems(c cliJob, body, version, expect string) []string {
 func controlProblems(c cliJob, body string) []string {
 	var problems []string
 	if !strings.Contains(body, "presets-live.sh confined-doctor tools-on "+c.key+" "+c.flag+"\n") {
-		problems = append(problems, fmt.Sprintf("job %s: no tools-on control run by confined-doctor naming %s (CONTRIBUTING.md, #660)", c.job, c.flag))
+		problems = append(problems, fmt.Sprintf("job %s: no tools-on control run by confined-doctor naming %s (docs/model-presets.md, #660)", c.job, c.flag))
 	}
 	if strings.Contains(body, "presets-live.sh doctor tools-on") {
 		problems = append(problems, fmt.Sprintf("job %s: the tools-on control runs as the runner user, not confined", c.job))

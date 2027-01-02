@@ -38,7 +38,7 @@ var adrFile = regexp.MustCompile(`^docs/adr/[0-9]{4}-[^/]+\.md$`)
 func isPolicyPath(p string) bool {
 	lower := strings.ToLower(p)
 	base := path.Base(lower)
-	if policyNames[base] || hasDir(lower, policyDir) {
+	if isPolicyDoc(lower) {
 		return true
 	}
 	if path.Dir(lower) == "internal/tools/budget" && strings.HasPrefix(base, "policy") && strings.HasSuffix(base, ".go") {

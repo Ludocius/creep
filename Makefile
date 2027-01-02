@@ -238,7 +238,7 @@ docs:
 # image pinned by digest, one container per tape with no network. Nothing is
 # installed on the host but the image. TAPES=website/tapes/doctor.tape
 # re-records one. RELEASE_VERSION=vX.Y.Z stamps the build as the release being
-# prepared (release prep, before the tag: CONTRIBUTING.md Releasing step 2);
+# prepared (release prep, before the tag: docs/releasing.md step 2);
 # without it the version is git describe's. Before any tape,
 # website/tapes/notice-check.sh runs that build's creep version in the image
 # and stops if it prints the staleness notice (#736), so no GIF shows it.

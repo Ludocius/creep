@@ -11,7 +11,7 @@ import (
 	"unicode"
 )
 
-// The three README places a release changes (CONTRIBUTING.md, Releasing).
+// The three README places a release changes (docs/releasing.md, step 2).
 var (
 	noteLine      = regexp.MustCompile("(?m)^> \\*\\*\\[`v[0-9.]+`\\]\\([^)]*\\) is released\\*\\*.*$")
 	badge         = regexp.MustCompile(`\[!\[v[0-9.]+ progress\]\(https://img\.shields\.io/github/milestones/progress-percent/Ludocius/creep/[0-9]+\?label=v[0-9.]+\)\]\(https://github\.com/Ludocius/creep/milestone/[0-9]+\)`)

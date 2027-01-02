@@ -15,7 +15,7 @@ import (
 )
 
 // verifiedPins holds commandDigest of each preset a maintainer checked with
-// the real CLI (CONTRIBUTING.md, Manual canary check). The PR that sets
+// the real CLI (docs/model-presets.md, Manual canary check). The PR that sets
 // verified: true adds the pin; a later change to program or args fails
 // TestVerifiedPresetsArePinned until it sets verified: false again (#229).
 //
