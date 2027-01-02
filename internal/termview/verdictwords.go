@@ -72,7 +72,7 @@ func (v *verdictView) gaps() {
 			continue
 		}
 		reasons[string(g.Reason)]++
-		r := row{path: g.Path, class: string(g.Reason)}
+		r := row{path: g.Path, class: Escape(string(g.Reason))}
 		if g.Reason == report.SkipReadFailed {
 			unread = append(unread, r)
 		} else {
@@ -82,7 +82,7 @@ func (v *verdictView) gaps() {
 	for i, f := range v.Report.Findings {
 		if gap := v.Gaps[i]; gap != "" {
 			reasons[gap]++
-			sinks = append(sinks, row{path: Location(f), class: gap, id: f.ID})
+			sinks = append(sinks, row{path: Location(f), class: Escape(gap), id: f.ID})
 		}
 	}
 	if len(reasons) == 0 {

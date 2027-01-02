@@ -25,6 +25,14 @@ func TestBannerLook(t *testing.T) {
 	}
 }
 
+// Protection (#809): the version is escaped like any other text.
+func TestBannerHostileVersion(t *testing.T) {
+	got := Banner(Style{Live: true, Width: 80}, "v1\x1b[2J\u202e")
+	if !strings.Contains(got, `v1\x1b[2J\u202e`) || strings.ContainsAny(got, "\x1b\u202e") {
+		t.Errorf("version not escaped: %q", got)
+	}
+}
+
 // Where it may not be drawn, or a line would wrap, there is no banner.
 func TestBannerLeftOut(t *testing.T) {
 	for name, style := range map[string]Style{"no animation": {TTY: true, Width: 80}, "narrow": {Live: true, Width: bannerWidth - 1}} {
