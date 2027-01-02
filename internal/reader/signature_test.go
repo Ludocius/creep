@@ -180,14 +180,36 @@ func BenchmarkSignatureLine(b *testing.B) {
 	}
 }
 
-// What a file of 1 MiB costs: masking it on both sides and one sink.
+// What a hostile file of 1 MiB costs on both sides, the redacted and the
+// raw: masking it, and each sink whose signature both find, 29 long headers
+// out and far down the file (#848 T14).
 func BenchmarkSignatures(b *testing.B) {
-	lines := hostileSource("if (" + strings.Repeat("a b ", 240) + ") {")
-	content := []byte(strings.Join(lines, "\n"))
-	b.SetBytes(int64(len(content)))
-	for b.Loop() {
-		signatures(content, lines, "A.java")(len(lines))
+	lines := hostileSource("x = 1;")
+	lines = append(lines, "} void save(File out) {")
+	want := len(lines)
+	header := "a = " + strings.Repeat("A<b> ", 200) + "-> {"
+	for range 29 {
+		lines = append(lines, header)
 	}
+	lines = append(lines, "open(out);")
+	content := []byte(strings.Join(lines, "\n"))
+	check := func(b *testing.B, got int) {
+		if got != want {
+			b.Fatalf("signature on line %d, want %d", got, want)
+		}
+	}
+	b.Run("file and one sink", func(b *testing.B) {
+		for b.Loop() {
+			check(b, signatures(content, lines, "A.java")(len(lines)))
+		}
+	})
+	b.Run("each sink", func(b *testing.B) {
+		find := signatures(content, lines, "A.java")
+		check(b, find(len(lines))) // masks the file
+		for b.Loop() {
+			check(b, find(len(lines)))
+		}
+	})
 }
 
 // #843: a sink with no entry point is shown with the signature of the
