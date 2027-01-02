@@ -79,6 +79,7 @@ func verdictOf(rep *report.Report, gate gateVerdict, written []string, l estimat
 	}
 	for i, f := range rep.Findings {
 		v.Gaps[i] = findingGap(f)
+		v.PartialSlice = v.PartialSlice || v.Gaps[i] == reasonPartialSlice
 	}
 	if rep.Run.Incomplete {
 		v.Why, v.Steps = reasonText(rep.Run.Reason), incompleteSteps(rep.Run.Reason, l)

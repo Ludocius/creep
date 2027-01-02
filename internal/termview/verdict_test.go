@@ -147,7 +147,7 @@ func TestVerdictHidesNothing(t *testing.T) {
 			in := testVerdict(&tt.rep, tt.code)
 			in.Why = tt.why
 			if tt.gap != "" {
-				in.Gaps[0] = tt.gap
+				in.Gaps[0], in.PartialSlice = tt.gap, tt.gap == "partial_slice"
 			}
 			out := renderVerdict(in)
 			checkVerdict(t, out, tt.code)
@@ -187,6 +187,15 @@ func TestVerdictCapsLists(t *testing.T) {
 		t.Errorf("%d rows with no report file, want 50", n)
 	}
 	assertContains(t, "no report", out, []string{"no report file was written"})
+}
+
+// creep why reads the JSON report, so the next step names it only when this
+// run wrote one.
+func TestVerdictNextNeedsJSON(t *testing.T) {
+	in := testVerdict(&report.Report{Findings: []report.Finding{openFinding("sink-1", "a.py", 3)}}, exitcode.GateExceeded)
+	assertContains(t, "with JSON", renderVerdict(in), []string{"Next      creep why sink-1\n"})
+	in.Written, in.JSONReport = []string{".creep/report.md"}, ""
+	assertContains(t, "without JSON", renderVerdict(in), []string{"Next      look at the first finding (creep why needs json in report.formats)\n"})
 }
 
 // Color only adds: without its sequences the colored summary is the plain

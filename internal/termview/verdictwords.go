@@ -23,18 +23,17 @@ func (v *verdictView) incompleteWords() string {
 			gaps++
 		}
 	}
-	full := ""
-	for i, f := range v.Report.Findings {
-		if v.Gaps[i] == "" {
-			continue
-		}
-		gaps++
-		if f.Partial && f.Status != report.StatusNotEvaluated {
-			full = " in full"
+	for _, gap := range v.Gaps {
+		if gap != "" {
+			gaps++
 		}
 	}
 	if gaps == 0 {
 		return v.Why
+	}
+	full := ""
+	if v.PartialSlice {
+		full = " in full"
 	}
 	return fmt.Sprintf("%s not evaluated%s, %s", count(gaps, "item"), full, v.Why)
 }
@@ -73,7 +72,7 @@ func (v *verdictView) gaps() {
 			continue
 		}
 		reasons[string(g.Reason)]++
-		r := row{path: g.Path, class: string(g.Reason)}
+		r := row{path: g.Path, class: Escape(string(g.Reason))}
 		if g.Reason == report.SkipReadFailed {
 			unread = append(unread, r)
 		} else {
@@ -83,7 +82,7 @@ func (v *verdictView) gaps() {
 	for i, f := range v.Report.Findings {
 		if gap := v.Gaps[i]; gap != "" {
 			reasons[gap]++
-			sinks = append(sinks, row{path: Location(f), class: gap, id: f.ID})
+			sinks = append(sinks, row{path: Location(f), class: Escape(gap), id: f.ID})
 		}
 	}
 	if len(reasons) == 0 {

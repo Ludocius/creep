@@ -112,7 +112,7 @@ func productionDeps() scanDeps {
 // write-ahead egress.log and the allowlisted client, in the run directory.
 // A command model runs through the same log with gateway.EgressLog.Exec.
 func connectGateway(r *config.Resolved, runDir string, stderr io.Writer) (modelLink, error) {
-	return connectWithPrompt(r, runDir, stderr, termview.HoldPrompt(stderr, gateway.TerminalPrompt(os.Stdin, stderr)))
+	return connectWithPrompt(r, runDir, stderr, gateway.TerminalPrompt(os.Stdin, stderr))
 }
 
 // connectWithoutPrompt is connectGateway with no consent prompt: a nil
@@ -121,7 +121,10 @@ func connectWithoutPrompt(r *config.Resolved, runDir string, stderr io.Writer) (
 	return connectWithPrompt(r, runDir, stderr, nil)
 }
 
+// connectWithPrompt keeps the progress trail off the screen while prompt
+// asks.
 func connectWithPrompt(r *config.Resolved, runDir string, stderr io.Writer, prompt gateway.Prompt) (modelLink, error) {
+	prompt = termview.HoldPrompt(stderr, prompt)
 	cfg := r.Config
 	var cmd *gateway.Command
 	if cfg.Model.Contract == "command" {

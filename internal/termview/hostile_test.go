@@ -80,6 +80,33 @@ func checkHostile(t *testing.T, out, hostile string, width int) {
 	}
 }
 
+// Protection (#809): creep writes the gap reasons and the reader note itself,
+// and they are escaped all the same.
+func TestVerdictHostileOwnText(t *testing.T) {
+	const hostile = "x\x1b[2J\nGate      passed, exit 0"
+	rep := &report.Report{Run: report.RunInfo{Incomplete: true}, Findings: []report.Finding{openFinding("sink-1", "a.py", 7)},
+		Coverage: report.Coverage{NotEvaluated: []report.NotEvaluated{{Path: "b.py", Reason: hostile}}}}
+	tests := []struct {
+		name   string
+		change func(*Verdict)
+	}{
+		{"file gap", func(*Verdict) {}},
+		{"finding gap", func(v *Verdict) { v.Gaps[0] = hostile }},
+		{"reader note", func(v *Verdict) { v.ReadNote = hostile }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			in := testVerdict(rep, exitcode.Incomplete)
+			tt.change(&in)
+			out := renderVerdict(in)
+			if !strings.Contains(out, `x\x1b[2J\x0aGate`) {
+				t.Errorf("not shown escaped:\n%s", out)
+			}
+			checkHostile(t, out, "", blockWidth)
+		})
+	}
+}
+
 // Every line of a whole summary fits the terminal, and breaks at a space.
 func TestVerdictFitsTerminal(t *testing.T) {
 	rep := &report.Report{Findings: []report.Finding{openFinding("sink-1", "app/orders.py", 42)}}

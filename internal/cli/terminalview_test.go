@@ -3,11 +3,17 @@ package cli
 import (
 	"bytes"
 	"context"
+	"io"
+	"os"
 	"slices"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
+	"github.com/Ludocius/creep/internal/calibrate"
 	"github.com/Ludocius/creep/internal/config"
+	"github.com/Ludocius/creep/internal/exitcode"
 	"github.com/Ludocius/creep/internal/gateway"
 	"github.com/Ludocius/creep/internal/termview"
 )
@@ -82,4 +88,78 @@ func TestStalledTerminalNeverDelaysModelCalls(t *testing.T) {
 	close(w.release)
 	<-w.drawn
 	st.live.Close()
+}
+
+// resizable is a terminal that shows everything and whose columns change.
+func resizable(deps scanDeps, columns int64) (scanDeps, *atomic.Int64) {
+	width := &atomic.Int64{}
+	width.Store(columns)
+	deps.terminal = func(io.Writer) termview.Info {
+		return termview.Info{TTY: true, ANSI: true, UTF8: true, Width: int(width.Load())}
+	}
+	return deps, width
+}
+
+// Through the production gateway, the trail comes back after the consent
+// prompt and follows a window made narrower while it was open: its last line
+// is the short form, which starts with the phase it is in. The frames before
+// it prove nothing, since the display may lag behind the scan.
+func TestScanTrailAfterPromptAndResize(t *testing.T) {
+	cfg, _ := commandScan(t, "answer", "")
+	t.Setenv(policyEnv, "") // so consent is asked
+	for _, kv := range os.Environ() {
+		name, value, _ := strings.Cut(kv, "=")
+		if config.InCI(func(n string) string { return map[string]string{name: value}[n] }) {
+			t.Setenv(name, "") // the gateway never asks in CI
+		}
+	}
+	deps, width := resizable(commandDeps(), 120)
+	deps.connect = func(r *config.Resolved, runDir string, stderr io.Writer) (modelLink, error) {
+		return connectWithPrompt(r, runDir, stderr, func(string) (bool, error) {
+			width.Store(60)
+			_, err := io.WriteString(stderr, "[y/N] ")
+			return true, err
+		})
+	}
+	code, out, errOut := runScanWith(deps, "scan", "--config", cfg)
+	if code != exitcode.OK {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errOut)
+	}
+	_, after, asked := strings.Cut(stripColor(errOut), "[y/N] ")
+	if !asked || !strings.Contains(after, ansiNoWrap+"report ●●   done · ") {
+		t.Errorf("the trail after the prompt:\n%q", errOut)
+	}
+}
+
+// The summary gets the terminal's width and color and the reader's note.
+func TestScanSummaryLook(t *testing.T) {
+	cfg := scanRepo(t, map[string]string{"app.py": manySinks(40)}, "budget:\n  max_tokens: 200000\n")
+	deps, _ := resizable(cutDeps(newCutModel(sqliVulnerable, "", 0), calibrate.TierL), 60)
+	_, out, errOut := runScanWith(deps, "scan", "--config", cfg, "--stability", "3")
+	plain := stripColor(out)
+	if plain == out {
+		t.Errorf("no color:\n%s", out)
+	}
+	if !readNoteLine.MatchString(joinFields(plain)) {
+		t.Errorf("no reader note:\n%s\n%s", out, errOut)
+	}
+	for l := range strings.Lines(plain) {
+		if n := len([]rune(strings.TrimSuffix(l, "\n"))); n > 60 {
+			t.Errorf("line of %d columns on a terminal of 60: %q", n, l)
+		}
+	}
+}
+
+// The trail draws the plan phase as the start of read.
+func TestTrailDrawsPlanAsRead(t *testing.T) {
+	var b bytes.Buffer
+	st := newRunStats(nil)
+	st.live = termview.NewLive(&b, termview.Style{Width: 80}, trailPhases(config.Config{}, false), nil, nil)
+	st.enter(phaseDiscover)
+	st.enter(phasePlan)
+	st.live.StopAt("x")
+	st.live.Done(true)
+	if !strings.Contains(b.String(), "read xx...... ") {
+		t.Errorf("trail %q", b.String())
+	}
 }

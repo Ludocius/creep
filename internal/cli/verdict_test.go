@@ -212,10 +212,17 @@ func TestVerdictOf(t *testing.T) {
 			if want := []string{"", "", reasonPartialSlice, reasonStepCap}; !slices.Equal(v.Gaps, want) {
 				t.Errorf("gaps %q, want %q", v.Gaps, want)
 			}
+			if !v.PartialSlice {
+				t.Error("the partial slice is not passed on")
+			}
 			if v.Why != tt.why || !strings.Contains(strings.Join(v.Steps, " "), tt.step) || (len(v.Steps) == 0) != (tt.step == "") {
 				t.Errorf("why %q, steps %q", v.Why, v.Steps)
 			}
 		})
+	}
+	stepCap := &report.Report{Findings: []report.Finding{{Status: report.StatusNotEvaluated, Reason: reasonStepCap, Partial: true}}}
+	if verdictOf(stepCap, gateVerdict{}, nil, limits).PartialSlice {
+		t.Error("a finding that was not evaluated counts as a partial slice")
 	}
 	for _, written := range [][]string{{".creep/report.md"}, {".creep/report.md", ".creep/report.json"}} {
 		if v := verdictOf(rep(""), gateVerdict{}, written, limits); (v.JSONReport != "") != (len(written) == 2) {
